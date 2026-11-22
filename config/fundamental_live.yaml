@@ -1,0 +1,18 @@
+# fundamental_live (ADR-220): fundamentals from NSE XBRL filings, served to
+# MarketMatrix by a read-only API. Values: src/eulerlab/fundamental_live/config.py.
+
+# First period end served. Operator, 2026-11-21: "only last 5 year".
+since: 2021-03-31
+
+# Operator, 2026-11-22: filings only, gaps stay blank (publishable). Screener
+# is read only for the private mismatch report. Never set true for a public build.
+fill_from_screener: false
+
+host: 127.0.0.1
+port: 8010
+
+tolerance:
+  relative: 0.01
+  money_abs: 1.0
+  percent_abs: 1.0
+  other_abs: 0.05

@@ -3,6 +3,21 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## fundamental_live: fundamentals from NSE filings for MarketMatrix (2026-11-22, ADR-220, research 203)
+
+Operator: "Filings only, PDFs for gaps. Publishable and safe; a small amount of free PDF reading; gaps stay blank if unreadable. But ensure less credit use." Last five years only.
+Verify: `uv run --extra web pytest -q tests/test_fundamental_live.py`; `make fundamental-live-build`; `make fundamental-live-api` then open http://127.0.0.1:8010/v1/docs.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4683 | XBRL reader and the six tables (Ind-AS, banking, NBFC, integrated filing, shareholding), checked on real filings | DONE 2026-11-22 |
+| T-4684 | Land NSE listings and XBRL files per company, periods from 2021-03-31; a file the nightly upload moved to B2 counts as held | DOING. `make fundamental-live-fetch`, about 20 h for 2,360 companies, resumable |
+| T-4685 | Build `served.parquet` and the private Screener mismatch report; no Screener value is served | DONE 2026-11-22; run on all companies once T-4684 ends |
+| T-4686 | Read-only API with the six tables, a source link per number, `as_of`, own port 8010 | DONE 2026-11-22 |
+| T-4687 | PDFs for filings with no XBRL (`derived/fundamental_live/gaps.jsonl`): find the PDF via the announcements feed, free plain-text extraction, method `extracted`; unreadable stays blank. Groq only if plain text fails, to keep credits low | TODO |
+| T-4688 | Bank lines: Screener's net profit and PBT for HDFC Bank differ from the filing by the exceptional item; check the bank mapping on more banks after the full build | TODO |
+| T-4689 | Serve the API to MarketMatrix (hosting, CORS origin) | TODO. Operator decision |
+
 ## One file per strategy and per sizing model (2026-11-17, ADR-219)
 
 Operator, 2026-11-17: "in one strategy folder we have separate files for all strategies, similarly in risk model all separate files for position sizing models".

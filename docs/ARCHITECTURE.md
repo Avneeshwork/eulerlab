@@ -2330,6 +2330,23 @@ Fundamentals is not in `make daily`. `make fundamentals-update` fetches,
 uploads and deletes under its own `fundamentals` lock; launchd runs it on
 Sunday at 10:00.
 
+**fundamental_live (ADR-220)** is a second fundamentals dataset, built only
+from NSE filings for the public MarketMatrix site. `make fundamental-live-fetch`
+lands each company's three NSE listings (results, integrated filings,
+shareholding) and every XBRL file from 2021-03-31 in `landing/nse_xbrl/`
+(resumable; the manifest counts a file the nightly upload moved to B2 as held).
+`make fundamental-live-build` reads them into `derived/fundamental_live/
+served.parquet`, one row per company, table, line and period, with the value,
+its method (`xbrl` read, `derived` from the same filing), the filing's URL and
+the time NSE disseminated it. Money is in ₹ crore. Ratios are computed from
+the served annual figures. Shareholding percentages come from share counts.
+The build also compares with the Screener snapshots into a private
+`private/mismatches.jsonl`. No Screener value is served (`fill_from_screener:
+false`, and the API drops any `screener` row). `make fundamental-live-api`
+serves `/v1/companies`, `/v1/companies/{symbol}`, `/v1/companies/{symbol}/{table}`
+and `/v1/schema` on port 8010, read-only, with `as_of` limiting each value to
+what was public by that day.
+
 Order: NSE end-of-day → participant OI → index closes and delivery → market
 history → price panel → Nifty options → **paper books** → mutual funds,
 calendar, crypto, FX, news, index levels, option chain, US bars → US panel →
