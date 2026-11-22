@@ -47,4 +47,6 @@ red_flags:
 holdout:
   starts: '2024-12-01'
   status: unread
-result: ''
+result: 'Autopilot screen 2026-11-22: 2821 positions 2005-01-01 to 2023-12-31; net -289.8 bps each; net
+  Sharpe -1.756, halves -2.175 / -1.266, -1.937 at 2x costs. Flagged: positive in most years. Screen fail;
+  not gated.'
