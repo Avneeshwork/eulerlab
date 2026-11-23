@@ -47,4 +47,5 @@ red_flags:
 holdout:
   starts: '2024-12-01'
   status: unread
-result: ''
+result: 'Autopilot screen 2026-11-23: 16205 trades 2005-01-01 to 2023-12-31; net 25.53 bps each; net Sharpe
+  1.024, halves 0.84 / 1.368, 0.531 at 2x costs. Flagged: not a few lucky days. Not gated (bias check).'
