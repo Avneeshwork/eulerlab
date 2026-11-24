@@ -181,6 +181,7 @@ def _pnl(f: _Facts, bank: bool) -> list[Row]:
             )
         )
         eps = f.get("BasicEarningsPerShareAfterExtraordinaryItems")
+        other = _money(f.get("OtherIncome"))
     else:
         sales = _money(f.get("RevenueFromOperations"))
         interest = _money(f.get("FinanceCosts"))
@@ -193,17 +194,22 @@ def _pnl(f: _Facts, bank: bool) -> list[Row]:
             "BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations",
             "BasicEarningsLossPerShareFromContinuingOperations",
         )
+        # Exceptional items go into Other Income, so that operating profit +
+        # other income - interest - depreciation = profit before tax, as on
+        # Indian company pages (batch 1 check, 2026-11-24).
+        other = _money(f.total("OtherIncome", "ExceptionalItemsBeforeTax"))
     tax = _money(f.get("TaxExpense"))
     return [
         ("sales", sales, "xbrl"),
         ("expenses", expenses, "derived"),
         ("operating_profit", operating, "derived"),
         ("opm_pct", _pct(operating, sales), "derived"),
-        ("other_income", _money(f.get("OtherIncome")), "xbrl"),
+        ("other_income", other, "derived"),
         ("interest", interest, "xbrl"),
         ("depreciation", depreciation, "xbrl"),
         ("profit_before_tax", pbt, "xbrl"),
-        ("tax_pct", _pct(tax, pbt), "derived"),
+        # Over the size of the profit: a tax charge on a loss reads as a positive rate.
+        ("tax_pct", _pct(tax, None if pbt is None else abs(pbt)), "derived"),
         ("net_profit", net, "xbrl"),
         ("eps", eps, "xbrl"),
     ]
@@ -310,7 +316,11 @@ def _cash_flow(f: _Facts) -> list[Row]:
 
 def _group(instance: Instance, keep: Callable[[Context], bool]) -> dict[date, dict[str, float]]:
     out: dict[date, dict[str, float]] = {}
-    for fact in instance.plain():
+    # The "One" contexts are the period itself. Some filers date the
+    # year-to-date context ("Four") like the quarter (3IINFOLTD Dec-2024), so
+    # where two facts share a period the "One" fact must win.
+    facts = sorted(instance.plain(), key=lambda f: not f.context.id.startswith("One"))
+    for fact in facts:
         ctx = fact.context
         if not keep(ctx) or ctx.as_of is None or fact.value is None:
             continue
