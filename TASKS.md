@@ -3,6 +3,22 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## The stock research agent (2026-11-28, ADR-222, research 209)
+
+Operator, 2026-11-28: "build indian equity research agent help to identify good stock based on fundamental, economic, data, technical, news and many more"; approved the design with "start" (intraday long and short, Groq-only notes).
+Verify: `uv run pytest -q tests/test_stock_research.py tests/test_research_bench.py`; `make stock-research`, then the Screener page's "Research agent ideas" panel.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4703 | Fundamentals and futures OI as point-in-time language fields (`research/pit_fields.py`) | DONE 2026-11-28 |
+| T-4704 | Combined swing and intraday books over 14 signals, fitted on 2005-2023, recorded once per fingerprint; tonight's ranked ideas with evidence; nightly forward log and scoring | DONE 2026-11-28 |
+| T-4705 | `stock_research` agent with grounded Groq notes; `GET /api/stock-research`; Screener page panel | DONE 2026-11-28 |
+| T-4706 | Operator: load the agent's 19:00 job once the guardian halt is lifted (T-4596); until then run `make stock-research` by hand | TODO. Operator |
+| T-4707 | Extend `stock_fo_daily.jsonl` every evening so `fut_oi` is live (S-078; with T-4700) | TODO |
+| T-4708 | Fundamentals from fundamental_live's XBRL filings (filing dates, every company) in place of the screener.in snapshot (S-077) | TODO |
+| T-4709 | India macro series with release dates (the macro data thread) as market-wide fields; then regime-conditioned signals | TODO |
+| T-4710 | After 40 scored nights, read the forward record against the screen; drop a book whose forward net is below zero | TODO |
+
 ## fundamental_live: fundamentals from NSE filings for MarketMatrix (2026-11-22, ADR-220, research 203)
 
 Operator: "Filings only, PDFs for gaps. Publishable and safe; a small amount of free PDF reading; gaps stay blank if unreadable. But ensure less credit use." Last five years only.

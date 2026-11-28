@@ -1,0 +1,27 @@
+# The stock research agent (ADR-222). Ranking is code; the model only writes notes.
+name: stock_research
+title: Stock research agent
+reports_to: research
+role: allocator               # ADR-181: ranks in code, explains with a small model
+job: Each evening ranks India's liquid stocks for the next session (intraday, long and short) and the next week (swing, long only) from technical, flow, fundamental and futures signals, shows the evidence behind each idea and the book's backtest, and scores its past lists against what happened.
+worker: eulerlab.agents.workers.stock_research
+schedule: "19:00 IST on weekdays, after the day's NSE files (make stock-research)"
+uses_model: true
+provider: groq          # free Groq for the notes (operator, 2026-11-28)
+daily_requests: 6
+never:
+  - place, size or approve an order
+  - register a hypothesis or read the holdout
+  - change a rank because of a model's note
+  - fit on data after the discovery end
+needs_approval: false
+options:
+  notes_per_book: 3
+
+duties:
+  - At 19:00 on weekdays, rank tonight's swing and intraday stock ideas with their evidence
+  - Score past lists once their holding period has passed
+can_do:
+  - kind: rank_stocks
+    what: Rank stock ideas now from the latest data
+    words: [stock, stocks, idea, ideas, rank, ranking, pick, picks, buy, short, fundamental, fundamentals, research]

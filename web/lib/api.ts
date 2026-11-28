@@ -3041,3 +3041,59 @@ export const agentsApi = {
   decideTicket: (id: string, decision: 'approved' | 'rejected', note = '') =>
     post<{ ok: boolean; error?: string }>(`/api/desk/tickets/${encodeURIComponent(id)}`, { decision, note }),
 };
+
+/** The stock research agent's ranked ideas (ADR-222). */
+export interface StockIdea {
+  symbol: string;
+  side: 'long' | 'short';
+  rank: number;
+  forecast_bps: number;
+  edge_over_cost_bps: number;
+  families_bps: Record<string, number>;
+  signals: Record<string, { value: number | null; z: number | null; bps: number }>;
+  signals_known: string;
+  close: number | null;
+  fundamentals: { pe?: number | null; pb?: number | null; roe?: number | null; debt_equity?: number | null; fscore?: number | null };
+  sector: string | null;
+  results_due: string | null;
+  news: { mean?: number; n?: number; headlines?: string[] } | null;
+  note?: { text: string; model: string; grounded: boolean };
+}
+
+export interface StockResearchBook {
+  kind: 'swing' | 'intraday';
+  hold_sessions: number;
+  for_session_after: string;
+  cost_band_bps: number;
+  universe: number;
+  ideas: StockIdea[];
+  model: {
+    fingerprint: string;
+    experiment: string;
+    fitted_at: string;
+    trained_through: string;
+    weights_month: string | null;
+    weights: Record<string, number>;
+    backtest: {
+      count?: number;
+      net_sharpe?: number | null;
+      sharpe_at_2x_costs?: number | null;
+      years_positive?: string;
+      net_bps_each?: number | null;
+      halves_sharpe?: (number | null)[];
+      cost_share?: number | null;
+      out_of_sample_from?: string;
+    };
+  };
+}
+
+export interface StockResearch {
+  as_of: string;
+  built_at: string;
+  books: Record<string, StockResearchBook>;
+  note: string;
+  forward?: { scored: number; summary: Record<string, { nights: number; ideas: number; mean_net_bps: number; mean_excess_bps: number; hit_rate: number }> };
+}
+
+export const stockResearch = () =>
+  get<({ ok: true } & StockResearch) | { ok: false; error: string }>('/api/stock-research');

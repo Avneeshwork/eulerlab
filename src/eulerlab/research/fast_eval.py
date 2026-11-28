@@ -44,7 +44,7 @@ from numpy.typing import NDArray
 from eulerlab.intraday import rule_engine
 from eulerlab.llm import cutoff
 from eulerlab.paths import data_path
-from eulerlab.research import experiments, lang
+from eulerlab.research import experiments, lang, pit_fields
 
 IST = ZoneInfo("Asia/Kolkata")
 OPEN, CLOSE = clock(9, 15), clock(15, 30)
@@ -117,7 +117,7 @@ class Store:
         return np.array([codes.get(self._sectors.get(s, ""), -1) for s in self.symbols])
 
     def _file(self, name: str, n: int) -> Path | None:
-        if self._cache is None:
+        if self._cache is None or name in pit_fields.WHAT:
             return None
         return self._cache / self.version / f"{name}{'_' + str(n) if n != 1 else ''}.parquet"
 
@@ -141,6 +141,8 @@ class Store:
                 if day in series:
                     out[t, :] = series[day]
             return out
+        if name in pit_fields.WHAT:
+            return pit_fields.table(name, self.days, self.symbols, self.engine.data.panel)
         if name in lang.RAW_FIELDS:
             attr = {"open_price": "open", "close_price": "close", "traded_value": "value"}[name]
             panel = self.engine.data.panel

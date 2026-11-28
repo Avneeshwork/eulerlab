@@ -52,6 +52,7 @@ from eulerlab.features.formula import _walk as walk
 from eulerlab.intraday import cross_section as cs
 from eulerlab.intraday import india_papers as ip
 from eulerlab.intraday import rule_engine
+from eulerlab.research import pit_fields
 from eulerlab.strategies.studies import daily_more as dm
 
 Matrix = NDArray[np.float64]
@@ -97,6 +98,8 @@ FIELDS.update(
         "traded_value": FieldInfo(1, False, "the session's traded value, rupees"),
     }
 )
+# Fundamentals and futures open interest, known after the session's close (ADR-222).
+FIELDS.update({name: FieldInfo(1, False, what) for name, what in pit_fields.WHAT.items()})
 """Daily fields. The market-wide ones are signals only (ADR-175)."""
 RAW_FIELDS = frozenset({"open_price", "close_price", "traded_value"})
 """Read straight from the panel's bars rather than through `rule_engine.Engine.value`."""

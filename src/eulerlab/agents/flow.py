@@ -74,6 +74,7 @@ SUPPORT_MEANING = {
     "operations": "Checks scheduled jobs ran on time.",
     "engineering": "Code quality checks and fixes waiting for you.",
     "portfolio": "Sizes passed strategies and watches the paper books.",
+    "stock_research": "Ranks tonight's stock ideas with their evidence and scores past lists.",
     "knowledge_keeper": "Keeps the knowledge base current.",
     "knowledge": "Rebuilds the index the Ask box reads from.",
     "head_research": "Head of Research: tasks and plans for the research team.",
