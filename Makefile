@@ -643,12 +643,13 @@ MONTHS ?= 12
 fii-dii-history:
 	@uv run python -m eulerlab.ingest.fii_dii_history --months $(MONTHS)
 
-# India macro data (ADR-223, ADR-224). MoSPI's open API for CPI, IIP, WPI and
-# RBI's monthly tables; rbi.org.in for weekly forex, credit and M3, policy
+# India macro data (ADR-223, ADR-224). MoSPI's open API for CPI, IIP, WPI, GDP
+# and RBI's monthly tables; PPAC for fuel demand; rbi.org.in for weekly forex, credit and M3, policy
 # decisions and today's rates. REBUILD=1 rewrites the stores from the landings.
 india-macro:
 	-uv run python -m eulerlab.ingest.mospi $(if $(REBUILD),--rebuild,)
 	-uv run python -m eulerlab.ingest.rbi $(if $(REBUILD),--rebuild,)
+	-uv run python -m eulerlab.ingest.ppac $(if $(REBUILD),--rebuild,)
 	@uv run python -m eulerlab.india_macro.quality
 
 # Every month and release not yet held: MoSPI from 2012, RBI from FROM (2012-01).
@@ -656,6 +657,7 @@ india-macro:
 india-macro-backfill:
 	uv run python -u -m eulerlab.ingest.mospi --backfill
 	uv run python -u -m eulerlab.ingest.rbi --from $(or $(FROM),2012-01)
+	uv run python -u -m eulerlab.ingest.ppac
 
 india-macro-check:
 	@uv run python -m eulerlab.india_macro.quality
@@ -1259,7 +1261,7 @@ daily-run:
 	-@$(MAKE) --no-print-directory upload-tree TREES="fii_dii" DELETE=1
 	@echo "== India macro: MoSPI CPI/IIP/WPI, RBI weekly data and rates (ADR-223, ADR-224) =="
 	-$(MAKE) --no-print-directory india-macro
-	-@$(MAKE) --no-print-directory upload-tree TREES="mospi rbi" DELETE=1
+	-@$(MAKE) --no-print-directory upload-tree TREES="mospi rbi ppac" DELETE=1
 	-uv run python -m eulerlab.market_history --skip-expiries
 	@# The panel and the paper books come straight after the bhavcopy, from the
 	@# local landed file, so a slow or failed network step below cannot leave

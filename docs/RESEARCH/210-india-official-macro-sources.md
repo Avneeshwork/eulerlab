@@ -29,7 +29,8 @@ T-4254 and T-4256: hold CPI, WPI, IIP, GDP, RBI data, GST, core sector, trade, f
 4. **RBI's MoSPI tables are stale**: forex reserves monthly, dollar purchases, trade and NRI deposits end around mid-2025 in the API. Useful for history, not for a live signal.
 5. **RBI's own pages give weekly first prints**: the WSS extract has the same tables in 2013, 2019 and 2026 (units moved from ₹ billion to ₹ crore), MPC resolutions state the repo rate decided, and the home page today's rates. The website disclaimer prohibits caching; the operator chose to collect anyway (2026-11-28, ADR-224).
 6. **GDP** is at `/api/nas/getNASData` with `frequency_code=2` and one `indicator_code` per request (a list is refused): quarterly levels at current and constant prices, no growth rates, 2022-23 base from 2022-23 Q1, 2011-12 base to 2025-26 Q2.
-7. **PMI** is S&P Global's and not open data. **Core sector and WPI from OEA** could not be reached.
+7. **PPAC fuel consumption**: `https://ppac.gov.in/AjaxController/getConsumptionPetroleumProductsData` (POST `financialYear=2026-2027&reportBy=1&pageId=43`, found in the products-wise page's script) answers JSON by product and month, 2023-24 onwards; earlier years are an Excel file. **GST statistics** (`gst.gov.in/download/gststatistics`) answered "Request Rejected"; **Grid-India** reports are a JavaScript app.
+8. **PMI** is S&P Global's and not open data. **Core sector and WPI from OEA** could not be reached.
 
 ## Decision
 

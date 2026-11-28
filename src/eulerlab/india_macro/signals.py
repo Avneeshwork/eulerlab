@@ -132,6 +132,18 @@ SIGNALS: tuple[Signal, ...] = (
         about="Real private consumption growth: consumer staples and discretionary.",
     ),
     Signal(
+        "diesel_demand_yoy",
+        ("ppac:consumption/hsd:kt",),
+        transform="yoy",
+        about="Diesel consumption growth: trucking, freight and farm activity.",
+    ),
+    Signal(
+        "petrol_demand_yoy",
+        ("ppac:consumption/ms:kt",),
+        transform="yoy",
+        about="Petrol consumption growth: personal mobility and two-wheeler use.",
+    ),
+    Signal(
         "repo_rate",
         ("rbi_rates:policy_repo:pct", "rbi_mpc:policy_repo:pct"),
         about="RBI policy repo rate: each MPC decision, and the home page daily from 2026-11-28.",

@@ -288,3 +288,46 @@ def test_checks_find_late_impossible_and_gaps() -> None:
         (f.check, f.severity.value) for f in quality.check(rows, now=now + timedelta(days=60))
     }
     assert ("late", "ERROR") in very_late
+
+
+# --- PPAC --------------------------------------------------------------------------
+
+PPAC_FIXTURE = Path(__file__).parent / "fixtures" / "ppac_consumption_2026-2027.json"
+
+
+def test_ppac_products_and_months() -> None:
+    from eulerlab.ingest import ppac
+
+    got = {
+        (p.series, p.year, p.month): p.value for p in ppac.points(2026, PPAC_FIXTURE.read_bytes())
+    }
+    assert got[("ppac:consumption/lpg:kt", 2026, 4)] == 2192.0
+    assert ("ppac:consumption/total:kt", 2026, 10) in got
+    assert not any(k[2] == 11 for k in got)  # November not yet published: blank, not zero
+    assert ppac.current_fy(date(2027, 3, 31)) == 2026 and ppac.current_fy(date(2027, 4, 1)) == 2027
+
+
+def test_ppac_capture_and_build(tmp_path: Path) -> None:
+    from eulerlab.india_macro import store
+    from eulerlab.ingest import ppac
+
+    body = PPAC_FIXTURE.read_bytes()
+    calls: list[dict[str, str]] = []
+
+    def post(url: str, form: dict[str, str]) -> bytes:
+        calls.append(form)
+        return body if form["financialYear"] == "2026-2027" else b'{"result": []}'
+
+    landing = Landing(tmp_path / "ppac")
+    assert ppac.capture(post, landing, today=date(2026, 11, 28), log=lambda _: None) == 1
+    assert [c["financialYear"] for c in calls] == [
+        "2023-2024",
+        "2024-2025",
+        "2025-2026",
+        "2026-2027",
+    ]
+    root = tmp_path / "derived"
+    added = store.build(ppac.SOURCE, Landing(landing.root), now=datetime.now(UTC), root=root)
+    assert added > 50
+    october = store.history("ppac:consumption/hsd:kt", as_of=datetime.now(UTC), root=root)[-1]
+    assert october[0] == "2026-10" and october[2] == "2026-11-10T17:30:00+05:30"

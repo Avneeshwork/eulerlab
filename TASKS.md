@@ -664,7 +664,7 @@ Verify: `uv run pytest -q tests/test_india_macro.py tests/test_india_macro_rbi.p
 | T-4732 | Run the full backfills on the Mac (`make india-macro-backfill`) and check the signal names against the stored series | IN PROGRESS 2026-11-28 |
 | T-4733 | Check the release calendar (A-165) against PIB's release timestamps for CPI, IIP and WPI; list any release later than its rule | TODO |
 | T-4734 | GDP and GVA from MoSPI's NAS endpoint, quarterly, with its release rule (last working day of the second month after the quarter) | DONE 2026-11-28. GDP, GVA by industry, GFCF, PFCE, GFCE, both bases; signals `gdp_real_yoy`, `gfcf_real_yoy`, `pfce_real_yoy` |
-| T-4735 | Second wave: GST collections (CBIC/PIB), eight core industries (PIB), PPAC fuel consumption, Grid-India daily power demand | TODO |
+| T-4735 | Second wave: GST collections (CBIC/PIB), eight core industries (PIB), PPAC fuel consumption, Grid-India daily power demand | PART DONE 2026-11-28: PPAC fuel consumption from 2023-24 (`ingest/ppac.py`). Not done: PPAC history before 2023-24 (an Excel file); GST (gst.gov.in's statistics page answered "Request Rejected" to a plain request); core sector (OEA unreachable; PIB release text only); Grid-India (a JavaScript page, endpoint not yet found) |
 | T-4736 | Give the stock research agent and the rule engine the macro signals (`signals.snapshot`, `signals.daily`) as market-wide fields; coordinate with the stock research thread (S-077) | TODO |
 
 ## FII/DII cash flows (2026-10-29)

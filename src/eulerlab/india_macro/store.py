@@ -202,13 +202,30 @@ def _iso(moment: datetime) -> str:
     return moment.astimezone(IST).isoformat()
 
 
-def _sources(landing: Landing) -> list[ManifestEntry]:
-    """Every landing of a known query, oldest knowledge first, ties by path."""
-    out = [e for e in landing.landings() if e.inner_name in mospi.BY_NAME]
-    return sorted(out, key=lambda e: (e.knowledge_time, e.path))
+@dataclass(frozen=True)
+class Source:
+    """A landed source this store reads: which landings, and the numbers in each."""
+
+    name: str
+    """Also the table's file name: `<name>.jsonl`."""
+    tree: str
+    wanted: Callable[[ManifestEntry], bool]
+    parse: Callable[[ManifestEntry, bytes], Iterable[tuple[str, str, Point]]]
+    """(dataset, base, point) for every number in one landed file."""
+
+
+def _mospi_points(entry: ManifestEntry, payload: bytes) -> Iterator[tuple[str, str, Point]]:
+    query = mospi.BY_NAME[entry.inner_name]
+    for record in mospi.records(payload):
+        for point in points(query, record):
+            yield query.dataset, query.base, point
+
+
+MOSPI = Source("mospi", mospi.TREE, lambda e: e.inner_name in mospi.BY_NAME, _mospi_points)
 
 
 def rows_from(
+    source: Source,
     entries: Iterable[ManifestEntry],
     read: Callable[[ManifestEntry], bytes],
     *,
@@ -219,52 +236,50 @@ def rows_from(
     """New observation rows from these landings, given what is already held.
 
     `last` maps (series, period) to the value held now and is updated in
-    place, so landings can be fed one batch at a time.
+    place, so landings can be fed one batch at a time. `capture_start` is the
+    first landing of each `inner_name`: a number whose release time falls
+    before it was published before we watched, and is timed by the rule.
     """
     out: list[dict[str, Any]] = []
     for entry in entries:
-        query = mospi.BY_NAME[entry.inner_name]
         landed = datetime.fromisoformat(entry.knowledge_time)
-        start = capture_start[query.name]
+        start = capture_start[entry.inner_name]
         seen_here: set[tuple[str, str]] = set()
-        for record in mospi.records(read(entry)):
-            for point in points(query, record):
-                period = f"{point.year:04d}-{point.month:02d}"
-                key = (point.series, period)
-                if key in seen_here:
-                    continue  # the same number twice in one landing: keep the first
-                seen_here.add(key)
-                held = last.get(key)
-                if held is not None and held == point.value:
-                    continue
-                event = period_end(point.year, point.month)
-                if held is None:
-                    rule = release_time(
-                        query.dataset, query.base, point.year, point.month, holidays
-                    )
-                    if rule < start:
-                        known, basis, vintage = max(rule, event), "rule", "backfill_latest"
-                    else:
-                        known, basis, vintage = landed, "observed", "first_seen"
+        for dataset, base, point in source.parse(entry, read(entry)):
+            period = f"{point.year:04d}-{point.month:02d}"
+            key = (point.series, period)
+            if key in seen_here:
+                continue  # the same number twice in one landing: keep the first
+            seen_here.add(key)
+            held = last.get(key)
+            if held is not None and held == point.value:
+                continue
+            event = period_end(point.year, point.month)
+            if held is None:
+                rule = release_time(dataset, base, point.year, point.month, holidays)
+                if rule < start:
+                    known, basis, vintage = max(rule, event), "rule", "backfill_latest"
                 else:
-                    known, basis, vintage = landed, "observed", "revision"
-                last[key] = point.value
-                out.append(
-                    {
-                        "series": point.series,
-                        "dataset": query.dataset,
-                        "base": query.base,
-                        "period": period,
-                        "value": point.value,
-                        "unit": point.unit,
-                        "event_time": _iso(event),
-                        "knowledge_time": _iso(max(known, event)),
-                        "time_basis": basis,
-                        "vintage": vintage,
-                        "source": "mospi",
-                        "landing": f"{mospi.TREE}/{entry.path}",
-                    }
-                )
+                    known, basis, vintage = landed, "observed", "first_seen"
+            else:
+                known, basis, vintage = landed, "observed", "revision"
+            last[key] = point.value
+            out.append(
+                {
+                    "series": point.series,
+                    "dataset": dataset,
+                    "base": base,
+                    "period": period,
+                    "value": point.value,
+                    "unit": point.unit,
+                    "event_time": _iso(event),
+                    "knowledge_time": _iso(max(known, event)),
+                    "time_basis": basis,
+                    "vintage": vintage,
+                    "source": source.name,
+                    "landing": f"{source.tree}/{entry.path}",
+                }
+            )
     return out
 
 
@@ -278,19 +293,20 @@ def _capture_start(entries: Iterable[ManifestEntry]) -> dict[str, datetime]:
     return out
 
 
-def _reader(landing: Landing) -> Callable[[ManifestEntry], bytes]:
+def _reader(landing: Landing, tree: str) -> Callable[[ManifestEntry], bytes]:
     def read(entry: ManifestEntry) -> bytes:
         local = landing.root / entry.path
         if local.exists():
             return local.read_bytes()
         from eulerlab.ingest import landing_reader  # a pruned file is read from B2
 
-        return landing_reader.read(f"{mospi.TREE}/{entry.path}")
+        return landing_reader.read(f"{tree}/{entry.path}")
 
     return read
 
 
-def build_mospi(
+def build(
+    source: Source,
     landing: Landing,
     *,
     now: datetime,
@@ -304,10 +320,13 @@ def build_mospi(
     `now` is only checked against: no row may be known after the build that
     wrote it, which would mean a landing stamped in the future.
     """
-    table = root / "mospi.jsonl"
-    state_path = root / "mospi.state.json"
-    entries = _sources(landing)
-    reader = read or _reader(landing)
+    table = root / f"{source.name}.jsonl"
+    state_path = root / f"{source.name}.state.json"
+    entries = sorted(
+        (e for e in landing.landings() if source.wanted(e)),
+        key=lambda e: (e.knowledge_time, e.path),
+    )
+    reader = read or _reader(landing, source.tree)
     if rebuild or not table.exists() or not state_path.exists():
         done: set[str] = set()
         last: dict[tuple[str, str], float] = {}
@@ -320,7 +339,7 @@ def build_mospi(
             last[(row["series"], row["period"])] = float(row["value"])
     new = [e for e in entries if e.path not in done]
     added = rows_from(
-        new, reader, capture_start=_capture_start(entries), last=last, holidays=holidays
+        source, new, reader, capture_start=_capture_start(entries), last=last, holidays=holidays
     )
     for row in added:
         if datetime.fromisoformat(row["knowledge_time"]) > now:
@@ -333,6 +352,19 @@ def build_mospi(
     _write_text(state_path, json.dumps(state, indent=1) + "\n")
     _cached.cache_clear()
     return len(added)
+
+
+def build_mospi(
+    landing: Landing,
+    *,
+    now: datetime,
+    root: Path = DERIVED,
+    rebuild: bool = False,
+    read: Callable[[ManifestEntry], bytes] | None = None,
+    holidays: frozenset[date] = frozenset(),
+) -> int:
+    """`build` for MoSPI's landings."""
+    return build(MOSPI, landing, now=now, root=root, rebuild=rebuild, read=read, holidays=holidays)
 
 
 def _row_order(row: Mapping[str, Any]) -> tuple[str, str, str]:

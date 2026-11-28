@@ -2741,6 +2741,12 @@ billions) known at 17:30 on its release date, each MPC resolution's repo rate
 known at 12:00 on its date, and the home page's rates once a day. One request
 every 3 s. These are first prints.
 
+**PPAC** (`ingest/ppac.py`). Domestic consumption by petroleum product, in
+thousand tonnes, from the JSON behind PPAC's products-wise page (form post per
+financial year, from 2023-24); the current year each run, timed like MoSPI's
+(rule: the 10th of the next month, A-170). Diesel and petrol demand become
+`diesel_demand_yoy` and `petrol_demand_yoy`.
+
 **Reading.** Every read takes a required `as_of` and sits on
 `bitemporal.BitemporalStore`. `store.history(series, as_of=)` gives each
 period's newest version known then; `first_print=True` drops backfill rows.

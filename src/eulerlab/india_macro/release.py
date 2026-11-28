@@ -97,6 +97,11 @@ def release_time(
         # past a weekend, which errs late (A-165).
         ry, rm = _add_months(year, month, 3)
         day, at = date(ry, rm, 1) - timedelta(days=1), AFTER_CLOSE
+    elif dataset == "ppac":
+        # ASSUMPTION: PPAC posts a month's fuel consumption by the 10th of the
+        # next month (October 2026's on 6 November). Erring late (A-170).
+        ry, rm = _add_months(year, month, 1)
+        day, at = date(ry, rm, 10), AFTER_CLOSE
     elif dataset == "rbi":
         # ASSUMPTION: RBI's monthly tables reach MoSPI with the RBI Bulletin,
         # about the 20th of the second month after (A-167). Erring late.
