@@ -387,3 +387,17 @@ def test_queries_are_unique_and_named_for_their_dataset() -> None:
     for query in mospi.QUERIES:
         assert query.name.startswith(query.dataset)
         assert replace(query).name == query.name
+
+
+def test_gdp_quarters_and_release() -> None:
+    assert store.quarter_end({"year": "2026-27", "quarter": "Q1"}) == (2026, 6)
+    assert store.quarter_end({"year": "2025-26", "quarter": "Q4"}) == (2026, 3)
+    # Q1 2026-27 (April-June): the last day of August, a Monday.
+    assert release.release_time("nas", "2022-23", 2026, 6) == datetime(
+        2026, 8, 31, 17, 30, tzinfo=IST
+    )
+    # Q3 2024-25 ended Feb 2025 + 2 months: 28 Feb 2025, a Friday.
+    assert release.release_time("nas", "2011-12", 2024, 12).date() == date(2025, 2, 28)
+    got = _points("nas_2022_gdp", "nas_2022_gdp.json")
+    assert got[("nas_2022_gdp:gross_domestic_product:real", 2026, 6)] == 8136153.0
+    assert got[("nas_2022_gdp:gross_domestic_product:nominal", 2026, 6)] == 8826871.0

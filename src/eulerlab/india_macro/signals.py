@@ -108,6 +108,30 @@ SIGNALS: tuple[Signal, ...] = (
         about="Wholesale manufactured-products inflation: producers' pricing power.",
     ),
     Signal(
+        "gdp_real_yoy",
+        ("nas_2022_gdp:gross_domestic_product:real", "nas_2011_gdp:gross_domestic_product:real"),
+        transform="yoy",
+        about="Real GDP growth, quarterly, on the same quarter a year before.",
+    ),
+    Signal(
+        "gfcf_real_yoy",
+        (
+            "nas_2022_gfcf:gross_fixed_capital_formation:real",
+            "nas_2011_gfcf:gross_fixed_capital_formation:real",
+        ),
+        transform="yoy",
+        about="Real investment growth (gross fixed capital formation): capital goods and cement.",
+    ),
+    Signal(
+        "pfce_real_yoy",
+        (
+            "nas_2022_pfce:private_final_consumption_expenditure:real",
+            "nas_2011_pfce:private_final_consumption_expenditure:real",
+        ),
+        transform="yoy",
+        about="Real private consumption growth: consumer staples and discretionary.",
+    ),
+    Signal(
         "repo_rate",
         ("rbi_rates:policy_repo:pct", "rbi_mpc:policy_repo:pct"),
         about="RBI policy repo rate: each MPC decision, and the home page daily from 2026-11-28.",

@@ -120,8 +120,8 @@ def check(rows: Iterable[Mapping[str, Any]], *, now: datetime) -> list[Finding]:
                     )
     for series in sorted(headline_sources & set(by_series)):
         periods = sorted({str(r["period"]) for r in by_series[series]})
-        if len(periods[0]) != 7:
-            continue  # a dated (weekly) series has no month grid; WEEKLY_HEADLINES covers it
+        if len(periods[0]) != 7 or series.startswith("nas_"):
+            continue  # weekly and quarterly series have no month grid
         missing = sorted(set(_months(periods[0], periods[-1])) - set(periods))
         if missing:
             findings.append(

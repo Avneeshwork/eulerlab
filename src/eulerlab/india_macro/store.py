@@ -112,6 +112,20 @@ def year_month(record: Mapping[str, object]) -> tuple[int, int] | None:
     return None
 
 
+QUARTER_END = {"Q1": 6, "Q2": 9, "Q3": 12, "Q4": 3}
+"""India's financial year starts in April: Q1 ends in June, Q4 in March of the next year."""
+
+
+def quarter_end(record: Mapping[str, object]) -> tuple[int, int] | None:
+    """The calendar (year, month) a financial-year quarter ends in: 2026-27 Q1 → (2026, 6)."""
+    month = QUARTER_END.get(str(record.get("quarter", "")).strip().upper())
+    fy = re.fullmatch(r"(\d{4})-\d{2,4}", str(record.get("year", "")).strip())
+    if month is None or fy is None:
+        return None
+    start = int(fy.group(1))
+    return (start + 1 if month == 3 else start), month
+
+
 def _path(*parts: object) -> str:
     return "/".join(slug(p) for p in parts if p not in (None, ""))
 
@@ -133,11 +147,23 @@ RBI_SKIP = {"indicator", "year", "month", "value", "unit", "quarter", "period"}
 
 def points(query: mospi.Query, record: Mapping[str, object]) -> Iterator[Point]:
     """The numbers in one record, named. Unknown shapes yield nothing."""
-    ym = year_month(record)
+    ym = quarter_end(record) if query.dataset == "nas" else year_month(record)
     if ym is None:
         return
     pairs: list[tuple[str, object, str]] = []
-    if query.dataset == "cpi" and query.base == "2012":
+    if query.dataset == "nas":
+        path = _path(
+            *(
+                record.get(k)
+                for k in ("indicator", "industry", "subindustry", "institutional_sector")
+            )
+        )
+        unit = str(record.get("unit") or "")
+        pairs = [
+            (f"{path}:real", record.get("constant_price"), unit),
+            (f"{path}:nominal", record.get("current_price"), unit),
+        ]
+    elif query.dataset == "cpi" and query.base == "2012":
         path = _path(record.get("sector"), record.get("subgroup") or record.get("group"))
         pairs = [
             (f"{path}:index", record.get("index"), "index"),

@@ -14,6 +14,9 @@ What one run does:
   queries (IIP 2022-23) every run, monthly ones (CPI 2024, WPI 2022-23) for the
   newest months held plus two before them, since a provisional month is
   finalised a month later.
+* **Quarterly national accounts** (GDP, GVA by industry, investment and
+  consumption, 2022-23 and 2011-12 bases), one query per indicator: the
+  endpoint refuses a list of indicators.
 * **RBI tables** (MoSPI republishes them) at most once a week.
 
 Each query's pages land as one file: one line per page, each line the exact
@@ -123,6 +126,141 @@ QUERIES: tuple[Query, ...] = (
         (("base_year", "2022-23"),),
         monthly=True,
         first_month=(2023, 4),
+    ),
+    Query(
+        "nas_2022_gdp",
+        "nas",
+        "2022-23",
+        "/api/nas/getNASData",
+        (
+            ("base_year", "2022-23"),
+            ("series", "Current"),
+            ("frequency_code", "2"),
+            ("indicator_code", "5"),
+            ("Format", "JSON"),
+        ),
+    ),
+    Query(
+        "nas_2022_gva",
+        "nas",
+        "2022-23",
+        "/api/nas/getNASData",
+        (
+            ("base_year", "2022-23"),
+            ("series", "Current"),
+            ("frequency_code", "2"),
+            ("indicator_code", "1"),
+            ("Format", "JSON"),
+        ),
+    ),
+    Query(
+        "nas_2022_gfcf",
+        "nas",
+        "2022-23",
+        "/api/nas/getNASData",
+        (
+            ("base_year", "2022-23"),
+            ("series", "Current"),
+            ("frequency_code", "2"),
+            ("indicator_code", "9"),
+            ("Format", "JSON"),
+        ),
+    ),
+    Query(
+        "nas_2022_pfce",
+        "nas",
+        "2022-23",
+        "/api/nas/getNASData",
+        (
+            ("base_year", "2022-23"),
+            ("series", "Current"),
+            ("frequency_code", "2"),
+            ("indicator_code", "10"),
+            ("Format", "JSON"),
+        ),
+    ),
+    Query(
+        "nas_2022_gfce",
+        "nas",
+        "2022-23",
+        "/api/nas/getNASData",
+        (
+            ("base_year", "2022-23"),
+            ("series", "Current"),
+            ("frequency_code", "2"),
+            ("indicator_code", "11"),
+            ("Format", "JSON"),
+        ),
+    ),
+    Query(
+        "nas_2011_gdp",
+        "nas",
+        "2011-12",
+        "/api/nas/getNASData",
+        (
+            ("base_year", "2011-12"),
+            ("series", "Current"),
+            ("frequency_code", "2"),
+            ("indicator_code", "5"),
+            ("Format", "JSON"),
+        ),
+        closed=True,
+    ),
+    Query(
+        "nas_2011_gva",
+        "nas",
+        "2011-12",
+        "/api/nas/getNASData",
+        (
+            ("base_year", "2011-12"),
+            ("series", "Current"),
+            ("frequency_code", "2"),
+            ("indicator_code", "1"),
+            ("Format", "JSON"),
+        ),
+        closed=True,
+    ),
+    Query(
+        "nas_2011_gfcf",
+        "nas",
+        "2011-12",
+        "/api/nas/getNASData",
+        (
+            ("base_year", "2011-12"),
+            ("series", "Current"),
+            ("frequency_code", "2"),
+            ("indicator_code", "9"),
+            ("Format", "JSON"),
+        ),
+        closed=True,
+    ),
+    Query(
+        "nas_2011_pfce",
+        "nas",
+        "2011-12",
+        "/api/nas/getNASData",
+        (
+            ("base_year", "2011-12"),
+            ("series", "Current"),
+            ("frequency_code", "2"),
+            ("indicator_code", "10"),
+            ("Format", "JSON"),
+        ),
+        closed=True,
+    ),
+    Query(
+        "nas_2011_gfce",
+        "nas",
+        "2011-12",
+        "/api/nas/getNASData",
+        (
+            ("base_year", "2011-12"),
+            ("series", "Current"),
+            ("frequency_code", "2"),
+            ("indicator_code", "11"),
+            ("Format", "JSON"),
+        ),
+        closed=True,
     ),
     Query(
         "rbi_forex_reserves",

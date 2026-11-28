@@ -28,7 +28,8 @@ T-4254 and T-4256: hold CPI, WPI, IIP, GDP, RBI data, GST, core sector, trade, f
 3. **Release calendar** (all IST, moved to the next session if on a weekend or NSE holiday): CPI the 12th of the next month at 16:00; WPI the 14th at 12:00; IIP the 28th of the next month at 16:00 from March 2025's data, before that the 12th of the month after next. A new base's numbers are known only from its launch, whatever month they describe.
 4. **RBI's MoSPI tables are stale**: forex reserves monthly, dollar purchases, trade and NRI deposits end around mid-2025 in the API. Useful for history, not for a live signal.
 5. **RBI's own pages give weekly first prints**: the WSS extract has the same tables in 2013, 2019 and 2026 (units moved from ₹ billion to ₹ crore), MPC resolutions state the repo rate decided, and the home page today's rates. The website disclaimer prohibits caching; the operator chose to collect anyway (2026-11-28, ADR-224).
-6. **PMI** is S&P Global's and not open data. **Core sector and WPI from OEA** could not be reached.
+6. **GDP** is at `/api/nas/getNASData` with `frequency_code=2` and one `indicator_code` per request (a list is refused): quarterly levels at current and constant prices, no growth rates, 2022-23 base from 2022-23 Q1, 2011-12 base to 2025-26 Q2.
+7. **PMI** is S&P Global's and not open data. **Core sector and WPI from OEA** could not be reached.
 
 ## Decision
 
@@ -43,5 +44,5 @@ ADR-223 and ADR-224. Land MoSPI's pages as served (`landing/mospi/`), build a po
 
 ## Open questions
 
-- GDP: `/api/nas/getNASData` needs `indicator_code` and more; not yet mapped. Second wave, with GST (CBIC/PIB), core sector (PIB), PPAC fuel and Grid-India power.
+- Second wave: GST (CBIC/PIB), core sector (PIB), PPAC fuel and Grid-India power.
 - Consensus forecasts, needed for "surprise", are still unsourced (research 004).

@@ -42,6 +42,8 @@ BASE_LAUNCH: dict[tuple[str, str], date] = {
     ("iip", "2022-23"): date(2026, 6, 1),
     ("wpi", "2011-12"): date(2017, 5, 15),
     ("wpi", "2022-23"): date(2026, 6, 15),
+    ("nas", "2011-12"): date(2015, 1, 30),
+    ("nas", "2022-23"): date(2026, 2, 27),
 }
 
 
@@ -89,6 +91,12 @@ def release_time(
             ry, rm = _add_months(year, month, 2)
             day = date(ry, rm, 12)
         at = AFTER_CLOSE
+    elif dataset == "nas":
+        # Quarterly GDP: the last working day of the second month after the
+        # quarter at 16:00. Stamped on the last calendar day and moved forward
+        # past a weekend, which errs late (A-165).
+        ry, rm = _add_months(year, month, 3)
+        day, at = date(ry, rm, 1) - timedelta(days=1), AFTER_CLOSE
     elif dataset == "rbi":
         # ASSUMPTION: RBI's monthly tables reach MoSPI with the RBI Bulletin,
         # about the 20th of the second month after (A-167). Erring late.

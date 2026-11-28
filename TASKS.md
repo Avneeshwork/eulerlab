@@ -604,7 +604,7 @@ Verify: read `docs/METRICS/README.md` and `docs/METRICS/HOW_TO_ANSWER.md`; open 
 | ID | Task | Status |
 |---|---|---|
 | T-4248 | `docs/METRICS/`: 116 pages in 14 families (platform metrics plus Indian and global economy, policy and regulators, institutions and flows, events, market structure), normal ranges from our data, answer rules | DONE 2026-10-31 |
-| T-4254 | Hold the macro data the new pages say we lack: RBI policy rate and liquidity, CPI/WPI/IIP/GDP/PMI values, AMFI monthly flows, GIFT Nifty, forex reserves; find free official sources first (research) | PART DONE 2026-11-28: CPI, WPI, IIP, RBI forex reserves, credit, M3, repo rate and T-bill cut-offs held point-in-time (ADR-223, ADR-224, T-4730). Still open: GDP (T-4734), PMI (S&P Global, not open data), AMFI monthly flows, GIFT Nifty |
+| T-4254 | Hold the macro data the new pages say we lack: RBI policy rate and liquidity, CPI/WPI/IIP/GDP/PMI values, AMFI monthly flows, GIFT Nifty, forex reserves; find free official sources first (research) | PART DONE 2026-11-28: CPI, WPI, IIP, RBI forex reserves, credit, M3, repo rate and T-bill cut-offs held point-in-time (ADR-223, ADR-224, T-4730). GDP too (T-4734). Still open: PMI (S&P Global, not open data), AMFI monthly flows, GIFT Nifty |
 | T-4249 | Operator decides: subtract a risk-free rate in Sharpe (and so DSR and the noise bar), or keep raw returns and say so (A-083) | TODO. Operator. Touches the gate's inputs |
 | T-4250 | Operator decides: enforce `min_t_statistic` in `gates.py`, or remove it from `mandate.yaml` (HISTORY #42) | TODO. Operator. Both files operator-owned |
 | T-4251 | Decide whether Sortino's downside deviation should average over all days, as Sortino & Price define it (A-084) | TODO |
@@ -663,7 +663,7 @@ Verify: `uv run pytest -q tests/test_india_macro.py tests/test_india_macro_rbi.p
 | T-4731 | RBI weekly statistics (forex, credit, deposits, M3), MPC repo decisions and the home page's rates from rbi.org.in | DONE 2026-11-28. ADR-224, `ingest/rbi.py`. In `make daily` |
 | T-4732 | Run the full backfills on the Mac (`make india-macro-backfill`) and check the signal names against the stored series | IN PROGRESS 2026-11-28 |
 | T-4733 | Check the release calendar (A-165) against PIB's release timestamps for CPI, IIP and WPI; list any release later than its rule | TODO |
-| T-4734 | GDP and GVA from MoSPI's NAS endpoint (`/api/nas/getNASData` needs `indicator_code` and more), quarterly, with its release rule (last working day of the second month after the quarter) | TODO |
+| T-4734 | GDP and GVA from MoSPI's NAS endpoint, quarterly, with its release rule (last working day of the second month after the quarter) | DONE 2026-11-28. GDP, GVA by industry, GFCF, PFCE, GFCE, both bases; signals `gdp_real_yoy`, `gfcf_real_yoy`, `pfce_real_yoy` |
 | T-4735 | Second wave: GST collections (CBIC/PIB), eight core industries (PIB), PPAC fuel consumption, Grid-India daily power demand | TODO |
 | T-4736 | Give the stock research agent and the rule engine the macro signals (`signals.snapshot`, `signals.daily`) as market-wide fields; coordinate with the stock research thread (S-077) | TODO |
 

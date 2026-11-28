@@ -2716,8 +2716,8 @@ point-in-time table per source under `data/derived/india_macro/`.
 
 **MoSPI** (`ingest/mospi.py`). The eSankhyiki API (`api.mospi.gov.in`, no
 key) serves CPI (2012 base to Dec 2025, 2024 base from Jan 2025), IIP (2011-12
-and 2022-23), WPI (2011-12 and 2022-23) at all-India item level, and RBI's
-monthly tables. A query's pages (200 records each, 100 for the 2024 CPI) land as
+and 2022-23), WPI (2011-12 and 2022-23) at all-India item level, quarterly GDP
+and its parts (levels only; growth is computed), and RBI's monthly tables. A query's pages (200 records each, 100 for the 2024 CPI) land as
 one file, one line per page as served. Closed bases are fetched once; open
 ones each run for the newest months plus two before them, so a provisional
 month's revision is seen; RBI tables weekly.
@@ -2727,7 +2727,8 @@ times each number: one first seen by our capture is known at its landing
 (`time_basis="observed"`); one already published when capture began is known
 at the release calendar's time (`release.py`: CPI the 12th, 17:30 stamp; WPI
 the 14th at noon; IIP the 28th of the next month from March 2025's data, the
-12th of the month after next before; a new base only from its launch; each
+12th of the month after next before; GDP the last day of the second month
+after the quarter; a new base only from its launch; each
 moved past weekends and NSE holidays), marked `vintage="backfill_latest"`
 because the value is the revised one (S-079). A later change is a `revision`
 row at its landing time.
