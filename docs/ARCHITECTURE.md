@@ -2709,6 +2709,51 @@ each definition, and Sensibull's own statement that PCR and max pain "do not
 have high predictive power". Not shown, because it is not landed: upcoming
 results.
 
+### India macro: CPI, IIP, WPI and RBI, timed by release (ADR-223, ADR-224, research 210)
+
+`make india-macro` (in `make daily`) fetches two sources and builds one
+point-in-time table per source under `data/derived/india_macro/`.
+
+**MoSPI** (`ingest/mospi.py`). The eSankhyiki API (`api.mospi.gov.in`, no
+key) serves CPI (2012 base to Dec 2025, 2024 base from Jan 2025), IIP (2011-12
+and 2022-23), WPI (2011-12 and 2022-23) at all-India item level, and RBI's
+monthly tables. A query's pages (200 records each, 100 for the 2024 CPI) land as
+one file, one line per page as served. Closed bases are fetched once; open
+ones each run for the newest months plus two before them, so a provisional
+month's revision is seen; RBI tables weekly.
+
+The API gives today's values and no release dates. `india_macro/store.py`
+times each number: one first seen by our capture is known at its landing
+(`time_basis="observed"`); one already published when capture began is known
+at the release calendar's time (`release.py`: CPI the 12th, 17:30 stamp; WPI
+the 14th at noon; IIP the 28th of the next month from March 2025's data, the
+12th of the month after next before; a new base only from its launch; each
+moved past weekends and NSE holidays), marked `vintage="backfill_latest"`
+because the value is the revised one (S-079). A later change is a `revision`
+row at its landing time.
+
+**RBI** (`ingest/rbi.py`). From rbi.org.in, by operator decision against the
+site's no-caching disclaimer: month listings of press releases (the page's form
+post), each Weekly Statistical Supplement extract (forex reserves, scheduled
+banks' deposits and credit, M3, converted to Rs crore where the table was in
+billions) known at 17:30 on its release date, each MPC resolution's repo rate
+known at 12:00 on its date, and the home page's rates once a day. One request
+every 3 s. These are first prints.
+
+**Reading.** Every read takes a required `as_of` and sits on
+`bitemporal.BitemporalStore`. `store.history(series, as_of=)` gives each
+period's newest version known then; `first_print=True` drops backfill rows.
+`india_macro/signals.py` names the signals strategies and the stock research
+agent use (`cpi_yoy`, `cpi_food_yoy`, `iip_yoy`, `iip_capital_goods_yoy`,
+`wpi_yoy`, `repo_rate`, `fx_reserves_usd`, `bank_credit_yoy`, `m3_yoy` and
+more): newest base first, a new base winning each period only once it was
+published. `snapshot(as_of=)` gives each signal's latest value and its 1- and
+3-month changes; `daily(name, days)` one value per session, the newest known
+before 09:15 IST. `make india-macro-check` (`india_macro/quality.py`) reports a
+release overdue by the calendar, an impossible value, a missing month and a
+large revision. These are signals only: they condition trades in stocks and
+index ETFs.
+
 ### FII/DII cash flows (ADR-098, research 128)
 
 NSE publishes each evening what FII/FPI and DII bought and sold in the cash

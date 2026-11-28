@@ -604,14 +604,14 @@ Verify: read `docs/METRICS/README.md` and `docs/METRICS/HOW_TO_ANSWER.md`; open 
 | ID | Task | Status |
 |---|---|---|
 | T-4248 | `docs/METRICS/`: 116 pages in 14 families (platform metrics plus Indian and global economy, policy and regulators, institutions and flows, events, market structure), normal ranges from our data, answer rules | DONE 2026-10-31 |
-| T-4254 | Hold the macro data the new pages say we lack: RBI policy rate and liquidity, CPI/WPI/IIP/GDP/PMI values, AMFI monthly flows, GIFT Nifty, forex reserves; find free official sources first (research) | TODO |
+| T-4254 | Hold the macro data the new pages say we lack: RBI policy rate and liquidity, CPI/WPI/IIP/GDP/PMI values, AMFI monthly flows, GIFT Nifty, forex reserves; find free official sources first (research) | PART DONE 2026-11-28: CPI, WPI, IIP, RBI forex reserves, credit, M3, repo rate and T-bill cut-offs held point-in-time (ADR-223, ADR-224, T-4730). Still open: GDP (T-4734), PMI (S&P Global, not open data), AMFI monthly flows, GIFT Nifty |
 | T-4249 | Operator decides: subtract a risk-free rate in Sharpe (and so DSR and the noise bar), or keep raw returns and say so (A-083) | TODO. Operator. Touches the gate's inputs |
 | T-4250 | Operator decides: enforce `min_t_statistic` in `gates.py`, or remove it from `mandate.yaml` (HISTORY #42) | TODO. Operator. Both files operator-owned |
 | T-4251 | Decide whether Sortino's downside deviation should average over all days, as Sortino & Price define it (A-084) | TODO |
 | T-4252 | Wire the library in: knowledge agent sources (`docs/METRICS`, `docs/GLOSSARY.md`), an `explain_metric` assistant tool; scored questions | DONE 2026-10-31. 10 cases added to `config/agent_eval/knowledge.yaml` (k-13 to k-22), not yet run live. The brief's analyst note waits for the brief rebuild |
 | T-4255 | Knowledge keeper agent: daily normals and SEBI/RBI/NSE feed watch, weekly gaps and drafted page updates, `make metrics-accept` | DONE 2026-10-31. ADR-104, research 136, `tests/test_metrics_library.py` (18 tests). First run in a scratch copy recorded 94 feed items as baseline |
 | T-4258 | Market Handbook: the library as one searchable page (`make handbook`, workbench `/handbook.html`), rebuilt by `make ui` and the daily agent batch | DONE 2026-10-31. `tools/render_metrics_handbook.py`, 2 tests |
-| T-4256 | Watch MoSPI and AMFI: no RSS; find a readable official source (PIB RSS?) | TODO |
+| T-4256 | Watch MoSPI and AMFI: no RSS; find a readable official source (PIB RSS?) | PART DONE 2026-11-28: MoSPI has a JSON API, read nightly (ADR-223). AMFI still open |
 | T-4257 | Recheck the seven assumptions the keeper found overdue on its first weekly pass (A-000, A-002, A-004, A-005, A-008, A-010, A-019) | TODO. Operator |
 | T-4253 | Review the Trader's read cash-flow thresholds: ±₹5,000 cr sits near this year's median FII 5-day net (−₹6,110 cr), so "weak" is the usual reading (A-082) | TODO. Operator |
 
@@ -651,6 +651,21 @@ Verify: read `docs/RESEARCH/131-self-improving-research-agent.md`; `uv run pytes
 | T-4234 | Phase 4: zero-trial test bench (planted signals, noise panels, known anomalies), `make agent-bench` | TODO |
 | T-4235 | Phase 5: experience store, cited lessons list, graveyard | TODO |
 | T-4236 | Phase 6: confirmation trials within the allowance, equal-weight composite, forward results back to memory | TODO |
+
+## India macro data (2026-11-28)
+
+Operator: "scrapping more data which not generally available like, cpi, wpi, and other central data". RBI: "1 and 2nd both we need data anyhow" (ADR-224).
+Verify: `uv run pytest -q tests/test_india_macro.py tests/test_india_macro_rbi.py`; `make india-macro`; `make india-macro-check`; `make india-macro-signals`.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4730 | MoSPI CPI, IIP, WPI and RBI monthly tables, landed as served, timed by landing or by the release calendar, read only as of a time; named signals; quality checks | DONE 2026-11-28. ADR-223, research 210, `ingest/mospi.py`, `india_macro/`. In `make daily` |
+| T-4731 | RBI weekly statistics (forex, credit, deposits, M3), MPC repo decisions and the home page's rates from rbi.org.in | DONE 2026-11-28. ADR-224, `ingest/rbi.py`. In `make daily` |
+| T-4732 | Run the full backfills on the Mac (`make india-macro-backfill`) and check the signal names against the stored series | IN PROGRESS 2026-11-28 |
+| T-4733 | Check the release calendar (A-165) against PIB's release timestamps for CPI, IIP and WPI; list any release later than its rule | TODO |
+| T-4734 | GDP and GVA from MoSPI's NAS endpoint (`/api/nas/getNASData` needs `indicator_code` and more), quarterly, with its release rule (last working day of the second month after the quarter) | TODO |
+| T-4735 | Second wave: GST collections (CBIC/PIB), eight core industries (PIB), PPAC fuel consumption, Grid-India daily power demand | TODO |
+| T-4736 | Give the stock research agent and the rule engine the macro signals (`signals.snapshot`, `signals.daily`) as market-wide fields; coordinate with the stock research thread (S-077) | TODO |
 
 ## FII/DII cash flows (2026-10-29)
 
