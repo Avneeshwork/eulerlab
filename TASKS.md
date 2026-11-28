@@ -18,6 +18,7 @@ Verify: `uv run pytest -q tests/test_stock_research.py tests/test_research_bench
 | T-4708 | Fundamentals from fundamental_live's XBRL filings (filing dates, every company) in place of the screener.in snapshot (S-077) | TODO |
 | T-4709 | India macro series with release dates (the macro data thread) as market-wide fields; then regime-conditioned signals | TODO |
 | T-4710 | After 40 scored nights, read the forward record against the screen; drop a book whose forward net is below zero | TODO |
+
 ## Plumbing for the first trading week (2026-11-28, ADR-221)
 
 Operator, 2026-11-28: "continuously work on strategy and infra ... trade asset coming next week"; then "go now, keep going in paper and check why option data issue happens". Will host on a cloud server next week.
@@ -37,6 +38,7 @@ Verify: `uv run pytest -q tests/test_nse_earnings_announcements.py tests/test_ns
 | T-4700 | More signals for the generator from F&O data used as signals on stocks: ban list, stock OI change, FII index-futures positions (with T-4515) | TODO |
 | T-4701 | Daily books still halt when revised data removes a past buy; decide whether to adopt the broker's holdings and continue | TODO |
 | T-4702 | One autopilot screen took 2.5 h (12:07 to 14:35 on 28 Nov); profile it | TODO |
+| T-4711 | Operator, 2026-11-28: "keep button in paper to update not on instrument page". Live & Risk → Deployment → Paper trading has "Update paper books" (NSE end-of-day, price panel, paper books); the Paper trading rows are off the Instruments coverage table | DONE 2026-11-28 |
 
 ## fundamental_live: fundamentals from NSE filings for MarketMatrix (2026-11-22, ADR-220, research 203)
 
