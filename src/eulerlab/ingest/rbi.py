@@ -402,8 +402,10 @@ def capture(
         if not items:
             log(f"  {seg}: no releases listed (not landed)")
             continue
-        _land(landing, today, seg, PRESS, body, rows=len(items))
-        counts["lists"] += 1
+        # The listing lands only after every release it names has landed, so a
+        # page that failed is fetched again on the next run (its month is not
+        # yet held); pages already held are not.
+        complete = True
         for prid, title in items:
             kind = "wss" if is_wss(title) else "mpc" if is_mpc(title) else ""
             if not kind or prid in held_prids:
@@ -413,6 +415,7 @@ def capture(
                 page = client.get(link)
             except RbiError as exc:
                 counts["failed"] += 1
+                complete = False
                 log(f"  prid {prid}: FAILED {exc}")
                 continue
             day = release_date(page.decode("utf-8", "replace"))
@@ -422,7 +425,12 @@ def capture(
             _land(landing, day, f"{kind}-{prid}", link, page, rows=1, inner=kind)
             held_prids.add(prid)
             counts[kind] += 1
-        log(f"  {seg}: {len(items)} releases")
+        if complete:
+            _land(landing, today, seg, PRESS, body, rows=len(items))
+            counts["lists"] += 1
+        log(
+            f"  {seg}: {len(items)} releases{'' if complete else ' (a page failed; month retried next run)'}"
+        )
     return counts
 
 

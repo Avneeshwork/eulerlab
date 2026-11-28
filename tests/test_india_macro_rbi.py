@@ -331,3 +331,25 @@ def test_ppac_capture_and_build(tmp_path: Path) -> None:
     assert added > 50
     october = store.history("ppac:consumption/hsd:kt", as_of=datetime.now(UTC), root=root)[-1]
     assert october[0] == "2026-10" and october[2] == "2026-11-10T17:30:00+05:30"
+
+
+def test_a_failed_page_leaves_its_month_to_retry(tmp_path: Path) -> None:
+    class Flaky(FakeRbi):
+        def get(self, url: str) -> bytes:
+            if url.endswith("prid=3"):
+                raise rbi.RbiError("timed out")
+            return super().get(url)
+
+    landing = Landing(tmp_path / "rbi")
+    counts = rbi.capture(
+        Flaky(), landing, today=date(2026, 11, 28), first=(2026, 10), log=lambda _: None
+    )
+    assert counts["failed"] == 2 and counts["lists"] == 0 and counts["wss"] == 1
+    again = rbi.capture(
+        FakeRbi(),
+        Landing(landing.root),
+        today=date(2026, 11, 28),
+        first=(2026, 10),
+        log=lambda _: None,
+    )
+    assert again["mpc"] == 1 and again["wss"] == 0 and again["lists"] == 2

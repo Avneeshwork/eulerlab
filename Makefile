@@ -653,11 +653,10 @@ india-macro:
 	@uv run python -m eulerlab.india_macro.quality
 
 # Every month and release not yet held: MoSPI from 2012, RBI from FROM (2012-01).
-# About two hours for MoSPI and one for RBI; safe to stop and run again.
+# Retries every 10 minutes until a pass has no failures (up to 8 passes);
+# safe to stop and run again.
 india-macro-backfill:
-	uv run python -u -m eulerlab.ingest.mospi --backfill
-	uv run python -u -m eulerlab.ingest.rbi --from $(or $(FROM),2012-01)
-	uv run python -u -m eulerlab.ingest.ppac
+	@FROM=$(or $(FROM),2012-01) tools/india_macro_until_complete.sh
 
 india-macro-check:
 	@uv run python -m eulerlab.india_macro.quality
