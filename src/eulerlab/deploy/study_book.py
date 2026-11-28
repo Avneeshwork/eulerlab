@@ -270,6 +270,7 @@ def replay(
     fills: list[dict[str, Any]] = []
     by_day: dict[date, float] = defaultdict(float)
     counted: dict[tuple[date, str], int] = defaultdict(int)
+    revisions: list[dict[str, str]] = []
     taken = sorted(
         (t for t in trades if deployment.start <= t["day"] <= through and t["quantity"] > 0),
         key=lambda t: (t["day"], t["symbol"], t["minute"]),
@@ -280,6 +281,14 @@ def replay(
         counted[(day, symbol)] += 1
         opening = Side.BUY if trade["direction"] > 0 else Side.SELL
         closing = Side.SELL if opening is Side.BUY else Side.BUY
+        first = client_order_id(deployment.strategy_id, day, symbol, 2 * k)
+        if oms.state(first) is None and traded_through is not None and day <= traded_through:
+            # Revised data put a new trade on a day already traded. It is not
+            # sent and the book keeps going (operator, 2026-11-28: "keep going
+            # in paper"); every replay skips it the same way, so book and
+            # broker still agree.
+            revisions.append(intraday_book.revision(day, symbol))
+            continue
         for seq, side, price in (
             (2 * k, opening, trade["entry"]),
             (2 * k + 1, closing, trade["exit"]),
@@ -340,6 +349,7 @@ def replay(
         "fills": fills,
         "sent": sent,
         "held": oms.adapter.positions(),
+        "revisions": revisions,
     }
 
 
@@ -427,6 +437,7 @@ def run(
         store.write_state(deployment, state)
         return state
     store.write_fills(deployment, book["fills"])
+    intraday_book.note_revisions(state, book.get("revisions", []))
     state.update(
         status="ok",
         reason="",

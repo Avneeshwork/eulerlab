@@ -1453,6 +1453,15 @@ price, here 5 bps worse (A-048), with Indian costs and 1% of equity kept in
 cash for them. Money is marked at raw closes, so a replay cannot re-size a day
 already traded; a split on a held name reads as a loss until S-038 is fixed.
 
+**Revised data on a day already traded** (ADR-221). A replay that now wants an
+order on a day the journal has already traded through does not send it: the
+order is refused (`ForwardExecutor`, a `Rejection`) and recorded in the
+state's `revisions`, with a warning, and the book keeps going. Study and
+intraday books skip the whole revised trade the same way. Every replay refuses
+it again, so book and broker stay equal. A daily book still halts when the
+revision also removes what it already bought, since then its holdings would
+not match the replay ("book and broker disagree ... after revised data").
+
 **Capital fit.** Before sizing, `fit_to_capital` (ADR-120) ranks the
 strategy's names (weight, then the strategy's own order; the strategy's order
 alone when it sets `ranked_by_order`, as Clenow's does because its weights are
@@ -2993,8 +3002,20 @@ It also says whether the research is alive (ADR-217, issue #160):
 | `autopilot_rows` | the autopilot has run but wrote no experiment row in the last 26 h |
 | `experiments_today` | after 21:00 IST, no experiment row today, once anything has ever run |
 | `agent <name>` | the agent's last `ok` run is older than its `expect` hours in `config/agents/watchdog.yaml` (+48 h at the weekend for weekday-only agents) |
+| `paper_books` | an active paper book's last run waited on a failure ("the study did not run", an error), not a warm-up (ADR-221) |
+| `live_shadow` | live-price paper tried sessions in the last 7 days and measured none |
+| `models` | the last autopilot night got no model to answer (no Anthropic credit, Groq unreachable) |
 
 An agent, or the autopilot, with no run recorded at all is not red yet, as with a job.
+
+`make preopen-check` (`health --preopen`) adds what a trading morning needs and
+reaches the network for it: B2 answers, a live quote (Kite, else Angel), the
+price panel holds the last close, the next session's live-price plan is
+written, and the main kill switch is clear. It sends nothing.
+
+Every launchd job runs as `caffeinate -i -s /bin/zsh -lc <command>`: the Mac
+sleeps after a minute idle, and jobs that ran in dark wakes lost the network
+mid-run (HISTORY 2026-11-28).
 
 **The dead-man switch** (`oms/deadman.py`) closes the gap that the live book's
 clock (`deploy/live_money.Clock`) was a thread inside the API process with

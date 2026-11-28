@@ -104,6 +104,26 @@ def first_session(created: date, end: date) -> date:
 Scan = Callable[..., Any]
 
 
+def revision(day: date, symbol: str) -> dict[str, str]:
+    """A trade revised data put on a day already traded: recorded, never sent."""
+    return {
+        "day": day.isoformat(),
+        "symbol": symbol,
+        "note": "revised data added this trade after the day was traded; not sent",
+    }
+
+
+def note_revisions(state: dict[str, Any], revisions: list[dict[str, str]]) -> None:
+    """Keep the revisions on the state and say so in one warning line."""
+    state["revisions"] = revisions
+    if revisions:
+        days = sorted({r["day"] for r in revisions})
+        state.setdefault("warnings", []).append(
+            f"{len(revisions)} trade(s) appeared on day(s) already traded ({', '.join(days[:5])}) "
+            f"after the data was revised; not sent, the book keeps going"
+        )
+
+
 def replay(
     deployment: Deployment,
     oms: Any,
@@ -158,6 +178,7 @@ def replay(
             sent += 1
         return coid, oms.adapter.query(coid)
 
+    revisions: list[dict[str, str]] = []
     entered = [(t.entry_ts, t) for t in scanned.trades if t.entry_ts is not None]
     for entry_ts, trade in sorted(entered, key=lambda pair: pair[0]):
         day = entry_ts.date()
@@ -166,6 +187,13 @@ def replay(
         legs = [(Side.BUY, trade.plan.shares, trade.entry_price)]
         legs += [(Side.SELL, leg.shares, leg.price) for leg in trade.exits]
         cash = 0.0
+        first = client_order_id(deployment.strategy_id, day, symbol, 0)
+        if oms.state(first) is None and traded_through is not None and day <= traded_through:
+            # Revised minute history put a new trade on a day already traded:
+            # not sent, and the book keeps going (operator, 2026-11-28). Every
+            # replay skips it the same way, so book and broker still agree.
+            revisions.append(revision(day, symbol))
+            continue
         for seq, (side, quantity, price) in enumerate(legs):
             if quantity <= 0:
                 continue
@@ -209,6 +237,7 @@ def replay(
         "sent": sent,
         "rejections": dict(scanned.rejections),
         "held": oms.adapter.positions(),
+        "revisions": revisions,
     }
 
 
@@ -292,6 +321,7 @@ def run(deployment: Deployment) -> dict[str, Any]:
         store.write_state(deployment, state)
         return state
     store.write_fills(deployment, book["fills"])
+    note_revisions(state, book.get("revisions", []))
     state.update(
         status="ok",
         reason="",

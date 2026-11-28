@@ -2,7 +2,7 @@
 empty :=
 space := $(empty) $(empty)
 
-.PHONY: fundamental-live-fetch fundamental-live-build fundamental-live-api factors-weekly legacy-isin angel-history angel-rescale angel-backfill-supervise topdown-screen angel-readonly angel-proof agents-autopilot live-shadow-plan live-shadow-open live-shadow-close live-shadow-evening live-shadow-summary readiness lessons-seed lessons feedback guardian agents-resume rule-engine-check ladder oncall fund-report agent-evals agent-evals-trend agents-evolve fast-eval-bench llm-probe full-history nse-reports-intraday option-iv stock-fo minute-six news-intraday tug-of-war option-signals cash-volume cash-events in-play-variants cash-five move-cost-map minute-scalps results-gap-fade expiry-straddle fundamentals-annual screener-models screener stock-research stock-research-fit data-merge-back agents-watchdog kite-readonly strategy-map board-meetings holidays handbook knowledge-keeper metrics-normals metrics-accept nse-reports market-reports index-minute depth-record depth-day upload-verified help install verify daily daily-run india-live feed coverage test lint fmt types docs-check state acceptance montecarlo tweezer-report india-papers github-daily evidence-daily events-daily tune-sharpe-momentum paper-daily nifty-options options-strategies intraday-papers india-intraday stock-intraday stock-intraday-candidates company-github-intraday github-followup-intraday github-momentum-pullback-intraday inside-bar-intraday github-keltner-intraday github-donchian-intraday github-pivot-intraday github-engulfing-intraday github-momentum-burst-intraday github-rsi2-intraday india-five-intraday nse-earnings-announcements gold-stock-intraday-screen gold-stock-intraday-optimize cost-aware-ml-intraday mcx-gold-minute mcx-gold-backtest angel-mcx-gold-minute library-sync upload-tree fundamentals-update fundamentals-run gap-forecast gap-signal telegram-bot ingest-nse-daily market-history rebuild-ohlc session-studies chaos paper api ui ui-fast web-check results-pull results-dedupe workbench attribution kill-status kill-stop reconcile-book mcx-instruments mcx-index-minute data-quality agent agents agent-brief agents-preopen agents-close agents-weekly agents-ideas agents-work agents-backup agents-restore papers-duplicates agents-capabilities agent-fix-apply relock relock-moved quantpedia-sync agent-eval fii-dii fii-dii-history microstructure-five microstructure-five-futures microstructure-five-b2 fyers-auth fyers-expired-fo db-migrate db-import db-export db-restore account scorecard agenda reprice realistic-sharpe combine forward-shadow forward-haircut agent-replay agent-research robust-battery reproduce reproduce-check agents-halt-watch replication-queue
+.PHONY: option-chain preopen-check fundamental-live-fetch fundamental-live-build fundamental-live-api factors-weekly legacy-isin angel-history angel-rescale angel-backfill-supervise topdown-screen angel-readonly angel-proof agents-autopilot live-shadow-plan live-shadow-open live-shadow-close live-shadow-evening live-shadow-summary readiness lessons-seed lessons feedback guardian agents-resume rule-engine-check ladder oncall fund-report agent-evals agent-evals-trend agents-evolve fast-eval-bench llm-probe full-history nse-reports-intraday option-iv stock-fo minute-six news-intraday tug-of-war option-signals cash-volume cash-events in-play-variants cash-five move-cost-map minute-scalps results-gap-fade expiry-straddle fundamentals-annual screener-models screener stock-research stock-research-fit data-merge-back agents-watchdog kite-readonly strategy-map board-meetings holidays handbook knowledge-keeper metrics-normals metrics-accept nse-reports market-reports index-minute depth-record depth-day upload-verified help install verify daily daily-run india-live feed coverage test lint fmt types docs-check state acceptance montecarlo tweezer-report india-papers github-daily evidence-daily events-daily tune-sharpe-momentum paper-daily nifty-options options-strategies intraday-papers india-intraday stock-intraday stock-intraday-candidates company-github-intraday github-followup-intraday github-momentum-pullback-intraday inside-bar-intraday github-keltner-intraday github-donchian-intraday github-pivot-intraday github-engulfing-intraday github-momentum-burst-intraday github-rsi2-intraday india-five-intraday nse-earnings-announcements gold-stock-intraday-screen gold-stock-intraday-optimize cost-aware-ml-intraday mcx-gold-minute mcx-gold-backtest angel-mcx-gold-minute library-sync upload-tree fundamentals-update fundamentals-run gap-forecast gap-signal telegram-bot ingest-nse-daily market-history rebuild-ohlc session-studies chaos paper api ui ui-fast web-check results-pull results-dedupe workbench attribution kill-status kill-stop reconcile-book mcx-instruments mcx-index-minute data-quality agent agents agent-brief agents-preopen agents-close agents-weekly agents-ideas agents-work agents-backup agents-restore papers-duplicates agents-capabilities agent-fix-apply relock relock-moved quantpedia-sync agent-eval fii-dii fii-dii-history microstructure-five microstructure-five-futures microstructure-five-b2 fyers-auth fyers-expired-fo db-migrate db-import db-export db-restore account scorecard agenda reprice realistic-sharpe combine forward-shadow forward-haircut agent-replay agent-research robust-battery reproduce reproduce-check agents-halt-watch replication-queue
 
 help:
 	@echo "EulerLab — targets"
@@ -800,6 +800,11 @@ deadman:
 health:
 	@uv run python -m eulerlab.health
 
+# Before a trading session: health plus B2, a live quote, the price panel,
+# the next session's live-price plan and the kill switch. Sends nothing.
+preopen-check:
+	@uv run python -m eulerlab.health --preopen
+
 # The autonomy scorecard (ADR-173): spend, search, gate use and paper books,
 # from stored records only. Runs no test and asks no model.
 scorecard:
@@ -1147,6 +1152,11 @@ index-minute:
 # 15:31 IST. depth-day records, then uploads and deletes after verification.
 depth-record:
 	@$(MAKE) --no-print-directory kite-fresh && uv run python -m eulerlab.ingest.depth_recorder $(if $(RUN_SECONDS),--seconds $(RUN_SECONDS),)
+
+# NSE option-chain snapshot (bids and asks exist only in market hours).
+# Scheduled at 10:05, 12:05, 14:05, 15:05 IST; exits at once outside a session.
+option-chain:
+	@uv run python -m eulerlab.ingest.nse_chain --market-hours
 
 depth-day:
 	-@$(MAKE) --no-print-directory depth-record

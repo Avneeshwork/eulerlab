@@ -210,6 +210,110 @@ class PriceModel:
         }
 
 
+# --- the 09:20 check on a survivor (2026-11-28) ----------------------------------------------
+
+# ASSUMPTION: A-163 — 400 recent trades, positive and at least half the official net at 09:20.
+MINUTE_CHECK_FROM = date(2018, 11, 1)
+"""First day of rescaled minute history (research 193, ADR-185)."""
+MINUTE_CHECK_TRADES = 400
+"""The most recent trades priced on minute bars: enough to see an auction-only
+edge (H-0202's 19 bps went to 8 at 09:20, research 184) without reading every
+stock's whole minute history."""
+MINUTE_CHECK_MIN = 60
+"""Fewer priced trades than this says nothing either way."""
+
+
+class DayReference:
+    """Open and close VWAPs read one (symbol, day) at a time: only that day's chunk."""
+
+    def __init__(self, fetch: Callable[..., Sequence[Any]] | None = None) -> None:
+        if fetch is None:
+            from eulerlab.intraday import store
+
+            def fetch(symbol: str, day: date) -> Sequence[Any]:
+                return store.fetch(symbol, start=day, end=day, history=True)
+
+        self._fetch = fetch
+        self._seen: dict[tuple[str, date], list[Any]] = {}
+        self.missing = 0
+
+    def __call__(self, symbol: str, day: date, at: At) -> float | None:
+        key = (symbol, day)
+        if key not in self._seen:
+            try:
+                self._seen[key] = list(self._fetch(symbol, day))
+            except Exception:  # no minute bars: counted, and the trade is left out
+                self._seen[key] = []
+        found = self._seen[key]
+        if not found:
+            self.missing += 1
+        return minute_vwap(found, at)
+
+
+def minute_fill_check(
+    data: Any,
+    spec: Any,
+    *,
+    reference: Callable[[str, date, At], float | None] | None = None,
+    trades: int = MINUTE_CHECK_TRADES,
+) -> dict[str, Any]:
+    """Does an intraday rule keep its edge when it buys at 09:15-09:20, not the auction?
+
+    The screen fills at the official open. HISTORY #95 found official-open gap
+    rules do not survive a 09:25 fill, and research 202 to 208 flagged
+    open-to-close rules at net Sharpe 2.5 that no order could have got. This
+    prices the rule's latest `trades` trades (from 2018-11, where minute bars
+    exist) twice, at the official prints and at the minute VWAPs with spread
+    and impact, keeping only trades with minute bars on their day. It passes
+    when the modelled net is positive and at least half the official net.
+    A swing rule is not checked here: one delivery fill a side is a smaller
+    share of a 5- to 20-day hold.
+    """
+    from eulerlab.intraday import rule_engine
+    from eulerlab.strategies.studies import daily_more as dm
+
+    if getattr(spec, "kind", "") != "intraday":
+        return {"checked": False, "passed": True, "why": "swing rule: not checked"}
+    events = [e for e in rule_engine.Engine(data).events(spec) if e[0] >= MINUTE_CHECK_FROM]
+    if not events:
+        return {"checked": False, "passed": True, "why": "no trades since 2018-11"}
+    plain = dm.day_book(data, events)
+    recent = {(t.symbol, t.day) for t in sorted(plain, key=lambda t: t.day)[-trades:]}
+    plain = [t for t in plain if (t.symbol, t.day) in recent]
+    ref = reference or DayReference()
+    model = PriceModel(data, reference=ref)
+    priced = dm.day_book(data, [e for e in events if (e[1], e[0]) in recent], model)
+
+    def has_minutes(t: Any) -> bool:
+        return ref(t.symbol, t.day, "open") is not None
+
+    kept = {(t.symbol, t.day) for t in priced if has_minutes(t)}
+
+    def net(found: Sequence[Any]) -> float | None:
+        bps = [(t.gross - t.costs) / t.notional * 1e4 for t in found if (t.symbol, t.day) in kept]
+        return round(statistics.fmean(bps), 2) if bps else None
+
+    official, modelled = net(plain), net(priced)
+    count = len(kept)
+    if count < MINUTE_CHECK_MIN or official is None or modelled is None:
+        return {
+            "checked": False,
+            "passed": True,
+            "trades": count,
+            "why": f"{count} trades with minute bars, too few to judge",
+        }
+    passed = modelled > 0 and modelled >= 0.5 * official
+    return {
+        "checked": True,
+        "passed": passed,
+        "trades": count,
+        "net_bps_official": official,
+        "net_bps_0920": modelled,
+        "why": f"{count} recent trades: {official} bps net at the official open, "
+        f"{modelled} bps at the 09:15-09:20 VWAP with spread and impact",
+    }
+
+
 # --- research 176 re-priced -----------------------------------------------------------------
 
 

@@ -650,3 +650,19 @@ Believed (ADR-172): "holds on selection" is a check on data the rule was not fou
 ## 2026-11-16 — swing screens left out the DP charge
 
 Believed (ADR-203, HISTORY #94): the DP charge was added for the 2026-11-15 audit. True: only the portfolio cards' gate runs paid it; every rule-engine screen, evolve and autopilot screen, the engine's swing gate run and the forward shadow priced delivery sells without it (#153). At the screens' ₹1 lakh a position that overstates a swing card by 2.36 bps a position; at the constitution's ₹10,000 positions by 23.6 bps (research 198). Fixed: `Engine.screen` and `validation_run` charge it. Also found: `other_data_screen.delivery_fee` was cached with the switch inside, so a fill priced first in one mode was reused in the other; the DP charge is now added outside the cache. Swing screen figures recorded before 2026-11-16 are 2.36 bps a position too high.
+
+## 2026-11-28 — live-price paper measured one session in fifteen, and nothing said so
+
+Believed (T-4523, ADR-153): the 22:30 evening job writes the next session's live-price plan, so every strategy's "edge survives live-price fills" line fills in from 10 Nov. True: the plan called `nse_earnings_announcements.land` for today, which refuses an unfinished day by design, so it crashed every weekday evening; only Sunday's runs (Saturday skipped as a non-session) left a plan, and one of those two Mondays had no quotes. Measured: 16 Nov only. Fixed: today's answer is peeked into `derived/nse_announcements_today/` and never landed (ADR-221). No number is invalidated; there were no numbers.
+
+## 2026-11-28 — "Nifty options is stale" was the last line, not the last day
+
+Believed: the Nifty options table was two days behind (the data agent's alert every run). True: the table held 25, 26 and 27 Nov; 25 Nov was appended after 27 Nov because its F&O archive was listed late, and coverage read the last line (the same mistake as the 2026-11-15 entry above, in a table that entry did not cover). Coverage now reads the newest day.
+
+## 2026-11-28 — option chain snapshots stopped on 13 Nov because nothing ran them
+
+Believed (HISTORY #2, the chain recorder): `make daily` and the data agent keep the chain snapshots. True: the snapshot is a step of the workbench's Update button only; bids and asks exist only in market hours, the nightly run is after the close, and the data agent re-runs only datasets marked stale, which an "info" row never is. Snapshots exist for the days someone pressed Update in market hours (2, 10 and 13 Nov). Fixed: an `option-chain` job at 10:05, 12:05, 14:05 and 15:05 IST.
+
+## 2026-11-28 — B2 "could not connect" was the Mac asleep
+
+Believed: B2 or the home network failed on and off in the evenings (paper books H-0115, H-0132, H-0146 waiting since 20 to 26 Nov; Groq "could not reach"; the nightly prune failing). True: the Mac sleeps after one minute idle, and `pmset -g log` shows it entering sleep two seconds after each dark wake through the evening; launchd jobs ran inside those wakes and lost the network mid-run. Every job now runs under `caffeinate -i -s` (ADR-221). Paper books that waited on this were not wrong, only late.

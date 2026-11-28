@@ -126,3 +126,34 @@ def test_a_results_row_wins_over_the_outcome_text_on_the_same_day(tmp_path: Path
     )
     rows, _ = ann.derive([path])
     assert len(rows) == 1 and rows[0]["results_row_time"] == "2024-08-05T13:06:00+05:30"
+
+
+def test_an_unfinished_day_is_peeked_not_landed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The evening plan reads today's results without writing the landing tree (2026-11-28)."""
+    landing, peeked = tmp_path / "landing", tmp_path / "peek"
+    today = date(2099, 1, 5)
+
+    class Clock:
+        @staticmethod
+        def now(tz: object = None) -> object:
+            from datetime import datetime as real
+
+            return real(2099, 1, 5, 22, 30, tzinfo=ann.IST)
+
+    monkeypatch.setattr(ann, "datetime", Clock)
+    monkeypatch.setattr(ann, "_opener", lambda: None)
+    monkeypatch.setattr(ann, "_download", lambda *_: b"[]")
+    paths = ann.land_or_peek(today, root=landing, peek_root=peeked)
+    assert [p.parent for p in paths] == [peeked]
+    assert not landing.exists()
+    assert ann.derive(paths) == ([], [])
+
+
+def test_a_failed_peek_skips_the_day(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def down() -> None:
+        raise OSError("nse unreachable")
+
+    monkeypatch.setattr(ann, "_opener", down)
+    assert ann.land_or_peek(date(2099, 1, 5), root=tmp_path, peek_root=tmp_path / "p") == []

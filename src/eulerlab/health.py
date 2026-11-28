@@ -17,6 +17,14 @@ where it should be:
   watchdog's `expect` hours; the autopilot's experiment rows against 26 h; the
   experiment store's rows today against 21:00 IST. Something that has never
   run is not red yet, as with a job; once it has, silence past its deadline is.
+- **paper books** (2026-11-28): an active book whose last run failed (a study
+  that did not run, not a warm-up) is red. H-0146 sat "waiting" on a B2 error
+  for a week and nothing said so;
+- **live-price sessions** (2026-11-28): sessions with both sweeps and a
+  reconcile in the last 7 days. None in a week when the jobs are loaded is red:
+  one session in fifteen was measured before the evening plan was fixed;
+- **models** (2026-11-28): whether the last autopilot night got any model to
+  answer. "No model answered" is red: the autopilot then writes fixed rules.
 
 `summary()` is what `GET /api/health` returns under `ops`; `main()` prints it
 and exits 1 when anything is red, so a cron line or a container health check
@@ -52,7 +60,14 @@ PARTS = (
     "agents_halt",
     "autopilot_rows",
     "experiments_today",
+    "paper_books",
+    "live_shadow",
+    "models",
 )
+LIVE_SHADOW_DAYS = 7
+# ASSUMPTION: A-164 — these words in a waiting book's reason mean its run failed.
+FAILED_RUN = ("the study did not run", "Error", "error:")
+"""A waiting book's reason that names a failure, not a warm-up."""
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -138,6 +153,9 @@ def summary(now: datetime | None = None) -> dict[str, Any]:
     parts["autopilot_rows"] = pilot
     parts["experiments_today"] = store
     parts["agent_runs"] = _agent_runs(agents_root, now)
+    parts["paper_books"] = paper_books()
+    parts["live_shadow"] = live_shadow(now)
+    parts["models"] = models(agents_root)
     red = [k for k in PARTS if parts[k]["status"] == "bad"]
     red += [f"job {j['job']}" for j in jobs if j["status"] == "bad"]
     red += [f"agent {a['agent']}" for a in parts["agent_runs"] if a["status"] == "bad"]
@@ -222,6 +240,69 @@ def _experiments(root: Path, now: datetime) -> tuple[dict[str, Any], dict[str, A
     return pilot, store
 
 
+def paper_books(root: Path | None = None) -> dict[str, Any]:
+    """Active paper books by last-run status; a run that failed is red."""
+    from eulerlab.deploy import deployments as store
+
+    # Read at call time, so EULERLAB_DATA_DIR set after import is honoured.
+    folder = root or (data_path("deployments") if store.root() == store.ROOT else store.root())
+    counts: dict[str, int] = {}
+    failed: list[str] = []
+    for path in sorted(folder.glob("paper-*/deployment.json")):
+        deployment = _read(path)
+        if deployment.get("status") != "active":
+            continue
+        state = _read(path.parent / "state.json")
+        status = str(state.get("status") or "not run")
+        counts[status] = counts.get(status, 0) + 1
+        reason = str(state.get("reason") or "")
+        if status == "waiting" and any(word in reason for word in FAILED_RUN):
+            failed.append(f"{deployment.get('strategy_id')}: {reason[:80]}")
+    tally = ", ".join(f"{n} {k}" for k, n in sorted(counts.items())) or "none active"
+    if failed:
+        return {"status": "bad", "why": f"{len(failed)} failed last run ({tally}); {failed[0]}"}
+    return {"status": "ok", "why": tally}
+
+
+def live_shadow(now: datetime, root: Path | None = None) -> dict[str, Any]:
+    """Live-price sessions measured in the last week (both sweeps and the reconcile)."""
+    folder = root or data_path("live_shadow")
+    since = (now - timedelta(days=LIVE_SHADOW_DAYS)).date().isoformat()
+    tried = ok = 0
+    for path in sorted(folder.glob("20*/result.json")):
+        if path.parent.name < since:
+            continue
+        tried += 1
+        ok += _read(path).get("status") == "ok"
+    if not folder.exists() or not any(folder.glob("20*")):
+        return {"status": "ok", "why": "never run"}
+    status = "bad" if tried and not ok else "ok"
+    return {
+        "status": status,
+        "why": f"{ok} of {tried} sessions measured in {LIVE_SHADOW_DAYS} days",
+    }
+
+
+def models(root: Path) -> dict[str, Any]:
+    """Did the last autopilot night get a model to answer?"""
+    from eulerlab.agents.runtime import outputs
+
+    last = outputs("autopilot", root, limit=1)
+    if not last:
+        return {"status": "ok", "why": "no autopilot run recorded yet"}
+    notes = " ".join(str(n) for n in getattr(last[0], "notes", []) or [])
+    if "no model answered" in notes:
+        reasons = []
+        if "credit" in notes:
+            reasons.append("Anthropic: no credit left")
+        if "Groq" in notes:
+            reasons.append("Groq: did not answer")
+        why = "; ".join(reasons) or "every provider refused"
+        return {"status": "bad", "why": f"none answered on {last[0].started[:10]} ({why})"}
+    fallback = " after a fallback" if "failed" in notes else ""
+    return {"status": "ok", "why": f"a model answered on {last[0].started[:10]}{fallback}"}
+
+
 class _NoTrip(KillSwitch):
     """A read of the dead-man rule must not trip anything; the watcher does that."""
 
@@ -243,12 +324,95 @@ def render(body: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def preopen(now: datetime | None = None) -> list[dict[str, Any]]:
+    """Before a session: the checks that need the network (`make preopen-check`).
+
+    `summary()` reads files only, so it is safe for a container health check.
+    These reach B2, the brokers' quotes and the price panel, and say what a
+    trading morning needs: the bucket, a live quote, yesterday's close in the
+    panel, a live-price plan for the next session, and the switch clear.
+    """
+    from datetime import date
+
+    from eulerlab.deploy import autoupdate, runner
+    from eulerlab.deploy import live_shadow as ls
+    from eulerlab.ingest import holidays
+
+    now = now or scheduler.now_ist()
+    rows: list[dict[str, Any]] = []
+
+    def check(name: str, probe: Any) -> None:
+        try:
+            ok, why = probe()
+        except Exception as exc:  # a check that cannot run is a failed check
+            ok, why = False, f"{type(exc).__name__}: {str(exc)[:160]}"
+        rows.append({"check": name, "status": "ok" if ok else "bad", "why": why})
+
+    def bucket() -> tuple[bool, str]:
+        from eulerlab.ingest import landing_reader
+
+        store, prefix = landing_reader._store_and_prefix()
+        sizes = store.list_sizes(f"{prefix}cm/2026/")  # type: ignore[attr-defined]
+        return bool(sizes), f"B2 answered ({len(sizes)} files under cm/2026)"
+
+    def quote() -> tuple[bool, str]:
+        got = ls._any_quotes(["NIFTYBEES"])
+        row = got.get("NIFTYBEES") or {}
+        price = row.get("last_price") or row.get("ltp")
+        return bool(price), f"NIFTYBEES {price} from {ls._source(got)}"
+
+    def panel() -> tuple[bool, str]:
+        last = autoupdate.panel_day()
+        stale = runner.freshness(date.fromisoformat(last)) if last else "panel is empty"
+        return not stale, stale or f"price panel through {last}"
+
+    def plan() -> tuple[bool, str]:
+        today = now.astimezone(scheduler.IST).date()
+        closed = holidays.load_holidays(holidays.REFERENCE)
+        session = today if holidays.is_session(today, closed) and now.hour < 9 else None
+        session = session or ls.next_session(today, closed)
+        path = data_path("live_shadow") / session.isoformat() / "plan.json"
+        return (
+            path.exists(),
+            f"live-price plan for {session}: {'written' if path.exists() else 'missing, run make live-shadow-plan'}",
+        )
+
+    def switch() -> tuple[bool, str]:
+        main_switch = KillSwitch(
+            data_path("oms/KILL_SWITCH"), data_path("oms/killswitch_log.jsonl")
+        )
+        return not main_switch.is_tripped(), main_switch.reason() or "kill switch clear"
+
+    for name, probe in (
+        ("b2", bucket),
+        ("quotes", quote),
+        ("price panel", panel),
+        ("live-price plan", plan),
+        ("kill switch", switch),
+    ):
+        check(name, probe)
+    return rows
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--preopen", action="store_true", help="also check B2, quotes, panel and plan"
+    )
     args = parser.parse_args(argv)
     body = summary()
-    print(json.dumps(body, indent=2, default=str) if args.json else render(body))
+    if args.preopen:
+        body["preopen"] = preopen()
+        bad = [f"preopen {r['check']}" for r in body["preopen"] if r["status"] == "bad"]
+        body["red"] += bad
+        body["ok"] = body["ok"] and not bad
+    if args.json:
+        print(json.dumps(body, indent=2, default=str))
+    else:
+        print(render(body))
+        for row in body.get("preopen", []):
+            print(f"  preopen {row['check']:<16} {row['status']:<4} {row['why']}")
     return 0 if body["ok"] else 1
 
 

@@ -343,6 +343,8 @@ def result_line(screen: dict[str, Any], gate: dict[str, Any] | None, day: date) 
         text += "Not gated (bias check)."
     elif failed:
         text += "Not gated (robustness battery)."
+    elif not (screen.get("minute_fills") or {}).get("passed", True):
+        text += f"Not gated (09:20 fills: {screen['minute_fills']['why']})."
     elif gate is None:
         text += "Clean survivor; waiting for the week's gate allowance."
     else:
@@ -582,6 +584,23 @@ def pipeline(
     for h in stopped:
         ctx.notes.append(f"{h} failed the robustness battery; not gated")
     survivors = [h for h in survivors if h not in stopped]
+
+    def minute_fills(hypothesis: str) -> dict[str, Any]:
+        """Intraday survivors priced at 09:15-09:20 on minute bars (2026-11-28, HISTORY #95)."""
+        from eulerlab.intraday import fill_price
+
+        return fill_price.minute_fill_check(engine().data, rule_engine.card_spec(hypothesis))
+
+    for h in survivors:
+        if f"fills:{h}" not in job.done:
+            ctx.step(f"Pricing {h}'s recent trades at 09:15-09:20 on minute bars")
+        screens[h]["minute_fills"] = job.do(f"fills:{h}", partial(minute_fills, h))
+    auction = [h for h in survivors if not screens[h]["minute_fills"]["passed"]]
+    for h in auction:
+        ctx.notes.append(
+            f"{h} loses its edge at 09:20 fills ({screens[h]['minute_fills']['why']}); not gated"
+        )
+    survivors = [h for h in survivors if h not in auction]
 
     allowance = min(
         int(ctx.options.get("gate_entries_per_week", DEFAULT_ENTRIES_PER_WEEK)),

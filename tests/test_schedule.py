@@ -25,7 +25,14 @@ def _job(name: str) -> dict[str, object]:
 def test_the_daily_job_is_what_it_was() -> None:
     job = _job("daily")
     assert job["Label"] == "com.eulerlab.daily"
-    assert job["ProgramArguments"] == ["/bin/zsh", "-lc", "/repo/tools/daily_guard.sh"]
+    assert job["ProgramArguments"] == [
+        "/usr/bin/caffeinate",
+        "-i",
+        "-s",
+        "/bin/zsh",
+        "-lc",
+        "/repo/tools/daily_guard.sh",
+    ]
     assert job["StartCalendarInterval"] == {"Hour": 19, "Minute": 30}
     assert job["RunAtLoad"] is False
 
@@ -35,6 +42,9 @@ def test_the_gap_signal_runs_at_1520_on_weekdays_only() -> None:
     assert job["Label"] == "com.eulerlab.gapsignal"
     # The `&&` survives the XML: launchd gets the command as written.
     assert job["ProgramArguments"] == [
+        "/usr/bin/caffeinate",
+        "-i",
+        "-s",
         "/bin/zsh",
         "-lc",
         "cd /repo && make gap-signal SCHEDULED=1",
@@ -49,7 +59,14 @@ def test_the_gap_signal_runs_at_1520_on_weekdays_only() -> None:
 def test_fundamentals_runs_on_sunday_morning_and_not_from_the_nightly_job() -> None:
     job = _job("fundamentals")
     assert job["Label"] == "com.eulerlab.fundamentals"
-    assert job["ProgramArguments"] == ["/bin/zsh", "-lc", "cd /repo && make fundamentals-update"]
+    assert job["ProgramArguments"] == [
+        "/usr/bin/caffeinate",
+        "-i",
+        "-s",
+        "/bin/zsh",
+        "-lc",
+        "cd /repo && make fundamentals-update",
+    ]
     assert job["StartCalendarInterval"] == [{"Weekday": 7, "Hour": 10, "Minute": 0}]
     assert job["RunAtLoad"] is False
     makefile = Path("Makefile").read_text(encoding="utf-8")

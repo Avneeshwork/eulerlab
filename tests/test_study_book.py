@@ -62,16 +62,21 @@ def test_long_and_short_legs_go_through_the_oms(deployment: store.Deployment) ->
     assert out["equity"] == pytest.approx(200_000.0 + 10 + 10 - out["costs"], abs=0.01)
 
 
-def test_a_new_trade_on_a_day_already_traded_halts(deployment: store.Deployment) -> None:
+def test_a_new_trade_on_a_day_already_traded_is_recorded_not_sent(
+    deployment: store.Deployment,
+) -> None:
+    """Operator, 2026-11-28: revised data no longer halts a paper book."""
     out = study_book.replay(
         deployment,
         make_oms(deployment),
-        trades=[_trade(DAYS[0], "TCS", 1, 100.0, 101.0)],
+        trades=[_trade(DAYS[0], "TCS", 1, 100.0, 101.0), _trade(DAYS[-1], "INFY", 1, 50.0, 51.0)],
         sessions=DAYS,
         through=DAYS[-1],
-        traded_through=DAYS[1],
+        traded_through=DAYS[0],
     )
-    assert "minute history changed" in out["halt"]
+    assert "halt" not in out
+    assert [r["symbol"] for r in out["revisions"]] == ["TCS"]
+    assert out["sent"] == 2 and [f["symbol"] for f in out["fills"]] == ["INFY", "INFY"]
 
 
 def test_normalise_reads_side_or_direction_and_derives_quantity() -> None:

@@ -128,6 +128,45 @@ def land(start: date, end: date, *, root: Path = LANDING) -> list[Path]:
     return paths
 
 
+PEEK = data_path("derived/nse_announcements_today")
+"""Answers for a day that has not finished. Derived, not landing: overwritten on
+every peek, because the day's answer is still growing (HISTORY 2026-11-28)."""
+
+
+def peek(day: date, *, root: Path = PEEK) -> Path:
+    """Today's answer so far, fetched every call and kept outside the landing tree.
+
+    `land` refuses a window that has not finished, so an immutable file is never
+    rewritten. The evening live-price plan (22:30 IST) still needs this
+    afternoon's results; until 2026-11-28 it called `land` for today and
+    crashed every weekday, which is why live-price paper measured one session
+    in fifteen. A peek is read now and replaced tomorrow by the landed file.
+    """
+    root.mkdir(parents=True, exist_ok=True)
+    path = landing_path(day, day, root)
+    payload = _download(_opener(), day, day)
+    json.loads(payload)  # refuse to keep something that is not JSON
+    partial = path.with_suffix(".partial")
+    partial.write_bytes(payload)
+    partial.replace(path)
+    return path
+
+
+def land_or_peek(day: date, *, root: Path = LANDING, peek_root: Path = PEEK) -> list[Path]:
+    """One day's answer: landed when the day has finished, peeked when it has not.
+
+    A failed peek is reported and skipped: the plan then misses this
+    afternoon's results, which under-trades; crashing would lose the session.
+    """
+    if day < datetime.now(IST).date():
+        return land(day, day, root=root)
+    try:
+        return [peek(day, root=peek_root)]
+    except (OSError, ValueError) as exc:  # URLError is an OSError
+        print(f"warning: no announcements for {day} yet ({type(exc).__name__}: {exc})"[:300])
+        return []
+
+
 def derive(paths: list[Path]) -> tuple[list[dict[str, Any]], list[str]]:
     """Result filings from landed answers, oldest first; and warnings about the answers."""
     warnings = []
