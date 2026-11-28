@@ -114,3 +114,9 @@ def load(path: Path | None = None) -> dict[str, Tag]:
         return {}
     raw = json.loads(p.read_text(encoding="utf-8"))
     return {isin: Tag(**v) for isin, v in raw.items()}
+
+
+def by_symbol(isins: Mapping[str, str], tags: Mapping[str, Tag] | None = None) -> dict[str, str]:
+    """Each symbol's sector, joined on its ISIN (`load` is keyed by ISIN, not ticker)."""
+    found = load() if tags is None else tags
+    return {s: found[i].sector for s, i in isins.items() if i in found and found[i].sector}

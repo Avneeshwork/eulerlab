@@ -75,7 +75,10 @@ def _lines(book: Mapping[str, Any]) -> str:
     rows = [
         f"{i['side']} {i['symbol']}: {i['forecast_bps']:+.1f} bps "
         f"(cost {book['cost_band_bps']:.1f}); "
-        + ", ".join(f"{k} {v:+.1f}" for k, v in list(i["families_bps"].items())[:3])
+        + ", ".join(
+            f"{k} {v:+.1f}"
+            for k, v in sorted(i["families_bps"].items(), key=lambda kv: -abs(kv[1]))[:3]
+        )
         for i in book["ideas"][:10]
     ]
     bt = (book.get("model") or {}).get("backtest") or {}

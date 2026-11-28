@@ -3067,6 +3067,7 @@ export interface StockResearchBook {
   cost_band_bps: number;
   universe: number;
   ideas: StockIdea[];
+  realistic?: { window: string; with_minute_bars: number; sharpe_official: number | null; sharpe_0925_1510: number | null; sharpe_executable: number | null; net_bps_each_executable: number } | null;
   model: {
     fingerprint: string;
     experiment: string;

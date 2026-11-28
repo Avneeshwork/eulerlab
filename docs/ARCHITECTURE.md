@@ -4604,5 +4604,10 @@ ideas, mean net and excess bps and hit rate per book.
 ideas from that idea's evidence only; `grounding.check` drops a note with a
 number the evidence does not hold. Notes never change a rank.
 
+**At fills an order gets.** `logs/stock-research-2026-11-28/reprice.py` re-prices the
+intraday book's trades at the 09:25 and 15:10 bars with spread and impact; its result,
+copied to `data/derived/stock_research/realistic_intraday.json`, is attached to the
+book and shown beside the screen.
+
 **Where it shows.** `GET /api/stock-research`; the Screener page's "Research
 agent ideas" panel (swing and intraday tabs, forward record, backtest).

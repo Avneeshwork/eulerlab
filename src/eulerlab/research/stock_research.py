@@ -124,9 +124,16 @@ def load_model(kind: str, out_dir: Path = OUT_DIR) -> dict[str, Any] | None:
     return got if isinstance(got, dict) else None
 
 
-def _known_experiment(fingerprint: str, rows: Sequence[Mapping[str, Any]]) -> str | None:
+def _known_experiment(
+    fingerprint: str, rows: Sequence[Mapping[str, Any]], sharpe: Any = None
+) -> str | None:
+    """The stored row of this same screen: same fingerprint and, when given, the same net
+    Sharpe. The same rule on changed data (a fixed sector table) is a new evaluation."""
     for row in rows:
-        if row.get("fingerprint") == fingerprint:
+        if row.get("fingerprint") != fingerprint:
+            continue
+        stored = (row.get("metrics") or {}).get("net_sharpe")
+        if sharpe is None or stored is None or stored == sharpe:
             return str(row.get("id") or row.get("experiment") or fingerprint)
     return None
 
@@ -158,7 +165,7 @@ def fit(
     rule: combine.Combined = found["rule"]
     fingerprint = rule.fingerprint()
     rows = experiments.rows() if known is None else known
-    experiment = _known_experiment(fingerprint, rows)
+    experiment = _known_experiment(fingerprint, rows, combine.summary(found).get("net_sharpe"))
     if experiment is None:
         experiment = recorder(found, asked_by="stock_research", now=now)
     last = found["months"][-1] if found["months"] else {}
@@ -323,7 +330,7 @@ def _sectors() -> dict[str, str]:
     from eulerlab.fundamentals import sectors
 
     try:
-        return {s: tag.sector for s, tag in sectors.load().items()}
+        return sectors.by_symbol(_isins())
     except (OSError, ValueError):
         return {}
 
@@ -340,6 +347,7 @@ def market(day: date) -> dict[str, Any]:
         out["valuation"] = mc.valuation(series)
     except (OSError, ValueError):
         out["indices"] = {"available": False}
+    out["india_macro"] = india_macro(day)
     flows = [r for r in fii_dii_cash.rows() if str(r.get("day")) <= day.isoformat()][-5:]
     out["flows_5d"] = {
         "days": [str(r["day"]) for r in flows],
@@ -349,10 +357,35 @@ def market(day: date) -> dict[str, Any]:
     return out
 
 
+def india_macro(day: date) -> dict[str, Any]:
+    """The India macro series as known before `day`'s next open (T-4736), when that module
+    is installed; context only, since the series start too late to backtest (S-077)."""
+    import importlib
+
+    try:
+        signals = importlib.import_module("eulerlab.india_macro.signals")
+    except ImportError:
+        return {"available": False, "why": "the India macro data is not installed here yet"}
+    try:
+        got = signals.snapshot(as_of=day)
+    except (OSError, ValueError, KeyError) as exc:
+        return {"available": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}
+    return {"available": True, "as_of": day.isoformat(), "signals": got}
+
+
 def _close(store: Any, symbol: str, t: int) -> float | None:
     j = list(store.symbols).index(symbol)
     v = float(store.field("close_price", 1)[t, j])
     return None if math.isnan(v) else v
+
+
+def out_dir_file(name: str, out_dir: Path | None = None) -> dict[str, Any] | None:
+    """A JSON file beside the models (the book re-priced at 09:25 fills, research 209)."""
+    path = (out_dir or OUT_DIR) / name
+    if not path.exists():
+        return None
+    got = json.loads(path.read_text(encoding="utf-8"))
+    return got if isinstance(got, dict) else None
 
 
 def ideas(
@@ -401,8 +434,10 @@ def ideas(
                         "news": (news or {}).get(s),
                     }
                 )
+        realistic = out_dir_file(f"realistic_{kind}.json")
         books[kind] = {
             "kind": kind,
+            "realistic": realistic,
             "hold_sessions": model.get("hold") or 0,
             "for_session_after": as_of.isoformat(),
             "cost_band_bps": band_bps,
@@ -427,7 +462,10 @@ def ideas(
         "books": books,
         "market": extra.get("market") if "market" in extra else market(as_of),
         "note": (
-            "A forecast, not advice and not a gate verdict. Weights were fitted on 2005-2023 "
+            "A forecast, not advice and not a gate verdict. The intraday screen fills at the "
+            "official open and close; re-priced at 09:25 to 15:10 with spread and impact it "
+            "loses money (research 209), so neither book is tradeable as it stands. "
+            "Weights were fitted on 2005-2023 "
             "only and screened once; fundamentals cover surviving companies only (S-077). "
             "Swing ideas are long only; intraday ideas may be cash shorts squared off the same "
             "session. Futures data is a signal; only the cash stock is traded."

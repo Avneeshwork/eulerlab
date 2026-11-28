@@ -16,7 +16,9 @@ Verify: `uv run pytest -q tests/test_stock_research.py tests/test_research_bench
 | T-4706 | Operator: load the agent's 19:00 job once the guardian halt is lifted (T-4596); until then run `make stock-research` by hand | TODO. Operator |
 | T-4707 | Extend `stock_fo_daily.jsonl` every evening so `fut_oi` is live (S-078; with T-4700) | TODO |
 | T-4708 | Fundamentals from fundamental_live's XBRL filings (filing dates, every company) in place of the screener.in snapshot (S-077) | TODO |
-| T-4709 | India macro series with release dates (the macro data thread) as market-wide fields; then regime-conditioned signals | TODO |
+| T-4709 | India macro series with release dates (the macro data thread, T-4736) as market-wide fields; then regime-conditioned signals. The ideas already show `india_macro.signals.snapshot` as context once that branch is merged | TODO |
+| T-4711 | Intraday book re-priced at 09:25 with spread and impact: Sharpe -0.81 (research 209). Re-test with the band raised to cost plus spread and impact, as a new pre-registered screen | TODO |
+| T-4712 | A 20-session swing book (momentum and low volatility carry more IC than costs there) | TODO |
 | T-4710 | After 40 scored nights, read the forward record against the screen; drop a book whose forward net is below zero | TODO |
 
 ## Plumbing for the first trading week (2026-11-28, ADR-221)

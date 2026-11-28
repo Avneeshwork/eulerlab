@@ -364,3 +364,35 @@ def test_the_agent_reports_each_book_and_its_forward_record(
     assert "Forward so far: 40 ideas" in item.body and "net Sharpe 1.1" in item.body
     saved = json.loads((tmp_path / stock_research.IDEAS).read_text())
     assert saved["books"]["swing"]["ideas"][0]["note"]["grounded"]
+
+
+def test_sectors_join_on_isin_not_ticker() -> None:
+    from eulerlab.fundamentals import sectors
+
+    tags = {
+        "INE1": sectors.Tag(symbol="OLDNAME", broad="b", sector="Banks", industry="i", basic="")
+    }
+    assert sectors.by_symbol({"AAA": "INE1", "BBB": "INE2"}, tags) == {"AAA": "Banks"}
+
+
+def test_the_same_rule_with_a_different_result_is_a_new_row() -> None:
+    rows = [{"fingerprint": "f", "id": "old", "metrics": {"net_sharpe": 2.3}}]
+    assert stock_research._known_experiment("f", rows, 2.3) == "old"
+    assert stock_research._known_experiment("f", rows, 1.1) is None
+    assert stock_research._known_experiment("g", rows, 2.3) is None
+
+
+def test_macro_context_is_optional_and_never_fails_the_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib
+
+    real = importlib.import_module
+
+    def missing(name: str, *a: Any) -> Any:
+        if name == "eulerlab.india_macro.signals":
+            raise ImportError(name)
+        return real(name, *a)
+
+    monkeypatch.setattr(importlib, "import_module", missing)
+    assert stock_research.india_macro(date(2026, 11, 27))["available"] is False

@@ -240,7 +240,9 @@ def real_store(engine: rule_engine.Engine) -> Store:
         cache=store_dir() if type(engine.data) is rule_engine.Data else None,
         market={**market_series(engine.data.sessions), "news_impact": impact},
         judged_by={"news_impact": models},
-        sectors={symbol: tag.sector for symbol, tag in sectors.load().items()},
+        # Keyed by ISIN: joined through each symbol's ISIN (HISTORY 2026-11-28; before then
+        # every symbol missed, so `neutralize` gave nothing and no target was sector-neutral).
+        sectors=sectors.by_symbol(pit_fields.symbol_isins()),
     )
 
 

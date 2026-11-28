@@ -29,6 +29,15 @@ function Ideas({ book }: { book: StockResearchBook }) {
           info="The combined book screened once on 2005-2023 only, walk-forward, after Indian costs. A screen, not a gate verdict; the holdout is never read."
         />
         <Stat label="Sharpe at 2x costs" value={num(bt.sharpe_at_2x_costs)} />
+        {book.realistic && (
+          <Stat
+            label="At 09:25 fills"
+            value={num(book.realistic.sharpe_executable)}
+            tone={(book.realistic.sharpe_executable ?? 0) < 0 ? 'down' : ''}
+            sub={`${book.realistic.window}, official ${num(book.realistic.sharpe_official)}`}
+            info="The same trades entered at the 09:25 bar and closed at the 15:10 bar, with the gate's costs plus the spread and impact model (uncalibrated). This is the figure to believe."
+          />
+        )}
         <Stat label="Net per trade" value={`${bps(bt.net_bps_each)} bps`} sub={`${bt.count ?? 0} trades`} />
         <Stat
           label="Cost band"
@@ -66,6 +75,7 @@ function Ideas({ book }: { book: StockResearchBook }) {
                 <td>{bps(i.forecast_bps)} bps</td>
                 <td>
                   {Object.entries(i.families_bps)
+                    .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
                     .slice(0, 3)
                     .map(([k, v]) => `${k} ${bps(v)}`)
                     .join(' · ')}
