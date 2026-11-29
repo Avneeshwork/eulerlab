@@ -268,13 +268,32 @@ def snapshot_all(
     return written, problems
 
 
+def in_session(now: datetime) -> bool:
+    """True from 09:15 to 15:30 IST on an NSE session day (holidays and special sessions known)."""
+    from datetime import time as clock
+    from zoneinfo import ZoneInfo
+
+    from eulerlab.deploy.live_money import is_session
+
+    local = now.astimezone(ZoneInfo("Asia/Kolkata"))
+    return is_session(local.date()) and clock(9, 15) <= local.time() <= clock(15, 30)
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(prog="nse-chain", description=__doc__)
     parser.add_argument("--symbols", nargs="*", default=list(INDEX_SYMBOLS))
     parser.add_argument("--landing", type=Path, default=LANDING)
+    parser.add_argument(
+        "--market-hours",
+        action="store_true",
+        help="exit at once, successfully, outside an NSE session (the scheduled job)",
+    )
     args = parser.parse_args(argv)
+    if args.market_hours and not in_session(datetime.now(UTC)):
+        print("not an NSE session right now: nothing to snapshot")
+        return 0
 
     written, problems = snapshot_all(tuple(args.symbols), directory=args.landing)
     for path in written:

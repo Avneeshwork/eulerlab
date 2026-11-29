@@ -17,6 +17,9 @@ import { Spark } from '@/components/terminal/Spark';
 import { api, headlineSharpe } from '@/lib/api';
 import type { Deployment, DeploymentState, FleetStrategy } from '@/lib/api';
 
+/** The feed steps behind the paper books (`ingest/coverage.PAPER_STEPS`). */
+const PAPER_STEPS = ['NSE end-of-day', 'price panel', 'paper books'];
+
 const rupees = (value: number | undefined) =>
   value === undefined
     ? '—'
@@ -228,6 +231,39 @@ export function PaperDeployments({
         load();
       })
       .catch((error) => setProblem(error instanceof Error ? error.message : String(error)));
+
+  // One button for every book: the day's NSE files, the price panel, then each
+  // book brought to the latest close (the feed's paper steps). It lived on the
+  // Instruments page's coverage table until the operator asked for it here
+  // (2026-11-28).
+  const [updating, setUpdating] = useState('');
+  const updateBooks = async () => {
+    setUpdating('starting…');
+    const started = await api
+      .refreshFeed(PAPER_STEPS, false)
+      .catch((e) => ({ ok: false, error: String(e) }) as { ok: boolean; job?: string; error?: string });
+    if (!started.ok || !started.job) {
+      setUpdating('');
+      setProblem(started.error ?? 'could not start the update');
+      return;
+    }
+    const id = started.job;
+    const timer = window.setInterval(async () => {
+      const job = await api.job(id).catch(() => null);
+      if (!job) return;
+      if (job.status === 'done' || job.status === 'failed') {
+        window.clearInterval(timer);
+        const steps = ((job.result as { steps?: { name: string; ok: boolean; detail: string }[] } | undefined)
+          ?.steps ?? []);
+        const failed = steps.filter((st) => !st.ok);
+        setUpdating('');
+        setProblem(failed.length ? failed.map((st) => `${st.name}: ${st.detail}`).join('; ') : '');
+        load();
+      } else {
+        setUpdating(job.message || 'working…');
+      }
+    }, 2000);
+  };
 
   // Only books that are trading get a full card. Stopped and halted books trade
   // nothing, so they fold into one line each under a toggle (2026-11-16).
@@ -535,6 +571,15 @@ export function PaperDeployments({
     <div className="tpanel paper">
       <h3>
         Paper trading <span className="tfine">{trading.length} trading</span>
+        <button
+          className="tbtn sm ghost-line"
+          type="button"
+          disabled={!!updating}
+          onClick={updateBooks}
+          title="Fetch the day's NSE files, rebuild the price panel and bring every paper book to the latest close"
+        >
+          {updating ? `Updating… ${updating}` : 'Update paper books'}
+        </button>
       </h3>
       {problem && <div className="tnote bad">{problem}</div>}
       {items === null && !problem && <div className="tempty">Reading deployments…</div>}

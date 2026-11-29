@@ -174,3 +174,36 @@ def test_an_autopilot_that_ran_but_wrote_nothing_is_red(data_dir: Path, no_db: N
     body = health.summary(at("2026-11-12T18:00"))
     assert body["autopilot_rows"]["status"] == "bad"
     assert "none ever" in body["autopilot_rows"]["why"]
+
+
+def test_a_paper_book_whose_study_failed_is_red(tmp_path: Path) -> None:
+    import json as _json
+
+    def book(name: str, status: str, reason: str) -> None:
+        folder = tmp_path / f"paper-{name}"
+        folder.mkdir()
+        (folder / "deployment.json").write_text(
+            _json.dumps({"status": "active", "strategy_id": name})
+        )
+        (folder / "state.json").write_text(_json.dumps({"status": status, "reason": reason}))
+
+    book("H-1", "ok", "")
+    book("H-2", "waiting", "no minute bars from 2026-11-17 are in the data yet")
+    assert health.paper_books(tmp_path)["status"] == "ok"
+    book("H-3", "waiting", "the study did not run: EndpointConnectionError: ...")
+    part = health.paper_books(tmp_path)
+    assert part["status"] == "bad" and "H-3" in part["why"]
+
+
+def test_no_live_price_session_in_a_week_is_red(tmp_path: Path) -> None:
+    import json as _json
+    from datetime import datetime
+
+    now = datetime(2026, 11, 28, 20, 0, tzinfo=IST)
+    assert health.live_shadow(now, tmp_path)["status"] == "ok"  # never run
+    for day, status in (("2026-11-26", "incomplete"), ("2026-11-27", "incomplete")):
+        (tmp_path / day).mkdir()
+        (tmp_path / day / "result.json").write_text(_json.dumps({"status": status}))
+    assert health.live_shadow(now, tmp_path)["status"] == "bad"
+    (tmp_path / "2026-11-27" / "result.json").write_text(_json.dumps({"status": "ok"}))
+    assert health.live_shadow(now, tmp_path)["why"].startswith("1 of 2")

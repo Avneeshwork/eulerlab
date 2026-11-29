@@ -156,3 +156,16 @@ def test_expiries_come_from_the_contract_endpoint() -> None:
     session = FakeSession({"contract": CONTRACT, "chain": CHAIN})
     assert nse_chain.expiries("NIFTY", session=session) == ["06-Oct-2026", "13-Oct-2026"]
     assert "contract-info" in session.calls[-1][0]
+
+
+def test_the_scheduled_snapshot_runs_only_in_a_session(monkeypatch: pytest.MonkeyPatch) -> None:
+    from datetime import UTC, datetime
+
+    from eulerlab.deploy import live_money
+    from eulerlab.ingest import nse_chain
+
+    monkeypatch.setattr(live_money, "is_session", lambda day: day.weekday() < 5)
+    # 2026-11-30 is a Monday; 04:35 UTC is 10:05 IST.
+    assert nse_chain.in_session(datetime(2026, 11, 30, 4, 35, tzinfo=UTC))
+    assert not nse_chain.in_session(datetime(2026, 11, 30, 11, 0, tzinfo=UTC))  # 16:30 IST
+    assert not nse_chain.in_session(datetime(2026, 11, 28, 4, 35, tzinfo=UTC))  # Saturday

@@ -266,6 +266,24 @@ JOBS = {
             "Every day, so Friday's and Sunday's runs both leave a plan for Monday."
         ),
     ),
+    "option-chain": Job(
+        name="option-chain",
+        label="com.eulerlab.optionchain",
+        command="cd {repo} && make option-chain",
+        hour=10,
+        minute=5,
+        weekdays=(),
+        hours=(10, 12, 14, 15),
+        log="option_chain",
+        what="make option-chain at 10:05, 12:05, 14:05 and 15:05 IST on session days",
+        why_then=(
+            "A chain snapshot carries bids and asks, which exist only while the market\n"
+            "is open. Before 2026-11-28 nothing scheduled it: it ran only when someone\n"
+            "pressed Update during market hours, so the last snapshot was 2026-11-13.\n"
+            "The command exits at once outside a session (`--market-hours`)."
+        ),
+        catch_up=False,
+    ),
     "data-watch": Job(
         name="data-watch",
         label="com.eulerlab.datawatch",

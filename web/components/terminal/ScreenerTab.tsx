@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { screener } from '@/lib/api';
 import type { Screener, ScreenerList, ScreenerStock } from '@/lib/api';
 import { Chip, Empty, Heading, Info, Seg, Stat, Stats } from '@/components/terminal/ui';
+import { StockResearchPanel } from '@/components/terminal/StockResearchPanel';
 import './screener.css';
 
 type Kind = 'long' | 'swing';
@@ -344,6 +345,8 @@ export function ScreenerTab() {
         </label>
         <span className="ui-sub">Prices of {data.as_of}</span>
       </div>
+
+      <StockResearchPanel />
 
       {main ? (
         <div className="tpanel">

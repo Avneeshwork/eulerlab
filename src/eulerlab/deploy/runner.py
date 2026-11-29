@@ -87,6 +87,7 @@ class ForwardExecutor(OMSExecutor):
         self.reducing = reducing
         self.sent_today: list[str] = []
         self.refused_reducing = 0
+        self.revisions: list[dict[str, str]] = []
 
     def execute(self, order: Order, *, day: date, price: float | None) -> Fill | Rejection:
         if order.side is Side.BUY and self.reducing is not None and self.reducing(day):
@@ -102,12 +103,21 @@ class ForwardExecutor(OMSExecutor):
             and self.traded_through is not None
             and day <= self.traded_through
         ):
-            msg = (
-                f"{order.symbol} {order.side.value} {order.quantity} for {day} was never "
-                f"placed, but {day} has already been traded. The data changed after the "
-                f"fact; sending it now would be a trade nobody decided."
+            # The data changed after the fact. Sending it now would be a trade
+            # nobody decided, so it is refused; the book keeps going (operator,
+            # 2026-11-28: "keep going in paper"). Every replay refuses it the
+            # same way, so the replayed book and the broker still agree.
+            self.revisions.append(
+                {
+                    "day": day.isoformat(),
+                    "symbol": order.symbol,
+                    "note": f"{order.side.value} {order.quantity}: revised data added this "
+                    "order after the day was traded; not sent",
+                }
             )
-            raise HistoryChanged(msg)
+            return Rejection(
+                order.client_order_id, day, order.symbol, "revised data, day already traded"
+            )
         if not known and price is not None and price > 0:
             self.sent_today.append(order.client_order_id)
         return super().execute(order, day=day, price=price)
@@ -382,7 +392,13 @@ def _run(deployment: Deployment, rows: Sequence[PanelRow]) -> dict[str, Any]:
     at_broker = oms.adapter.positions()
     if held != at_broker:
         diff = sorted(set(held.items()) ^ set(at_broker.items()))
-        return _halt(deployment, oms, state, f"book and broker disagree: {diff[:6]}")
+        why = (
+            f" after revised data changed {len(executor.revisions)} order(s) on days already "
+            "traded: the new orders were not sent, and the old holdings no longer match"
+            if executor.revisions
+            else ""
+        )
+        return _halt(deployment, oms, state, f"book and broker disagree: {diff[:6]}{why}")
 
     marks = result.final_marks
     equity = result.equity[-1] if result.equity else deployment.capital
@@ -428,6 +444,10 @@ def _run(deployment: Deployment, rows: Sequence[PanelRow]) -> dict[str, Any]:
     ]
     if stale := freshness(days[-1]):
         warnings.append(stale)
+    if executor.revisions:
+        from eulerlab.deploy.intraday_book import note_revisions
+
+        note_revisions(state, executor.revisions)
     applied_flows: list[dict[str, Any]] = []
     for flow in result.applied_flows:
         decision_day, fill_day = flow.get("decision_day"), flow.get("fill_day")

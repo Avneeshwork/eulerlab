@@ -92,8 +92,10 @@ def test_a_changed_past_halts_and_sends_nothing(deployment: store.Deployment) ->
         for r in _panel(26)
     ]
     state = runner.run(store.load(deployment.id), revised)
+    # The new orders on past days are refused, not sent (2026-11-28); the book
+    # still halts because what it bought before no longer matches the replay.
     assert state["status"] == "halted"
-    assert "never placed" in state["reason"]
+    assert "revised data" in state["reason"]
     assert store.load(deployment.id).status == "halted"
     # And it stays halted: the next run does not trade.
     assert runner.run(store.load(deployment.id), revised)["status"] == "halted"

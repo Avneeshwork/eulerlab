@@ -46,7 +46,7 @@ def results_times(*, since: date, through: date) -> dict[str, list[datetime]]:
     day = since
     while day <= through:
         if day.weekday() < 5:
-            paths += ann.land(day, day)
+            paths += ann.land_or_peek(day)
         day += timedelta(days=1)
     rows, _ = ann.derive(paths)
     out: dict[str, list[datetime]] = defaultdict(list)

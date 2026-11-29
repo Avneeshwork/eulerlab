@@ -120,3 +120,32 @@ def test_liquidity_uses_only_sessions_before_the_fill() -> None:
     fresh = _model(data)
     assert fresh.liquidity("AAA", day) == before
     assert fresh.liquidity("AAA", day + timedelta(days=60)) != before
+
+
+def test_an_auction_only_edge_fails_the_0920_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A gap that is gone by 09:20 fails; one still there passes (2026-11-28, HISTORY #95)."""
+    monkeypatch.setattr(fill_price, "MINUTE_CHECK_FROM", date.min)
+    monkeypatch.setattr(fill_price, "MINUTE_CHECK_MIN", 1)
+    data = _gappy()
+    spec = engine.RuleSpec.model_validate(GAP_FADE)
+
+    def gone(symbol: str, day: date, at: str) -> float:
+        bar = data.panel[symbol][day]
+        return float(bar.close)  # by 09:20 the price is already back at the close
+
+    def kept(symbol: str, day: date, at: str) -> float:
+        bar = data.panel[symbol][day]
+        return float(bar.open if at == "open" else bar.close)
+
+    failed = fill_price.minute_fill_check(data, spec, reference=gone)
+    assert failed["checked"] and not failed["passed"]
+    assert failed["net_bps_0920"] < failed["net_bps_official"]
+    passed = fill_price.minute_fill_check(data, spec, reference=kept)
+    assert passed["checked"] and passed["passed"]
+
+
+def test_a_swing_rule_is_not_checked_at_0920() -> None:
+    class Swing:
+        kind = "swing"
+
+    assert fill_price.minute_fill_check(_gappy(), Swing())["passed"]

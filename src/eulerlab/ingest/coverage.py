@@ -484,7 +484,7 @@ def table(now: datetime | None = None) -> list[Row]:
     add(built, "Index history", max_day_jsonl(DERIVED / "index_history.jsonl"), "nse")
     add(built, "Delivery table", max_day_jsonl(DERIVED / "delivery.jsonl"), "nse")
     add(built, "Nifty futures", max_day_jsonl(DERIVED / "nifty_futures.jsonl"), "nse")
-    add(built, "Nifty options", last_day_jsonl(DERIVED / "nifty_options.jsonl"), "nse")
+    add(built, "Nifty options", max_day_jsonl(DERIVED / "nifty_options.jsonl"), "nse")
     add(built, "US daily panel", last_day_jsonl(DERIVED / "us_panel.jsonl"), "us")
 
     rows.extend(_paper_rows(now, closed, extra))

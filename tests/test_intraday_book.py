@@ -102,10 +102,14 @@ def test_trades_before_the_start_are_not_taken(deployment: store.Deployment) -> 
     assert out["fills"] == [] and out["sent"] == 0
 
 
-def test_a_new_trade_on_a_day_already_traded_halts(deployment: store.Deployment) -> None:
-    """Changed minute history must not put a trade in the past."""
+def test_a_new_trade_on_a_day_already_traded_is_recorded_not_sent(
+    deployment: store.Deployment,
+) -> None:
+    """Changed minute history must not put a trade in the past, nor halt the book (2026-11-28)."""
     out = _replay(deployment, [_trade(DAYS[0], 250.0, 251.0)], traded_through=DAYS[1])
-    assert "minute history changed" in out["halt"]
+    assert "halt" not in out
+    assert out["sent"] == 0 and out["fills"] == []
+    assert [r["day"] for r in out["revisions"]] == [DAYS[0].isoformat()]
 
 
 def test_rerunning_sends_nothing_twice(deployment: store.Deployment) -> None:

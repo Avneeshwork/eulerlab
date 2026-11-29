@@ -409,7 +409,10 @@ def read(relative: str, *, allow_cloud: bool = True, cache: bool = True) -> byte
     if not cache:
         return bytes(payload)
     local.parent.mkdir(parents=True, exist_ok=True)
-    tmp = local.with_suffix(local.suffix + ".partial")
+    # One partial name per process and thread: two readers fetching the same
+    # pruned file shared one `.partial`, and the second rename failed with
+    # FileNotFoundError (the live-price plan, 2026-11-28).
+    tmp = local.with_suffix(f"{local.suffix}.{os.getpid()}.{threading.get_ident()}.partial")
     tmp.write_bytes(payload)
     # Atomic, so an interrupted download cannot leave a truncated file that a
     # later read mistakes for the real thing.

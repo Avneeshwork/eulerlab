@@ -1453,6 +1453,15 @@ price, here 5 bps worse (A-048), with Indian costs and 1% of equity kept in
 cash for them. Money is marked at raw closes, so a replay cannot re-size a day
 already traded; a split on a held name reads as a loss until S-038 is fixed.
 
+**Revised data on a day already traded** (ADR-221). A replay that now wants an
+order on a day the journal has already traded through does not send it: the
+order is refused (`ForwardExecutor`, a `Rejection`) and recorded in the
+state's `revisions`, with a warning, and the book keeps going. Study and
+intraday books skip the whole revised trade the same way. Every replay refuses
+it again, so book and broker stay equal. A daily book still halts when the
+revision also removes what it already bought, since then its holdings would
+not match the replay ("book and broker disagree ... after revised data").
+
 **Capital fit.** Before sizing, `fit_to_capital` (ADR-120) ranks the
 strategy's names (weight, then the strategy's own order; the strategy's order
 alone when it sets `ranked_by_order`, as Clenow's does because its weights are
@@ -3045,8 +3054,20 @@ It also says whether the research is alive (ADR-217, issue #160):
 | `autopilot_rows` | the autopilot has run but wrote no experiment row in the last 26 h |
 | `experiments_today` | after 21:00 IST, no experiment row today, once anything has ever run |
 | `agent <name>` | the agent's last `ok` run is older than its `expect` hours in `config/agents/watchdog.yaml` (+48 h at the weekend for weekday-only agents) |
+| `paper_books` | an active paper book's last run waited on a failure ("the study did not run", an error), not a warm-up (ADR-221) |
+| `live_shadow` | live-price paper tried sessions in the last 7 days and measured none |
+| `models` | the last autopilot night got no model to answer (no Anthropic credit, Groq unreachable) |
 
 An agent, or the autopilot, with no run recorded at all is not red yet, as with a job.
+
+`make preopen-check` (`health --preopen`) adds what a trading morning needs and
+reaches the network for it: B2 answers, a live quote (Kite, else Angel), the
+price panel holds the last close, the next session's live-price plan is
+written, and the main kill switch is clear. It sends nothing.
+
+Every launchd job runs as `caffeinate -i -s /bin/zsh -lc <command>`: the Mac
+sleeps after a minute idle, and jobs that ran in dark wakes lost the network
+mid-run (HISTORY 2026-11-28).
 
 **The dead-man switch** (`oms/deadman.py`) closes the gap that the live book's
 clock (`deploy/live_money.Clock`) was a thread inside the API process with
@@ -4578,3 +4599,67 @@ retries with the check output and a 60-line window. Then the next model in
 `options.models`; one with no limit gets the whole file (`context`, `SYSTEM`), as
 before. Requests are paced to the per-minute limit by `assistant/chat.pace`
 (ADR-125).
+
+## The stock research agent (ADR-222)
+
+One forecast per stock from every signal family, ranked in code, with the
+evidence beside it. `research/stock_research.py`, run by `make stock-research`
+and the `stock_research` agent.
+
+**Fields.** `research/pit_fields.py` adds language fields, each known after the
+session's close (`min_lag` 1): `earnings_yield`, `book_yield`, `roe`,
+`leverage`, `op_assets`, `fscore` (the screener's own `facts`, from the annual
+statements known by the session), `sales_growth`, and `fut_oi` (futures open
+interest from the F&O bhavcopy, 2021-07 to 2024-11). Fundamentals join on the
+ISIN the price panel shows for each symbol. They are built in memory, not kept
+in the feature store, whose version names the price inputs only.
+
+**Signals.** `config/stock_research.yaml` holds fourteen cores in four
+families: technical (12-1 and 6-month momentum, 5-day reversal, low volatility,
+sector trend = `sub(ret(126), neutralize(ret(126)))`), flow (delivery and
+traded-value ratios), fundamental (the fields above) and derivatives (price
+and OI moving together over 5 sessions). A core is read at a close; the book's
+input is `delay(core, 1)`, which `lang.compile_text` checks for look-ahead.
+
+**Fit.** `combine.combine` on the discovery data (2005 to 2023-12-31): each
+input ranked and z-scored per session, monthly walk-forward weights from mean
+rank IC, shrunk halfway to equal, scaled to returns by a one-number fit,
+traded where the forecast beats the round trip (`combine.cost_band`). Two
+books: swing (5 sessions, long only) and intraday (open to close, long and
+short). Each book's screen is recorded once per fingerprint in the experiment
+store. The model file (`data/derived/stock_research/model_<kind>.json`) keeps
+the last month's weights, scale, the screen summary and each input's IC decay.
+A book is refitted only when its signals change.
+
+**Tonight.** `rule_engine.LiveData` over the last 420 calendar days, scored by
+the fast evaluator. For the last session t, each core's value at t is ranked
+and z-scored over the tradable stocks; forecast = scale × Σ weight × z, which
+is what the walk-forward would trade at t+1. A stock is listed when |forecast|
+beats the cost band (shorts intraday only); the top `top` per side.
+
+**Evidence per idea.** Each signal's raw value, z and contribution in bps; the
+sum by family; P/E, P/B, ROE, debt/equity and F-score as of t; sector; a
+results meeting in the next 14 days; the last week's news tone and headlines;
+and the book's screen (net Sharpe, years positive, 2x costs, halves). Market
+context beside the lists: index moves, VIX percentile, NSE valuation
+percentiles, five-day FII and DII cash flows. Macro and news are not ranking
+inputs (S-077).
+
+**Forward record.** Each night's list is appended to `ideas_log.jsonl` once.
+`score_forward` scores a night once its hold has passed: entry at the next
+session's open, out at the close `hold` sessions later (the same session,
+intraday), net of the logged cost band and against the mean of every stock
+with both prices. `ideas_scored.jsonl` keeps each night; the summary gives
+ideas, mean net and excess bps and hit rate per book.
+
+**Notes.** With budget, Groq writes two sentences on each book's first three
+ideas from that idea's evidence only; `grounding.check` drops a note with a
+number the evidence does not hold. Notes never change a rank.
+
+**At fills an order gets.** `logs/stock-research-2026-11-28/reprice.py` re-prices the
+intraday book's trades at the 09:25 and 15:10 bars with spread and impact; its result,
+copied to `data/derived/stock_research/realistic_intraday.json`, is attached to the
+book and shown beside the screen.
+
+**Where it shows.** `GET /api/stock-research`; the Screener page's "Research
+agent ideas" panel (swing and intraday tabs, forward record, backtest).

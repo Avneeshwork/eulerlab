@@ -67,6 +67,9 @@ HORIZONS = (1, 5, 20)
 PLACEBOS = 50
 NEAREST_ROWS = 400
 """Past screens compared by daily returns, newest first, for the closest-rule line."""
+LANGUAGE_CHARS = 6000
+"""The language tool's answer may run longer than other tools': it is read once, first, and a
+cut list of fields or features would leave the model guessing (ADR-222 added eight fields)."""
 
 EngineFactory = Callable[[date], Any]
 """Builds an engine whose data ends on the given day. Tests pass a fake."""
@@ -307,7 +310,8 @@ class ResearchTools:
             args = {}
         self.calls[name] += 1
         try:
-            return assistant_tools._clip(tool.run(args))
+            limit = LANGUAGE_CHARS if name == "language" else assistant_tools.MAX_CHARS
+            return assistant_tools._clip(tool.run(args), limit)
         except Exception as exc:  # a broken tool tells the model; it does not end the run
             return f"{name} failed: {type(exc).__name__}: {str(exc)[:200]}"
 

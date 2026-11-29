@@ -20,6 +20,9 @@ import { FyersLogin } from './FyersLogin';
 // Labels come from `lib/assetClasses`, the single source three components used
 // to each keep a private copy of.
 
+/** `ingest/coverage._paper_rows`' group: shown on the Paper trading page instead. */
+const PAPER_GROUP = 'Paper trading';
+
 export function InstrumentsTab() {
   const [query, setQuery] = useState('');
   const [assetClass, setAssetClass] = useState('');
@@ -75,6 +78,9 @@ export function InstrumentsTab() {
       .catch(() => setCoverage(null));
   }, [reloadAt]);
   const busy = coverage?.busy ?? null;
+  // Paper books are updated from the Paper trading page (operator, 2026-11-28),
+  // so their rows and their Update button are not shown here.
+  const dataRows = (coverage?.rows ?? []).filter((r) => r.group !== PAPER_GROUP);
 
   /**
    * Fetch every source, then mirror.
@@ -392,9 +398,9 @@ export function InstrumentsTab() {
                 </tr>
               </thead>
               <tbody>
-                {coverage.rows.map((row, i) => {
-                  const first = i === 0 || coverage.rows[i - 1].group !== row.group;
-                  const groupRows = coverage.rows.filter((r) => r.group === row.group);
+                {dataRows.map((row, i) => {
+                  const first = i === 0 || dataRows[i - 1].group !== row.group;
+                  const groupRows = dataRows.filter((r) => r.group === row.group);
                   const groupSteps = Array.from(new Set(groupRows.flatMap((r) => r.steps)));
                   const working =
                     sync.state === 'running' &&

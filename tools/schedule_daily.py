@@ -96,7 +96,12 @@ def plist(repo: Path, *, hour: int, minute: int, job: Job = JOBS["daily"]) -> st
     """The job definition.
 
     `RunAtLoad` is false on purpose: loading the agent should not immediately
-    start a multi-hour backfill. `Nice` keeps it out of the way of interactive
+    start a multi-hour backfill.
+
+    `caffeinate -i -s` holds the Mac awake while the job runs. Without it the
+    Mac (sleep after 1 minute) ran each evening job in two-second dark wakes,
+    and the network dropped mid-run: B2 "could not connect", Groq "could not
+    reach", paper books left waiting (HISTORY 2026-11-28). `Nice` keeps it out of the way of interactive
     work, since this runs on the operator's own laptop rather than a server.
     """
     log = repo / LOG_DIR
@@ -109,6 +114,9 @@ def plist(repo: Path, *, hour: int, minute: int, job: Job = JOBS["daily"]) -> st
   <key>Label</key><string>{job.label}</string>
   <key>ProgramArguments</key>
   <array>
+    <string>/usr/bin/caffeinate</string>
+    <string>-i</string>
+    <string>-s</string>
     <string>/bin/zsh</string>
     <string>-lc</string>
     <string>{escape(job.command.format(repo=repo))}</string>

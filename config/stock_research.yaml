@@ -1,0 +1,46 @@
+# The stock research agent's signals and books (ADR-222).
+#
+# Each signal's `core` is a language-v2 expression (research/lang.py) read after a
+# session's close; the book trades it the next session as delay(core, 1), which the
+# language's look-ahead check verifies. A higher core value means a better long.
+# Changing this file changes the combined books' fingerprints: the next fit is a new
+# screen, recorded in the experiment store, so it raises the bar like any other.
+signals:
+  # Technical
+  - {name: momentum_12_1, family: technical, core: "sub(ret(250), ret(21))",
+     why: "twelve-month winners less the last month keep winning (Jegadeesh-Titman; India: research 182)"}
+  - {name: momentum_6m, family: technical, core: "ret(126)",
+     why: "six-month price momentum"}
+  - {name: reversal_5d, family: technical, core: "neg(ret(5))",
+     why: "last week's losers bounce, a liquidity-provision effect"}
+  - {name: low_volatility, family: technical, core: "neg(ts_std(day_return, 60))",
+     why: "low-volatility stocks earn more per unit of risk"}
+  - {name: sector_trend, family: technical, core: "sub(ret(126), neutralize(ret(126)))",
+     why: "the stock's sector's six-month return: industry momentum (Moskowitz-Grinblatt)"}
+  # Flows and microstructure
+  - {name: delivery_rise, family: flow, core: "ts_mean(delivery_ratio, 5)",
+     why: "a rising delivery share means buyers are taking shares home, not trading them"}
+  - {name: volume_surge, family: flow, core: "ts_mean(value_ratio, 5)",
+     why: "traded value well above normal marks news or an institution at work"}
+  # Fundamentals (annual statements known by the session, A-107)
+  - {name: earnings_yield, family: fundamental, core: "earnings_yield",
+     why: "cheap on earnings (value)"}
+  - {name: book_yield, family: fundamental, core: "book_yield",
+     why: "cheap on book (value)"}
+  - {name: profitability, family: fundamental, core: "roe",
+     why: "high return on equity (quality)"}
+  - {name: low_leverage, family: fundamental, core: "neg(leverage)",
+     why: "less debt per rupee of equity (quality)"}
+  - {name: fscore, family: fundamental, core: "fscore",
+     why: "Piotroski's improving-fundamentals score"}
+  - {name: sales_growth, family: fundamental, core: "sales_growth",
+     why: "the latest year's sales growth"}
+  # Derivatives positioning, a signal only: the traded instrument is the cash stock
+  - {name: oi_build_up, family: derivatives, core: "mul(sign(ret(5)), sub(log(fut_oi), delay(log(fut_oi), 5)))",
+     why: "price and futures open interest rising together is fresh long build-up; falling together, short build-up"}
+
+books:
+  - {kind: swing, hold: 5, top: 15}
+  - {kind: intraday, hold: 0, top: 10}
+
+method: ic

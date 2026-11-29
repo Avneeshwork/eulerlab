@@ -26,3 +26,20 @@ def lists() -> dict[str, Any]:
             "ok": False,
             "error": f"The screener file could not be read ({type(exc).__name__}).",
         }
+
+
+@router.get("/stock-research")
+def stock_ideas() -> dict[str, Any]:
+    """The stock research agent's ranked ideas with evidence (ADR-222)."""
+    from eulerlab.research import stock_research
+
+    try:
+        found = stock_research.latest()
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": f"The ideas file could not be read ({type(exc).__name__})."}
+    if not found:
+        return {
+            "ok": False,
+            "error": "No stock ideas yet: `make stock-research` ranks them after the daily data.",
+        }
+    return {"ok": True, **found}

@@ -3,6 +3,45 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## The stock research agent (2026-11-28, ADR-222, research 209)
+
+Operator, 2026-11-28: "build indian equity research agent help to identify good stock based on fundamental, economic, data, technical, news and many more"; approved the design with "start" (intraday long and short, Groq-only notes).
+Verify: `uv run pytest -q tests/test_stock_research.py tests/test_research_bench.py`; `make stock-research`, then the Screener page's "Research agent ideas" panel.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4703 | Fundamentals and futures OI as point-in-time language fields (`research/pit_fields.py`) | DONE 2026-11-28 |
+| T-4704 | Combined swing and intraday books over 14 signals, fitted on 2005-2023, recorded once per fingerprint; tonight's ranked ideas with evidence; nightly forward log and scoring | DONE 2026-11-28 |
+| T-4705 | `stock_research` agent with grounded Groq notes; `GET /api/stock-research`; Screener page panel | DONE 2026-11-28 |
+| T-4706 | Operator: load the agent's 19:00 job once the guardian halt is lifted (T-4596); until then run `make stock-research` by hand | TODO. Operator |
+| T-4707 | Extend `stock_fo_daily.jsonl` every evening so `fut_oi` is live (S-078; with T-4700) | TODO |
+| T-4708 | Fundamentals from fundamental_live's XBRL filings (filing dates, every company) in place of the screener.in snapshot (S-077) | TODO |
+| T-4709 | India macro series with release dates (the macro data thread, T-4736) as market-wide fields; then regime-conditioned signals. The ideas already show `india_macro.signals.snapshot` as context once that branch is merged | TODO |
+| T-4711 | Intraday book re-priced at 09:25 with spread and impact: Sharpe -0.81 (research 209). Re-test with the band raised to cost plus spread and impact, as a new pre-registered screen | TODO |
+| T-4712 | A 20-session swing book (momentum and low volatility carry more IC than costs there) | TODO |
+| T-4710 | After 40 scored nights, read the forward record against the screen; drop a book whose forward net is below zero | TODO |
+
+## Plumbing for the first trading week (2026-11-28, ADR-221)
+
+Operator, 2026-11-28: "continuously work on strategy and infra ... trade asset coming next week"; then "go now, keep going in paper and check why option data issue happens". Will host on a cloud server next week.
+Verify: `uv run pytest -q tests/test_nse_earnings_announcements.py tests/test_nse_chain.py tests/test_health.py tests/test_study_book.py tests/test_intraday_book.py tests/test_deploy_runner.py tests/test_fill_price.py tests/test_schedule.py`; `make preopen-check`.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4691 | Live-price plan: peek today's results announcements instead of landing an unfinished day (crashed every weekday since 9 Nov) | DONE 2026-11-28 |
+| T-4692 | Nifty options "stale": coverage reads the newest day, not the last line | DONE 2026-11-28 |
+| T-4693 | Option chain snapshots: `make option-chain` job at 10:05, 12:05, 14:05, 15:05 IST, exits outside a session | DONE 2026-11-28; job loaded |
+| T-4694 | Every launchd job under `caffeinate -i -s` (the Mac slept mid-job: B2 and Groq "could not connect"); 11 jobs reinstalled and reloaded | DONE 2026-11-28. `daily` and `agents-ideas` plists rewritten while running; reload them once they finish (`launchctl unload -w` then `load -w`) |
+| T-4695 | Paper books record a revised past trade and keep going; restarted H-0022 (`paper-H-0022-2026-11-17-c42956`) and H-0096 (`paper-H-0096-2026-11-17-5e83c6`) from 17 Nov | DONE 2026-11-28 |
+| T-4696 | `make health`: paper books, live-price sessions, models; `make preopen-check` | DONE 2026-11-28 |
+| T-4697 | Autopilot: price each intraday survivor's latest 400 trades at the 09:15-09:20 VWAP with spread and impact before a gate entry (A-163) | DONE 2026-11-28 |
+| T-4698 | Downloads of pruned files: one partial name per process and thread (two readers raced on one `.partial`) | DONE 2026-11-28 |
+| T-4699 | Operator: put credit on the Anthropic key or fix `GROQ_API_KEY`. Since 21 Nov the autopilot writes one fixed-rule card a night, not ten | TODO. Operator |
+| T-4700 | More signals for the generator from F&O data used as signals on stocks: ban list, stock OI change, FII index-futures positions (with T-4515) | TODO |
+| T-4701 | Daily books still halt when revised data removes a past buy; decide whether to adopt the broker's holdings and continue | TODO |
+| T-4702 | One autopilot screen took 2.5 h (12:07 to 14:35 on 28 Nov); profile it | TODO |
+| T-4711 | Operator, 2026-11-28: "keep button in paper to update not on instrument page". Live & Risk → Deployment → Paper trading has "Update paper books" (NSE end-of-day, price panel, paper books); the Paper trading rows are off the Instruments coverage table | DONE 2026-11-28 |
+
 ## fundamental_live: fundamentals from NSE filings for MarketMatrix (2026-11-22, ADR-220, research 203)
 
 Operator: "Filings only, PDFs for gaps. Publishable and safe; a small amount of free PDF reading; gaps stay blank if unreadable. But ensure less credit use." Last five years only.
