@@ -126,12 +126,12 @@ OOS 0.29 / 0.15. By year at k=1 (mean daily x 252): 2018 0.4%, 2019 4.5%, 2020 3
 2021 33%, 2022 14%, 2023 10%, 2024 -8%, 2025 -2%. The harness reproduces research 171's
 gross figure (27.6 vs 27.53 bps), so the fill and universe logic match the card.
 
-R2d (FII index-futures flow on the Nifty) did not run: the participant files are being
-fetched back from B2 one by one and had not finished; it stays pre-registered.
+R2d (FII index-futures flow on the Nifty), run after the participant files came back from
+B2: 458 trades, 1.65 bps gross against 8 bps cost, Sharpe -0.73 (IS -0.20, OOS -1.37). Dead.
 
 ### Findings
 
-1. **No intraday rule here clears the bar.** 67 configurations logged
+1. **No intraday rule here clears the bar.** 68 configurations logged
    (`research212|intraday|...` in `trials.jsonl`). With 67 tries over seven years, a
    pure-luck best Sharpe is about 0.9; nothing beats that out of sample.
 2. **The wall is cost, not signal.** Many families have positive gross Sharpe (up to
@@ -151,5 +151,5 @@ H-0187 + H-0096) is the best intraday candidate and is worth forward paper tradi
 live prices only, to measure real fills against the k = 1 impact model.
 **Confidence:** high that the broad families fail at these costs; medium on the event
 rules (few trades, survivorship in the minute universe, uncalibrated impact).
-**Open:** R2d; calibrate impact from live-price paper fills (A-155); the minute
+**Open:** calibrate impact from live-price paper fills (A-155); the minute
 universe is today's files, not each day's F&O list.
