@@ -153,3 +153,25 @@ live prices only, to measure real fills against the k = 1 impact model.
 rules (few trades, survivorship in the minute universe, uncalibrated impact).
 **Open:** calibrate impact from live-price paper fills (A-155); the minute
 universe is today's files, not each day's F&O list.
+
+### Round 3 results (2026-11-29)
+
+| Config | Trades | Gross bps | Cost bps | Net bps | IS | OOS | All | CAGR |
+|---|---|---|---|---|---|---|---|---|
+| I1 Nifty gap 0.75% fade / follow | 261 | 0.5 / -0.5 | 8 | -7.5 / -8.5 | | | -0.28 / -0.32 | |
+| I2 expiry-day follow | 365 | 2.6 | 8 | -5.4 | -0.17 | -1.37 | -0.58 | |
+| **I3 Nifty reversal after a 1.5% day** | 177 | 29.8 | 8 | **21.8** | 0.62 | 0.78 | 0.58 | 5.2% |
+| I4 high-VIX fade of the first hour | 322 | 5.6 | 8 | -2.4 | 0.18 | -1.19 | -0.11 | |
+| E1 8% movers, next day follow | 2,522 | -39.8 | 25 | -65 | | | -1.73 | |
+| E1 8% movers, next day fade | 2,522 | 39.8 | 25 | 14.5 | 0.54 | 0.16 | 0.39 | 4.5% |
+| E2 3x value spike, follow / fade | 4,895 | -4.2 / 4.2 | 24 | | | | -2.0 / -1.4 | |
+| E3 250-session-high break, large caps | 852 | -2.9 | 11 | -14 | | | -0.59 | |
+| Half I3 + half event book (one sizing check) | | | | | 1.22 | 0.70 | 1.03 | 10.0% |
+
+I3's return is mostly 2020 (+24.5% of its +38% total); outside 2020 it makes 1-8% a year.
+I3 and the event book correlate 0.22. E1 fade has a large gross edge (40 bps) but swings
+from +31% to -16% by year. 79 configurations are now logged for this note.
+
+**Round 3 finding.** Two more rules with a gross edge above cost (I3, E1 fade), both too
+rare or too unstable to change the answer. The best book is still about 10-14% a year at
+Sharpe about 1, losing a little in 2025.

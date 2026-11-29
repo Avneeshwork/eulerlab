@@ -5,8 +5,8 @@ Every task, its status, and the command that proves it. Statuses:
 
 ## Intraday strategy hunt at realistic fills (2026-11-29, research 213)
 
-Operator, 2026-11-29: "hunt for trading strategy to get good intraday strategy with 50% yearly something." Result: 68 configurations, none clears the bar; 50% a year at 1x intraday is not supported by the evidence.
-Verify: read `docs/RESEARCH/213-intraday-hunt-realistic-fills.md`; `grep -c research212 data/derived/trials.jsonl` (68).
+Operator, 2026-11-29: "hunt for trading strategy to get good intraday strategy with 50% yearly something." Result: 79 configurations over three rounds, none clears the bar; 50% a year at 1x intraday is not supported by the evidence.
+Verify: read `docs/RESEARCH/213-intraday-hunt-realistic-fills.md`; `grep -c research212 data/derived/trials.jsonl` (79).
 
 | ID | Task | Status |
 |---|---|---|
@@ -68,7 +68,7 @@ Verify: `uv run --extra web pytest -q tests/test_fundamental_live.py`; `make fun
 | T-4687 | PDFs for filings with no XBRL (`derived/fundamental_live/gaps.jsonl`): find the PDF via the announcements feed, free plain-text extraction, method `extracted`; unreadable stays blank. Groq only if plain text fails, to keep credits low | TODO |
 | T-4688 | Bank lines: Screener's net profit and PBT for HDFC Bank differ from the filing by the exceptional item; check the bank mapping on more banks after the full build | TODO |
 | T-4689 | Serve the API to MarketMatrix (hosting, CORS origin) | TODO. Operator decision |
-| T-4690 | Operator, 2026-11-23: "check for 10 companies download and fix then next 10". Batch 1 (20MICRONS to A2ZINFRA): 2,442 numbers compared, 89% matched, 90.3% after three fixes (exceptional items in other income, tax % over the size of the profit, the quarter context wins over a mis-dated year-to-date one). Left: lease liabilities and right-of-use assets are not in the results XBRL, so borrowings and fixed assets differ from Screener by definition | DOING. Batch 2 next |
+| T-4690 | Operator, 2026-11-23: "check for 10 companies download and fix then next 10". Batch 1 (20MICRONS to A2ZINFRA): 2,442 numbers compared, 89% matched, 90.3% after three fixes (exceptional items in other income, tax % over the size of the profit, the quarter context wins over a mis-dated year-to-date one). Left: lease liabilities and right-of-use assets are not in the results XBRL, so borrowings and fixed assets differ from Screener by definition | HOLD (operator 2026-11-29: "just complete batch 2 and hold"). Batch 2 (AAATECH to AARTIPHARM): 2,221 numbers compared, 90.2% matched after one fix (a standalone-only company's Screener snapshot can be flagged consolidated, which had kept 4 of 10 out of the check). The rest are definitions or the filers' own XBRL slips (AAREYDRUGS swaps interest and depreciation in two quarters). Next: batch 3 from AARVEEDEN |
 
 ## One file per strategy and per sizing model (2026-11-17, ADR-219)
 
