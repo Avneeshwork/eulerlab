@@ -114,21 +114,141 @@ function value(card: MacroCard) {
   return num(card.value, 1);
 }
 
-function Line({ values, band }: { values: number[]; band?: [number, number] }) {
+/** One number in a card's unit, as the tooltip and the axis show it. */
+function fmt(value: number, unit: string) {
+  if (unit === 'US$ mn') return `${value < 0 ? '−' : ''}$${num(Math.abs(value) / 1000, 1)}bn`;
+  if (unit === '₹ crore') return `₹${num(value / 100000, 2)} lakh cr`;
+  if (unit === 'MW') return `${num(value / 1000, 1)} GW`;
+  if (unit === '%') return pct(value, 2);
+  return num(value, 1);
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** `2026-10` → "Oct 2026"; `2026-11-28` → "28 Nov 2026". */
+function periodLabel(period: string) {
+  const [y, m, d] = period.split('-');
+  const month = MONTHS[Number(m) - 1] ?? m;
+  return d ? `${Number(d)} ${month} ${y}` : `${month} ${y}`;
+}
+
+const RANGES: [string, number][] = [
+  ['1Y', 1],
+  ['3Y', 3],
+  ['5Y', 5],
+  ['All', 0],
+];
+
+/** Index of the first point within `years` of the newest one (0 for all). */
+function within(periods: string[], years: number) {
+  if (!years || !periods.length) return 0;
+  const last = periods[periods.length - 1];
+  const cut = `${Number(last.slice(0, 4)) - years}${last.slice(4)}`;
+  const at = periods.findIndex((p) => p > cut);
+  return at < 0 ? 0 : at;
+}
+
+/**
+ * A card's history as a small interactive chart: a dot per reading, a
+ * crosshair with the period and value under the pointer (mouse, touch or the
+ * arrow keys), and 1Y / 3Y / 5Y / All ranges.
+ */
+function Chart({
+  periods,
+  values,
+  unit,
+  band,
+}: {
+  periods: string[];
+  values: number[];
+  unit: string;
+  band?: [number, number];
+}) {
+  const [years, setYears] = useState(3);
+  const [hover, setHover] = useState<number | null>(null);
+  const [width, setWidth] = useState(240);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const seen = new ResizeObserver(([entry]) => setWidth(Math.max(120, entry.contentRect.width)));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
   if (values.length < 2) return <div className="ec-line ec-line-empty" />;
-  const lo = Math.min(...values, ...(band ?? []));
-  const hi = Math.max(...values, ...(band ?? []));
+  const start = within(periods, years);
+  const ps = periods.slice(start);
+  const vs = values.slice(start);
+  const h = 72;
+  const pad = 4;
+  const lo = Math.min(...vs, ...(band ?? []));
+  const hi = Math.max(...vs, ...(band ?? []));
   const span = hi - lo || 1;
-  const w = 160;
-  const h = 40;
-  const y = (v: number) => h - 2 - ((v - lo) / span) * (h - 4);
-  const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${y(v)}`).join(' ');
+  const x = (i: number) => pad + (vs.length === 1 ? 0 : (i / (vs.length - 1)) * (width - 2 * pad));
+  const y = (v: number) => h - pad - ((v - lo) / span) * (h - 2 * pad);
+  const pts = vs.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const shown = hover === null ? vs.length - 1 : Math.min(hover, vs.length - 1);
+  const pick = (clientX: number) => {
+    const rect = box.current?.getBoundingClientRect();
+    if (!rect) return;
+    const at = Math.round(((clientX - rect.left - pad) / (width - 2 * pad)) * (vs.length - 1));
+    setHover(Math.max(0, Math.min(vs.length - 1, at)));
+  };
+  const dots = vs.length <= 80;
   return (
-    <svg className="ec-line" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label="last three years">
-      {band && <rect className="ec-band" x="0" width={w} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} />}
-      {lo < 0 && hi > 0 && <line className="ec-zero" x1="0" x2={w} y1={y(0)} y2={y(0)} />}
-      <polyline points={pts} />
-    </svg>
+    <div className="ec-chart">
+      <div className="ec-chart-head">
+        <span className={`ec-read${hover === null ? ' ec-read-rest' : ''}`} aria-live="polite">
+          <b>{fmt(vs[shown], unit)}</b> {periodLabel(ps[shown])}
+        </span>
+        <span className="ec-ranges" role="group" aria-label="range">
+        {RANGES.map(([label, n]) => (
+          <button
+            key={label}
+            type="button"
+            className={n === years ? 'ec-on' : ''}
+            aria-pressed={n === years}
+            onClick={() => {
+              setYears(n);
+              setHover(null);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        </span>
+      </div>
+      <div
+        ref={box}
+        className="ec-plot"
+        tabIndex={0}
+        role="img"
+        aria-label={`${periodLabel(ps[shown])}: ${fmt(vs[shown], unit)}. Arrow keys move along the line.`}
+        onPointerMove={(e) => pick(e.clientX)}
+        onPointerDown={(e) => pick(e.clientX)}
+        onPointerLeave={() => setHover(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft') setHover(Math.max(0, shown - 1));
+          if (e.key === 'ArrowRight') setHover(Math.min(vs.length - 1, shown + 1));
+        }}
+      >
+        <svg width="100%" height={h} viewBox={`0 0 ${width} ${h}`} preserveAspectRatio="none">
+          {band && <rect className="ec-band" x="0" width={width} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} />}
+          {lo < 0 && hi > 0 && <line className="ec-zero" x1="0" x2={width} y1={y(0)} y2={y(0)} />}
+          <polyline points={pts} />
+          {dots && vs.map((v, i) => <circle key={ps[i]} className="ec-dot" cx={x(i)} cy={y(v)} r={2.2} />)}
+          {hover !== null && <line className="ec-cross" x1={x(shown)} x2={x(shown)} y1={0} y2={h} />}
+          <circle className="ec-dot-on" cx={x(shown)} cy={y(vs[shown])} r={3.5} />
+        </svg>
+      </div>
+      <div className="ec-axis">
+        <span>{periodLabel(ps[0])}</span>
+        <span>
+          {fmt(lo, unit)} – {fmt(hi, unit)}
+        </span>
+        <span>{periodLabel(ps[ps.length - 1])}</span>
+      </div>
+    </div>
   );
 }
 
@@ -158,7 +278,7 @@ function Card({ card }: { card: MacroCard }) {
             <span className="ec-mute">3m</span>
             <Delta value={card.change_3m} unit={card.unit ?? ''} good={card.good || undefined} />
           </div>
-          <Line values={card.history.values} band={band} />
+          <Chart periods={card.history.periods} values={card.history.values} unit={card.unit ?? ''} band={band} />
           {card.sectors && <div className="ec-sectors">{card.sectors}</div>}
         </>
       )}

@@ -2808,7 +2808,10 @@ of the stocks it is read for (A-172), the releases due in five weeks (with RBI's
 scheduled policy decisions), and the release-day study. Sections, labels and
 the good direction come from each `Signal`, so a signal added to
 `signals.SIGNALS` appears on the tab with no page change; the page asks again
-every five minutes and when shown again. Dashboard → India → Economy (`IndiaEconomy.tsx`,
+every five minutes and when shown again. Each card's chart holds up to 120
+observations (ten years of a monthly series) with a dot per reading, a
+crosshair and the period and value under the pointer, touch or arrow keys,
+and 1Y / 3Y / 5Y / All ranges. Dashboard → India → Economy (`IndiaEconomy.tsx`,
 `economy.css`, `--ec-*` tokens) draws it; `MacroBackdrop` is one line on India →
 Overview and beside the research agent's ideas. `make india-macro-study`
 (`india_macro/study.py`, research 211) writes `release_moves.json`: Nifty 50's

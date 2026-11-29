@@ -23,8 +23,9 @@ from eulerlab.ingest import rbi
 
 # ASSUMPTION: RBI's target, 4% CPI inflation within 2-6% (A-171).
 TARGET, BAND_LOW, BAND_HIGH = 4.0, 2.0, 6.0
-HISTORY_POINTS = 36
-"""Months (or, for weekly series, observations) behind each sparkline."""
+HISTORY_POINTS = 120
+"""Months (or, for weekly and daily series, observations) behind each chart: ten
+years of a monthly series, so the tab's 1Y / 3Y / 5Y / All ranges have data."""
 STUDY = DERIVED / "release_moves.json"
 POLICY_TIME = time(10, 0)
 """The governor's statement starts at 10:00 IST on the decision day."""

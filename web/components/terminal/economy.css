@@ -102,3 +102,24 @@
 .ec-refresh:disabled { opacity: 0.6; cursor: default; }
 .ec-move > .ec-sector-moves { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--t-micro, 11px); color: var(--ec-muted); font-variant-numeric: tabular-nums; }
 .ec-sector-moves .ec-hot { color: var(--ec-ink, inherit); font-weight: 600; }
+
+/* --- interactive history (ADR-226) ---------------------------------------- */
+.ec-card { min-width: 0; }
+.ec-chart { display: grid; gap: 2px; min-width: 0; }
+.ec-chart-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 18px; }
+.ec-read { font-size: 11px; color: var(--ec-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ec-read b { color: var(--ec-ink); }
+.ec-read-rest b { color: inherit; }
+.ec-ranges { display: flex; gap: 3px; flex: none; }
+.ec-ranges button { font: inherit; font-size: 10px; padding: 0 6px; line-height: 16px; border: 1px solid var(--ec-line); border-radius: 999px; background: transparent; color: var(--ec-muted); cursor: pointer; }
+.ec-ranges button.ec-on { color: var(--ec-ink); border-color: var(--ec-ink); }
+.ec-plot { position: relative; min-width: 0; overflow: hidden; height: 72px; touch-action: pan-y; cursor: crosshair; outline: none; }
+.ec-plot:focus-visible { box-shadow: 0 0 0 2px var(--ec-ink); border-radius: 4px; }
+.ec-plot svg { display: block; overflow: visible; }
+.ec-plot polyline { fill: none; stroke: var(--ec-ink); stroke-width: 1.6; stroke-linejoin: round; }
+.ec-plot .ec-band { fill: var(--ec-band); }
+.ec-plot .ec-zero { stroke: var(--ec-line); stroke-width: 1; }
+.ec-plot .ec-dot { fill: var(--ec-ink); opacity: 0.8; }
+.ec-plot .ec-dot-on { fill: var(--ec-ink); stroke: var(--surface, #fff); stroke-width: 1.5; }
+.ec-plot .ec-cross { stroke: var(--ec-muted); stroke-width: 1; stroke-dasharray: 2 2; }
+.ec-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--ec-muted); font-variant-numeric: tabular-nums; }
