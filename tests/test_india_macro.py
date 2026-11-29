@@ -401,3 +401,23 @@ def test_gdp_quarters_and_release() -> None:
     got = _points("nas_2022_gdp", "nas_2022_gdp.json")
     assert got[("nas_2022_gdp:gross_domestic_product:real", 2026, 6)] == 8136153.0
     assert got[("nas_2022_gdp:gross_domestic_product:nominal", 2026, 6)] == 8826871.0
+
+
+def test_a_zero_index_is_not_available() -> None:
+    record = {
+        "year": 2024,
+        "month": "October",
+        "majorgroup": "Primary articles",
+        "item": "Mango",
+        "index_value": "0",
+    }
+    assert list(store.points(mospi.BY_NAME["wpi_2011"], record)) == []
+    growth = {
+        "year": 2026,
+        "month": "May",
+        "type": "General",
+        "category": "General",
+        "index": "120",
+        "growth_rate": "0",
+    }
+    assert [p.value for p in store.points(mospi.BY_NAME["iip_2022"], growth)] == [120.0, 0.0]

@@ -194,6 +194,10 @@ def points(query: mospi.Query, record: Mapping[str, object]) -> Iterator[Point]:
         pairs = [(f"{path}:value", record.get("value"), str(record.get("unit") or ""))]
     for name, raw, unit in pairs:
         value = number(raw)
+        if value == 0 and name.endswith(":index"):
+            # MoSPI prints an index of 0 for "not available": a fruit out of
+            # season, CPI housing in April 2020. No price index is ever zero.
+            value = None
         if value is not None:
             yield Point(f"{query.name}:{name}", ym[0], ym[1], value, unit)
 

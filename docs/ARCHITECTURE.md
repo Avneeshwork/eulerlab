@@ -2740,7 +2740,8 @@ the 14th at noon; IIP the 28th of the next month from March 2025's data, the
 12th of the month after next before; GDP the last day of the second month
 after the quarter; a new base only from its launch; each
 moved past weekends and NSE holidays), marked `vintage="backfill_latest"`
-because the value is the revised one (S-079). A later change is a `revision`
+because the value is the revised one (S-079). An index MoSPI prints as 0 (a fruit out of
+season in WPI, CPI housing in April 2020) is not available and is not stored. A later change is a `revision`
 row at its landing time.
 
 **RBI** (`ingest/rbi.py`). From rbi.org.in, by operator decision against the
