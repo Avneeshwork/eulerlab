@@ -2768,7 +2768,8 @@ more): newest base first, a new base winning each period only once it was
 published. `snapshot(as_of=)` gives each signal's latest value and its 1- and
 3-month changes; `daily(name, days)` one value per session, the newest known
 before 09:15 IST. `make india-macro-check` (`india_macro/quality.py`) reports a
-release overdue by the calendar, an impossible value, a missing month and a
+release overdue by the calendar, an impossible value (on the full data: none;
+the 8 warnings are real gaps such as CPI for April-May 2020, never published), a missing month and a
 large revision. These are signals only: they condition trades in stocks and
 index ETFs.
 

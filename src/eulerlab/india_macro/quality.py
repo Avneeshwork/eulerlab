@@ -7,8 +7,8 @@ Four checks over the stored rows, each finding one fact about one series:
               WARN: MoSPI sometimes slips; a month later it is an ERROR.
 * `range`     a signal's source series outside what it has ever plausibly
               printed (inflation beyond -20..40 %, IIP growth beyond
-              -90..200 %), or any index at or below zero. ERROR: a parsing or
-              unit bug.
+              -100..200 %: April 2020's capital goods printed -92.7 %), or
+              any index at or below zero. ERROR: a parsing or unit bug.
 * `gap`       a month missing between a monthly signal source's first and last.
 * `revision`  a stored revision larger than the series' tolerance. INFO: real
               revisions happen; large ones are worth knowing before trusting
@@ -52,7 +52,7 @@ def _range_problem(series: str, value: float) -> str:
     if measure == "index" and value <= 0:
         return f"index {value} is not positive"
     if measure == "yoy":
-        low, high = (-90.0, 200.0) if series.startswith("iip") else (-20.0, 40.0)
+        low, high = (-100.0, 200.0) if series.startswith("iip") else (-20.0, 40.0)
         if not low <= value <= high:
             return f"growth {value}% is outside {low}..{high}"
     return ""
