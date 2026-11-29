@@ -161,7 +161,7 @@ def test_capture_lands_once_and_builds_rows(tmp_path: Path) -> None:
     counts = rbi.capture(
         client, landing, today=date(2026, 11, 28), first=(2026, 10), log=lambda _: None
     )
-    assert counts == {"lists": 2, "wss": 1, "mpc": 1, "home": 1, "failed": 0}
+    assert counts == {"lists": 2, "wss": 1, "mpc": 1, "mpcsched": 0, "home": 1, "failed": 0}
     assert client.posts == [("2026", "10"), ("2026", "11")]
     again = rbi.capture(
         FakeRbi(),

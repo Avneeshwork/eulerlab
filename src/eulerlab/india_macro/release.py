@@ -29,6 +29,9 @@ WPI_TIME = time(12, 0)
 """WPI is released at noon IST on the 14th (A-165). Inside the session, so an
 intraday strategy may use it from 12:00."""
 
+GST_TIME = time(20, 0)
+"""GSTN's monthly report, the 1st of the next month (A-174)."""
+
 IIP_FAST_FROM = (2025, 3)
 """From March 2025's data, IIP is released on the 28th of the next month at
 16:00 (MoSPI, 17 Apr 2025). Before it, the 12th of the month after next."""
@@ -102,6 +105,22 @@ def release_time(
         # next month (October 2026's on 6 November). Erring late (A-170).
         ry, rm = _add_months(year, month, 1)
         day, at = date(ry, rm, 10), AFTER_CLOSE
+    elif dataset == "ici":
+        # The core-sector index: the 20th of the next month at 17:00 since
+        # 2025 (OEA's release calendar; older releases carry their own date,
+        # `ingest.oea`). Stamped 17:30 to err late.
+        ry, rm = _add_months(year, month, 1)
+        day, at = date(ry, rm, 20), AFTER_CLOSE
+    elif dataset == "gst":
+        # ASSUMPTION: GSTN's report is out by 20:00 on the 1st of the next
+        # month, weekend or not (A-174).
+        ry, rm = _add_months(year, month, 1)
+        return datetime.combine(date(ry, rm, 1), GST_TIME, tzinfo=IST)
+    elif dataset == "power":
+        # ASSUMPTION: the month's last daily power report is up by 17:30 on the
+        # 1st of the next month (A-175); the month total is known then.
+        ry, rm = _add_months(year, month, 1)
+        return datetime.combine(date(ry, rm, 1), AFTER_CLOSE, tzinfo=IST)
     elif dataset == "rbi":
         # ASSUMPTION: RBI's monthly tables reach MoSPI with the RBI Bulletin,
         # about the 20th of the second month after (A-167). Erring late.

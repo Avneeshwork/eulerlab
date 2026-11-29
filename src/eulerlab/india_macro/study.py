@@ -9,9 +9,17 @@ session:
 * the size of Nifty 50's and Nifty Bank's close-to-close move, against the
   same on every other session (a ratio above 1 means the release day moves
   more than a normal day);
+* the same ratio for each NSE sector index (`SECTOR_INDICES`): which sectors
+  a release moves (T-4739);
 * India VIX's change in points;
 * Nifty 50's mean move when the print rose against the one before and when it
   fell (or, for policy, a hike, a cut, a hold), with a t-statistic.
+
+A second pass, `long_window`, starts in 2012 instead, the first year NSE's
+index-close files exist (research 194), joining the 2012-2014 closes from the
+landed files to the stored history. It adds the releases that carry their own
+dates from then (RBI, core sector, power); MoSPI's early prints are timed at
+their base's launch, so they add little.
 
 This is description, not a strategy: nothing is traded, no rule is fitted, so
 it adds no trial to the ledger. A print's "rose" is against the previous
@@ -46,8 +54,27 @@ RELEASES: tuple[tuple[str, str], ...] = (
     ("GDP", "gdp_real_yoy"),
     ("Fuel demand", "diesel_demand_yoy"),
     ("RBI weekly statistics", "fx_reserves_usd"),
+    ("Core sector", "core_yoy"),
+    ("GST collections", "gst_gross_yoy"),
+    ("Power demand", "power_demand_yoy"),
 )
 INDICES = ("Nifty 50", "Nifty Bank")
+SECTOR_INDICES = (
+    "Nifty Auto",
+    "Nifty Bank",
+    "Nifty Energy",
+    "Nifty Financial Services",
+    "Nifty FMCG",
+    "Nifty Infrastructure",
+    "Nifty IT",
+    "Nifty Media",
+    "Nifty Metal",
+    "Nifty Pharma",
+    "Nifty PSU Bank",
+    "Nifty Realty",
+)
+LONG_START = date(2012, 1, 1)
+EARLY_CACHE = DERIVED / "index_closes_2012_2014.json"
 VIX = "India VIX"
 OUT = DERIVED / "release_moves.json"
 
@@ -94,6 +121,7 @@ def summarise(
     """Stats for one release's (reaction session, direction) list."""
     days = {d for d, _ in events}
     out: dict[str, Any] = {"events": len(events)}
+    sectors: dict[str, Any] = {}
     for name, series in returns.items():
         on = [abs(series[d]) for d in days if d in series]
         off = [abs(v) for d, v in series.items() if d not in days]
@@ -104,7 +132,8 @@ def summarise(
         # react on Mondays, which move more after a weekend anyway.
         weekdays = {d.weekday() for d in days}
         alike = [abs(v) for d, v in series.items() if d not in days and d.weekday() in weekdays]
-        out[name] = {
+        target = out if name in INDICES else sectors
+        target[name] = {
             "mean_abs_pct": round(100 * statistics.mean(on), 3),
             "normal_abs_pct": round(100 * statistics.mean(off), 3),
             "ratio": round(ratio, 2),
@@ -113,6 +142,8 @@ def summarise(
             else None,
             "share_over_1pct": round(sum(v > 0.01 for v in on) / len(on), 3),
         }
+    if sectors:
+        out["sectors"] = sectors
     nifty = returns.get("Nifty 50", {})
     by_side: dict[str, list[float]] = {}
     for day, side in events:
@@ -124,14 +155,62 @@ def summarise(
     return out
 
 
-def run(*, root: Path = DERIVED, now: datetime | None = None) -> dict[str, Any]:
+def early_closes(
+    names: Sequence[str], cache: Path = EARLY_CACHE
+) -> dict[str, list[tuple[date, float]]]:
+    """2012-2014 closes from the landed index files, under today's names.
+
+    The stored index history starts in 2015. The files are read once (from B2
+    if pruned) and kept in `cache`.
+    """
+    if cache.exists():
+        raw = json.loads(cache.read_text(encoding="utf-8"))
+    else:
+        from eulerlab.ingest import landing_reader
+        from eulerlab.ingest.landing import Landing
+        from eulerlab.paths import data_path
+
+        landing = Landing(data_path("landing") / "nse")
+        raw = {}
+        for entry in sorted(landing.landings(), key=lambda e: e.trade_date):
+            if entry.segment != "indices" or entry.trade_date >= "2015-01-01":
+                continue
+            local = landing.root / entry.path
+            payload = (
+                local.read_bytes() if local.exists() else landing_reader.read(f"nse/{entry.path}")
+            )
+            for row in market_history.index_rows(payload, entry.trade_date):
+                raw.setdefault(row["index"], []).append([entry.trade_date, row["c"]])
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(raw, sort_keys=True) + "\n", encoding="utf-8")
+    return {
+        name: sorted((date.fromisoformat(d), float(c)) for d, c in raw.get(name, []))
+        for name in names
+    }
+
+
+def run(
+    *,
+    root: Path = DERIVED,
+    now: datetime | None = None,
+    start: date | None = None,
+    early: dict[str, list[tuple[date, float]]] | None = None,
+) -> dict[str, Any]:
     first, last = constitution.research_window()
+    first = start or first
     cutoff = datetime.combine(last, time(23, 59), tzinfo=IST)
-    closes = {name: market_history.index_series(name) for name in (*INDICES, VIX)}
+    names = tuple(dict.fromkeys((*INDICES, *SECTOR_INDICES, VIX)))
+    closes = {name: market_history.index_series(name) for name in names}
+    for name, rows in (early or {}).items():
+        stored = {d for d, _ in closes.get(name, [])}
+        closes[name] = sorted(
+            [*closes.get(name, []), *((d, c) for d, c in rows if d not in stored)]
+        )
     sessions = sorted(d for d, _ in closes["Nifty 50"] if first <= d <= last)
     returns = {
         name: {d: r for d, r in _returns(closes[name]).items() if first <= d <= last}
-        for name in INDICES
+        for name in names
+        if name != VIX and closes.get(name)
     }
     vix_closes = closes[VIX]
     vix = {
@@ -185,6 +264,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args(argv)
     result = run()
+    try:
+        names = (*INDICES, *SECTOR_INDICES, VIX)
+        longer = run(start=LONG_START, early=early_closes(names))
+        result["long_window"] = {"window": longer["window"], "releases": longer["releases"]}
+    except Exception as exc:  # the main study stands without it
+        print(f"long window not run: {type(exc).__name__}: {exc}")
+        result["long_window"] = None
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"window {result['window'][0]} to {result['window'][1]}, {result['sessions']} sessions")

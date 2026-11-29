@@ -13,82 +13,21 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
 from eulerlab.india_macro import release, signals
 from eulerlab.india_macro.store import DERIVED, all_rows
+from eulerlab.ingest import rbi
 
 # ASSUMPTION: RBI's target, 4% CPI inflation within 2-6% (A-171).
 TARGET, BAND_LOW, BAND_HIGH = 4.0, 2.0, 6.0
 HISTORY_POINTS = 36
 """Months (or, for weekly series, observations) behind each sparkline."""
 STUDY = DERIVED / "release_moves.json"
-
-GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    (
-        "inflation",
-        "Inflation",
-        (
-            "cpi_yoy",
-            "cpi_food_yoy",
-            "cpi_rural_yoy",
-            "wpi_yoy",
-            "wpi_fuel_power_yoy",
-            "wpi_manufactured_yoy",
-        ),
-    ),
-    (
-        "growth",
-        "Growth",
-        (
-            "gdp_real_yoy",
-            "gfcf_real_yoy",
-            "pfce_real_yoy",
-            "iip_yoy",
-            "iip_manufacturing_yoy",
-            "iip_capital_goods_yoy",
-            "iip_consumer_durables_yoy",
-            "diesel_demand_yoy",
-            "petrol_demand_yoy",
-        ),
-    ),
-    (
-        "money",
-        "Money & rates",
-        ("repo_rate", "tbill_91d", "bank_credit_yoy", "deposit_growth_yoy", "m3_yoy"),
-    ),
-    ("external", "External", ("fx_reserves_usd", "rbi_net_usd_purchase", "trade_balance")),
-)
-
-SECTORS: dict[str, str] = {
-    "cpi_yoy": "Rate-sensitive: banks, NBFCs, real estate, autos",
-    "cpi_food_yoy": "Rural demand, FMCG, agri inputs",
-    "cpi_rural_yoy": "Rural demand: two-wheelers, FMCG, tractors",
-    "wpi_yoy": "Input costs for manufacturers",
-    "wpi_fuel_power_yoy": "Oil marketing, airlines, paints, chemicals",
-    "wpi_manufactured_yoy": "Pricing power of manufacturers",
-    "gdp_real_yoy": "Broad market earnings",
-    "gfcf_real_yoy": "Capital goods, cement, steel, infra",
-    "pfce_real_yoy": "Consumer staples and discretionary",
-    "iip_yoy": "Industrials",
-    "iip_manufacturing_yoy": "Manufacturing",
-    "iip_capital_goods_yoy": "Capital goods, engineering",
-    "iip_consumer_durables_yoy": "Consumer durables, electronics",
-    "diesel_demand_yoy": "Logistics, commercial vehicles, OMCs",
-    "petrol_demand_yoy": "Two-wheelers, passenger vehicles, OMCs",
-    "repo_rate": "Banks, NBFCs, housing finance, real estate",
-    "tbill_91d": "Short-term funding costs: NBFCs",
-    "bank_credit_yoy": "Banks and NBFCs: loan growth",
-    "deposit_growth_yoy": "Banks: funding and margins",
-    "m3_yoy": "System liquidity",
-    "fx_reserves_usd": "Rupee stability: importers, IT exporters",
-    "rbi_net_usd_purchase": "Rupee: RBI buying dollars holds it down",
-    "trade_balance": "Rupee and current account",
-}
-"""Which stocks a signal is usually read for. Context for the reader, written by
-hand (A-172); none of these links has been tested here."""
+POLICY_TIME = time(10, 0)
+"""The governor's statement starts at 10:00 IST on the decision day."""
 
 CALENDAR: tuple[tuple[str, str, str, str], ...] = (
     ("CPI", "cpi", "2024", "cpi_yoy"),
@@ -96,6 +35,9 @@ CALENDAR: tuple[tuple[str, str, str, str], ...] = (
     ("IIP", "iip", "2022-23", "iip_yoy"),
     ("GDP", "nas", "2022-23", "gdp_real_yoy"),
     ("Fuel demand", "ppac", "", "diesel_demand_yoy"),
+    ("Core sector", "ici", "", "core_yoy"),
+    ("GST collections", "gst", "", "gst_gross_yoy"),
+    ("Power demand (month)", "power", "", "power_demand_yoy"),
 )
 
 
@@ -108,9 +50,9 @@ def _months_after(period: str, months: int) -> tuple[int, int]:
 def upcoming(now: datetime, *, days: int = 35, root: Path = DERIVED) -> list[dict[str, str]]:
     """Releases due from `now` to `days` ahead, by the release calendar.
 
-    The next period of each dataset after the newest one held, plus RBI's
-    weekly statistics every Friday. Policy meeting dates are not here: RBI
-    announces them a year ahead in a press release this module does not read.
+    The next period of each dataset after the newest one held, RBI's weekly
+    statistics every Friday, and each policy decision RBI's meeting schedule
+    names (`rbi.scheduled_decisions`, the last day of each meeting, 10:00 IST).
     """
     out: list[dict[str, str]] = []
     horizon = now + timedelta(days=days)
@@ -146,6 +88,17 @@ def upcoming(now: datetime, *, days: int = 35, root: Path = DERIVED) -> list[dic
                 }
             )
         day = friday + timedelta(days=1)
+    for decided in rbi.scheduled_decisions(root / rbi.SCHEDULE.name):
+        due = datetime.combine(decided, POLICY_TIME, tzinfo=release.IST)
+        if now < due <= horizon:
+            out.append(
+                {
+                    "release": "RBI policy decision",
+                    "period": "",
+                    "due": due.isoformat(),
+                    "signal": "repo_rate",
+                }
+            )
     return sorted(out, key=lambda r: (r["due"], r["release"]))
 
 
@@ -237,23 +190,30 @@ def payload(now: datetime, *, root: Path = DERIVED, names: Sequence[str] = ()) -
         }
     snap = signals.snapshot(as_of=now, names=names, root=root)
     groups = []
-    for key, label, members in GROUPS:
+    order = list(signals.GROUP_LABELS)
+    order += sorted({s.group for s in signals.SIGNALS} - set(order))
+    for key in order:
         cards = []
-        for name in members:
-            item = snap.get(name)
-            if item is None:
+        for signal in signals.SIGNALS:
+            item = snap.get(signal.name)
+            if signal.group != key or item is None:
                 continue
             cards.append(
                 {
-                    "name": name,
+                    "name": signal.name,
                     **item,
-                    "sectors": SECTORS.get(name, ""),
-                    "history": _history(name, now, root)
+                    "label": signal.label or signal.name,
+                    "sectors": signal.sectors,
+                    "good": signal.good,
+                    "history": _history(signal.name, now, root)
                     if item.get("available")
                     else {"periods": [], "values": []},
                 }
             )
-        groups.append({"key": key, "label": label, "cards": cards})
+        if cards:
+            groups.append(
+                {"key": key, "label": signals.GROUP_LABELS.get(key, key.title()), "cards": cards}
+            )
     return {
         "available": True,
         "as_of": now.astimezone(release.IST).isoformat(),

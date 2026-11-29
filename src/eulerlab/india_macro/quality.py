@@ -38,10 +38,16 @@ OPEN_HEADLINES: dict[str, tuple[str, str]] = {
     "cpi_2024:combined/cpi_general:yoy": ("cpi", "2024"),
     "iip_2022:general/general:index": ("iip", "2022-23"),
     "wpi_2022:wholesale_price_index:index": ("wpi", "2022-23"),
+    "ici_2022:overall:index": ("ici", ""),
+    "gst:gross_total:inr_cr": ("gst", ""),
+    "grid_india:all_india/energy_met_month:mu": ("power", ""),
 }
 """The open series whose lateness is checked: one per dataset is enough, since a
 query lands all of a month's series together."""
-WEEKLY_HEADLINES = {"rbi_wss:forex/total:usd_mn": timedelta(days=12)}
+WEEKLY_HEADLINES = {
+    "rbi_wss:forex/total:usd_mn": timedelta(days=12),
+    "grid_india:all_india/energy_met:mu": timedelta(days=4),
+}
 """Dated series and how old their newest observation may be (forex: weekly, as on the Friday before)."""
 REVISION_TOLERANCE = {"cpi": 0.5, "iip": 3.0, "wpi": 1.5, "rbi": float("inf")}
 """Absolute change (index points or percentage points) before a revision is noted."""
@@ -52,7 +58,9 @@ def _range_problem(series: str, value: float) -> str:
     if measure == "index" and value <= 0:
         return f"index {value} is not positive"
     if measure == "yoy":
-        low, high = (-100.0, 200.0) if series.startswith("iip") else (-20.0, 40.0)
+        # Output measures fell further than prices ever moved: April 2020's
+        # core sector printed -37.9 %, its cement -86 %.
+        low, high = (-100.0, 200.0) if series.startswith(("iip", "ici")) else (-20.0, 40.0)
         if not low <= value <= high:
             return f"growth {value}% is outside {low}..{high}"
     return ""

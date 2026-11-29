@@ -98,3 +98,7 @@
   .ec-cal li { grid-template-columns: 90px 1fr; }
   .ec-cal li .ec-mute { display: none; }
 }
+.ec-refresh { margin-left: auto; font: inherit; font-size: var(--t-micro, 11px); padding: 2px 8px; border: 1px solid var(--ec-line, currentColor); border-radius: 4px; background: transparent; color: var(--ec-muted); cursor: pointer; }
+.ec-refresh:disabled { opacity: 0.6; cursor: default; }
+.ec-move > .ec-sector-moves { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--t-micro, 11px); color: var(--ec-muted); font-variant-numeric: tabular-nums; }
+.ec-sector-moves .ec-hot { color: var(--ec-ink, inherit); font-weight: 600; }

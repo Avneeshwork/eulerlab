@@ -354,13 +354,16 @@ def _fii_dii() -> str:
 
 
 def _india_macro() -> str:
-    """MoSPI, RBI and PPAC: each lands only what is new (ADR-223, ADR-224)."""
-    from eulerlab.ingest import mospi, ppac, rbi
+    """MoSPI, RBI, PPAC, OEA, GSTN and Grid-India: each lands only what is new (ADR-223, ADR-224, ADR-226)."""
+    from eulerlab.ingest import grid_india, gstn, mospi, oea, ppac, rbi
 
     text = _captured(lambda: mospi.main([]))
     text += _captured(lambda: rbi.main([]))
     text += _captured(lambda: ppac.main([]))
-    return fetch_counts(text) or "MoSPI, RBI, PPAC"
+    text += _captured(lambda: oea.main([]))
+    text += _captured(lambda: gstn.main([]))
+    text += _captured(lambda: grid_india.main([]))
+    return fetch_counts(text) or "MoSPI, RBI, PPAC, OEA, GSTN, Grid-India"
 
 
 def _nse_reports() -> str:

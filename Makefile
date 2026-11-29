@@ -2,7 +2,7 @@
 empty :=
 space := $(empty) $(empty)
 
-.PHONY: india-macro india-macro-backfill india-macro-check india-macro-signals india-macro-study fundamental-live-fetch fundamental-live-build fundamental-live-api factors-weekly legacy-isin angel-history angel-rescale angel-backfill-supervise topdown-screen angel-readonly angel-proof agents-autopilot live-shadow-plan live-shadow-open live-shadow-close live-shadow-evening live-shadow-summary readiness lessons-seed lessons feedback guardian agents-resume rule-engine-check ladder oncall fund-report agent-evals agent-evals-trend agents-evolve fast-eval-bench llm-probe full-history nse-reports-intraday option-iv stock-fo minute-six news-intraday tug-of-war option-signals cash-volume cash-events in-play-variants cash-five move-cost-map minute-scalps results-gap-fade expiry-straddle fundamentals-annual screener-models screener data-merge-back agents-watchdog kite-readonly strategy-map board-meetings holidays handbook knowledge-keeper metrics-normals metrics-accept nse-reports market-reports index-minute depth-record depth-day upload-verified help install verify daily daily-run india-live feed coverage test lint fmt types docs-check state acceptance montecarlo tweezer-report india-papers github-daily evidence-daily events-daily tune-sharpe-momentum paper-daily nifty-options options-strategies intraday-papers india-intraday stock-intraday stock-intraday-candidates company-github-intraday github-followup-intraday github-momentum-pullback-intraday inside-bar-intraday github-keltner-intraday github-donchian-intraday github-pivot-intraday github-engulfing-intraday github-momentum-burst-intraday github-rsi2-intraday india-five-intraday nse-earnings-announcements gold-stock-intraday-screen gold-stock-intraday-optimize cost-aware-ml-intraday mcx-gold-minute mcx-gold-backtest angel-mcx-gold-minute library-sync upload-tree fundamentals-update fundamentals-run gap-forecast gap-signal telegram-bot ingest-nse-daily market-history rebuild-ohlc session-studies chaos paper api ui ui-fast web-check results-pull results-dedupe workbench attribution kill-status kill-stop reconcile-book mcx-instruments mcx-index-minute data-quality agent agents agent-brief agents-preopen agents-close agents-weekly agents-ideas agents-work agents-backup agents-restore papers-duplicates agents-capabilities agent-fix-apply relock relock-moved quantpedia-sync agent-eval fii-dii fii-dii-history microstructure-five microstructure-five-futures microstructure-five-b2 fyers-auth fyers-expired-fo db-migrate db-import db-export db-restore account scorecard agenda reprice realistic-sharpe combine forward-shadow forward-haircut agent-replay agent-research robust-battery reproduce reproduce-check agents-halt-watch replication-queue option-chain preopen-check stock-research stock-research-fit
+.PHONY: india-macro india-macro-backfill power-backfill india-macro-check india-macro-signals india-macro-study fundamental-live-fetch fundamental-live-build fundamental-live-api factors-weekly legacy-isin angel-history angel-rescale angel-backfill-supervise topdown-screen angel-readonly angel-proof agents-autopilot live-shadow-plan live-shadow-open live-shadow-close live-shadow-evening live-shadow-summary readiness lessons-seed lessons feedback guardian agents-resume rule-engine-check ladder oncall fund-report agent-evals agent-evals-trend agents-evolve fast-eval-bench llm-probe full-history nse-reports-intraday option-iv stock-fo minute-six news-intraday tug-of-war option-signals cash-volume cash-events in-play-variants cash-five move-cost-map minute-scalps results-gap-fade expiry-straddle fundamentals-annual screener-models screener data-merge-back agents-watchdog kite-readonly strategy-map board-meetings holidays handbook knowledge-keeper metrics-normals metrics-accept nse-reports market-reports index-minute depth-record depth-day upload-verified help install verify daily daily-run india-live feed coverage test lint fmt types docs-check state acceptance montecarlo tweezer-report india-papers github-daily evidence-daily events-daily tune-sharpe-momentum paper-daily nifty-options options-strategies intraday-papers india-intraday stock-intraday stock-intraday-candidates company-github-intraday github-followup-intraday github-momentum-pullback-intraday inside-bar-intraday github-keltner-intraday github-donchian-intraday github-pivot-intraday github-engulfing-intraday github-momentum-burst-intraday github-rsi2-intraday india-five-intraday nse-earnings-announcements gold-stock-intraday-screen gold-stock-intraday-optimize cost-aware-ml-intraday mcx-gold-minute mcx-gold-backtest angel-mcx-gold-minute library-sync upload-tree fundamentals-update fundamentals-run gap-forecast gap-signal telegram-bot ingest-nse-daily market-history rebuild-ohlc session-studies chaos paper api ui ui-fast web-check results-pull results-dedupe workbench attribution kill-status kill-stop reconcile-book mcx-instruments mcx-index-minute data-quality agent agents agent-brief agents-preopen agents-close agents-weekly agents-ideas agents-work agents-backup agents-restore papers-duplicates agents-capabilities agent-fix-apply relock relock-moved quantpedia-sync agent-eval fii-dii fii-dii-history microstructure-five microstructure-five-futures microstructure-five-b2 fyers-auth fyers-expired-fo db-migrate db-import db-export db-restore account scorecard agenda reprice realistic-sharpe combine forward-shadow forward-haircut agent-replay agent-research robust-battery reproduce reproduce-check agents-halt-watch replication-queue option-chain preopen-check stock-research stock-research-fit
 
 help:
 	@echo "EulerLab — targets"
@@ -81,7 +81,8 @@ help:
 	@echo "  make data-quality       grade every dataset against the data quality contract"
 	@echo "  make fii-dii            capture today's FII/DII cash flows from NSE"
 	@echo "  make fii-dii-history    backfill FII/DII history from aggregators (MONTHS=12)"
-	@echo "  make india-macro        CPI/IIP/WPI (MoSPI) and RBI weekly data, rates and decisions; then checks"
+	@echo "  make india-macro        CPI/IIP/WPI (MoSPI), RBI, fuel, core sector, GST and power demand; then checks"
+	@echo "  make power-backfill     Grid-India daily power reports from 2013, a year at a time, to B2"
 	@echo "  make india-macro-signals  the macro signals as of now (AS_OF=2024-06-01T09:15:00+05:30)"
 	@echo "  make india-macro-study  how much Nifty moves on each kind of release day"
 	@echo "  make agents             list the agents, on or off"
@@ -644,13 +645,17 @@ MONTHS ?= 12
 fii-dii-history:
 	@uv run python -m eulerlab.ingest.fii_dii_history --months $(MONTHS)
 
-# India macro data (ADR-223, ADR-224). MoSPI's open API for CPI, IIP, WPI, GDP
+# India macro data (ADR-223, ADR-224, ADR-226). MoSPI's open API for CPI, IIP, WPI, GDP
 # and RBI's monthly tables; PPAC for fuel demand; rbi.org.in for weekly forex, credit and M3, policy
-# decisions and today's rates. REBUILD=1 rewrites the stores from the landings.
+# decisions, the meeting schedule and today's rates; OEA for the core-sector index; GSTN for GST
+# collections; Grid-India for daily power demand. REBUILD=1 rewrites the stores from the landings.
 india-macro:
 	-uv run python -m eulerlab.ingest.mospi $(if $(REBUILD),--rebuild,)
 	-uv run python -m eulerlab.ingest.rbi $(if $(REBUILD),--rebuild,)
 	-uv run python -m eulerlab.ingest.ppac $(if $(REBUILD),--rebuild,)
+	-uv run python -m eulerlab.ingest.oea $(if $(REBUILD),--rebuild,)
+	-uv run python -m eulerlab.ingest.gstn $(if $(REBUILD),--rebuild,)
+	-uv run python -m eulerlab.ingest.grid_india $(if $(REBUILD),--rebuild,)
 	@uv run python -m eulerlab.india_macro.quality
 
 # Every month and release not yet held: MoSPI from 2012, RBI from FROM (2012-01).
@@ -658,6 +663,11 @@ india-macro:
 # safe to stop and run again.
 india-macro-backfill:
 	@FROM=$(or $(FROM),2012-01) tools/india_macro_until_complete.sh
+
+# Grid-India's daily power reports from FIRST (2013) to LAST, one financial year
+# at a time, each year uploaded to B2 and deleted locally (~600 MB a year, ADR-226).
+power-backfill:
+	@FIRST=$(or $(FIRST),2013) $(if $(LAST),LAST=$(LAST),) tools/grid_india_backfill.sh
 
 india-macro-check:
 	@uv run python -m eulerlab.india_macro.quality
@@ -1282,7 +1292,7 @@ daily-run:
 	-@$(MAKE) --no-print-directory upload-tree TREES="fii_dii" DELETE=1
 	@echo "== India macro: MoSPI CPI/IIP/WPI, RBI weekly data and rates (ADR-223, ADR-224) =="
 	-$(MAKE) --no-print-directory india-macro
-	-@$(MAKE) --no-print-directory upload-tree TREES="mospi rbi ppac" DELETE=1
+	-@$(MAKE) --no-print-directory upload-tree TREES="mospi rbi ppac oea gstn grid_india" DELETE=1
 	-uv run python -m eulerlab.market_history --skip-expiries
 	@# The panel and the paper books come straight after the bhavcopy, from the
 	@# local landed file, so a slow or failed network step below cannot leave

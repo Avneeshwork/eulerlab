@@ -2758,6 +2758,33 @@ financial year, from 2023-24); the current year each run, timed like MoSPI's
 (rule: the 10th of the next month, A-170). Diesel and petrol demand become
 `diesel_demand_yoy` and `petrol_demand_yoy`.
 
+**Sources with their own dates (ADR-226, research 212).** Three sources state
+when each number was published, so `india_macro/dated.py` builds their tables
+from readings that already carry a knowledge time: per (series, period), in
+knowledge order, the first is the first print (or `backfill_latest` for a
+repeated year-ago column), a changed later one a revision. Each landing is
+parsed once into `<name>.readings.cache`; the table is recomputed from every
+cached reading, so it is byte-identical for the same landings in any order.
+**OEA** (`ingest/oea.py`): every core-sector press release since April 2011,
+the last 13 months of index and YoY growth by industry, known at the
+release's embargo hour (17:00) or its "Dated:" line, else the last day of the
+next month (A-173); series `ici_<base>:<industry>:<index|yoy>`, bases 2004,
+2011 and 2022. The server's certificate chain is incomplete; the Let's Encrypt
+intermediate is pinned for that host (`config/certs/`). **GSTN**
+(`ingest/gstn.py`): the monthly revenue report from mid-2024, found by
+file-name patterns (the linking page is behind a bot challenge); gross
+domestic, import and total, refunds and net, in Rs crore, known at 20:00 on
+the 1st of the next month (A-174) or our landing when within ten days.
+**Grid-India** (`ingest/grid_india.py`): the daily power supply position PDF
+from 2013-14, listed by the JSON file API Grid-India's app calls; all-India
+evening-peak demand, shortage, energy met and (from 2018) the day's maximum
+demand, read by position and range-checked, known at Grid-India's upload stamp
+when fresh, else 17:30 the next day (A-175). A month's energy met is the sum of
+its days once all are held. History lands a year at a time
+(`make power-backfill`), each year uploaded to B2 and deleted locally. RBI's
+meeting-schedule releases (`rbi --schedules`) give `mpc_schedule.json`, the
+policy decision days.
+
 **Reading.** Every read takes a required `as_of` and sits on
 `bitemporal.BitemporalStore`. `store.history(series, as_of=)` gives each
 period's newest version known then; `first_print=True` drops backfill rows.
@@ -2773,17 +2800,22 @@ the 8 warnings are real gaps such as CPI for April-May 2020, never published), a
 large revision. These are signals only: they condition trades in stocks and
 index ETFs.
 
-**On the dashboard (ADR-225).** `/api/india-macro` (`india_macro/dashboard.py`,
-kept five minutes) answers as of the request: four regime tiles (CPI against
+**On the dashboard (ADR-225, ADR-226).** `/api/india-macro` (`india_macro/dashboard.py`,
+kept until a store file changes and at most five minutes; `?fresh=1` rebuilds) answers as of the request: four regime tiles (CPI against
 RBI's 2-6% band, A-171; growth; repo, real repo and credit against deposits;
 reserves), one card per signal with its last 36 points and a hand-written note
-of the stocks it is read for (A-172), the releases due in five weeks, and the
-release-day study. Dashboard → India → Economy (`IndiaEconomy.tsx`,
+of the stocks it is read for (A-172), the releases due in five weeks (with RBI's
+scheduled policy decisions), and the release-day study. Sections, labels and
+the good direction come from each `Signal`, so a signal added to
+`signals.SIGNALS` appears on the tab with no page change; the page asks again
+every five minutes and when shown again. Dashboard → India → Economy (`IndiaEconomy.tsx`,
 `economy.css`, `--ec-*` tokens) draws it; `MacroBackdrop` is one line on India →
 Overview and beside the research agent's ideas. `make india-macro-study`
 (`india_macro/study.py`, research 211) writes `release_moves.json`: Nifty 50's
 and Nifty Bank's move on each release's reaction session (the first close after
-it was public) against other sessions, inside the research window.
+it was public) against other sessions, inside the research window, the same
+ratio for twelve sector indices, and a second pass from 2012 joining the
+2012-2014 closes from NSE's landed index files.
 
 ### FII/DII cash flows (ADR-098, research 128)
 

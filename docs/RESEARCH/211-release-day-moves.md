@@ -47,3 +47,7 @@ Shown on the Economy tab (ADR-225) as context. No strategy follows from it; a GD
 
 - Sector indices (Nifty Realty, Auto, FMCG) on CPI and policy days.
 - Whether the GDP direction result holds on the 2005-2014 index closes in the pre-2015 history file.
+
+## Update 2026-11-29 (T-4739)
+
+The study now also gives each release's move ratio for twelve NSE sector indices (Auto, Bank, Energy, Financial Services, FMCG, Infrastructure, IT, Media, Metal, Pharma, PSU Bank, Realty), adds the core sector, GST and power-demand releases (ADR-226), and runs a second pass from 2012 (`long_window`), joining the 2012-2014 closes from NSE's index files (none exist before 2012, research 194). Results are in `release_moves.json` and on the Economy tab; the numbers below the first table were not re-derived here.

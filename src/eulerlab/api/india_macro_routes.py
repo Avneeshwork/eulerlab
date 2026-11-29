@@ -4,8 +4,11 @@ Read-only, as of the request time, through `india_macro.dashboard`, so nothing
 published after the request can appear. Its own route, like `/api/fii-dii`, so
 the tab can change without touching the other bands.
 
-The answer is kept for five minutes: building it reads the whole store (about
-two seconds), and nothing in it changes faster than a release a day.
+The answer is kept while no store file changes and for at most five minutes:
+building it reads the whole store (about two seconds). A file rewritten by
+the nightly run or "Update all data" is a new answer on the next request, so
+the tab (which asks every five minutes) shows a release without a restart
+(ADR-226). `?fresh=1` builds it again regardless.
 """
 
 from __future__ import annotations
@@ -17,16 +20,29 @@ from typing import Any
 from fastapi import APIRouter
 
 from eulerlab.india_macro import dashboard
+from eulerlab.india_macro.store import DERIVED
 
 router = APIRouter(prefix="/api")
 KEEP_S = 300.0
-_held: tuple[float, dict[str, Any]] | None = None
+_held: tuple[float, tuple[tuple[str, float], ...], dict[str, Any]] | None = None
+
+
+def _stamp() -> tuple[tuple[str, float], ...]:
+    """Name and modification time of every file the answer is built from."""
+    if not DERIVED.exists():
+        return ()
+    return tuple(
+        (p.name, p.stat().st_mtime)
+        for p in sorted(DERIVED.iterdir())
+        if p.suffix in {".jsonl", ".json"}
+    )
 
 
 @router.get("/india-macro")
-def india_macro() -> dict[str, Any]:
+def india_macro(fresh: int = 0) -> dict[str, Any]:
     global _held
     now = time.monotonic()
-    if _held is None or now - _held[0] > KEEP_S:
-        _held = (now, dashboard.payload(datetime.now(UTC)))
-    return _held[1]
+    stamp = _stamp()
+    if fresh or _held is None or now - _held[0] > KEEP_S or _held[1] != stamp:
+        _held = (now, stamp, dashboard.payload(datetime.now(UTC)))
+    return _held[2]

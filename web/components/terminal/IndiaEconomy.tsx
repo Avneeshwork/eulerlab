@@ -11,7 +11,7 @@
  * Context, not a signal: nothing here has passed the gate.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { IndiaMacro, MacroCard, ReleaseMove } from '@/lib/api';
 import { Info } from './ui';
@@ -19,21 +19,54 @@ import './economy.css';
 
 type Ready = Extract<IndiaMacro, { available: true }>;
 
-/** Load once per page; the Overview line and the tab share it. */
-export function useIndiaMacro(): { data: IndiaMacro | null; error: string } {
+/** How often the tab asks again on its own. The API rebuilds when a store file changes. */
+const REFRESH_MS = 5 * 60 * 1000;
+
+/**
+ * The economy as of now, kept fresh: read on mount, every five minutes, and
+ * when the window comes back into view, so a release that lands while the tab
+ * is open shows up without a reload. `reload(true)` skips the API's cache.
+ */
+export function useIndiaMacro(): {
+  data: IndiaMacro | null;
+  error: string;
+  loading: boolean;
+  checked: Date | null;
+  reload: (fresh?: boolean) => void;
+} {
   const [data, setData] = useState<IndiaMacro | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => {
-    let alive = true;
+  const [loading, setLoading] = useState(false);
+  const [checked, setChecked] = useState<Date | null>(null);
+  const alive = useRef(true);
+  const reload = useCallback((fresh = false) => {
+    setLoading(true);
     api
-      .indiaMacro()
-      .then((next) => alive && setData(next))
-      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
-    return () => {
-      alive = false;
-    };
+      .indiaMacro(fresh)
+      .then((next) => {
+        if (!alive.current) return;
+        setData(next);
+        setError('');
+        setChecked(new Date());
+      })
+      .catch((e) => alive.current && setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => alive.current && setLoading(false));
   }, []);
-  return { data, error };
+  useEffect(() => {
+    alive.current = true;
+    reload();
+    const timer = window.setInterval(() => reload(), REFRESH_MS);
+    const onShow = () => {
+      if (document.visibilityState === 'visible') reload();
+    };
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      alive.current = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }, [reload]);
+  return { data, error, loading, checked, reload };
 }
 
 const num = (value: number | null | undefined, digits = 1) =>
@@ -49,7 +82,16 @@ function Delta({ value, unit, good }: { value: number | null | undefined; unit: 
   const arrow = flat ? '→' : value > 0 ? '↑' : '↓';
   const tone = flat || !good ? '' : (value > 0) === (good === 'up') ? 'ec-good' : 'ec-bad';
   const size = Math.abs(value).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-  const shown = unit === '%' ? `${size} pts` : unit === 'US$ mn' ? `$${(Math.abs(value) / 1000).toFixed(1)}bn` : size;
+  const shown =
+    unit === '%'
+      ? `${size} pts`
+      : unit === 'US$ mn'
+        ? `$${(Math.abs(value) / 1000).toFixed(1)}bn`
+        : unit === '₹ crore'
+          ? `₹${(Math.abs(value) / 1000).toFixed(0)}k cr`
+          : unit === 'MW'
+            ? `${(Math.abs(value) / 1000).toFixed(1)} GW`
+            : size;
   return (
     <span className={`ec-delta ${tone}`}>
       <i aria-hidden="true">{arrow}</i>
@@ -58,57 +100,16 @@ function Delta({ value, unit, good }: { value: number | null | undefined; unit: 
   );
 }
 
-const NAMES: Record<string, string> = {
-  cpi_yoy: 'CPI inflation',
-  cpi_food_yoy: 'Food inflation',
-  cpi_rural_yoy: 'Rural CPI',
-  wpi_yoy: 'WPI inflation',
-  wpi_fuel_power_yoy: 'WPI fuel & power',
-  wpi_manufactured_yoy: 'WPI manufactured',
-  gdp_real_yoy: 'Real GDP growth',
-  gfcf_real_yoy: 'Investment (GFCF)',
-  pfce_real_yoy: 'Private consumption',
-  iip_yoy: 'Industrial output (IIP)',
-  iip_manufacturing_yoy: 'IIP manufacturing',
-  iip_capital_goods_yoy: 'IIP capital goods',
-  iip_consumer_durables_yoy: 'IIP consumer durables',
-  diesel_demand_yoy: 'Diesel demand',
-  petrol_demand_yoy: 'Petrol demand',
-  repo_rate: 'Repo rate',
-  tbill_91d: '91-day T-bill',
-  bank_credit_yoy: 'Bank credit growth',
-  deposit_growth_yoy: 'Deposit growth',
-  m3_yoy: 'Money supply (M3)',
-  fx_reserves_usd: 'Forex reserves',
-  rbi_net_usd_purchase: 'RBI net dollar buying',
-  trade_balance: 'Trade balance',
-};
-export const macroName = (name: string) => NAMES[name] ?? name;
-
-/** Which way is good news for Indian equities, broadly; unset when it depends. */
-const GOOD: Record<string, 'up' | 'down'> = {
-  cpi_yoy: 'down',
-  cpi_food_yoy: 'down',
-  cpi_rural_yoy: 'down',
-  wpi_yoy: 'down',
-  gdp_real_yoy: 'up',
-  gfcf_real_yoy: 'up',
-  pfce_real_yoy: 'up',
-  iip_yoy: 'up',
-  iip_manufacturing_yoy: 'up',
-  iip_capital_goods_yoy: 'up',
-  iip_consumer_durables_yoy: 'up',
-  diesel_demand_yoy: 'up',
-  petrol_demand_yoy: 'up',
-  bank_credit_yoy: 'up',
-  fx_reserves_usd: 'up',
-};
+/** A signal's display name; the API sends it with the card. */
+export const macroName = (card: Pick<MacroCard, 'name' | 'label'>) => card.label || card.name;
 
 function value(card: MacroCard) {
   if (card.unit === 'US$ mn') {
     const bn = (card.value ?? 0) / 1000;
     return `${bn < 0 ? '−' : ''}$${num(Math.abs(bn), 1)}bn`;
   }
+  if (card.unit === '₹ crore') return `₹${num((card.value ?? 0) / 100000, 2)} lakh cr`;
+  if (card.unit === 'MW') return `${num((card.value ?? 0) / 1000, 1)} GW`;
   if (card.unit === '%') return pct(card.value, 2);
   return num(card.value, 1);
 }
@@ -136,7 +137,7 @@ function Card({ card }: { card: MacroCard }) {
   return (
     <div className="ec-card">
       <div className="ec-card-head">
-        <span>{macroName(card.name)}</span>
+        <span>{macroName(card)}</span>
         <Info align="right">
           {card.about}
           {card.sectors ? ` Usually read for: ${card.sectors}.` : ''}
@@ -153,9 +154,9 @@ function Card({ card }: { card: MacroCard }) {
           <b className="ec-big">{value(card)}</b>
           <div className="ec-meta">
             <span>{card.period}</span>
-            <Delta value={card.change_1m} unit={card.unit ?? ''} good={GOOD[card.name]} />
+            <Delta value={card.change_1m} unit={card.unit ?? ''} good={card.good || undefined} />
             <span className="ec-mute">3m</span>
-            <Delta value={card.change_3m} unit={card.unit ?? ''} good={GOOD[card.name]} />
+            <Delta value={card.change_3m} unit={card.unit ?? ''} good={card.good || undefined} />
           </div>
           <Line values={card.history.values} band={band} />
           {card.sectors && <div className="ec-sectors">{card.sectors}</div>}
@@ -221,8 +222,9 @@ function Upcoming({ items }: { items: Ready['upcoming'] }) {
         <Info>
           When each next number is expected, from the official release calendar (CPI the 12th, WPI the 14th at noon, IIP
           and fuel demand the next month, GDP the end of the second month after the quarter, RBI&apos;s weekly statistics
-          on Fridays), moved past weekends and NSE holidays. Times err late: a number may come a little earlier. RBI
-          policy meetings are not listed yet.
+          on Fridays, core sector the 20th, GST the 1st, the month&apos;s power demand the day after it ends), moved past
+          weekends and NSE holidays. RBI policy decisions are the last day of each meeting on RBI&apos;s published schedule,
+          at 10:00. Times err late: a number may come a little earlier.
         </Info>
       </h3>
       <ol className="tpanel ec-cal">
@@ -270,6 +272,7 @@ function Moves({ study }: { study: NonNullable<Ready['release_moves']> }) {
               <span className="ec-mute">
                 {m.events} prints · |move| {n.mean_abs_pct.toFixed(2)}% · Bank {b ? `${b.ratio.toFixed(2)}×` : '—'}
               </span>
+              {m.sectors && <SectorChips sectors={m.sectors} />}
               <span className="ec-dir">
                 {dir.map(([side, d]) => (
                   <span key={side}>
@@ -283,6 +286,23 @@ function Moves({ study }: { study: NonNullable<Ready['release_moves']> }) {
         })}
       </div>
     </section>
+  );
+}
+
+/** The three sector indices that move most (and least) on a release day, against their own ordinary days. */
+function SectorChips({ sectors }: { sectors: Record<string, { ratio: number }> }) {
+  const ranked = Object.entries(sectors).sort((a, b) => b[1].ratio - a[1].ratio);
+  if (ranked.length < 2) return null;
+  const shown = [...ranked.slice(0, 3), ...ranked.slice(-1)];
+  return (
+    <span className="ec-sector-moves" aria-label="sector indices on release days">
+      {shown.map(([name, m], i) => (
+        <span key={name} className={m.ratio >= 1.15 ? 'ec-hot' : ''}>
+          {i === shown.length - 1 ? 'least: ' : ''}
+          {name.replace(/^Nifty /, '')} {m.ratio.toFixed(2)}×
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -321,19 +341,28 @@ export function MacroBackdrop({ onOpen }: { onOpen?: () => void }) {
 }
 
 export function IndiaEconomy() {
-  const { data, error } = useIndiaMacro();
+  const { data, error, loading, checked, reload } = useIndiaMacro();
   return (
     <section className="ec">
       <h3 className="report-h ec-h">
         Economy
         {data?.available && <span className="tfine">as of {data.as_of.slice(0, 16).replace('T', ' ')} IST</span>}
+        <button
+          type="button"
+          className="ec-refresh"
+          onClick={() => reload(true)}
+          disabled={loading}
+          title={checked ? `Checked ${checked.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}; refreshes every 5 minutes` : 'Refresh'}
+        >
+          {loading ? 'Refreshing…' : 'Refresh'}
+        </button>
         <Info>
           {data && !data.available
             ? `Not available: ${data.reason}.`
-            : "India's official numbers from MoSPI (CPI, WPI, IIP, GDP), RBI (rates, reserves, credit, money) and PPAC (fuel demand), each shown only once it was public. Arrows are the change on the month and on three months before; green and red say which way is usually good for Indian equities. CPI's shaded band is RBI's 2-6% target range. Numbers published before 28 Nov 2026 carry today's revised values (S-079). Context, not a signal: nothing here has passed the gate."}
+            : "India's official numbers from MoSPI (CPI, WPI, IIP, GDP), RBI (rates, reserves, credit, money), PPAC (fuel demand), OEA (core sector), GSTN (GST) and Grid-India (power demand), each shown only once it was public. The tab refreshes itself every five minutes, so a release shows up without a reload. Arrows are the change on the month and on three months before; green and red say which way is usually good for Indian equities. CPI's shaded band is RBI's 2-6% target range. Numbers published before 28 Nov 2026 carry today's revised values (S-079). Context, not a signal: nothing here has passed the gate."}
         </Info>
       </h3>
-      {error ? (
+      {error && !data ? (
         <div className="tpanel ec-empty">Could not read the economy: {error}</div>
       ) : !data ? (
         <div className="tpanel ec-empty">Reading the economy…</div>

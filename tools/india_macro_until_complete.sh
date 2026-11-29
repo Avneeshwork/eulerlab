@@ -11,7 +11,9 @@ for pass in $(seq 1 "$MAX_PASSES"); do
   uv run python -u -m eulerlab.ingest.mospi --backfill; m=$?
   uv run python -u -m eulerlab.ingest.rbi --from "${FROM:-2012-01}"; r=$?
   uv run python -u -m eulerlab.ingest.ppac; p=$?
-  if [ $m -eq 0 ] && [ $r -eq 0 ] && [ $p -eq 0 ]; then echo "[$(date +%H:%M:%S)] COMPLETE"; exit 0; fi
+  uv run python -u -m eulerlab.ingest.oea; o=$?
+  uv run python -u -m eulerlab.ingest.gstn --backfill; g=$?
+  if [ $m -eq 0 ] && [ $r -eq 0 ] && [ $p -eq 0 ] && [ $o -eq 0 ] && [ $g -eq 0 ]; then echo "[$(date +%H:%M:%S)] COMPLETE"; exit 0; fi
   sleep 600
 done
 echo "[$(date +%H:%M:%S)] still failing after $MAX_PASSES passes"; exit 1

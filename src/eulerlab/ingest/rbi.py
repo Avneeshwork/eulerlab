@@ -30,6 +30,7 @@ import argparse
 import html
 import json
 import re
+import ssl
 import time as clock
 import urllib.error
 import urllib.parse
@@ -47,6 +48,8 @@ from eulerlab.paths import data_path
 TREE = "rbi"
 DEFAULT_LANDING = data_path("landing") / TREE
 DERIVED = data_path("derived/india_macro/rbi.jsonl")
+SCHEDULE = data_path("derived/india_macro/mpc_schedule.json")
+"""Every scheduled policy decision day, from RBI's schedule releases (`schedule`)."""
 PRESS = "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx"
 HOME = "https://www.rbi.org.in/home.aspx"
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) EulerLab research"
@@ -67,13 +70,23 @@ class RbiError(RuntimeError):
     """A page that could not be fetched after retries."""
 
 
+class NotFound(RbiError):
+    """The server answered 404: the address holds nothing, and asking again will not help."""
+
+
 class HttpClient:
     """GET and form POST with a fixed gap between requests and three tries each."""
 
     def __init__(
-        self, *, interval_s: float = MIN_INTERVAL_S, sleep: Callable[[float], None] = clock.sleep
+        self,
+        *,
+        interval_s: float = MIN_INTERVAL_S,
+        sleep: Callable[[float], None] = clock.sleep,
+        context: ssl.SSLContext | None = None,
+        user_agent: str = USER_AGENT,
     ) -> None:
         self.interval_s, self._sleep, self._last = interval_s, sleep, 0.0
+        self.context, self.user_agent = context, user_agent
 
     def _open(self, request: urllib.request.Request) -> bytes:
         problem = ""
@@ -82,10 +95,12 @@ class HttpClient:
             if wait > 0:
                 self._sleep(wait)
             try:
-                with urllib.request.urlopen(request, timeout=60) as response:
+                with urllib.request.urlopen(request, timeout=60, context=self.context) as response:
                     body: bytes = response.read()
                     return body
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
+                    raise NotFound(request.full_url) from exc
                 problem = str(exc)
                 self._sleep(5.0 * (attempt + 1))
             finally:
@@ -93,11 +108,19 @@ class HttpClient:
         raise RbiError(f"{request.full_url}: {problem}")
 
     def get(self, url: str) -> bytes:
-        return self._open(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}))
+        return self._open(urllib.request.Request(url, headers={"User-Agent": self.user_agent}))
 
     def post(self, url: str, form: dict[str, str]) -> bytes:
         data = urllib.parse.urlencode(form).encode()
-        headers = {"User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded"}
+        headers = {
+            "User-Agent": self.user_agent,
+            "Content-Type": "application/x-www-form-urlencoded",
+        }
+        return self._open(urllib.request.Request(url, data=data, headers=headers))
+
+    def post_json(self, url: str, payload: dict[str, str]) -> bytes:
+        data = json.dumps(payload).encode()
+        headers = {"User-Agent": self.user_agent, "Content-Type": "application/json"}
         return self._open(urllib.request.Request(url, data=data, headers=headers))
 
 
@@ -143,6 +166,74 @@ def is_mpc(title: str) -> bool:
         or "monetary policy statement" in lower
         or ("review of monetary policy" in lower)
     )
+
+
+def is_mpc_schedule(title: str) -> bool:
+    """The year's meeting calendar, or a notice moving one meeting."""
+    lower = title.lower()
+    return "monetary policy committee" in lower and ("schedule" in lower or "rescheduled" in lower)
+
+
+_FULL_MONTH = (
+    r"(January|February|March|April|May|June|July|August|September|October|November|December)"
+)
+_MEETING = re.compile(
+    rf"{_FULL_MONTH}\s+(\d{{1,2}})((?:\s*(?:,|and|&|\u2013|\u2014|-|to)\s*(?:{_FULL_MONTH}\s+)?\d{{1,2}})*)\s*,\s*(\d{{4}})"
+)
+
+
+def meetings(page: str) -> list[date]:
+    """The decision day (the last day) of each meeting a schedule page names.
+
+    A notice that moves a meeting names the old dates before the new; only the
+    dates after "rescheduled" count.
+    """
+    text = _plain(page)
+    lower = text.lower()
+    start = lower.find("dates of meetings")
+    moved = lower.rfind("rescheduled to")
+    if moved >= 0:
+        text = text[moved:]
+    elif start >= 0:
+        text = text[start:]
+    out: list[date] = []
+    for found in _MEETING.finditer(text):
+        first_month, first_day, rest, year = (
+            found.group(1),
+            found.group(2),
+            found.group(3),
+            found.group(5),
+        )
+        tail = re.findall(rf"(?:{_FULL_MONTH}\s+)?(\d{{1,2}})", rest or "")
+        month, day = first_month, first_day
+        if tail:
+            month = tail[-1][0] or first_month
+            day = tail[-1][1]
+        try:
+            out.append(
+                datetime.strptime(f"{month} {day} {year}", "%B %d %Y").replace(tzinfo=IST).date()
+            )
+        except ValueError:
+            continue
+        if moved >= 0:
+            break
+    return sorted(set(out))
+
+
+def schedule(pages: Sequence[tuple[date, str]]) -> list[date]:
+    """Every scheduled decision day, from schedule pages in release order.
+
+    A reschedule notice replaces the meeting it moves: any decision day within
+    three weeks of its new one.
+    """
+    days: set[date] = set()
+    for _, page in sorted(pages, key=lambda p: p[0]):
+        found = meetings(page)
+        if "rescheduled" in _plain(page).lower() and len(found) == 1:
+            new = found[0]
+            days = {d for d in days if abs((d - new).days) > 21}
+        days.update(found)
+    return sorted(days)
 
 
 def _day(month: str, day: str, year: str) -> date | None:
@@ -365,7 +456,7 @@ def capture(
     log: Callable[[str], None] = print,
 ) -> dict[str, int]:
     """Land listings, new WSS and MPC pages and today's home page. Counts by kind."""
-    counts = {"lists": 0, "wss": 0, "mpc": 0, "home": 0, "failed": 0}
+    counts = {"lists": 0, "wss": 0, "mpc": 0, "mpcsched": 0, "home": 0, "failed": 0}
     held = {(day, seg) for day, seg in landing.entries()}
     held_segments = {seg for _, seg in held}
     today_iso = today.isoformat()
@@ -407,7 +498,15 @@ def capture(
         # yet held); pages already held are not.
         complete = True
         for prid, title in items:
-            kind = "wss" if is_wss(title) else "mpc" if is_mpc(title) else ""
+            kind = (
+                "wss"
+                if is_wss(title)
+                else "mpc"
+                if is_mpc(title)
+                else "mpcsched"
+                if is_mpc_schedule(title)
+                else ""
+            )
             if not kind or prid in held_prids:
                 continue
             link = f"{PRESS}?prid={prid}"
@@ -437,7 +536,7 @@ def capture(
 def _held_prids(landing: Landing) -> set[int]:
     out = set()
     for _, seg in landing.entries():
-        found = re.fullmatch(r"(?:wss|mpc)-(\d+)", seg)
+        found = re.fullmatch(r"(?:wss|mpc|mpcsched)-(\d+)", seg)
         if found:
             out.add(int(found.group(1)))
     return out
@@ -463,6 +562,75 @@ def _land(
         inner_name=inner or segment.split("-")[0],
         suffix="html",
     )
+
+
+def backfill_schedules(
+    client: Client,
+    landing: Landing,
+    read: Callable[[ManifestEntry], bytes],
+    *,
+    log: Callable[[str], None] = print,
+) -> int:
+    """Land the meeting-schedule releases named on month listings already held.
+
+    The schedule pages were not collected before 2026-11-29, and a past month's
+    listing is not fetched again, so this reads the held listings once.
+    """
+    held = _held_prids(landing)
+    landed = 0
+    for entry in sorted(landing.entries().values(), key=lambda e: e.segment):
+        if not entry.segment.startswith("pr-list-"):
+            continue
+        try:
+            page = read(entry).decode("utf-8", "replace")
+        except Exception as exc:
+            log(f"  {entry.segment}: not read ({type(exc).__name__})")
+            continue
+        for prid, title in listing(page):
+            if prid in held or not is_mpc_schedule(title):
+                continue
+            link = f"{PRESS}?prid={prid}"
+            try:
+                body = client.get(link)
+            except RbiError as exc:
+                log(f"  prid {prid}: FAILED {exc}")
+                continue
+            day = release_date(body.decode("utf-8", "replace"))
+            if day is None:
+                log(f"  prid {prid}: no release date (not landed)")
+                continue
+            _land(landing, day, f"mpcsched-{prid}", link, body, rows=1, inner="mpcsched")
+            held.add(prid)
+            landed += 1
+            log(f"  mpcsched-{prid}: {title}")
+    return landed
+
+
+def write_schedule(
+    landing: Landing, read: Callable[[ManifestEntry], bytes], path: Path = SCHEDULE
+) -> list[date]:
+    """Write `mpc_schedule.json` from every schedule page landed. Returns the decision days."""
+    pages = [
+        (date.fromisoformat(e.trade_date), read(e).decode("utf-8", "replace"))
+        for e in landing.entries().values()
+        if e.inner_name == "mpcsched"
+    ]
+    days = schedule(pages)
+    payload = {"decisions": [d.isoformat() for d in days], "releases": len(pages)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".part")
+    tmp.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return days
+
+
+def scheduled_decisions(path: Path = SCHEDULE) -> list[date]:
+    """The policy decision days RBI has announced, past and future; empty if not built."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return [date.fromisoformat(d) for d in raw.get("decisions", [])]
 
 
 # --- the store ---------------------------------------------------------------------
@@ -579,6 +747,7 @@ def build(
     entries = [e for e in landing.entries().values() if e.path not in done]
     added = build_rows(entries, read or default, last)
     rows = sorted(held + added, key=lambda r: (r["series"], r["period"], r["knowledge_time"]))
+    write_schedule(landing, read or default, path.with_name(SCHEDULE.name))
     path.parent.mkdir(parents=True, exist_ok=True)
     for target, text in (
         (path, "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows)),
@@ -601,13 +770,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--build-only", action="store_true", help="no requests; build from what is landed"
     )
+    parser.add_argument(
+        "--schedules", action="store_true", help="land meeting schedules named on held listings"
+    )
     args = parser.parse_args(argv)
     first = (int(args.first[:4]), int(args.first[5:7]))
     landing = Landing(args.landing)
     today = datetime.now(IST).date()
     print(f"== RBI ({today}, from {args.first}) ==", flush=True)
-    counts = capture(
-        HttpClient(), landing, today=today, first=first, log=lambda s: print(s, flush=True)
+    if args.schedules:
+        from eulerlab.ingest import landing_reader
+
+        def held_page(entry: ManifestEntry) -> bytes:
+            local = landing.root / entry.path
+            return (
+                local.read_bytes()
+                if local.exists()
+                else landing_reader.read(f"{TREE}/{entry.path}")
+            )
+
+        found = backfill_schedules(
+            HttpClient(), landing, held_page, log=lambda s: print(s, flush=True)
+        )
+        print(f"  schedules landed: {found}")
+    counts = (
+        capture(HttpClient(), landing, today=today, first=first, log=lambda s: print(s, flush=True))
+        if not args.build_only
+        else {"failed": 0}
     )
     print(f"  {counts}")
     if not args.no_build:

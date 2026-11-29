@@ -703,11 +703,13 @@ Verify: `uv run pytest -q tests/test_india_macro.py tests/test_india_macro_rbi.p
 | T-4732 | Run the full backfills on the Mac (`make india-macro-backfill`, retries until complete) and check the signal names against the stored series | DONE 2026-11-29. Every page landed after one retry pass; all 23 signals read on real data (`make india-macro-signals`); RBI dollar-purchase source name and the 1-month change of fortnightly series fixed |
 | T-4733 | Check the release calendar (A-165) against PIB's release timestamps for CPI, IIP and WPI; list any release later than its rule | TODO |
 | T-4734 | GDP and GVA from MoSPI's NAS endpoint, quarterly, with its release rule (last working day of the second month after the quarter) | DONE 2026-11-28. GDP, GVA by industry, GFCF, PFCE, GFCE, both bases; signals `gdp_real_yoy`, `gfcf_real_yoy`, `pfce_real_yoy` |
-| T-4735 | Second wave: GST collections (CBIC/PIB), eight core industries (PIB), PPAC fuel consumption, Grid-India daily power demand | PART DONE 2026-11-28: PPAC fuel consumption from 2023-24 (`ingest/ppac.py`). Not done: PPAC history before 2023-24 (an Excel file); GST (gst.gov.in's statistics page answered "Request Rejected" to a plain request); core sector (OEA unreachable; PIB release text only); Grid-India (a JavaScript page, endpoint not yet found) |
+| T-4735 | Second wave: GST collections, eight core industries, PPAC fuel consumption, Grid-India daily power demand | DONE 2026-11-29 (ADR-226, research 212): OEA core sector from 2011 (`ingest/oea.py`), GSTN GST reports from mid-2024 (`ingest/gstn.py`), Grid-India daily power from 2013-14 (`ingest/grid_india.py`, history landing a year at a time, `make power-backfill`). PPAC history before 2023-24 (an Excel file) still not read |
 | T-4736 | Give the stock research agent and the rule engine the macro signals (`signals.snapshot`, `signals.daily`) as market-wide fields; coordinate with the stock research thread (S-077) | TODO |
 | T-4737 | Show the macro data on the dashboard: India → Economy tab, a line on Overview and beside the research agent's ideas, and the release-day study | DONE 2026-11-29. ADR-225, research 211, `make india-macro-study` |
-| T-4738 | RBI policy meeting dates in the Economy tab's calendar (RBI announces the year's schedule in one press release) | TODO |
-| T-4739 | Release-day study by sector index (Realty, Auto, FMCG on CPI and policy days) and on the 2005-2014 index closes | TODO |
+| T-4738 | RBI policy meeting dates in the Economy tab's calendar | DONE 2026-11-29: schedule releases landed (`rbi --schedules` once, then nightly), `derived/india_macro/mpc_schedule.json`, "RBI policy decision" in Releases due |
+| T-4739 | Release-day study by sector index and on earlier index closes | DONE 2026-11-29: twelve sector indices per release, and a second pass from 2012 (the first year of NSE's index files; none before 2012 exists, research 194). Research 211 updated |
+| T-4740 | GST collections before June 2024 from PIB's monthly releases, so GST growth has history before GSTN's reports | TODO |
+| T-4741 | Finish the Grid-India power backfill to 2013-14 (`make power-backfill`, about 600 MB a year, uploaded and deleted a year at a time) and check the energy-met series has no missing days | TODO |
 
 ## FII/DII cash flows (2026-10-29)
 

@@ -1692,6 +1692,10 @@ export type FiiDiiFlows =
 /** India → Economy (ADR-225): macro signals as of the request, from `/api/india-macro`. */
 export type MacroCard = {
   name: string;
+  /** The name a person reads; comes with the signal, so a new one needs no page change. */
+  label: string;
+  /** Which way is broadly good for Indian equities, or '' when it depends. */
+  good: '' | 'up' | 'down';
   available: boolean;
   about: string;
   sectors: string;
@@ -1717,6 +1721,8 @@ export type ReleaseMove = {
   'Nifty Bank'?: ReleaseMoveIndex;
   nifty_by_direction: Record<string, { n: number; mean_pct: number | null; t: number | null }>;
   vix_change_pts: number | null;
+  /** The same move ratio for each NSE sector index, when the study had its closes. */
+  sectors?: Record<string, ReleaseMoveIndex>;
 };
 export type IndiaMacro =
   | {
@@ -1744,7 +1750,12 @@ export type IndiaMacro =
       };
       groups: MacroGroup[];
       upcoming: { release: string; period: string; due: string; signal: string }[];
-      release_moves: { generated_at: string; window: [string, string]; sessions: number; releases: Record<string, ReleaseMove> } | null;
+      release_moves: {
+        generated_at: string;
+        window: [string, string];
+        sessions: number;
+        releases: Record<string, ReleaseMove>;
+      } | null;
     }
   | { available: false; reason: string };
 
@@ -2184,7 +2195,7 @@ export const api = {
   /** `live` false answers from held data alone, without waiting on a broker. */
   marketContext: () => get<MarketContext>('/api/market-context'),
   fiiDii: () => get<FiiDiiFlows>('/api/fii-dii'),
-  indiaMacro: () => get<IndiaMacro>('/api/india-macro'),
+  indiaMacro: (fresh = false) => get<IndiaMacro>(`/api/india-macro${fresh ? '?fresh=1' : ''}`),
   marketReports: () => get<MarketReports>('/api/market-reports'),
   snapshot: (workspace = '', live = true) =>
     get<Snapshot>(`/api/snapshot?workspace=${encodeURIComponent(workspace)}&live=${live}`),
