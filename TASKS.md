@@ -3,6 +3,18 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## Intraday strategy hunt at realistic fills (2026-11-29, research 213)
+
+Operator, 2026-11-29: "hunt for trading strategy to get good intraday strategy with 50% yearly something." Result: 67 configurations, none clears the bar; 50% a year at 1x intraday is not supported by the evidence.
+Verify: read `docs/RESEARCH/213-intraday-hunt-realistic-fills.md`; `grep -c research212 data/derived/trials.jsonl` (67).
+
+| ID | Task | Status |
+|---|---|---|
+| T-4742 | Screen ten intraday families at next-minute fills with spread and impact, pick on 2018-22, judge on 2023-25 | DONE 2026-11-29 |
+| T-4743 | R2d: FII index-futures flow on the Nifty (participant files are slow to fetch back from B2) | TODO |
+| T-4744 | Live-price paper of the event book (H-0146 + H-0187 + H-0096, Rs 1 lakh each, at most ten) to calibrate the impact model (A-155) from real quotes; operator decides whether to start it | TODO. Operator |
+| T-4745 | Strategies page: minute cards' "gated" realistic Sharpe carries no spread or impact (HISTORY 2026-11-29); reprice them as the daily cards are | TODO |
+
 ## The stock research agent (2026-11-28, ADR-222, research 209)
 
 Operator, 2026-11-28: "build indian equity research agent help to identify good stock based on fundamental, economic, data, technical, news and many more"; approved the design with "start" (intraday long and short, Groq-only notes).
