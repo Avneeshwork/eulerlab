@@ -707,9 +707,9 @@ Verify: `uv run pytest -q tests/test_india_macro.py tests/test_india_macro_rbi.p
 | T-4736 | Give the stock research agent and the rule engine the macro signals (`signals.snapshot`, `signals.daily`) as market-wide fields; coordinate with the stock research thread (S-077) | TODO |
 | T-4737 | Show the macro data on the dashboard: India → Economy tab, a line on Overview and beside the research agent's ideas, and the release-day study | DONE 2026-11-29. ADR-225, research 211, `make india-macro-study` |
 | T-4738 | RBI policy meeting dates in the Economy tab's calendar | DONE 2026-11-29: schedule releases landed (`rbi --schedules` once, then nightly), `derived/india_macro/mpc_schedule.json`, "RBI policy decision" in Releases due |
-| T-4739 | Release-day study by sector index and on earlier index closes | DONE 2026-11-29: twelve sector indices per release, and a second pass from 2012 (the first year of NSE's index files; none before 2012 exists, research 194). Research 211 updated |
+| T-4739 | Release-day study by sector index and on earlier index closes | DONE 2026-11-29: twelve sector indices per release, plus core sector, GST and power releases. The stored closes already start in February 2012 and none exist earlier (research 194), so there is no pre-2012 pass. Research 211 updated |
 | T-4740 | GST collections before June 2024 from PIB's monthly releases, so GST growth has history before GSTN's reports | TODO |
-| T-4741 | Finish the Grid-India power backfill to 2013-14 (`make power-backfill`, about 600 MB a year, uploaded and deleted a year at a time) and check the energy-met series has no missing days | TODO |
+| T-4741 | Finish the Grid-India power backfill from 2020-21 (operator 2026-11-29: "2020-2026 then we will see"; 2013-2019 later with `make power-backfill FIRST=2013 LAST=2019`, about 600 MB a year, uploaded and deleted a year at a time) and check the energy-met series has no missing days | TODO |
 
 ## FII/DII cash flows (2026-10-29)
 

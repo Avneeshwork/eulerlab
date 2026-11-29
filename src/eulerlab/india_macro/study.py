@@ -15,12 +15,6 @@ session:
 * Nifty 50's mean move when the print rose against the one before and when it
   fell (or, for policy, a hike, a cut, a hold), with a t-statistic.
 
-A second pass, `long_window`, starts in 2012 instead, the first year NSE's
-index-close files exist (research 194), joining the 2012-2014 closes from the
-landed files to the stored history. It adds the releases that carry their own
-dates from then (RBI, core sector, power); MoSPI's early prints are timed at
-their base's launch, so they add little.
-
 This is description, not a strategy: nothing is traded, no rule is fitted, so
 it adds no trial to the ledger. A print's "rose" is against the previous
 print, not against a forecast; consensus forecasts are not held (research
@@ -73,8 +67,6 @@ SECTOR_INDICES = (
     "Nifty PSU Bank",
     "Nifty Realty",
 )
-LONG_START = date(2012, 1, 1)
-EARLY_CACHE = DERIVED / "index_closes_2012_2014.json"
 VIX = "India VIX"
 OUT = DERIVED / "release_moves.json"
 
@@ -155,57 +147,15 @@ def summarise(
     return out
 
 
-def early_closes(
-    names: Sequence[str], cache: Path = EARLY_CACHE
-) -> dict[str, list[tuple[date, float]]]:
-    """2012-2014 closes from the landed index files, under today's names.
-
-    The stored index history starts in 2015. The files are read once (from B2
-    if pruned) and kept in `cache`.
-    """
-    if cache.exists():
-        raw = json.loads(cache.read_text(encoding="utf-8"))
-    else:
-        from eulerlab.ingest import landing_reader
-        from eulerlab.ingest.landing import Landing
-        from eulerlab.paths import data_path
-
-        landing = Landing(data_path("landing") / "nse")
-        raw = {}
-        for entry in sorted(landing.landings(), key=lambda e: e.trade_date):
-            if entry.segment != "indices" or entry.trade_date >= "2015-01-01":
-                continue
-            local = landing.root / entry.path
-            payload = (
-                local.read_bytes() if local.exists() else landing_reader.read(f"nse/{entry.path}")
-            )
-            for row in market_history.index_rows(payload, entry.trade_date):
-                raw.setdefault(row["index"], []).append([entry.trade_date, row["c"]])
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(raw, sort_keys=True) + "\n", encoding="utf-8")
-    return {
-        name: sorted((date.fromisoformat(d), float(c)) for d, c in raw.get(name, []))
-        for name in names
-    }
-
-
 def run(
     *,
     root: Path = DERIVED,
     now: datetime | None = None,
-    start: date | None = None,
-    early: dict[str, list[tuple[date, float]]] | None = None,
 ) -> dict[str, Any]:
     first, last = constitution.research_window()
-    first = start or first
     cutoff = datetime.combine(last, time(23, 59), tzinfo=IST)
     names = tuple(dict.fromkeys((*INDICES, *SECTOR_INDICES, VIX)))
     closes = {name: market_history.index_series(name) for name in names}
-    for name, rows in (early or {}).items():
-        stored = {d for d, _ in closes.get(name, [])}
-        closes[name] = sorted(
-            [*closes.get(name, []), *((d, c) for d, c in rows if d not in stored)]
-        )
     sessions = sorted(d for d, _ in closes["Nifty 50"] if first <= d <= last)
     returns = {
         name: {d: r for d, r in _returns(closes[name]).items() if first <= d <= last}
@@ -264,13 +214,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args(argv)
     result = run()
-    try:
-        names = (*INDICES, *SECTOR_INDICES, VIX)
-        longer = run(start=LONG_START, early=early_closes(names))
-        result["long_window"] = {"window": longer["window"], "releases": longer["releases"]}
-    except Exception as exc:  # the main study stands without it
-        print(f"long window not run: {type(exc).__name__}: {exc}")
-        result["long_window"] = None
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"window {result['window'][0]} to {result['window'][1]}, {result['sessions']} sessions")

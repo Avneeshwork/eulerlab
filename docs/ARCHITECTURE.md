@@ -2813,9 +2813,8 @@ every five minutes and when shown again. Dashboard → India → Economy (`India
 Overview and beside the research agent's ideas. `make india-macro-study`
 (`india_macro/study.py`, research 211) writes `release_moves.json`: Nifty 50's
 and Nifty Bank's move on each release's reaction session (the first close after
-it was public) against other sessions, inside the research window, the same
-ratio for twelve sector indices, and a second pass from 2012 joining the
-2012-2014 closes from NSE's landed index files.
+it was public) against other sessions, inside the research window (the stored index closes start in
+February 2012), and the same ratio for twelve sector indices.
 
 ### FII/DII cash flows (ADR-098, research 128)
 

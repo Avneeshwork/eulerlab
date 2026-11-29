@@ -674,3 +674,7 @@ Believed (ADR-175, ADR-192): `neutralize` takes each stock's sector mean out, an
 ## 2026-11-29 — OEA was "unreachable" because its certificate chain is incomplete
 
 Believed (research 004, 2026-08; research 210, 2026-11-28): the Office of the Economic Adviser's site (`eaindustry.nic.in`) does not connect from the Mac, so the core-sector index and OEA's WPI were out of reach. True: the server connects, but sends its certificate without the Let's Encrypt intermediate, and strict clients (curl, Python) refuse the chain; the failure showed as "no connection". With the intermediate pinned, every release since 2011 is there (research 212, ADR-226). Nothing built on the old belief is invalid; the core sector was simply missing.
+
+## 2026-11-29 — the release-day study already reached back to 2012
+
+Believed (research 211, its "Sources" line): the index file starts in 2015, so the study covered 2015-2025. True: `index_history.jsonl` starts on 2012-02-21; the 3,418 sessions were 2012-2025. The numbers in research 211 stand; only the stated window was wrong.
