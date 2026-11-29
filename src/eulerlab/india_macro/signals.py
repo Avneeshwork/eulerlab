@@ -179,7 +179,7 @@ SIGNALS: tuple[Signal, ...] = (
     ),
     Signal(
         "rbi_net_usd_purchase",
-        ("rbi_usd_sale_purchase:net_us_millions:value",),
+        ("rbi_usd_sale_purchase:net_purchase_sale_of_foreign_currency_us_millions:value",),
         unit="US$ mn",
         about="RBI's net dollar purchase in the month (positive: buying dollars).",
     ),
@@ -224,8 +224,8 @@ def _add_months(period: str, months: int) -> str:
 
 
 DATE_SLACK_DAYS = 10
-"""A dated series (weekly, fortnightly) compares with the newest observation at
-most this many days before the target: a year back from a Friday is a Friday."""
+"""A dated series (weekly, fortnightly) compares with the observation nearest the
+target, at most this many days either side."""
 
 
 def _back(period: str, months: int, held: Iterable[str]) -> str | None:
@@ -233,9 +233,16 @@ def _back(period: str, months: int, held: Iterable[str]) -> str | None:
     if len(period) == 7:
         return _add_months(period, -months)
     target = date.fromisoformat(period) - timedelta(days=round(months * 365.25 / 12))
-    floor = (target - timedelta(days=DATE_SLACK_DAYS)).isoformat()
-    candidates = [p for p in held if floor <= p <= target.isoformat()]
-    return max(candidates) if candidates else None
+    low = (target - timedelta(days=DATE_SLACK_DAYS)).isoformat()
+    high = min(
+        target + timedelta(days=DATE_SLACK_DAYS), date.fromisoformat(period) - timedelta(days=1)
+    )
+    candidates = [p for p in held if low <= p <= high.isoformat()]
+    # The nearest to the target: bank fortnights moved from alternate Fridays to
+    # the 15th and month end in December 2025, so a year back may be either side.
+    return (
+        min(candidates, key=lambda p: abs(date.fromisoformat(p) - target)) if candidates else None
+    )
 
 
 class _Known:
