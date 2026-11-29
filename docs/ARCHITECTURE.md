@@ -2720,7 +2720,8 @@ results.
 
 ### India macro: CPI, IIP, WPI and RBI, timed by release (ADR-223, ADR-224, research 210)
 
-`make india-macro` (in `make daily`) fetches two sources and builds one
+`make india-macro` (in `make daily`, and the "India macro" step of the refresh
+button, `daily_feed`) fetches two sources and builds one
 point-in-time table per source under `data/derived/india_macro/`.
 
 **MoSPI** (`ingest/mospi.py`). The eSankhyiki API (`api.mospi.gov.in`, no

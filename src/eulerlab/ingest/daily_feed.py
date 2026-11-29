@@ -353,6 +353,16 @@ def _fii_dii() -> str:
     return fetch_counts(text) or "latest day"
 
 
+def _india_macro() -> str:
+    """MoSPI, RBI and PPAC: each lands only what is new (ADR-223, ADR-224)."""
+    from eulerlab.ingest import mospi, ppac, rbi
+
+    text = _captured(lambda: mospi.main([]))
+    text += _captured(lambda: rbi.main([]))
+    text += _captured(lambda: ppac.main([]))
+    return fetch_counts(text) or "MoSPI, RBI, PPAC"
+
+
 def _nse_reports() -> str:
     """Deals, ban list, SLBM, MTF, insider and SAST filings, and snapshots (ADR-095)."""
     from eulerlab import market_reports
@@ -563,6 +573,7 @@ STEPS: tuple[tuple[str, Callable[..., str]], ...] = (
     ("NSE reports", _nse_reports),
     ("NSE index closes and delivery", _nse_daily_files),
     ("FII/DII cash flows", _fii_dii),
+    ("India macro", _india_macro),
     ("market history", _market_history),
     ("price panel", _price_panel),
     ("Nifty options", _nifty_options),
@@ -600,6 +611,7 @@ STEP_MODULES: dict[str, str] = {
     "NSE reports": "nse-reports",
     "NSE index closes and delivery": "eulerlab.ingest.nse_daily_files",
     "FII/DII cash flows": "eulerlab.ingest.fii_dii_cash",
+    "India macro": "india-macro",
     "market history": "eulerlab.market_history",
     "price panel": "build-panel",
     "Nifty options": "nifty-options",
