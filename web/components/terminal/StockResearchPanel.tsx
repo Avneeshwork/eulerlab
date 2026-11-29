@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { stockResearch } from '@/lib/api';
 import type { StockResearch, StockResearchBook } from '@/lib/api';
 import { Chip, Heading, Seg, Stat, Stats } from '@/components/terminal/ui';
+import { MacroBackdrop } from '@/components/terminal/IndiaEconomy';
 
 type Book = 'swing' | 'intraday';
 
@@ -145,6 +146,8 @@ export function StockResearchPanel() {
           ? `Forward record: ${forward.ideas} ideas over ${forward.nights} nights, ${bps(forward.mean_net_bps)} bps net each, ${(forward.hit_rate * 100).toFixed(0)}% beat the market.`
           : 'Forward record: none scored yet. Each list is scored once its holding period has passed.'}
       </p>
+      {/* The economy these ideas sit in (ADR-225): context beside the list, not an input to it. */}
+      <MacroBackdrop />
       {shown ? <Ideas book={shown} /> : <p className="ui-sub">No {book} book fitted yet.</p>}
     </div>
   );

@@ -1,0 +1,7 @@
+# ADR-225 — India → Economy: the macro signals on the dashboard
+
+**Context.** Operator, 2026-11-29: show the macro data "on dashboard to have fruitful insight research and place on ui and relevant places". The data is in `derived/india_macro/` (ADR-223, ADR-224).
+**Options.** (a) Add the numbers to an existing tab (Big money); (b) a tab of its own plus a one-line summary where people already look; (c) charts only on the Charts page.
+**Choice.** (b). `/api/india-macro` (`api/india_macro_routes.py`, `india_macro/dashboard.py`, kept five minutes) returns four regime tiles (inflation against RBI's 2-6% band, growth, money and rates, external), one card per signal with its last 36 points, the releases due in the next five weeks and the release-day study. `IndiaEconomy.tsx` draws it as Dashboard → India → Economy; `MacroBackdrop` puts one line on India → Overview (opening the tab) and beside the research agent's ideas. The study (`india_macro/study.py`, `make india-macro-study`, research 211) measures Nifty's move on each kind of release day inside the research window.
+**Why.** A tab of its own keeps the other bands unchanged; the summary line puts the regime where the operator already looks each morning.
+**Cost if wrong.** The sector notes on each card are written by hand (A-172) and untested; the "good direction" colours are a broad rule of thumb. Both are labelled context, not signals.

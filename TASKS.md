@@ -705,6 +705,9 @@ Verify: `uv run pytest -q tests/test_india_macro.py tests/test_india_macro_rbi.p
 | T-4734 | GDP and GVA from MoSPI's NAS endpoint, quarterly, with its release rule (last working day of the second month after the quarter) | DONE 2026-11-28. GDP, GVA by industry, GFCF, PFCE, GFCE, both bases; signals `gdp_real_yoy`, `gfcf_real_yoy`, `pfce_real_yoy` |
 | T-4735 | Second wave: GST collections (CBIC/PIB), eight core industries (PIB), PPAC fuel consumption, Grid-India daily power demand | PART DONE 2026-11-28: PPAC fuel consumption from 2023-24 (`ingest/ppac.py`). Not done: PPAC history before 2023-24 (an Excel file); GST (gst.gov.in's statistics page answered "Request Rejected" to a plain request); core sector (OEA unreachable; PIB release text only); Grid-India (a JavaScript page, endpoint not yet found) |
 | T-4736 | Give the stock research agent and the rule engine the macro signals (`signals.snapshot`, `signals.daily`) as market-wide fields; coordinate with the stock research thread (S-077) | TODO |
+| T-4737 | Show the macro data on the dashboard: India → Economy tab, a line on Overview and beside the research agent's ideas, and the release-day study | DONE 2026-11-29. ADR-225, research 211, `make india-macro-study` |
+| T-4738 | RBI policy meeting dates in the Economy tab's calendar (RBI announces the year's schedule in one press release) | TODO |
+| T-4739 | Release-day study by sector index (Realty, Auto, FMCG on CPI and policy days) and on the 2005-2014 index closes | TODO |
 
 ## FII/DII cash flows (2026-10-29)
 

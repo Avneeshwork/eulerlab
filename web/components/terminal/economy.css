@@ -1,0 +1,100 @@
+/* India → Economy (ADR-225). Every colour is a token declared here, on top of
+   the shell's, so the tab can be restyled in one place. */
+
+.terminal {
+  --ec-good: var(--clear, #15803d);
+  --ec-bad: var(--fail, #dc2626);
+  --ec-warn: var(--warn, #b45309);
+  --ec-line: var(--rule, #e4e4e7);
+  --ec-muted: var(--ink-3, #8c8a80);
+  --ec-ink: var(--mc-a, #2a78d6);
+  --ec-band: color-mix(in srgb, var(--clear, #15803d) 14%, transparent);
+  --ec-radius: 10px;
+}
+
+.ec-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ec-body { display: grid; gap: 16px; }
+.ec-empty { color: var(--ec-muted); }
+.ec-mute { color: var(--ec-muted); }
+.ec-good { color: var(--ec-good); }
+.ec-bad { color: var(--ec-bad); }
+.ec-group { margin: 4px 0 8px; font-size: var(--t-small, 12.5px); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ec-muted); }
+
+/* --- regime tiles ---------------------------------------------------------- */
+.ec-regime { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.ec-tile {
+  border: 1px solid var(--ec-line);
+  border-radius: var(--ec-radius);
+  padding: 12px 14px;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ec-tile b { font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ec-tile-k { font-size: var(--t-micro, 11px); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ec-muted); font-weight: 600; }
+.ec-tile-v { font-size: var(--t-small, 12.5px); }
+.ec-tile-f { font-size: var(--t-micro, 11px); color: var(--ec-muted); font-variant-numeric: tabular-nums; }
+.ec-tile.ec-above b { color: var(--ec-bad); }
+.ec-tile.ec-below b { color: var(--ec-warn); }
+.ec-gauge { position: relative; height: 8px; border-radius: 999px; background: var(--ec-line); margin: 4px 0; }
+.ec-gauge-band { position: absolute; top: 0; bottom: 0; background: var(--ec-good); opacity: 0.35; border-radius: 999px; }
+.ec-gauge-dot { position: absolute; top: -3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--ec-ink); border: 2px solid var(--panel, #fff); }
+
+/* --- signal cards ---------------------------------------------------------- */
+.ec-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.ec-card {
+  border: 1px solid var(--ec-line);
+  border-radius: var(--ec-radius);
+  padding: 10px 12px;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ec-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 600; font-size: var(--t-small, 12.5px); }
+.ec-big { font-size: 20px; font-variant-numeric: tabular-nums; }
+.ec-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: var(--t-micro, 11px); font-variant-numeric: tabular-nums; }
+.ec-delta { display: inline-flex; gap: 2px; white-space: nowrap; }
+.ec-delta i { font-style: normal; }
+.ec-line { width: 100%; height: 40px; display: block; }
+.ec-line polyline { fill: none; stroke: var(--ec-ink); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.ec-line .ec-band { fill: var(--ec-band); }
+.ec-line .ec-zero { stroke: var(--ec-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ec-line-empty { border-bottom: 1px dashed var(--ec-line); }
+.ec-sectors { font-size: var(--t-micro, 11px); color: var(--ec-muted); line-height: 1.35; }
+
+/* --- releases due ---------------------------------------------------------- */
+.ec-cal { list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 4px; }
+.ec-cal li { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; font-size: var(--t-small, 12.5px); font-variant-numeric: tabular-nums; }
+.ec-cal time { font-weight: 600; }
+
+/* --- release-day moves ----------------------------------------------------- */
+.ec-moves { display: grid; gap: 8px; padding: 10px 12px; }
+.ec-move { display: grid; grid-template-columns: 150px minmax(80px, 1fr) 52px; gap: 4px 10px; align-items: center; font-size: var(--t-small, 12.5px); }
+.ec-move-k { font-weight: 600; }
+.ec-move > .ec-mute, .ec-move > .ec-dir { grid-column: 1 / -1; font-size: var(--t-micro, 11px); }
+.ec-dir { display: flex; flex-wrap: wrap; gap: 10px; color: var(--ec-muted); font-variant-numeric: tabular-nums; }
+.ec-bar { position: relative; height: 10px; background: var(--ec-line); border-radius: 999px; overflow: hidden; }
+.ec-bar span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ec-ink); opacity: 0.7; border-radius: 999px; }
+.ec-bar span.ec-hot { background: var(--ec-warn); opacity: 0.9; }
+.ec-bar i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink, #1c1c1c); opacity: 0.6; }
+
+/* --- Overview line --------------------------------------------------------- */
+.ec-backdrop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: baseline;
+  font-size: var(--t-small, 12.5px);
+  padding: 8px 12px;
+  border: 1px solid var(--ec-line);
+  border-radius: var(--ec-radius);
+  font-variant-numeric: tabular-nums;
+}
+.ec-open { margin-left: auto; background: none; border: 0; padding: 0; color: var(--ec-ink); cursor: pointer; font: inherit; }
+
+@media (max-width: 480px) {
+  .ec-move { grid-template-columns: 1fr 52px; }
+  .ec-move .ec-bar { grid-column: 1 / -1; grid-row: 2; }
+  .ec-cal li { grid-template-columns: 90px 1fr; }
+  .ec-cal li .ec-mute { display: none; }
+}

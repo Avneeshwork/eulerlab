@@ -1,0 +1,361 @@
+'use client';
+
+/**
+ * India → Economy: the official macro numbers, each as it was known (ADR-225).
+ *
+ * Four regime tiles, one card per signal with its last three years, the
+ * releases due in the next five weeks, and how much the market has moved on
+ * each kind of release day. Self-contained like the FII/DII panel: its own
+ * route (`/api/india-macro`), stylesheet (`economy.css`) and `--ec-*` tokens.
+ * Numbers and pictures; the words are behind the info buttons (ADR-082).
+ * Context, not a signal: nothing here has passed the gate.
+ */
+
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+import type { IndiaMacro, MacroCard, ReleaseMove } from '@/lib/api';
+import { Info } from './ui';
+import './economy.css';
+
+type Ready = Extract<IndiaMacro, { available: true }>;
+
+/** Load once per page; the Overview line and the tab share it. */
+export function useIndiaMacro(): { data: IndiaMacro | null; error: string } {
+  const [data, setData] = useState<IndiaMacro | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    api
+      .indiaMacro()
+      .then((next) => alive && setData(next))
+      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return { data, error };
+}
+
+const num = (value: number | null | undefined, digits = 1) =>
+  value === null || value === undefined ? '—' : value.toLocaleString('en-IN', { maximumFractionDigits: digits });
+
+const pct = (value: number | null | undefined, digits = 1) =>
+  value === null || value === undefined ? '—' : `${value.toFixed(digits)}%`;
+
+/** A change with its sign and an arrow: colour is never the only signal. */
+function Delta({ value, unit, good }: { value: number | null | undefined; unit: string; good?: 'up' | 'down' }) {
+  if (value === null || value === undefined) return <span className="ec-delta">—</span>;
+  const flat = Math.abs(value) < 0.05;
+  const arrow = flat ? '→' : value > 0 ? '↑' : '↓';
+  const tone = flat || !good ? '' : (value > 0) === (good === 'up') ? 'ec-good' : 'ec-bad';
+  const size = Math.abs(value).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const shown = unit === '%' ? `${size} pts` : unit === 'US$ mn' ? `$${(Math.abs(value) / 1000).toFixed(1)}bn` : size;
+  return (
+    <span className={`ec-delta ${tone}`}>
+      <i aria-hidden="true">{arrow}</i>
+      {flat ? 'flat' : `${value > 0 ? '+' : '−'}${shown}`}
+    </span>
+  );
+}
+
+const NAMES: Record<string, string> = {
+  cpi_yoy: 'CPI inflation',
+  cpi_food_yoy: 'Food inflation',
+  cpi_rural_yoy: 'Rural CPI',
+  wpi_yoy: 'WPI inflation',
+  wpi_fuel_power_yoy: 'WPI fuel & power',
+  wpi_manufactured_yoy: 'WPI manufactured',
+  gdp_real_yoy: 'Real GDP growth',
+  gfcf_real_yoy: 'Investment (GFCF)',
+  pfce_real_yoy: 'Private consumption',
+  iip_yoy: 'Industrial output (IIP)',
+  iip_manufacturing_yoy: 'IIP manufacturing',
+  iip_capital_goods_yoy: 'IIP capital goods',
+  iip_consumer_durables_yoy: 'IIP consumer durables',
+  diesel_demand_yoy: 'Diesel demand',
+  petrol_demand_yoy: 'Petrol demand',
+  repo_rate: 'Repo rate',
+  tbill_91d: '91-day T-bill',
+  bank_credit_yoy: 'Bank credit growth',
+  deposit_growth_yoy: 'Deposit growth',
+  m3_yoy: 'Money supply (M3)',
+  fx_reserves_usd: 'Forex reserves',
+  rbi_net_usd_purchase: 'RBI net dollar buying',
+  trade_balance: 'Trade balance',
+};
+export const macroName = (name: string) => NAMES[name] ?? name;
+
+/** Which way is good news for Indian equities, broadly; unset when it depends. */
+const GOOD: Record<string, 'up' | 'down'> = {
+  cpi_yoy: 'down',
+  cpi_food_yoy: 'down',
+  cpi_rural_yoy: 'down',
+  wpi_yoy: 'down',
+  gdp_real_yoy: 'up',
+  gfcf_real_yoy: 'up',
+  pfce_real_yoy: 'up',
+  iip_yoy: 'up',
+  iip_manufacturing_yoy: 'up',
+  iip_capital_goods_yoy: 'up',
+  iip_consumer_durables_yoy: 'up',
+  diesel_demand_yoy: 'up',
+  petrol_demand_yoy: 'up',
+  bank_credit_yoy: 'up',
+  fx_reserves_usd: 'up',
+};
+
+function value(card: MacroCard) {
+  if (card.unit === 'US$ mn') {
+    const bn = (card.value ?? 0) / 1000;
+    return `${bn < 0 ? '−' : ''}$${num(Math.abs(bn), 1)}bn`;
+  }
+  if (card.unit === '%') return pct(card.value, 2);
+  return num(card.value, 1);
+}
+
+function Line({ values, band }: { values: number[]; band?: [number, number] }) {
+  if (values.length < 2) return <div className="ec-line ec-line-empty" />;
+  const lo = Math.min(...values, ...(band ?? []));
+  const hi = Math.max(...values, ...(band ?? []));
+  const span = hi - lo || 1;
+  const w = 160;
+  const h = 40;
+  const y = (v: number) => h - 2 - ((v - lo) / span) * (h - 4);
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${y(v)}`).join(' ');
+  return (
+    <svg className="ec-line" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label="last three years">
+      {band && <rect className="ec-band" x="0" width={w} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} />}
+      {lo < 0 && hi > 0 && <line className="ec-zero" x1="0" x2={w} y1={y(0)} y2={y(0)} />}
+      <polyline points={pts} />
+    </svg>
+  );
+}
+
+function Card({ card }: { card: MacroCard }) {
+  const band = card.name === 'cpi_yoy' ? ([2, 6] as [number, number]) : undefined;
+  return (
+    <div className="ec-card">
+      <div className="ec-card-head">
+        <span>{macroName(card.name)}</span>
+        <Info align="right">
+          {card.about}
+          {card.sectors ? ` Usually read for: ${card.sectors}.` : ''}
+          {card.available && card.known_at
+            ? ` This reading (${card.period}) became public ${card.known_at.slice(0, 16).replace('T', ' ')} IST.`
+            : ''}
+          {' '}Context, not a signal: not gated.
+        </Info>
+      </div>
+      {!card.available ? (
+        <div className="ec-empty">Not held yet</div>
+      ) : (
+        <>
+          <b className="ec-big">{value(card)}</b>
+          <div className="ec-meta">
+            <span>{card.period}</span>
+            <Delta value={card.change_1m} unit={card.unit ?? ''} good={GOOD[card.name]} />
+            <span className="ec-mute">3m</span>
+            <Delta value={card.change_3m} unit={card.unit ?? ''} good={GOOD[card.name]} />
+          </div>
+          <Line values={card.history.values} band={band} />
+          {card.sectors && <div className="ec-sectors">{card.sectors}</div>}
+        </>
+      )}
+    </div>
+  );
+}
+
+const BAND_WORD = { above: 'above band', inside: 'inside band', below: 'below band', unknown: '—' } as const;
+
+function Regime({ r }: { r: Ready['regime'] }) {
+  const i = r.inflation;
+  const g = r.growth;
+  const m = r.money;
+  const e = r.external;
+  return (
+    <div className="ec-regime">
+      <div className={`ec-tile ec-${i.band}`}>
+        <span className="ec-tile-k">Inflation</span>
+        <b>{pct(i.cpi, 2)}</b>
+        <span className="ec-tile-v">
+          {BAND_WORD[i.band]} · {i.trend}
+        </span>
+        <div className="ec-gauge" role="img" aria-label={`CPI ${pct(i.cpi)} against RBI's ${i.band_low}-${i.band_high}% band`}>
+          <span className="ec-gauge-band" style={{ left: `${(i.band_low / 10) * 100}%`, width: `${((i.band_high - i.band_low) / 10) * 100}%` }} />
+          {i.cpi !== null && <span className="ec-gauge-dot" style={{ left: `${Math.min(100, Math.max(0, (i.cpi / 10) * 100))}%` }} />}
+        </div>
+        <span className="ec-tile-f">WPI − CPI {i.wpi_minus_cpi === null ? '—' : `${i.wpi_minus_cpi > 0 ? '+' : ''}${i.wpi_minus_cpi} pts`}</span>
+      </div>
+      <div className="ec-tile">
+        <span className="ec-tile-k">Growth</span>
+        <b>{pct(g.gdp, 1)}</b>
+        <span className="ec-tile-v">real GDP · IIP {pct(g.iip)} {g.trend}</span>
+        <span className="ec-tile-f">Capital goods {pct(g.capex)}</span>
+      </div>
+      <div className="ec-tile">
+        <span className="ec-tile-k">Money & rates</span>
+        <b>{pct(m.repo, 2)}</b>
+        <span className="ec-tile-v">repo · real {m.real_repo === null ? '—' : `${m.real_repo.toFixed(2)}%`}</span>
+        <span className="ec-tile-f">
+          Credit {pct(m.credit)} vs deposits {pct(m.deposits)}
+        </span>
+      </div>
+      <div className="ec-tile">
+        <span className="ec-tile-k">External</span>
+        <b>{e.reserves_usd_bn === null ? '—' : `$${e.reserves_usd_bn}bn`}</b>
+        <span className="ec-tile-v">forex reserves · {e.trend}</span>
+        <span className="ec-tile-f">
+          3 months {e.reserves_3m_usd_bn === null ? '—' : `${e.reserves_3m_usd_bn > 0 ? '+' : '−'}$${Math.abs(e.reserves_3m_usd_bn)}bn`}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Upcoming({ items }: { items: Ready['upcoming'] }) {
+  if (!items.length) return null;
+  return (
+    <section>
+      <h3 className="report-h">
+        Releases due
+        <Info>
+          When each next number is expected, from the official release calendar (CPI the 12th, WPI the 14th at noon, IIP
+          and fuel demand the next month, GDP the end of the second month after the quarter, RBI&apos;s weekly statistics
+          on Fridays), moved past weekends and NSE holidays. Times err late: a number may come a little earlier. RBI
+          policy meetings are not listed yet.
+        </Info>
+      </h3>
+      <ol className="tpanel ec-cal">
+        {items.map((r) => (
+          <li key={`${r.release}-${r.due}`}>
+            <time>{new Date(r.due).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</time>
+            <span>{r.release}</span>
+            <span className="ec-mute">{r.period ? `for ${r.period}` : ''}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Moves({ study }: { study: NonNullable<Ready['release_moves']> }) {
+  const rows = Object.entries(study.releases) as [string, ReleaseMove][];
+  const top = Math.max(1.3, ...rows.map(([, m]) => m['Nifty 50']?.ratio ?? 0));
+  return (
+    <section>
+      <h3 className="report-h">
+        Does the market move on release days?
+        <Info>
+          For every release from {study.window[0].slice(0, 4)} to {study.window[1].slice(0, 4)} (the research window), the
+          size of Nifty 50&apos;s close-to-close move on the first session after the number became public, against every
+          other session. 1.0× is an ordinary day. &quot;Rose / fell&quot; compares the print with the one before, not with a
+          forecast (forecasts are not held). Weekly RBI statistics react on Mondays, which move more after any weekend, so
+          that row mixes the release with the weekend. Description, not a strategy: research 211.
+        </Info>
+      </h3>
+      <div className="tpanel ec-moves">
+        {rows.map(([label, m]) => {
+          const n = m['Nifty 50'];
+          const b = m['Nifty Bank'];
+          if (!n) return null;
+          const dir = Object.entries(m.nifty_by_direction).filter(([, d]) => d.n >= 5);
+          return (
+            <div className="ec-move" key={label}>
+              <span className="ec-move-k">{label}</span>
+              <span className="ec-bar" role="img" aria-label={`${n.ratio} times an ordinary day`}>
+                <span style={{ width: `${(n.ratio / top) * 100}%` }} className={n.ratio >= 1.1 ? 'ec-hot' : ''} />
+                <i style={{ left: `${(1 / top) * 100}%` }} aria-hidden="true" />
+              </span>
+              <b>{n.ratio.toFixed(2)}×</b>
+              <span className="ec-mute">
+                {m.events} prints · |move| {n.mean_abs_pct.toFixed(2)}% · Bank {b ? `${b.ratio.toFixed(2)}×` : '—'}
+              </span>
+              <span className="ec-dir">
+                {dir.map(([side, d]) => (
+                  <span key={side}>
+                    {side} {d.mean_pct === null ? '—' : `${d.mean_pct > 0 ? '+' : ''}${d.mean_pct.toFixed(2)}%`}
+                    {d.t !== null && Math.abs(d.t) >= 2 ? ' *' : ''}
+                  </span>
+                ))}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** One line for India → Overview: the four regime readings. */
+export function MacroBackdrop({ onOpen }: { onOpen?: () => void }) {
+  const { data } = useIndiaMacro();
+  if (!data || !data.available) return null;
+  const r = data.regime;
+  return (
+    <div className="ec-backdrop" aria-label="Economy">
+      <span>
+        CPI <b>{pct(r.inflation.cpi)}</b> {BAND_WORD[r.inflation.band]}
+      </span>
+      <span>
+        GDP <b>{pct(r.growth.gdp)}</b>
+      </span>
+      <span>
+        IIP <b>{pct(r.growth.iip)}</b> {r.growth.trend}
+      </span>
+      <span>
+        Repo <b>{pct(r.money.repo, 2)}</b>
+      </span>
+      <span>
+        Credit <b>{pct(r.money.credit)}</b>
+      </span>
+      <span>
+        Reserves <b>{r.external.reserves_usd_bn === null ? '—' : `$${r.external.reserves_usd_bn}bn`}</b>
+      </span>
+      {onOpen && (
+        <button type="button" className="ec-open" onClick={onOpen}>
+          Economy →
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function IndiaEconomy() {
+  const { data, error } = useIndiaMacro();
+  return (
+    <section className="ec">
+      <h3 className="report-h ec-h">
+        Economy
+        {data?.available && <span className="tfine">as of {data.as_of.slice(0, 16).replace('T', ' ')} IST</span>}
+        <Info>
+          {data && !data.available
+            ? `Not available: ${data.reason}.`
+            : "India's official numbers from MoSPI (CPI, WPI, IIP, GDP), RBI (rates, reserves, credit, money) and PPAC (fuel demand), each shown only once it was public. Arrows are the change on the month and on three months before; green and red say which way is usually good for Indian equities. CPI's shaded band is RBI's 2-6% target range. Numbers published before 28 Nov 2026 carry today's revised values (S-079). Context, not a signal: nothing here has passed the gate."}
+        </Info>
+      </h3>
+      {error ? (
+        <div className="tpanel ec-empty">Could not read the economy: {error}</div>
+      ) : !data ? (
+        <div className="tpanel ec-empty">Reading the economy…</div>
+      ) : !data.available ? (
+        <div className="tpanel ec-empty">Not held yet</div>
+      ) : (
+        <div className="ec-body">
+          <Regime r={data.regime} />
+          {data.groups.map((g) => (
+            <section key={g.key}>
+              <h4 className="ec-group">{g.label}</h4>
+              <div className="ec-cards">
+                {g.cards.map((c) => (
+                  <Card key={c.name} card={c} />
+                ))}
+              </div>
+            </section>
+          ))}
+          <Upcoming items={data.upcoming} />
+          {data.release_moves && <Moves study={data.release_moves} />}
+        </div>
+      )}
+    </section>
+  );
+}

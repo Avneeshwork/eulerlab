@@ -229,7 +229,8 @@ target, at most this many days either side."""
 
 
 def _back(period: str, months: int, held: Iterable[str]) -> str | None:
-    """The period `months` before: a month for `YYYY-MM`, the nearest earlier date for a dated series."""
+    """The period `months` before: a month for `YYYY-MM`; for a dated series the
+    observation nearest that date, or else the newest one before it."""
     if len(period) == 7:
         return _add_months(period, -months)
     target = date.fromisoformat(period) - timedelta(days=round(months * 365.25 / 12))
@@ -240,9 +241,12 @@ def _back(period: str, months: int, held: Iterable[str]) -> str | None:
     candidates = [p for p in held if low <= p <= high.isoformat()]
     # The nearest to the target: bank fortnights moved from alternate Fridays to
     # the 15th and month end in December 2025, so a year back may be either side.
-    return (
-        min(candidates, key=lambda p: abs(date.fromisoformat(p) - target)) if candidates else None
-    )
+    if candidates:
+        return min(candidates, key=lambda p: abs(date.fromisoformat(p) - target))
+    # A rate that changes only at meetings (the repo) has no observation near
+    # the target: the one in force then is the newest before it.
+    earlier = [p for p in held if p <= target.isoformat()]
+    return max(earlier) if earlier else None
 
 
 class _Known:

@@ -22,6 +22,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { Info } from './ui';
 import { FiiDiiFlows } from './FiiDiiFlows';
+import { IndiaEconomy, MacroBackdrop } from './IndiaEconomy';
 import { DealsFilings } from './DealsFilings';
 import type { IndexLevel, Snapshot, Story, Tile, WorldMover } from '@/lib/api';
 import {
@@ -182,11 +183,12 @@ function SectorStrip({ rows }: { rows: { sector: string; change_pct: number }[] 
 type Market = 'IN' | 'US' | 'CRYPTO' | 'FX';
 
 /** The India view's tabs (research 121): the verdict first, detail a click away. */
-type View = 'overview' | 'sectors' | 'money' | 'deals' | 'watch';
+type View = 'overview' | 'sectors' | 'money' | 'economy' | 'deals' | 'watch';
 const VIEWS: [View, string, string][] = [
   ['overview', 'Overview', 'Market pulse, what happened today, the indices'],
   ['sectors', 'Sectors', 'Which sectors lead and lag Nifty, and the map'],
   ['money', 'Big money', 'FII/DII cash flows, who holds index futures, and what options price'],
+  ['economy', 'Economy', 'CPI, WPI, IIP, GDP, RBI rates, reserves and credit, fuel demand, and the releases due'],
   ['deals', 'Deals & filings', 'Bulk and block deals, F&O ban, margin funding, shorts, promoter filings, pledges, IPOs'],
   ['watch', 'Stocks to watch', 'Movers, new highs and lows, delivery spikes'],
 ];
@@ -578,6 +580,7 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
       {/* --- Overview: market pulse, today in words, the indices ------------
           Research 121: a verdict first, each from a printed rule, then the
           sentences, then the numbers they came from. */}
+      {india('overview') && <MacroBackdrop onOpen={() => setView('economy')} />}
       {india('overview') &&
         (ctx ? (
           <>
@@ -828,6 +831,9 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
       {india('money') && <FiiDiiFlows />}
       {india('money') &&
         (ctx ? <PositioningContext ctx={ctx} /> : <div className="tempty">Reading positions…</div>)}
+
+      {/* --- Economy: official macro numbers, as each was known (ADR-225) --- */}
+      {india('economy') && <IndiaEconomy />}
 
       {/* --- Deals & filings: NSE's evening reports (ADR-096) --------------- */}
       {india('deals') && <DealsFilings />}

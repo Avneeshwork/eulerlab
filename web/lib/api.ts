@@ -1689,6 +1689,65 @@ export type FiiDiiFlows =
     }
   | { available: false; reason: string };
 
+/** India → Economy (ADR-225): macro signals as of the request, from `/api/india-macro`. */
+export type MacroCard = {
+  name: string;
+  available: boolean;
+  about: string;
+  sectors: string;
+  period?: string;
+  value?: number;
+  unit?: string;
+  change_1m?: number | null;
+  change_3m?: number | null;
+  known_at?: string;
+  history: { periods: string[]; values: number[] };
+};
+export type MacroGroup = { key: string; label: string; cards: MacroCard[] };
+export type ReleaseMoveIndex = {
+  mean_abs_pct: number;
+  normal_abs_pct: number;
+  ratio: number;
+  ratio_same_weekdays: number | null;
+  share_over_1pct: number;
+};
+export type ReleaseMove = {
+  events: number;
+  'Nifty 50'?: ReleaseMoveIndex;
+  'Nifty Bank'?: ReleaseMoveIndex;
+  nifty_by_direction: Record<string, { n: number; mean_pct: number | null; t: number | null }>;
+  vix_change_pts: number | null;
+};
+export type IndiaMacro =
+  | {
+      available: true;
+      as_of: string;
+      regime: {
+        inflation: {
+          cpi: number | null;
+          band: 'above' | 'inside' | 'below' | 'unknown';
+          trend: string;
+          target: number;
+          band_low: number;
+          band_high: number;
+          wpi_minus_cpi: number | null;
+        };
+        growth: { gdp: number | null; iip: number | null; trend: string; capex: number | null };
+        money: {
+          repo: number | null;
+          real_repo: number | null;
+          credit: number | null;
+          deposits: number | null;
+          credit_minus_deposits: number | null;
+        };
+        external: { reserves_usd_bn: number | null; reserves_3m_usd_bn: number | null; trend: string };
+      };
+      groups: MacroGroup[];
+      upcoming: { release: string; period: string; due: string; signal: string }[];
+      release_moves: { generated_at: string; window: [string, string]; sessions: number; releases: Record<string, ReleaseMove> } | null;
+    }
+  | { available: false; reason: string };
+
 // GETs for the same path already on the wire are shared. The shell and the
 // page asked for `/api/agents/activity?steps=1` together on every page, and
 // the chart page sent two identical snapshot requests (2026-11-08). Only the
@@ -2125,6 +2184,7 @@ export const api = {
   /** `live` false answers from held data alone, without waiting on a broker. */
   marketContext: () => get<MarketContext>('/api/market-context'),
   fiiDii: () => get<FiiDiiFlows>('/api/fii-dii'),
+  indiaMacro: () => get<IndiaMacro>('/api/india-macro'),
   marketReports: () => get<MarketReports>('/api/market-reports'),
   snapshot: (workspace = '', live = true) =>
     get<Snapshot>(`/api/snapshot?workspace=${encodeURIComponent(workspace)}&live=${live}`),

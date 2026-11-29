@@ -2773,6 +2773,18 @@ the 8 warnings are real gaps such as CPI for April-May 2020, never published), a
 large revision. These are signals only: they condition trades in stocks and
 index ETFs.
 
+**On the dashboard (ADR-225).** `/api/india-macro` (`india_macro/dashboard.py`,
+kept five minutes) answers as of the request: four regime tiles (CPI against
+RBI's 2-6% band, A-171; growth; repo, real repo and credit against deposits;
+reserves), one card per signal with its last 36 points and a hand-written note
+of the stocks it is read for (A-172), the releases due in five weeks, and the
+release-day study. Dashboard → India → Economy (`IndiaEconomy.tsx`,
+`economy.css`, `--ec-*` tokens) draws it; `MacroBackdrop` is one line on India →
+Overview and beside the research agent's ideas. `make india-macro-study`
+(`india_macro/study.py`, research 211) writes `release_moves.json`: Nifty 50's
+and Nifty Bank's move on each release's reaction session (the first close after
+it was public) against other sessions, inside the research window.
+
 ### FII/DII cash flows (ADR-098, research 128)
 
 NSE publishes each evening what FII/FPI and DII bought and sold in the cash
