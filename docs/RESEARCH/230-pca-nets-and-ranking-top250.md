@@ -162,3 +162,21 @@ The other four models are not pursued as they stand.
 250. It wins both in the window and over 20 years, by a margin that holds at
 2x costs. Low that its 0.58 Sharpe holds forward, given seven tries and a
 -32% drawdown.
+
+## Addendum: top 50 (operator, 2026-12-17: "check on top 50")
+
+These are the same three books from research 229, now on the 50 most traded
+stocks. Same window, same fills, same settings. This adds three more trials,
+for ten in this note.
+
+| Book | IC | Window Sharpe, real | Window return | Worst fall | 2022 | 2023 | 2024 | 2025 | 2026 | Full Sharpe, real |
+|---|---|---|---|---|---|---|---|---|---|---|
+| linear | 0.023 | 0.21 | +11% | -22% | -2% | +1% | +20% | +3% | -11% | 0.26 |
+| ml_stock | 0.018 | -0.05 | -4% | -14% | 0% | -3% | 0% | 0% | 0% | 0.41 |
+| **ml_topdown** | 0.034 | **0.35** | +28% | -37% | -5% | +10% | -2% | +6% | **+17%** | **0.57** |
+
+All three books are weaker on the top 50 than on the top 250, because the
+signals' IC halves or worse. Top-down ML still leads. It is the only book
+that made money in 2026 (+17%), and it makes 0.57 since 2008, with halves of
+0.54 and 0.60. The stock-only booster stopped trading after 2023: its
+forecasts never cleared the cost band.
