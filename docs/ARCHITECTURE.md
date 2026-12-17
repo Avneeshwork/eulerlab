@@ -4712,3 +4712,35 @@ book and shown beside the screen.
 
 **Where it shows.** `GET /api/stock-research`; the Screener page's "Research
 agent ideas" panel (swing and intraday tabs, forward record, backtest).
+
+## BTC intraday support and resistance (ADR-228, research 231)
+
+A study, not a strategy in the registry. `intraday/crypto_sr.py` holds the
+parts; `strategies/studies/crypto_sr_five.py` the five rules; `make crypto-sr`.
+
+**Bars.** Minute bars rolled up to 5m, 15m and 1h on UTC boundaries
+(`resample`); crypto has no session. A bar is known at its close.
+
+**Levels.** Swing pivots with 3 bars each side (`pivots`), stamped with the
+close of the third bar after them. `LevelBook.advance(now)` admits pivots known
+by `now`; a pivot within 0.5 ATR(14) of a live level is another touch and moves
+the level to the mean of its touches; a level untouched for 14 days (1h) or 3
+days (15m) is dropped. Rules read levels with 2+ touches.
+
+**Fills.** A signal at a 5-minute close fills at the next minute's open.
+`walk` checks each minute: the stop first (filled at the stop, or the open if
+the minute gapped through it), then the target, then the time limit. A
+chandelier trail moves only at 15-minute closes and never loosens. Net return
+= side x (exit - entry) / entry - 2 x fee - entry slippage - exit slippage
+(stop slippage on stop fills).
+
+**Exit models.** S1 structural (stop past the zone, next opposing level or 2R);
+S2 ATR chandelier; S3 triple barrier (stop past the sweep, 1.5 x EWMA sigma
+over 6 h, 6 h); S4 fixed ATR (1 ATR target, 2 h); S5 Carr-Lopez de Prado: OLS
+fit of x' = a + phi x + e to log(close 5m) - log(EMA50 1h) on the warm-up,
+20,000 seeded paths of 288 steps, a 20 x 20 grid of profit-take and stop in
+sigma units, scored by Sharpe net of the round trip.
+
+**Controls.** Each rule's exits replayed from random 5-minute closes
+(`random_control`, seeded), and a gross event study of every signal at 15 min
+to 24 h (`event_study`).

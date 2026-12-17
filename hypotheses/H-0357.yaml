@@ -1,7 +1,7 @@
 id: H-0357
 title: 'S5 multi-timeframe pullback: buy a 15m support in a 1h uptrend (sell resistance in a downtrend),
   exits from Carr and Lopez de Prado''s optimal trading rule'
-status: draft
+status: rejected
 family: crypto_intraday_sr
 source_kind: paper
 parent: ''
@@ -48,4 +48,5 @@ red_flags:
 holdout:
   starts: '2099-01-01'
   status: 'no holdout: the operator asked for the last year'
-result: ''
+result: 'Screened 2026-12-17 (research 231): FAIL. 1,059 trades, gross +2.7 bps, spot net -19.6 bps a trade (t
+  -5.6); the fitted O-U optimal rule had a negative best Sharpe on both sides (phi 0.9963 per 5 min).'

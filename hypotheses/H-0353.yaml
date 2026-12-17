@@ -1,6 +1,6 @@
 id: H-0353
 title: 'S1 zone bounce: fade a test of a 1h support/resistance zone with two or more touches'
-status: draft
+status: rejected
 family: crypto_intraday_sr
 source_kind: paper
 parent: ''
@@ -46,4 +46,5 @@ red_flags:
 holdout:
   starts: '2099-01-01'
   status: 'no holdout: the operator asked for the last year'
-result: ''
+result: 'Screened 2026-12-17 (research 231): FAIL. 612 trades, gross -3.8 bps, spot net -26.4 bps a trade (t -6.9),
+  -81% over the year; random entries with the same exits made +8.7 bps gross.'

@@ -1,6 +1,6 @@
 id: H-0356
 title: 'S4 round-number cascade: follow a 5-minute close through a 1,000-dollar BTC level'
-status: draft
+status: rejected
 family: crypto_intraday_sr
 source_kind: paper
 parent: ''
@@ -43,4 +43,5 @@ red_flags:
 holdout:
   starts: '2099-01-01'
   status: 'no holdout: the operator asked for the last year'
-result: ''
+result: 'Screened 2026-12-17 (research 231): FAIL. 925 trades, gross -0.8 bps, spot net -23.2 bps a trade (t -10.2);
+  round-number breaks reversed at 4-12 h (t -1.7).'

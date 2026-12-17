@@ -3,6 +3,18 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## BTC intraday support and resistance (2026-12-17, ADR-228, research 231)
+
+Operator, 2026-12-17: intraday crypto rules on minute bars from support and resistance on 1h, 15m and 5m, TP/SL models from papers, backtest the last year, five strategies; then "let's first do for btc only".
+Verify: `uv run pytest -q tests/test_crypto_sr.py`; `make crypto-sr CSV=data/cache/claude-transfer/crypto_1m/BTCUSDT.csv.gz` (or no CSV, from the crypto store).
+
+| ID | Task | Status |
+|---|---|---|
+| T-4756 | Five pre-registered BTC rules (H-0353 to H-0357), level book, minute-walk exits with fees and slippage, random-entry control, event study | DONE 2026-12-17. All five FAIL: gross -3.8 to +2.7 bps a trade against a 22 bp spot round trip (research 231) |
+| T-4757 | The same five rules on ETH, SOL, BNB and XRP (exported 2026-12-17, not run) | TODO. Operator chose BTC first |
+| T-4758 | Second round, as new pre-registered cards: 4h/daily levels with 1h entries and multi-day holds, on 2021-2025 of the archive first | TODO. Operator decision |
+| T-4759 | Futures liquidations, open interest and funding around levels: land them (Binance public data), then test whether stop cascades show there | TODO |
+
 ## The stock research agent (2026-11-28, ADR-222, research 209)
 
 Operator, 2026-11-28: "build indian equity research agent help to identify good stock based on fundamental, economic, data, technical, news and many more"; approved the design with "start" (intraday long and short, Groq-only notes).

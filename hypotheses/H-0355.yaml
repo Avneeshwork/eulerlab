@@ -1,6 +1,6 @@
 id: H-0355
 title: 'S3 liquidity sweep: fade a 5-minute wick through a 1h or 15m level that closes back inside'
-status: draft
+status: rejected
 family: crypto_intraday_sr
 source_kind: paper
 parent: ''
@@ -46,4 +46,5 @@ red_flags:
 holdout:
   starts: '2099-01-01'
   status: 'no holdout: the operator asked for the last year'
-result: ''
+result: 'Screened 2026-12-17 (research 231): FAIL. 1,176 trades, gross +0.7 bps, spot net -22.0 bps a trade (t
+  -9.2), -93% over the year.'
