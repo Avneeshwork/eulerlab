@@ -1,0 +1,46 @@
+id: H-0370
+title: 'C1 one-minute spike fade: fade a 1m bar of 5 sigma on 5x volume, 15-minute hold'
+status: draft
+family: crypto_scalp
+source_kind: paper
+parent: ''
+claim: A 1-minute bar beyond 5 sigma1 on 5x vol60 is a forced order (stop or liquidation) that reverts within 15
+  minutes by more than Delta taker costs.
+rationale: Osler (2005) finds stop-loss cascades are followed by partial reversal; research 234 found the 5-minute
+  version (R3) earned +12.3 bps gross over 2021-2025 but not after taker costs.
+source:
+  research: '235'
+  paper: Osler, C. L. (2005) J. Int. Money and Finance 24(2); research 234 R3
+  claim: 'operator 2026-12-17: ''research on some scalping strategy of minute level''; plan approved with ''go if
+    nothing work we will test 1,4hr trades'''
+  replicates: false
+  written_by: Claude, research 235
+  day: '2026-12-17'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - 'Entry at a 1m close: |log(c/o)| >= 5 x sigma1 and volume >= 5 x vol60; side against the bar.'
+  - 'Target: the bar''s open (full retrace). Stop: 1.0 x the bar''s move beyond its close. Time exit 15 min.'
+  universe: BTCUSDT only
+  costs: Delta Exchange India futures taker 0.059% a side (0.05% + 18% GST), 1 bp slippage (2 on stops), funding
+    0.01% per 8 h held (A-177); also gross, Delta maker and Delta taker x2. 1x, one position at a time.
+  window: 'Step 1: every card on the check year 2025-12-15 to 2026-12-14 (already read in research 231-234). Step
+    2, only for cards net positive at their primary cost in step 1: discovery 2021-10-01 to 2025-12-14, passing
+    if net positive, positive in both halves, positive at 2x costs, positive in 3 of the 5 years 2021-2025, and
+    gross above the random-entry control. Step 3, operator 2026-12-17 (''if nothing work we will test 1,4hr trades''):
+    if no card passes step 2, every card''s entry is re-run with a 1 h hold and a 4 h hold (stop 1.5 x the 1h ATR(14),
+    no target), through the same steps 1 and 2.'
+  common: Signals at 1-minute bar closes, filled at the next 1-minute open (taker cards); exits walked minute by
+    minute, stop first; a trade with its stop nearer than 0.10% or its target nearer than 0.15% skipped. sigma1
+    = std of the last 1440 1m log returns; vol60 = mean volume of the last 60 1m bars; both exclude the signal bar.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- Median BTC 1-minute move is 2.5 bps against a 14 bp taker round trip (research 235); the card needs rare large
+  moves.
+- The check year runs first, as the operator asked, and was already read in research 231-234.
+- Eighteenth to twenty-second BTC cards in one day; no pass bar here corrects for that search.
+- 'OHLCV only: no order book or trade-sign data, so the papers'' signals are approximated, not replicated.'
+- Indian crypto tax (A-006) is not in the costs.
+holdout:
+  starts: '2025-12-15'
+  status: read in research 231-234; run first here, as the operator asked
