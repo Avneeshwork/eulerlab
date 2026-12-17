@@ -1,0 +1,47 @@
+id: H-0354
+title: S2 breakout and retest of a 1h level, with an ATR chandelier trailing exit
+status: draft
+family: crypto_intraday_sr
+source_kind: paper
+parent: ''
+claim: After a 1h close through a 1h level with two or more touches, the first 5-minute retest that holds
+  earns a trend move worth more than costs.
+rationale: Brock, Lakonishok and LeBaron (1992) find trading-range breaks predict returns; Osler (2002,
+  2005) finds trends accelerate after rates cross levels where stop-loss orders cluster.
+source:
+  research: '231'
+  paper: Brock, W., Lakonishok, J. & LeBaron, B. (1992) Simple Technical Trading Rules and the Stochastic
+    Properties of Stock Returns, Journal of Finance 47(5)
+  claim: 'operator request 2026-12-17: intraday crypto S/R on 1h, 15m, 5m'
+  replicates: false
+  written_by: Claude, research 231
+  day: '2026-12-17'
+configurations:
+- shape: crypto_sr_study
+  rules:
+  - 'Trigger: a 1h close beyond the level by 0.25 ATR(1h), the previous 1h close on the other side, and
+    the 1h close on the trend side of EMA(50, 1h). Armed 12 h.'
+  - 'Entry: a 5-minute bar comes back within 0.2 ATR(1h) of the level and closes beyond it in the breakout
+    direction.'
+  - 'Stop: level minus 0.6 ATR(1h), then a chandelier trail: the best price since entry minus 3 ATR(15m),
+    moved only at 15-minute closes and never loosened. Time stop 48 h. No fixed target.'
+  universe: BTCUSDT spot only (operator, 2026-12-17)
+  costs: 'Binance spot regular user: 0.10% fee a side (taker) plus 1 bp slippage a side, 2 bps on stop
+    fills; also run gross, at 2x costs and at USDT-M futures taker 0.05% (research 231, A-176)'
+  window: BTCUSDT 1-minute bars; signals 2025-12-15 to 2026-12-14 UTC; 2025-11-01 to 2025-12-14 warms
+    up levels, ATR and the S5 calibration
+  common: One position at a time; enter at the next 1-minute open after the 5-minute signal close; exits
+    checked minute by minute, the stop first when one minute touches both; skip a trade whose stop is
+    under 0.25% away or whose fixed target is under 0.40% away (twice the round-trip cost).
+red_flags:
+- The 1992 paper is on daily Dow data; minute crypto may behave otherwise.
+- Chandelier multiple (3) is a practitioner convention, not from a paper.
+- Pre-registered before the first run; parameters fixed. Results are a screen, not a gate entry; the gate
+  has not been run.
+- 'One year of one coin: about one market regime. 2026 is the agent fund''s forward-test year (constitution);
+  the operator asked for this window explicitly.'
+- Indian tax on crypto (30% on gains, 1% TDS, A-006) is not in the costs.
+holdout:
+  starts: '2099-01-01'
+  status: 'no holdout: the operator asked for the last year'
+result: ''
