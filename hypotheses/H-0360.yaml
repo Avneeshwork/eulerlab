@@ -52,6 +52,9 @@ red_flags:
   for that.'
 - The check year was already read in round 1 (different rules, same prices).
 - Indian crypto tax (A-006) is not in the costs.
+- 'Amended before the first run, 2026-12-17: the crypto store''s BTC minutes start 2021-08-01, not 2020-09,
+  so discovery signals start 2021-10-01 (two months of warm-up), and ''3 of 5 years'' counts 2021 as its
+  last quarter only.'
 holdout:
   starts: '2025-12-15'
   status: read in round 1 (research 231); used here as the check year
