@@ -280,8 +280,10 @@ class Combined:
 class _Book(rule_engine.Engine):
     """The engine's books and checks on entries chosen outside it."""
 
-    def __init__(self, data: rule_engine.Data, chosen: list[rule_engine.Event]) -> None:
-        super().__init__(data)
+    def __init__(
+        self, data: rule_engine.Data, chosen: list[rule_engine.Event], prices: Any = None
+    ) -> None:
+        super().__init__(data, prices)
         self._chosen = chosen
 
     def events(self, spec: rule_engine.Rule) -> list[rule_engine.Event]:
@@ -360,25 +362,35 @@ def combine(
         msg = f"under {min_train} sessions of history: nothing to fit"
         raise ValueError(msg)
     rule = Combined(kind, hold, store.days[fit.first], texts, method, shrink, min_train)
-    chosen = entries(fit, store, kind)
-    book = _Book(engine.data, chosen)
+    found = screen_book(engine, fit, rule, kind)
+    ev = lang.Evaluator(store)
+    found["ic_decay"] = {
+        text: ic_decay(np.where(store.tradable, ev.value(tree), np.nan), store)
+        for text, tree in zip(texts, trees, strict=True)
+    }
+    return found
+
+
+def screen_book(
+    engine: Any, fit: Forecast, rule: Combined, kind: Kind, prices: Any = None
+) -> dict[str, Any]:
+    """Trade a forecast where it beats the round trip, through the engine's books and checks.
+    Shared by the linear book here and the machine-learning books (`research/topdown_ml.py`).
+    `prices` is a fill-price model (`intraday/fill_price.PriceModel`); None is official fills."""
+    chosen = entries(fit, engine.store, kind)
+    book = _Book(engine.data, chosen, prices)
     screen = book.screen(rule)
     daily = book.returns.pop(rule.fingerprint(), {})
     pieces = book.pieces(rule)
     gross = sum(p.gross for p in pieces)
     costs = sum(p.costs for p in pieces)
     window = book.window(rule)
-    ev = lang.Evaluator(store)
-    decay = {
-        text: ic_decay(np.where(store.tradable, ev.value(tree), np.nan), store)
-        for text, tree in zip(texts, trees, strict=True)
-    }
     return {
         "rule": rule,
         "screen": screen,
         "daily": daily,
         "months": fit.months,
-        "ic_decay": decay,
+        "ic_decay": {},
         "entries_per_session": round(screen.get("count", 0) / len(window), 2) if window else 0,
         "cost_share": round(costs / gross, 3) if gross > 0 else None,
     }

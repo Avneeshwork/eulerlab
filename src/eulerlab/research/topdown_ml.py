@@ -1,0 +1,473 @@
+"""Top-down machine learning for the stock research agent: market, then sector, then stock.
+
+The stock research agent (ADR-222) adds fourteen stock signals with fixed linear
+weights and has no view of the market or the sector. This module asks whether a
+top-down model, in the sense the literature uses, earns more after costs:
+
+    market     the state of the whole market, known at the previous close: its
+               equal-weighted return over 1, 3, 12 and 24 months, its volatility,
+               breadth, cross-sectional dispersion, India VIX, Nifty P/E, FII and
+               DII cash flows, and India macro (CPI, IIP, WPI, repo, T-bill, bank
+               credit, core sector) as known before 09:15 (`india_macro.signals`).
+               Cooper, Gutierrez and Hameed (2004) find momentum pays only after
+               the market has risen over two years; Daniel and Moskowitz (2016)
+               find momentum crashes after a fall, in high volatility, in a rebound.
+    sector     each sector's own return over 1, 6 and 12 months, its breadth and
+               its dispersion, and a walk-forward sector model's forecast of the
+               sector's next return. Moskowitz and Grinblatt (1999) find industry
+               momentum explains much of stock momentum; Molchanov and Stangl
+               (2023) find business-cycle sector rotation does not survive costs.
+    stock      the agent's fourteen signals, ranked and z-scored per session as
+               `combine` does, and each stock's six-month return against its
+               sector's.
+    model      gradient-boosted trees (scikit-learn's histogram booster), which
+               Gu, Kelly and Xiu (2020) and Hanauer and Kalsbach (2023, emerging
+               markets) find beat linear forecasts because they model
+               interactions: here, a signal's weight that changes with the market.
+
+Walk-forward and point in time: the models are refitted each January on sessions
+whose targets closed before that January (`combine.walk_forward`'s rule, with
+the holding period purged), and forecast that year. The forecast is put into
+return units by a one-number fit on earlier out-of-sample forecasts, then traded
+by the engine's own books, costs and checks exactly as `combine` trades its
+linear forecast. Hyperparameters are fixed below and were not tuned (A-176).
+
+Nothing here places an order, registers a hypothesis or reads the holdout.
+"""
+
+from __future__ import annotations
+
+import warnings
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Literal
+
+import numpy as np
+
+from eulerlab.research import combine, feature_registry, lang
+
+Layer = Literal["market", "sector", "stock"]
+Variant = Literal["linear", "ml_stock", "ml_topdown"]
+LAYERS: tuple[Layer, ...] = ("market", "sector", "stock")
+MIN_TRAIN_YEARS = 3
+"""Years of history before the first forecast (750 sessions or so)."""
+SAMPLE_EVERY = 5
+"""Train on every fifth session: overlapping targets add rows, not information."""
+SEED = 0
+MIN_ROWS = 10_000
+"""Training rows a fold needs before it forecasts."""
+
+# ASSUMPTION: A-176 — the booster's settings were chosen once, by hand, for heavy
+# regularisation on noisy returns, and were not tuned on the data.
+BOOSTER: dict[str, Any] = {
+    "max_iter": 200,
+    "learning_rate": 0.05,
+    "max_leaf_nodes": 15,
+    "min_samples_leaf": 2000,
+    "l2_regularization": 1.0,
+    "early_stopping": False,
+    "random_state": SEED,
+}
+SECTOR_BOOSTER: dict[str, Any] = {**BOOSTER, "min_samples_leaf": 200}
+
+MACRO = (
+    "cpi_yoy",
+    "iip_yoy",
+    "wpi_yoy",
+    "repo_rate",
+    "tbill_91d",
+    "bank_credit_yoy",
+    "core_yoy",
+)
+"""India macro series used as market features, each as known before 09:15 IST."""
+
+Matrix = lang.Matrix
+
+
+# --- features ----------------------------------------------------------------------------
+
+
+def _value(ev: lang.Evaluator, text: str) -> Matrix:
+    """A language-v2 expression's value, read at each session's open (so no look-ahead)."""
+    return np.asarray(ev.value(lang.compile_text(text)), dtype=np.float64)
+
+
+def _row_mean(x: Matrix) -> np.ndarray[Any, Any]:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.asarray(np.nanmean(x, axis=1), dtype=np.float64)
+
+
+def _row_std(x: Matrix) -> np.ndarray[Any, Any]:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.asarray(np.nanstd(x, axis=1), dtype=np.float64)
+
+
+def _rolling_std(x: np.ndarray[Any, Any], n: int) -> np.ndarray[Any, Any]:
+    out = np.full(len(x), np.nan)
+    for t in range(n, len(x) + 1):
+        w = x[t - n : t]
+        w = w[~np.isnan(w)]
+        if len(w) > n // 2:
+            out[t - 1] = float(w.std())
+    return out
+
+
+def _rolling_sum(x: np.ndarray[Any, Any], n: int) -> np.ndarray[Any, Any]:
+    filled = np.nan_to_num(x)
+    c = np.concatenate([[0.0], np.cumsum(filled)])
+    out = np.full(len(x), np.nan)
+    out[n - 1 :] = c[n:] - c[:-n]
+    return out
+
+
+def _by_date(series: Mapping[date, float], days: Sequence[date]) -> np.ndarray[Any, Any]:
+    """The value known at the close before each session: the previous session's, carried."""
+    out = np.full(len(days), np.nan)
+    last = np.nan
+    ordered = sorted(series.items())
+    k = 0
+    for t, day in enumerate(days):
+        while k < len(ordered) and ordered[k][0] < day:
+            last = ordered[k][1]
+            k += 1
+        out[t] = last
+    return out
+
+
+def index_series(days: Sequence[date]) -> dict[str, np.ndarray[Any, Any]]:
+    """India VIX and Nifty 50 P/E at the close before each session (NSE index file, 2012 on)."""
+    from eulerlab import market_context as mc
+
+    try:
+        found = mc.indices()
+    except (OSError, ValueError):
+        return {}
+    out: dict[str, np.ndarray[Any, Any]] = {}
+    vix = found.get("India VIX") or []
+    if vix:
+        out["vix"] = _by_date({r.day: r.close for r in vix}, days)
+    nifty = found.get(mc.BENCHMARK) or []
+    pe = {r.day: r.pe for r in nifty if r.pe}
+    if pe:
+        out["nifty_pe"] = _by_date({d: float(v) for d, v in pe.items() if v is not None}, days)
+    return out
+
+
+def macro_series(days: Sequence[date]) -> dict[str, np.ndarray[Any, Any]]:
+    """Each India macro series as known before 09:15 IST on each session (release-timed)."""
+    try:
+        from eulerlab.india_macro import signals
+    except ImportError:
+        return {}
+    out: dict[str, np.ndarray[Any, Any]] = {}
+    for name in MACRO:
+        try:
+            got = signals.daily(name, list(days))
+        except (OSError, ValueError, KeyError):
+            continue
+        out[f"macro_{name}"] = np.array([np.nan if v is None else float(v) for _, _, v in got])
+    return out
+
+
+def market_features(store: Any, ev: lang.Evaluator) -> dict[str, np.ndarray[Any, Any]]:
+    """One value per session, from what was known at the previous close."""
+    tradable = store.tradable
+    daily = np.where(tradable, _value(ev, "delay(day_return, 1)"), np.nan)
+    mkt = _row_mean(daily)
+    out: dict[str, np.ndarray[Any, Any]] = {
+        "mkt_ret_21": _rolling_sum(mkt, 21),
+        "mkt_ret_63": _rolling_sum(mkt, 63),
+        "mkt_ret_250": _rolling_sum(mkt, 250),
+        "mkt_ret_500": _rolling_sum(mkt, 500),
+        "mkt_vol_20": _rolling_std(mkt, 20),
+        "mkt_vol_120": _rolling_std(mkt, 120),
+        "mkt_dispersion_21": _rolling_sum(_row_std(daily), 21) / 21,
+    }
+    r126 = np.where(tradable, _value(ev, "delay(ret(126), 1)"), np.nan)
+    with np.errstate(invalid="ignore"):
+        out["mkt_breadth_126"] = _row_mean(np.where(np.isnan(r126), np.nan, (r126 > 0) * 1.0))
+    out["mkt_vol_ratio"] = out["mkt_vol_20"] / out["mkt_vol_120"]
+    for name in ("fii_net", "dii_net"):
+        try:
+            flow = _row_mean(_value(ev, f"delay(ts_mean({name}, 20), 1)"))
+        except (KeyError, lang.FormulaError, ValueError):
+            continue
+        out[f"{name}_20"] = flow
+    out.update(index_series(store.days))
+    out.update(macro_series(store.days))
+    return out
+
+
+def _group_stat(x: Matrix, groups: np.ndarray[Any, Any], stat: str) -> Matrix:
+    """Each stock's sector's mean (or std) of `x` that session; NaN where the sector is unknown."""
+    out = np.full_like(x, np.nan)
+    for g in np.unique(groups):
+        if g < 0:
+            continue
+        cols = groups == g
+        block = x[:, cols]
+        value = _row_mean(block) if stat == "mean" else _row_std(block)
+        out[:, cols] = value[:, None]
+    return out
+
+
+def sector_features(store: Any, ev: lang.Evaluator) -> dict[str, Matrix]:
+    """Per stock-session, its sector's state, and the stock against its sector."""
+    groups = store.groups()
+    tradable = store.tradable
+    out: dict[str, Matrix] = {}
+    for n in (21, 126, 250):
+        r = np.where(tradable, _value(ev, f"delay(ret({n}), 1)"), np.nan)
+        out[f"sec_ret_{n}"] = _group_stat(r, groups, "mean")
+        if n == 126:
+            with np.errstate(invalid="ignore"):
+                up = np.where(np.isnan(r), np.nan, (r > 0) * 1.0)
+            out["sec_breadth_126"] = _group_stat(up, groups, "mean")
+            out["sec_dispersion_126"] = _group_stat(r, groups, "std")
+            out["stock_vs_sector_126"] = r - out["sec_ret_126"]
+    return out
+
+
+def stock_features(store: Any, ev: lang.Evaluator, formulas: Mapping[str, str]) -> dict[str, Matrix]:
+    """The agent's signals as `combine` sees them: ranked and z-scored per session."""
+    tradable = store.tradable
+    return {
+        name: combine._z(np.where(tradable, _value(ev, text), np.nan))
+        for name, text in formulas.items()
+    }
+
+
+# --- the walk-forward booster ---------------------------------------------------------------
+
+
+def _years(days: Sequence[date]) -> list[tuple[int, int]]:
+    out: list[tuple[int, int]] = []
+    for i, d in enumerate(days):
+        if i == 0 or d.year != days[i - 1].year:
+            out.append((i, i))
+        out[-1] = (out[-1][0], i + 1)
+    return out
+
+
+def _design(
+    rows: np.ndarray[Any, Any],
+    market: Mapping[str, np.ndarray[Any, Any]],
+    panel: Mapping[str, Matrix],
+    n_stocks: int,
+) -> np.ndarray[Any, Any]:
+    """Columns: market features (repeated across stocks), then panel features; rows: (t, j)."""
+    cols = [np.repeat(market[k][rows], n_stocks) for k in market]
+    cols += [panel[k][rows].reshape(-1) for k in panel]
+    return np.column_stack(cols).astype(np.float32) if cols else np.zeros((0, 0))
+
+
+@dataclass
+class Fold:
+    year: int
+    trained_on: int
+    rows: int
+    scale: float
+    importance: dict[str, float]
+
+
+def _booster(settings: Mapping[str, Any]) -> Any:
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    return HistGradientBoostingRegressor(**settings)
+
+
+def walk_forward(
+    store: Any,
+    y: Matrix,
+    market: Mapping[str, np.ndarray[Any, Any]],
+    panel: Mapping[str, Matrix],
+    *,
+    horizon: int,
+    min_years: int = MIN_TRAIN_YEARS,
+    every: int = SAMPLE_EVERY,
+    settings: Mapping[str, Any] = BOOSTER,
+    min_rows: int = MIN_ROWS,
+) -> tuple[combine.Forecast, list[Fold]]:
+    """Refit each January on what had closed before it; forecast that year in return units."""
+    days = store.days
+    n_stocks = len(store.symbols)
+    tradable = store.tradable
+    names = [*market, *panel]
+    z_y = combine._z(y)
+    values = np.full(y.shape, np.nan)
+    oos_pred: list[np.ndarray[Any, Any]] = []
+    oos_true: list[np.ndarray[Any, Any]] = []
+    folds: list[Fold] = []
+    first = -1
+    years = _years(days)
+    start_year = days[0].year + min_years
+    for start, end in years:
+        if days[start].year < start_year:
+            continue
+        cut = start - horizon + 1
+        if cut <= 0:
+            continue
+        train = np.arange(0, cut, every)
+        x = _design(train, market, panel, n_stocks)
+        target = z_y[train].reshape(-1)
+        ok = ~np.isnan(target) & tradable[train].reshape(-1)
+        if ok.sum() < min_rows:
+            continue
+        # A column with no value yet (VIX before 2012, macro before its first release) is
+        # left out of this fold rather than learned as "always missing".
+        cols = np.flatnonzero(~np.all(np.isnan(x[ok]), axis=0))
+        model = _booster(settings)
+        model.fit(x[ok][:, cols], target[ok])
+        block = np.arange(start, end)
+        xb = _design(block, market, panel, n_stocks)[:, cols]
+        pred = model.predict(xb).reshape(len(block), n_stocks)
+        pred = np.where(tradable[start:end], pred, np.nan)
+        # Return units: the slope of realised returns on earlier out-of-sample forecasts;
+        # in-sample for the first year, which shrinks it (an in-sample fit looks better).
+        if oos_pred:
+            p, r = np.concatenate(oos_pred), np.concatenate(oos_true)
+        else:
+            p, r = model.predict(x[ok][:, cols]), y[train].reshape(-1)[ok]
+        good = ~np.isnan(p) & ~np.isnan(r)
+        den = float(p[good] @ p[good])
+        scale = max(float(p[good] @ r[good]) / den, 0.0) if den > 0 else 0.0
+        values[start:end] = pred * scale
+        first = start if first < 0 else first
+        # This year's forecasts and outcomes feed later years' scale, once they have closed.
+        keep = ~np.isnan(pred) & ~np.isnan(y[start:end])
+        oos_pred.append(pred[keep])
+        oos_true.append(y[start:end][keep])
+        folds.append(
+            Fold(
+                days[start].year,
+                int(cut),
+                int(ok.sum()),
+                round(scale, 6),
+                _importance(model, x[ok][::50][:, cols], target[ok][::50], [names[c] for c in cols]),
+            )
+        )
+    return combine.Forecast(values, first, [f.__dict__ for f in folds]), folds
+
+
+def _importance(model: Any, x: Any, y: Any, names: Sequence[str]) -> dict[str, float]:
+    """Permutation importance on a thinned training sample: which inputs the trees lean on."""
+    from sklearn.inspection import permutation_importance
+
+    if len(x) < 100:
+        return {}
+    got = permutation_importance(model, x, y, n_repeats=2, random_state=SEED)
+    ranked = sorted(zip(names, got.importances_mean, strict=True), key=lambda kv: -kv[1])
+    return {k: round(float(v), 5) for k, v in ranked[:12]}
+
+
+def sector_forecast(
+    store: Any,
+    y: Matrix,
+    market: Mapping[str, np.ndarray[Any, Any]],
+    sector: Mapping[str, Matrix],
+    *,
+    horizon: int,
+    min_rows: int = 1_000,
+) -> Matrix:
+    """The middle layer: a booster on one row per sector-session, forecasting the sector's
+    mean forward return (net of the market's) from market and sector state. Out of sample
+    only; broadcast back to each stock in the sector. NaN before its first year."""
+    groups = store.groups()
+    codes = [g for g in np.unique(groups) if g >= 0]
+    if not codes:
+        return np.full(y.shape, np.nan)
+    first_col = {g: int(np.flatnonzero(groups == g)[0]) for g in codes}
+    # One column per sector: the sector panel is constant across its stocks.
+    sec_y = np.column_stack([_row_mean(y[:, groups == g]) for g in codes])
+    sec_x = {k: np.column_stack([v[:, first_col[g]] for g in codes]) for k, v in sector.items()}
+
+    class _Sectors:
+        days = store.days
+        symbols = codes
+        tradable = ~np.isnan(sec_x["sec_ret_21"])
+
+    found, _ = walk_forward(
+        _Sectors(),
+        sec_y,
+        market,
+        sec_x,
+        horizon=horizon,
+        every=1,
+        settings=SECTOR_BOOSTER,
+        min_rows=min_rows,
+    )
+    out = np.full(y.shape, np.nan)
+    for k, g in enumerate(codes):
+        out[:, groups == g] = found.values[:, k][:, None]
+    return out
+
+
+# --- the book ------------------------------------------------------------------------------
+
+
+
+
+def forecast(
+    store: Any, formulas: Mapping[str, str], *, variant: Variant, horizon: int, warm: int
+) -> tuple[combine.Forecast, tuple[str, ...], list[Fold]]:
+    """One variant's walk-forward forecast in return units, and the names of its inputs."""
+    ev = lang.Evaluator(store)
+    groups = store.groups()
+    if variant == "linear":
+        trees = [lang.compile_text(feature_registry.expand(t)) for t in formulas.values()]
+        fit = combine.walk_forward(
+            store, trees, horizon=horizon, min_train=warm, names=tuple(formulas)
+        )
+        return fit, tuple(formulas), []
+    y = combine.forward_returns(store, horizon)
+    panel = stock_features(store, ev, formulas)
+    market: dict[str, np.ndarray[Any, Any]] = {}
+    if variant == "ml_stock":
+        # As the linear book: the target net of the sector, so only stock selection counts.
+        if (groups >= 0).any():
+            y = lang._neutral(y, groups)
+    else:
+        market = market_features(store, ev)
+        sector = sector_features(store, ev)
+        panel = {**panel, **sector}
+        panel["sector_forecast"] = sector_forecast(store, y, market, sector, horizon=horizon)
+    fit, folds = walk_forward(store, y, market, panel, horizon=horizon)
+    return fit, (*market, *panel), folds
+
+
+def run(
+    engine: Any,
+    formulas: Mapping[str, str],
+    *,
+    variant: Variant,
+    kind: combine.Kind = "swing",
+    hold: int = 20,
+    prices: Any = None,
+) -> dict[str, Any]:
+    """Fit one book (linear baseline, stock-only ML, or top-down ML) and screen it twice:
+    at official fills, and with spread and impact when `prices` is given.
+
+    Every variant starts forecasting in the same year, so the screens cover the same
+    sessions."""
+    store = engine.store
+    horizon = 1 if kind == "intraday" else hold + 1
+    first_year = store.days[0].year + MIN_TRAIN_YEARS
+    warm = next(i for i, d in enumerate(store.days) if d.year >= first_year)
+    fit, inputs, folds = forecast(store, formulas, variant=variant, horizon=horizon, warm=warm)
+    if fit.first < 0:
+        msg = "not enough history to fit"
+        raise ValueError(msg)
+    method = "ic" if variant == "linear" else f"gbm:{variant}"
+    rule = combine.Combined(kind, hold, store.days[fit.first], inputs, method, 0.0, warm)
+    found = combine.screen_book(engine, fit, rule, kind)
+    if prices is not None:
+        found["realistic"] = combine.screen_book(engine, fit, rule, kind, prices)
+    found["folds"] = [f.__dict__ for f in folds]
+    found["ic"] = combine.information_coefficient(
+        fit.values, combine.forward_returns(store, horizon), horizon
+    )
+    found["forecast"] = fit
+    return found
