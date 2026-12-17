@@ -315,14 +315,18 @@ def rules() -> list[tuple[str, str, SwingRule, Callable[[SwingContext], None] | 
 
 
 def passes(
-    trades: Sequence[sr.Trade], control: Sequence[sr.Trade], start_ms: int, end_ms: int
+    trades: Sequence[sr.Trade],
+    control: Sequence[sr.Trade],
+    start_ms: int,
+    end_ms: int,
+    primary: sr.Costs = PRIMARY,
 ) -> dict[str, bool]:
     """The cards' pre-registered discovery bar, every condition shown."""
-    s = sr.summarise(trades, PRIMARY, start_ms, end_ms)
-    x2 = sr.summarise(trades, PRIMARY.scaled(2.0, "x2"), start_ms, end_ms)
+    s = sr.summarise(trades, primary, start_ms, end_ms)
+    x2 = sr.summarise(trades, primary.scaled(2.0, "x2"), start_ms, end_ms)
     gross = sr.summarise(trades, sr.GROSS, start_ms, end_ms)
     rand = sr.summarise(control, sr.GROSS, start_ms, end_ms)
-    years = _by_year(trades, PRIMARY)
+    years = _by_year(trades, primary)
     checks = {
         "net_positive": s.mean_bps > 0,
         "both_halves": s.first_half_bps > 0 and s.second_half_bps > 0,

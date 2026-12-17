@@ -1,6 +1,6 @@
 id: H-0374
 title: 'C5 hour-open momentum: follow a 2.5-sigma first five minutes of a UTC hour for the rest of the hour'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: paper
 parent: ''
@@ -43,3 +43,6 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in research 231-234; run first here, as the operator asked
+result: 'Screened 2026-12-17 (research 235): FAIL. Check year: 322 trades, gross +8.2 bps (random +0.8), Delta maker
+  +2.8, Delta taker -6.0 bps (t -1.7). Forward drift +7.7 bps at 1h (t 1.9), +15.6 at 4h (t 2.4). 1h hold -9.3,
+  4h hold -10.1. Not run on 2021-2025.'

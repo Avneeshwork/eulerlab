@@ -19,6 +19,8 @@ Verify: `uv run pytest -q tests/test_crypto_sr.py`; `make crypto-sr CSV=data/cac
 | T-4763 | Order-book depth or liquidation data to see the orders behind levels; the 1-minute memory as a maker-only signal | TODO. Needs data the store lacks |
 | T-4764 | Six reversion and fair value gap cards, check year first, 2021-2025 only for positives (H-0364 to H-0369) | DONE 2026-12-17. All fail; R3 (fade a liquidation flush) the only entry beating random in both periods, -1.9 bps net on 2021-2025 (research 234) |
 | T-4765 | R3's entry with a longer hold as a new card, tested on ETH/SOL/BNB/XRP or forward paper, not BTC history | TODO. Operator decision |
+| T-4766 | Five minute-level scalping cards (H-0370 to H-0374), check year first, with 1 h and 4 h holds as the fallback | DONE 2026-12-17. All fail in the check year at every hold; maker fills adversely selected; C5 hour-open drift +15.6 bps at 4 h (research 235) |
+| T-4767 | C5's hour-open entry as a new card on ETH/SOL/BNB/XRP or forward paper, not BTC history | TODO. Operator decision |
 | T-4761 | W4's gross drift equals its random-entry control: test daily time-series momentum on BTC directly, without levels, on the full archive and other coins, as a new card | TODO. Operator decision |
 | T-4759 | Futures liquidations, open interest and funding around levels: land them (Binance public data), then test whether stop cascades show there | TODO |
 

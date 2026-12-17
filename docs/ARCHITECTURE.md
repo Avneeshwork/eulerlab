@@ -4773,3 +4773,13 @@ a displacement bar of 1.5 ATR or more; `GapWatch` keeps live gaps current at
 every close through `run_rule`'s pre hook, so gaps that form during an open
 trade are not lost. `run` does the check year for every card, then
 2021-2025 only for cards net positive there.
+
+**Minute-level scalping (research 235).** `strategies/studies/crypto_scalp.py`:
+each card finds its candidate 1-minute closes with numpy (`*_candidates`), and
+a rule turns each into a plan. sigma1 and vol60 exclude the signal bar. C4 is
+a resting limit order (`maker_fill`): live 3 minutes, filled only when a later
+minute trades strictly through it, and in the fill minute only the stop can
+trigger. The random control samples every minute in the window
+(`MinuteTicks`, built on demand). If no card passes, `run` re-runs every
+entry with 1 h and 4 h holds (`held`: stop 1.5 x the 1h ATR, no target).
+`swing.passes` takes the card's primary cost.

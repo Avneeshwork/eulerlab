@@ -228,3 +228,46 @@ def test_a_fair_value_gap_needs_a_displacement_and_a_hole() -> None:
     gap = found[3][0]
     assert gap.side == 1 and gap.near == 105.0 and gap.far == 101.0
     assert rv.gaps(bars, np.full(5, 5.0), "1h") == {}  # 6-point bar is under 1.5 ATR
+
+
+def test_maker_fill_needs_a_trade_through_and_ignores_the_target_in_the_fill_minute() -> None:
+    from eulerlab.strategies.studies import crypto_scalp as scalp
+
+    # minute 0 touches the limit (99) but does not trade through; minute 1 trades
+    # through and prints the target in the same minute; minute 2 reaches the target.
+    bars = _minutes(
+        [100.0, 100.0, 100.0, 100.0],
+        highs=[100.0, 101.5, 101.5, 100.0],
+        lows=[99.0, 98.9, 100.0, 100.0],
+    )
+    plan = sr.Plan(1, 97.0, 101.0, 15 * sr.MINUTE_MS)
+    trade = scalp.maker_fill(_market(bars), plan, 99.0, 0)
+    assert trade is not None
+    assert trade.entry == 99.0 and trade.entry_ms == T0 + sr.MINUTE_MS
+    assert trade.reason == "target" and trade.exit_ms == T0 + 2 * sr.MINUTE_MS
+
+
+def test_maker_order_that_never_trades_through_is_not_filled() -> None:
+    from eulerlab.strategies.studies import crypto_scalp as scalp
+
+    bars = _minutes([100.0] * 5, lows=[99.0] * 5)
+    assert scalp.maker_fill(_market(bars), sr.Plan(1, 97.0, 101.0, 900_000), 99.0, 0) is None
+
+
+def test_scalp_rolling_mean_excludes_the_signal_bar() -> None:
+    from eulerlab.strategies.studies import crypto_scalp as scalp
+
+    out = scalp._rolling_mean(np.asarray([1.0, 2.0, 3.0, 10.0]), 2, shift=1)
+    assert math.isnan(out[1])
+    assert out[2] == 1.5 and out[3] == 2.5
+
+
+def test_quarter_hour_card_fires_only_on_the_first_minute_of_a_quarter() -> None:
+    from eulerlab.strategies.studies import crypto_scalp as scalp
+
+    rng = np.random.default_rng(1)
+    closes = (100 * np.exp(np.cumsum(rng.normal(0, 1e-4, 1500)))).tolist()
+    closes[1455] = closes[1454] * 1.01  # minute 1455 = 24:15, a quarter-hour's first minute
+    closes[1456] = closes[1455] * 1.01  # not a first minute
+    m = scalp.Minutes.of(_minutes(closes))
+    assert scalp.c3_candidates(m).tolist() == [1455]

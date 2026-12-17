@@ -1,6 +1,6 @@
 id: H-0370
 title: 'C1 one-minute spike fade: fade a 1m bar of 5 sigma on 5x volume, 15-minute hold'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: paper
 parent: ''
@@ -44,3 +44,5 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in research 231-234; run first here, as the operator asked
+result: 'Screened 2026-12-17 (research 235): FAIL. Check year: 814 trades, gross -0.9 bps (random -0.9), Delta taker
+  -15.1 bps (t -10.6). 1h hold -19.6, 4h hold -20.4. Not run on 2021-2025.'

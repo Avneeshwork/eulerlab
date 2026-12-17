@@ -1,6 +1,6 @@
 id: H-0373
 title: 'C4 maker micro-reversion: a resting limit order at a 3-sigma 1m stretch from the 20-minute mean'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: paper
 parent: ''
@@ -48,3 +48,6 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in research 231-234; run first here, as the operator asked
+result: 'Screened 2026-12-17 (research 235): FAIL. Check year: 2,575 of 3,333 orders filled, gross -1.9 bps (random
+  -0.4: fills adversely selected), maker in taker out -11.3 bps (t -16.7), all maker -6.8. 1h hold -14.9, 4h hold
+  -17.8. Not run on 2021-2025.'

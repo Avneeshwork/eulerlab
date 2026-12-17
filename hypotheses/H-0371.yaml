@@ -1,6 +1,6 @@
 id: H-0371
 title: 'C2 one-minute range expansion: follow a 1m bar of 4x range closing at its extreme, 30-minute hold'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: paper
 parent: ''
@@ -45,3 +45,5 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in research 231-234; run first here, as the operator asked
+result: 'Screened 2026-12-17 (research 235): FAIL. Check year: 1,814 trades, gross +0.5 bps (random +0.2), Delta
+  taker -13.8 bps (t -14.7). 1h hold -14.7, 4h hold -17.6. Not run on 2021-2025.'
