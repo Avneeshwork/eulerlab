@@ -4712,3 +4712,38 @@ book and shown beside the screen.
 
 **Where it shows.** `GET /api/stock-research`; the Screener page's "Research
 agent ideas" panel (swing and intraday tabs, forward record, backtest).
+
+### Top-down machine learning (ADR-227, research 229)
+
+`research/topdown_ml.py`, `make topdown-ml`. A research comparison, not yet the
+agent's ranking. Three books on the agent's fourteen signals, each a 20-session
+swing book screened by `combine.screen_book` (the linear book's own path), once
+at official fills and once with `fill_price.PriceModel`:
+
+| Book | Forecast |
+|---|---|
+| linear | `combine.walk_forward`, rank-IC weights, monthly |
+| ml_stock | boosted trees on the 14 z-scores; target net of the sector |
+| ml_topdown | boosted trees on the 14 z-scores, the market's state, the sector's state and a sector model's forecast; target net of the market only |
+
+**Market layer** (one value a session, known at the previous close): the
+equal-weighted return of the liquid stocks over 21, 63, 250 and 500 sessions,
+its 20- and 120-session volatility and their ratio, breadth (the share with a
+positive 126-session return), cross-sectional dispersion, FII and DII 20-session
+cash flow (2021 on), India VIX and Nifty 50 P/E at the previous close (2012 on),
+and seven India macro series as known before 09:15 (`india_macro.signals.daily`).
+
+**Sector layer** (per stock, its sector's value; sectors from `store.groups()`):
+mean 21-, 126- and 250-session return, breadth, dispersion, and the stock's
+126-session return less its sector's. A sector booster on one row per
+sector-session forecasts the sector's forward return net of the market; its
+out-of-sample forecast is an input to the stock booster.
+
+**Walk-forward.** Each January, fit on every fifth session whose target closed
+before that January (`cut = start - horizon + 1`), on the target ranked and
+z-scored per session. A column with no value yet is left out of that year's
+fit. Forecast the year. Put the forecast in return units by the slope of
+realised on earlier out-of-sample forecasts (in-sample for the first year,
+floored at zero). Settings are fixed (A-176). All three books start in the same
+year (three years after the first session), so their screens cover the same
+sessions.

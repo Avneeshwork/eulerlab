@@ -45,10 +45,12 @@ from typing import Any, Literal
 
 import numpy as np
 
+from eulerlab.features.formula import FormulaError
 from eulerlab.research import combine, feature_registry, lang
 
 Layer = Literal["market", "sector", "stock"]
 Variant = Literal["linear", "ml_stock", "ml_topdown"]
+VARIANTS: tuple[Variant, ...] = ("linear", "ml_stock", "ml_topdown")
 LAYERS: tuple[Layer, ...] = ("market", "sector", "stock")
 MIN_TRAIN_YEARS = 3
 """Years of history before the first forecast (750 sessions or so)."""
@@ -193,7 +195,7 @@ def market_features(store: Any, ev: lang.Evaluator) -> dict[str, np.ndarray[Any,
     for name in ("fii_net", "dii_net"):
         try:
             flow = _row_mean(_value(ev, f"delay(ts_mean({name}, 20), 1)"))
-        except (KeyError, lang.FormulaError, ValueError):
+        except (KeyError, FormulaError, ValueError):
             continue
         out[f"{name}_20"] = flow
     out.update(index_series(store.days))
@@ -231,7 +233,9 @@ def sector_features(store: Any, ev: lang.Evaluator) -> dict[str, Matrix]:
     return out
 
 
-def stock_features(store: Any, ev: lang.Evaluator, formulas: Mapping[str, str]) -> dict[str, Matrix]:
+def stock_features(
+    store: Any, ev: lang.Evaluator, formulas: Mapping[str, str]
+) -> dict[str, Matrix]:
     """The agent's signals as `combine` sees them: ranked and z-scored per session."""
     tradable = store.tradable
     return {
@@ -253,15 +257,19 @@ def _years(days: Sequence[date]) -> list[tuple[int, int]]:
 
 
 def _design(
-    rows: np.ndarray[Any, Any],
+    t: np.ndarray[Any, Any],
+    j: np.ndarray[Any, Any],
     market: Mapping[str, np.ndarray[Any, Any]],
     panel: Mapping[str, Matrix],
-    n_stocks: int,
 ) -> np.ndarray[Any, Any]:
-    """Columns: market features (repeated across stocks), then panel features; rows: (t, j)."""
-    cols = [np.repeat(market[k][rows], n_stocks) for k in market]
-    cols += [panel[k][rows].reshape(-1) for k in panel]
-    return np.column_stack(cols).astype(np.float32) if cols else np.zeros((0, 0))
+    """One row per (session t, stock j): market features, then panel features, as float32.
+    Built only for the rows asked for, so a 20-year panel fits in memory."""
+    x = np.empty((len(t), len(market) + len(panel)), dtype=np.float32)
+    for c, v in enumerate(market.values()):
+        x[:, c] = v[t]
+    for c, m in enumerate(panel.values(), start=len(market)):
+        x[:, c] = m[t, j]
+    return x
 
 
 @dataclass
@@ -293,7 +301,6 @@ def walk_forward(
 ) -> tuple[combine.Forecast, list[Fold]]:
     """Refit each January on what had closed before it; forecast that year in return units."""
     days = store.days
-    n_stocks = len(store.symbols)
     tradable = store.tradable
     names = [*market, *panel]
     z_y = combine._z(y)
@@ -310,43 +317,51 @@ def walk_forward(
         cut = start - horizon + 1
         if cut <= 0:
             continue
-        train = np.arange(0, cut, every)
-        x = _design(train, market, panel, n_stocks)
-        target = z_y[train].reshape(-1)
-        ok = ~np.isnan(target) & tradable[train].reshape(-1)
-        if ok.sum() < min_rows:
+        sessions = np.arange(0, cut, every)
+        rows = tradable[sessions] & ~np.isnan(z_y[sessions])
+        ti, ji = np.nonzero(rows)
+        ti = sessions[ti]
+        if len(ti) < min_rows:
             continue
+        x = _design(ti, ji, market, panel)
+        target = z_y[ti, ji]
         # A column with no value yet (VIX before 2012, macro before its first release) is
         # left out of this fold rather than learned as "always missing".
-        cols = np.flatnonzero(~np.all(np.isnan(x[ok]), axis=0))
+        cols = np.flatnonzero(~np.all(np.isnan(x), axis=0))
+        x = x[:, cols]
         model = _booster(settings)
-        model.fit(x[ok][:, cols], target[ok])
-        block = np.arange(start, end)
-        xb = _design(block, market, panel, n_stocks)[:, cols]
-        pred = model.predict(xb).reshape(len(block), n_stocks)
-        pred = np.where(tradable[start:end], pred, np.nan)
-        # Return units: the slope of realised returns on earlier out-of-sample forecasts;
-        # in-sample for the first year, which shrinks it (an in-sample fit looks better).
+        model.fit(x, target)
+        bt, bj = np.nonzero(tradable[start:end])
+        bt = bt + start
+        pred = np.full(y.shape, np.nan)[start:end]
+        if len(bt):
+            pred[bt - start, bj] = model.predict(_design(bt, bj, market, panel)[:, cols])
+        # Return units: the slope of realised returns on earlier out-of-sample forecasts
+        # whose targets had closed; in-sample for the first year, which shrinks it (an
+        # in-sample fit looks better than it is).
         if oos_pred:
             p, r = np.concatenate(oos_pred), np.concatenate(oos_true)
         else:
-            p, r = model.predict(x[ok][:, cols]), y[train].reshape(-1)[ok]
+            p, r = model.predict(x), y[ti, ji]
         good = ~np.isnan(p) & ~np.isnan(r)
         den = float(p[good] @ p[good])
         scale = max(float(p[good] @ r[good]) / den, 0.0) if den > 0 else 0.0
         values[start:end] = pred * scale
         first = start if first < 0 else first
-        # This year's forecasts and outcomes feed later years' scale, once they have closed.
-        keep = ~np.isnan(pred) & ~np.isnan(y[start:end])
-        oos_pred.append(pred[keep])
-        oos_true.append(y[start:end][keep])
+        # This year's forecasts feed later years' scale, but only those whose targets close
+        # before next January: the last horizon - 1 sessions' targets are still open then.
+        closed = max(end - horizon + 1 - start, 0)
+        keep = ~np.isnan(pred[:closed]) & ~np.isnan(y[start : start + closed])
+        oos_pred.append(pred[:closed][keep])
+        oos_true.append(y[start : start + closed][keep])
+        thin = slice(None, None, 50)
         folds.append(
             Fold(
                 days[start].year,
                 int(cut),
-                int(ok.sum()),
+                len(ti),
                 round(scale, 6),
-                _importance(model, x[ok][::50][:, cols], target[ok][::50], [names[c] for c in cols]),
+                _importance(model, x[thin], target[thin], [names[c] for c in cols]),
             )
         )
     return combine.Forecast(values, first, [f.__dict__ for f in folds]), folds
@@ -406,8 +421,6 @@ def sector_forecast(
 
 
 # --- the book ------------------------------------------------------------------------------
-
-
 
 
 def forecast(
@@ -471,3 +484,38 @@ def run(
     )
     found["forecast"] = fit
     return found
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run research 229's three pre-registered books on the discovery data and record each
+    once in the experiment store (`combine.record`), so the bar counts them."""
+    import argparse
+    import json
+
+    from eulerlab import constitution
+    from eulerlab.intraday import fill_price
+    from eulerlab.research import agent_tools, stock_research
+
+    parser = argparse.ArgumentParser(prog="make topdown-ml", description=__doc__)
+    parser.add_argument("--variant", action="append", choices=VARIANTS, default=[])
+    parser.add_argument("--no-record", action="store_true", help="screen only; record nothing")
+    args = parser.parse_args(argv)
+    engine = agent_tools.discovery_engine(constitution.load().periods.discovery_end)
+    formulas = {s.name: s.formula() for s in stock_research.load_settings().signals}
+    prices = fill_price.PriceModel(engine.data)
+    out: dict[str, Any] = {}
+    for variant in args.variant or VARIANTS:
+        found = run(engine, formulas, variant=variant, prices=prices)
+        row = None if args.no_record else combine.record(found, asked_by="operator")
+        out[variant] = {
+            "experiment": row,
+            "official": combine.summary(found),
+            "realistic": combine.summary(found["realistic"]),
+            "ic": found["ic"],
+        }
+    print(json.dumps(out, indent=2, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
