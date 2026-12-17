@@ -1,7 +1,7 @@
 id: H-0363
 title: 'S/R as features: does adding support/resistance features to a walk-forward BTC 4h return model
   improve it enough to trade on Delta costs'
-status: draft
+status: rejected
 family: crypto_sr_features
 source_kind: paper
 parent: ''
@@ -52,4 +52,6 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in research 231 and 232; used as the check year
-result: ''
+result: 'Screened 2026-12-17 (research 233): FAIL. Mean monthly IC -0.010 with S/R vs -0.011 without (paired
+  t 0.16, 45 months); 623 trades at -21.4 bps net Delta taker (t -3.9). Check year: IC -0.024 vs +0.032
+  (paired t -3.2).'

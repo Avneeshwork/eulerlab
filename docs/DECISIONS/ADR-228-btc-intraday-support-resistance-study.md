@@ -6,3 +6,4 @@
 **Why.** The existing frame works one session at a time, with no multi-day levels, no trailing stop and no 24h session. The stop is taken first when one minute touches both, so fills are never flattered.
 **Cost if wrong.** The study reads the forward-test year, so any rule found here has no unseen data left; a later gate must use paper trading or the 2021-2025 archive. Research 231: all five rules failed, so nothing is at stake yet.
 **Round 2 (2026-12-17).** The operator chose swing levels and Delta Exchange India costs: `crypto_sr_swing.py`, discovery 2021-10-01 to the check year, then the check year once (research 232). The same no-gate, no-ledger rule applies.
+**Round 3 (2026-12-17).** Measure levels before trading them: a level lab against shuffled prices on discovery only, then S/R as model features (research 233). No stand-alone rule was backtested because none cleared the cost bar, as the approved plan said.

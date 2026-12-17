@@ -172,3 +172,44 @@ def test_merge_keeps_one_bar_a_minute_and_the_later_file_wins() -> None:
     merged = swing.merge([old, new])
     assert merged.c.tolist() == [1.0, 2.0, 9.0, 9.0]
     assert merged.t.tolist() == [T0 + i * sr.MINUTE_MS for i in range(4)]
+
+
+def test_a_level_walk_counts_bounces_until_the_break() -> None:
+    from eulerlab.strategies.studies import crypto_sr_quality as q
+
+    # level 100, zone +/-1: above, in, above (bounce), in, below (break)
+    x = np.asarray([105.0, 100.5, 104.0, 99.5, 95.0, 105.0])
+    exits, broke = q.walk_level(x, 0, len(x), 100.0, 1.0)
+    assert broke
+    assert [(e[1], e[2], e[3]) for e in exits] == [(1, 0, True), (1, 1, False)]
+
+
+def test_a_jump_across_the_zone_is_a_break() -> None:
+    from eulerlab.strategies.studies import crypto_sr_quality as q
+
+    exits, broke = q.walk_level(np.asarray([105.0, 95.0]), 0, 2, 100.0, 1.0)
+    assert broke and exits == [(1, 1, 0, False, 1)]
+
+
+def test_shuffling_keeps_each_days_move_and_volume() -> None:
+    from eulerlab.strategies.studies import crypto_sr_quality as q
+
+    rng = np.random.default_rng(0)
+    n = 3 * 1440
+    closes = 100.0 * np.exp(np.cumsum(rng.normal(0, 1e-3, n)))
+    bars = _minutes(closes.tolist())
+    shuffled, volume = q.shuffled(bars, 1)
+    day_ends = [1439, 2879, 4319]
+    assert np.allclose(shuffled[day_ends], closes[day_ends])
+    assert math.isclose(volume.sum(), bars.v.sum())
+
+
+def test_ridge_recovers_a_planted_coefficient() -> None:
+    from eulerlab.strategies.studies import crypto_sr_features as f
+
+    rng = np.random.default_rng(2)
+    x = rng.normal(size=(5000, 3))
+    y = 0.5 * x[:, 1] + rng.normal(0, 0.1, 5000)
+    fit = f.ridge_fit(x, y, 1.0)
+    pred = f.ridge_predict(x, fit)
+    assert np.corrcoef(pred, y)[0, 1] > 0.95

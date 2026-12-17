@@ -4753,3 +4753,16 @@ ATR(daily); the three highest local peaks (`volume_nodes`). Trailing stops move
 at 4h closes (`Market.of(minutes, trail_bars)`). Costs can carry funding per
 day held (`Costs.funding_per_day`); `DELTA_TAKER` is the primary set. Discovery
 runs from 2021-10-01 to the check year; the check year is the last 365 days.
+
+**Level lab (research 233).** `strategies/studies/crypto_sr_quality.py`: seven
+causal level methods (`METHODS`) on closes sampled every 1, 5, 15, 60 minutes
+(`sample`), a zone of +/- the previous day's mean absolute change per bar.
+`walk_level` reads a level's path as above/inside/below runs: a visit that
+leaves on the side it came from is a bounce, otherwise a break that ends the
+level; a jump across the zone is a break. `score` reads each level over 64,
+then 512 bars, then its whole life, stopping at the first span it breaks in.
+The null is the same minutes with 1-minute returns (and volume) shuffled
+within each UTC day (`shuffled`, seeded). `crypto_sr_features.py` turns live
+levels into features at each 1h close (`LevelSweep`) for a monthly
+walk-forward ridge forecast of the next 4 hours.
+
