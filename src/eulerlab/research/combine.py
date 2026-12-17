@@ -92,6 +92,18 @@ def forward_returns(store: Any, horizon: int) -> lang.Matrix:
     return np.asarray(raw - mean, dtype=np.float64)
 
 
+def neutral_target(y: lang.Matrix, groups: Any) -> lang.Matrix:
+    """`y` net of each stock's sector mean where its sector is known; net of the market (as
+    `forward_returns` already is) where it is not. Before 2026-12-17 a stock with no sector
+    got no target at all, and only 991 of 2,748 research stocks have one (HISTORY)."""
+    if not (groups >= 0).any():
+        return y
+    out = lang._neutral(y, groups)
+    unknown = groups < 0
+    out[:, unknown] = y[:, unknown]
+    return out
+
+
 def _ic_series(score: lang.Matrix, ahead: lang.Matrix) -> lang.Matrix:
     rs, ra = lang._rank(score), lang._rank(ahead)
     out = np.full(rs.shape[0], np.nan)
@@ -204,10 +216,36 @@ def walk_forward(
     ev = lang.Evaluator(store)
     tradable = store.tradable
     z = np.stack([_z(np.where(tradable, ev.value(tree), np.nan)) for tree in trees])
+    return walk_forward_z(
+        store,
+        z,
+        horizon=horizon,
+        method=method,
+        shrink=shrink,
+        min_train=min_train,
+        neutral=neutral,
+        names=names,
+    )
+
+
+def walk_forward_z(
+    store: Any,
+    z: lang.Matrix,
+    *,
+    horizon: int,
+    method: Method = "ic",
+    shrink: float = SHRINK,
+    min_train: int = MIN_TRAIN,
+    neutral: bool = True,
+    names: Sequence[str] = (),
+) -> Forecast:
+    """`walk_forward` on inputs already ranked and z-scored, stacked (k, sessions, stocks):
+    for inputs that are not language formulas, such as PCA residuals (`research/pca_residuals`)."""
+    tradable = store.tradable
     y = forward_returns(store, horizon)
     groups = store.groups()
-    if neutral and (groups >= 0).any():
-        y = lang._neutral(y, groups)
+    if neutral:
+        y = neutral_target(y, groups)
     xtx, xty, ics = _sums(z, y)
     cum_xtx = np.concatenate([np.zeros((1, *xtx.shape[1:])), np.cumsum(xtx, axis=0)])
     cum_xty = np.concatenate([np.zeros((1, xty.shape[1])), np.cumsum(xty, axis=0)])

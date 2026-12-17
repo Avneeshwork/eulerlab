@@ -49,8 +49,12 @@ from eulerlab.features.formula import FormulaError
 from eulerlab.research import combine, feature_registry, lang
 
 Layer = Literal["market", "sector", "stock"]
-Variant = Literal["linear", "ml_stock", "ml_topdown"]
+Variant = Literal["linear", "ml_stock", "ml_topdown", "linear_pca", "mlp", "top_class", "ensemble"]
 VARIANTS: tuple[Variant, ...] = ("linear", "ml_stock", "ml_topdown")
+"""Research 229's three pre-registered books."""
+ROUND_TWO: tuple[Variant, ...] = ("linear_pca", "mlp", "top_class", "ensemble")
+"""Research 230's four pre-registered books: PCA residual signals, a neural net, a
+top-tenth classifier, and the average of the three."""
 LAYERS: tuple[Layer, ...] = ("market", "sector", "stock")
 MIN_TRAIN_YEARS = 3
 """Years of history before the first forecast (750 sessions or so)."""
@@ -244,6 +248,21 @@ def stock_features(
     }
 
 
+def restrict_to_top(store: Any, n: int) -> None:
+    """Keep only the `n` tradable stocks with the highest 20-session mean traded value, as known
+    at the previous close, on each session: the "top 250" universe (operator, 2026-12-17).
+    Traded value stands in for market cap, which the data does not hold point in time."""
+    ev = lang.Evaluator(store)
+    value = _value(ev, "delay(ts_mean(traded_value, 20), 1)")
+    tradable = store.tradable
+    keep = np.zeros_like(tradable)
+    for t in range(len(store.days)):
+        v = np.where(tradable[t] & ~np.isnan(value[t]), value[t], -np.inf)
+        top = np.argsort(-v, kind="stable")[:n]
+        keep[t, top[np.isfinite(v[top])]] = True
+    store.__dict__["tradable"] = keep
+
+
 # --- the walk-forward booster ---------------------------------------------------------------
 
 
@@ -287,6 +306,81 @@ def _booster(settings: Mapping[str, Any]) -> Any:
     return HistGradientBoostingRegressor(**settings)
 
 
+Learner = Literal["booster", "mlp", "top_class"]
+
+# ASSUMPTION: A-178 — the neural net and classifier settings were chosen once, by hand,
+# before any real-data run (research 230), and were not tuned.
+MLP: dict[str, Any] = {
+    "hidden_layer_sizes": (32, 16, 8),  # Gu, Kelly and Xiu's NN3 shape
+    "alpha": 1e-3,
+    "batch_size": 2048,
+    "learning_rate_init": 1e-3,
+    "max_iter": 15,
+    "early_stopping": False,
+    "shuffle": True,
+}
+MLP_SEEDS = (0, 1, 2)
+"""A neural net's fit depends on its start; Gu, Kelly and Xiu average several."""
+TOP_SHARE = 0.1
+"""The classifier learns whether a stock lands in the session's top tenth of returns."""
+CLASSIFIER: dict[str, Any] = {**BOOSTER}
+
+
+class _MLPEnsemble:
+    """Several small nets from different seeds, averaged; missing inputs read as 0 (the mean
+    of a z-score)."""
+
+    def __init__(self) -> None:
+        from sklearn.neural_network import MLPRegressor
+
+        self.nets = [MLPRegressor(**MLP, random_state=s) for s in MLP_SEEDS]
+
+    def fit(self, x: Any, y: Any) -> _MLPEnsemble:
+        import warnings as w
+
+        from sklearn.exceptions import ConvergenceWarning
+
+        with w.catch_warnings():
+            w.simplefilter("ignore", ConvergenceWarning)
+            for net in self.nets:
+                net.fit(np.nan_to_num(x), y)
+        return self
+
+    def predict(self, x: Any) -> Any:
+        return np.mean([net.predict(np.nan_to_num(x)) for net in self.nets], axis=0)
+
+
+class _TopClassifier:
+    """The probability of landing in the session's top tenth, as a score."""
+
+    def __init__(self) -> None:
+        from sklearn.ensemble import HistGradientBoostingClassifier
+
+        self.model = HistGradientBoostingClassifier(**CLASSIFIER)
+
+    def fit(self, x: Any, y: Any) -> _TopClassifier:
+        self.model.fit(x, y)
+        return self
+
+    def predict(self, x: Any) -> Any:
+        return self.model.predict_proba(x)[:, 1] - TOP_SHARE
+
+
+def _learner(kind: Learner, settings: Mapping[str, Any]) -> Any:
+    if kind == "mlp":
+        return _MLPEnsemble()
+    if kind == "top_class":
+        return _TopClassifier()
+    return _booster(settings)
+
+
+def _top(y: Matrix) -> Matrix:
+    """1 where the stock's return is in its session's top `TOP_SHARE`, else 0; NaN kept."""
+    r = lang._rank(y)  # (0, 1] within each session
+    with np.errstate(invalid="ignore"):
+        return np.where(np.isnan(y), np.nan, (r > 1 - TOP_SHARE) * 1.0)
+
+
 def walk_forward(
     store: Any,
     y: Matrix,
@@ -298,12 +392,13 @@ def walk_forward(
     every: int = SAMPLE_EVERY,
     settings: Mapping[str, Any] = BOOSTER,
     min_rows: int = MIN_ROWS,
+    learner: Learner = "booster",
 ) -> tuple[combine.Forecast, list[Fold]]:
     """Refit each January on what had closed before it; forecast that year in return units."""
     days = store.days
     tradable = store.tradable
     names = [*market, *panel]
-    z_y = combine._z(y)
+    z_y = _top(y) if learner == "top_class" else combine._z(y)
     values = np.full(y.shape, np.nan)
     oos_pred: list[np.ndarray[Any, Any]] = []
     oos_true: list[np.ndarray[Any, Any]] = []
@@ -329,7 +424,7 @@ def walk_forward(
         # left out of this fold rather than learned as "always missing".
         cols = np.flatnonzero(~np.all(np.isnan(x), axis=0))
         x = x[:, cols]
-        model = _booster(settings)
+        model = _learner(learner, settings)
         model.fit(x, target)
         bt, bj = np.nonzero(tradable[start:end])
         bt = bt + start
@@ -373,7 +468,12 @@ def _importance(model: Any, x: Any, y: Any, names: Sequence[str]) -> dict[str, f
 
     if len(x) < 100:
         return {}
-    got = permutation_importance(model, x, y, n_repeats=2, random_state=SEED)
+
+    def corr(est: Any, xs: Any, ys: Any) -> float:
+        p = est.predict(xs)
+        return float(np.corrcoef(p, ys)[0, 1]) if np.std(p) > 0 else 0.0
+
+    got = permutation_importance(model, x, y, scoring=corr, n_repeats=2, random_state=SEED)
     ranked = sorted(zip(names, got.importances_mean, strict=True), key=lambda kv: -kv[1])
     return {k: round(float(v), 5) for k, v in ranked[:12]}
 
@@ -429,6 +529,8 @@ def forecast(
     """One variant's walk-forward forecast in return units, and the names of its inputs."""
     ev = lang.Evaluator(store)
     groups = store.groups()
+    if variant in ROUND_TWO:
+        return _round_two(store, ev, formulas, variant=variant, horizon=horizon, warm=warm)
     if variant == "linear":
         trees = [lang.compile_text(feature_registry.expand(t)) for t in formulas.values()]
         fit = combine.walk_forward(
@@ -440,8 +542,7 @@ def forecast(
     market: dict[str, np.ndarray[Any, Any]] = {}
     if variant == "ml_stock":
         # As the linear book: the target net of the sector, so only stock selection counts.
-        if (groups >= 0).any():
-            y = lang._neutral(y, groups)
+        y = combine.neutral_target(y, groups)
     else:
         market = market_features(store, ev)
         sector = sector_features(store, ev)
@@ -449,6 +550,65 @@ def forecast(
         panel["sector_forecast"] = sector_forecast(store, y, market, sector, horizon=horizon)
     fit, folds = walk_forward(store, y, market, panel, horizon=horizon)
     return fit, (*market, *panel), folds
+
+
+_MEMO: dict[tuple[int, str, int], tuple[combine.Forecast, tuple[str, ...], list[Fold]]] = {}
+"""Round-two forecasts by (store, variant, horizon), so the ensemble reuses its parts."""
+
+
+def _round_two(
+    store: Any,
+    ev: lang.Evaluator,
+    formulas: Mapping[str, str],
+    *,
+    variant: Variant,
+    horizon: int,
+    warm: int,
+) -> tuple[combine.Forecast, tuple[str, ...], list[Fold]]:
+    """Research 230: the 14 signals plus two PCA-residual signals, through a linear IC fit, a
+    neural net, or a top-tenth classifier; or the average of those three forecasts."""
+    from eulerlab.research import pca_residuals
+
+    key = (id(store), variant, horizon)
+    if key in _MEMO:
+        return _MEMO[key]
+    if variant == "ensemble":
+        parts = [
+            _round_two(store, ev, formulas, variant=v, horizon=horizon, warm=warm)
+            for v in ("linear_pca", "mlp", "top_class")
+        ]
+        stacked = np.stack([p[0].values for p in parts])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            values = np.where(np.isnan(stacked).any(axis=0), np.nan, stacked.mean(axis=0))
+        first = max(p[0].first for p in parts)
+        values[:first] = np.nan
+        joined: tuple[combine.Forecast, tuple[str, ...], list[Fold]] = (
+            combine.Forecast(values, first, []),
+            ("ensemble", *parts[0][1]),
+            [],
+        )
+        _MEMO[key] = joined
+        return joined
+    panel = stock_features(store, ev, formulas)
+    resid = pca_residuals.build(store)
+    panel.update({k: combine._z(np.where(store.tradable, v, np.nan)) for k, v in resid.items()})
+    names = tuple(panel)
+    if variant == "linear_pca":
+        fit = combine.walk_forward_z(
+            store, np.stack(list(panel.values())), horizon=horizon, min_train=warm, names=names
+        )
+        got: tuple[combine.Forecast, tuple[str, ...], list[Fold]] = (fit, names, [])
+    else:
+        # As the linear book: the target net of the sector, so only stock selection counts.
+        y = combine.forward_returns(store, horizon)
+        groups = store.groups()
+        y = combine.neutral_target(y, groups)
+        learner: Learner = "mlp" if variant == "mlp" else "top_class"
+        fit, folds = walk_forward(store, y, {}, panel, horizon=horizon, learner=learner)
+        got = (fit, names, folds)
+    _MEMO[key] = got
+    return got
 
 
 def run(
@@ -473,7 +633,7 @@ def run(
     if fit.first < 0:
         msg = "not enough history to fit"
         raise ValueError(msg)
-    method = "ic" if variant == "linear" else f"gbm:{variant}"
+    method = {"linear": "ic", "linear_pca": "ic+pca"}.get(variant, f"ml:{variant}")
     rule = combine.Combined(kind, hold, store.days[fit.first], inputs, method, 0.0, warm)
     found = combine.screen_book(engine, fit, rule, kind)
     if prices is not None:
@@ -487,8 +647,9 @@ def run(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run research 229's three pre-registered books on the discovery data and record each
-    once in the experiment store (`combine.record`), so the bar counts them."""
+    """Run the pre-registered books (research 229's three, then research 230's four) on the
+    discovery data and record each once in the experiment store (`combine.record`), so the bar
+    counts them."""
     import argparse
     import json
 
@@ -497,14 +658,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     from eulerlab.research import agent_tools, stock_research
 
     parser = argparse.ArgumentParser(prog="make topdown-ml", description=__doc__)
-    parser.add_argument("--variant", action="append", choices=VARIANTS, default=[])
+    parser.add_argument("--variant", action="append", choices=[*VARIANTS, *ROUND_TWO], default=[])
     parser.add_argument("--no-record", action="store_true", help="screen only; record nothing")
     args = parser.parse_args(argv)
     engine = agent_tools.discovery_engine(constitution.load().periods.discovery_end)
     formulas = {s.name: s.formula() for s in stock_research.load_settings().signals}
     prices = fill_price.PriceModel(engine.data)
     out: dict[str, Any] = {}
-    for variant in args.variant or VARIANTS:
+    for variant in args.variant or (*VARIANTS, *ROUND_TWO):
         found = run(engine, formulas, variant=variant, prices=prices)
         row = None if args.no_record else combine.record(found, asked_by="operator")
         out[variant] = {

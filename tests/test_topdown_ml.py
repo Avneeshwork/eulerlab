@@ -135,3 +135,62 @@ def test_a_series_by_date_carries_the_previous_sessions_value() -> None:
     days = [date(2024, 1, 1), date(2024, 1, 2), date(2024, 1, 3)]
     got = topdown_ml._by_date({date(2024, 1, 1): 10.0, date(2024, 1, 3): 30.0}, days)
     assert np.isnan(got[0]) and got[1] == 10.0 and got[2] == 10.0
+
+
+# --- research 230: PCA residuals, a neural net, a top-tenth classifier ---------------------
+
+
+def test_pca_residuals_remove_a_common_factor() -> None:
+    from eulerlab.research import pca_residuals
+
+    rng = np.random.default_rng(0)
+    days = [date(2022, 1, 3) + __import__("datetime").timedelta(days=i) for i in range(400)]
+    factor = rng.normal(0, 0.01, 400)
+    beta = rng.uniform(0.5, 1.5, 60)
+    own = rng.normal(0, 0.005, (400, 60))
+    returns = factor[:, None] * beta[None, :] + own
+    resid = pca_residuals.residuals(returns, days, k=1, window=250)
+    later = ~np.isnan(resid[:, 0])
+    assert later.sum() > 100 and not later[:250].any()
+    # What is left is close to each stock's own part, not the common factor.
+    r = resid[later]
+    assert abs(np.corrcoef(r.mean(axis=1), factor[later])[0, 1]) < 0.3
+    assert np.corrcoef(r[:, 0], own[later, 0])[0, 1] > 0.8
+    sig = pca_residuals.signals(resid)
+    assert set(sig) == {"resid_momentum", "resid_reversal_5d"}
+
+
+def test_a_stock_without_a_sector_keeps_its_target() -> None:
+    y = np.array([[0.01, 0.03, -0.02, 0.05]])
+    groups = np.array([0, 0, -1, -1])
+    got = combine.neutral_target(y, groups)
+    assert np.allclose(got[0, :2], [-0.01, 0.01])
+    assert np.allclose(got[0, 2:], [-0.02, 0.05])
+
+
+def test_the_top_tenth_label_marks_each_sessions_best() -> None:
+    y = np.array([np.arange(20, dtype=float), np.arange(20, dtype=float)[::-1]])
+    top = topdown_ml._top(y)
+    assert top[0, -2:].tolist() == [1.0, 1.0] and top[0].sum() == 2
+    assert top[1, :2].tolist() == [1.0, 1.0]
+
+
+@pytest.mark.parametrize("learner", ["mlp", "top_class"])
+def test_the_net_and_the_classifier_find_the_planted_signal(learner: str) -> None:
+    store = _store(_planted())
+    ev = lang.Evaluator(store)
+    y = combine.forward_returns(store, 1)
+    panel = topdown_ml.stock_features(store, ev, SIGNALS)
+    fit, folds = topdown_ml.walk_forward(
+        store,
+        y,
+        {},
+        panel,
+        horizon=1,
+        every=1,
+        min_rows=500,
+        learner=learner,  # type: ignore[arg-type]
+    )
+    ic = combine.information_coefficient(fit.values, y, 1)
+    assert ic["mean_ic"] is not None and ic["mean_ic"] > 0.05
+    assert folds and folds[0].importance
