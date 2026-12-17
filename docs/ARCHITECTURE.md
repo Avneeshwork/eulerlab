@@ -4773,4 +4773,3 @@ a displacement bar of 1.5 ATR or more; `GapWatch` keeps live gaps current at
 every close through `run_rule`'s pre hook, so gaps that form during an open
 trade are not lost. `run` does the check year for every card, then
 2021-2025 only for cards net positive there.
-
