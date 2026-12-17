@@ -1,6 +1,6 @@
 id: H-0361
 title: W4 daily-trend pullback to a 4h level, Kaminski-Lo stop with a time exit and no target
-status: draft
+status: rejected
 family: crypto_swing_sr
 source_kind: paper
 parent: ''
@@ -57,4 +57,5 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in round 1 (research 231); used here as the check year
-result: ''
+result: 'Screened 2026-12-17 (research 232): FAIL discovery. 300 trades, gross +25.9 bps but random entries
+  with the same exits made +28.8; Delta taker net -1.1 bps. Check year +24.9 bps on 67 trades (t 0.46).'

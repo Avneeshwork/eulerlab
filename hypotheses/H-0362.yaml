@@ -1,6 +1,6 @@
 id: H-0362
 title: 'W5 volume-profile levels: fade a 1h test of a 30-day high-volume node, symmetric triple barrier'
-status: draft
+status: rejected
 family: crypto_swing_sr
 source_kind: paper
 parent: ''
@@ -58,4 +58,5 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in round 1 (research 231); used here as the check year
-result: ''
+result: 'Screened 2026-12-17 (research 232): FAIL discovery. 129 trades, gross -11.2 bps, Delta taker
+  net -32.0 bps (t -1.0). Check year +50.4 bps on 30 trades (t 0.99), nearly all in its first half.'

@@ -23,10 +23,11 @@ import argparse
 import json
 import math
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Protocol
 
 import numpy as np
 
@@ -97,10 +98,20 @@ class Signal:
 Rule = Callable[[Context], Signal | None]
 
 
-def _accept(plan: sr.Plan, price: float) -> bool:
-    if abs(price - plan.stop) / price < MIN_STOP:
+class Snapshot(Protocol):
+    """What the shared runners read from any rule's context."""
+
+    @property
+    def now_ms(self) -> int: ...
+
+    @property
+    def c(self) -> float: ...
+
+
+def _accept(plan: sr.Plan, price: float, min_stop: float, min_target: float) -> bool:
+    if abs(price - plan.stop) / price < min_stop:
         return False
-    return plan.target is None or abs(plan.target - price) / price >= MIN_TARGET
+    return plan.target is None or abs(plan.target - price) / price >= min_target
 
 
 # --- S1: zone bounce --------------------------------------------------------
@@ -405,13 +416,15 @@ class Fill:
     signal: Signal
 
 
-def run_rule(
-    name: str,
-    rule: Rule,
-    ctxs: list[Context],
+def run_rule[C: Snapshot](
+    rule: Callable[[C], Signal | None],
+    ctxs: Sequence[C],
     market: sr.Market,
-    pre: Callable[[Context], None] | None = None,
+    pre: Callable[[C], None] | None = None,
+    min_stop: float = MIN_STOP,
+    min_target: float = MIN_TARGET,
 ) -> list[Fill]:
+    """One position at a time: each accepted signal is walked to its exit before the next."""
     fills: list[Fill] = []
     busy_until = 0
     for ctx in ctxs:
@@ -420,7 +433,7 @@ def run_rule(
         if ctx.now_ms < busy_until:
             continue
         signal = rule(ctx)
-        if signal is None or not _accept(signal.plan, ctx.c):
+        if signal is None or not _accept(signal.plan, ctx.c, min_stop, min_target):
             continue
         trade = sr.walk(market, signal.plan, market.minute_at(ctx.now_ms))
         if trade is None:
@@ -433,13 +446,18 @@ def run_rule(
 HORIZONS_MIN = (15, 60, 240, 720, 1440)
 
 
-def event_study(rule: Rule, ctxs: list[Context], market: sr.Market) -> dict[str, list[float]]:
+def event_study[C: Snapshot](
+    rule: Callable[[C], Signal | None],
+    ctxs: Sequence[C],
+    market: sr.Market,
+    horizons_min: Sequence[int] = HORIZONS_MIN,
+) -> dict[str, list[float]]:
     """Every signal, overlapping or not: side-signed forward return from the next open, gross.
 
     Separates the entry's information from the exit model: if these are near
     zero at every horizon, no stop or target can make the rule pay.
     """
-    rows: dict[int, list[float]] = {h: [] for h in HORIZONS_MIN}
+    rows: dict[int, list[float]] = {h: [] for h in horizons_min}
     n = len(market.t)
     for ctx in ctxs:
         signal = rule(ctx)
@@ -449,7 +467,7 @@ def event_study(rule: Rule, ctxs: list[Context], market: sr.Market) -> dict[str,
         if start >= n:
             continue
         entry = market.o[start]
-        for h in HORIZONS_MIN:
+        for h in horizons_min:
             end = start + h - 1
             if end < n:
                 rows[h].append(signal.plan.side * (market.c[end] / entry - 1.0))
@@ -466,7 +484,7 @@ def event_study(rule: Rule, ctxs: list[Context], market: sr.Market) -> dict[str,
 
 
 def random_control(
-    fills: list[Fill], ctxs: list[Context], market: sr.Market, seed: int
+    fills: list[Fill], ctxs: Sequence[Snapshot], market: sr.Market, seed: int
 ) -> list[sr.Trade]:
     """Each trade's exits, as distances from the signal close, replayed from a random 5-minute close."""
     rng = random.Random(seed)
@@ -515,9 +533,9 @@ def run(minutes: sr.Bars, out_dir: Path) -> dict[str, object]:
         ("S4", "H-0356 round-number cascade", s4_round, None),
         ("S5", "H-0357 trend pullback (OTR)", s5_rule(otr), None),
     ]
-    cost_sets = [sr.GROSS, sr.FUTURES, sr.SPOT, sr.SPOT.scaled(2.0, "spot x2")]
+    cost_sets = [sr.GROSS, sr.FUTURES, sr.DELTA_TAKER, sr.SPOT, sr.SPOT.scaled(2.0, "spot x2")]
     report: dict[str, object] = {
-        "window_utc": [_day(window.warmup_ms), _day(start_ms), _day(end_ms)],
+        "window_utc": [utc_day(window.warmup_ms), utc_day(start_ms), utc_day(end_ms)],
         "bars_1m": len(minutes),
         "otr": asdict(otr),
         "buy_and_hold": _buy_and_hold(frames, start_ms, end_ms),
@@ -526,7 +544,7 @@ def run(minutes: sr.Bars, out_dir: Path) -> dict[str, object]:
     out_dir.mkdir(parents=True, exist_ok=True)
     rule_reports: dict[str, object] = {}
     for key, title, rule, pre in rules:
-        fills = run_rule(key, rule, ctxs, market, pre)
+        fills = run_rule(rule, ctxs, market, pre)
         trades = [f.trade for f in fills]
         control = random_control(fills, ctxs, market, SEED + int(key[1]))
         rule_reports[key] = {
@@ -538,13 +556,13 @@ def run(minutes: sr.Bars, out_dir: Path) -> dict[str, object]:
                 cs.name: asdict(sr.summarise(control, cs, start_ms, end_ms))
                 for cs in (sr.GROSS, sr.SPOT)
             },
-            "exits": _reasons(trades),
+            "exits": exit_reasons(trades),
             "signals_forward_gross_bps": event_study(_fresh(key, rule, otr), ctxs, market),
             "by_quarter_spot_bps": _quarters(trades, sr.SPOT),
         }
-        _write_trades(out_dir / f"{key}_trades.csv", trades)
+        write_trades(out_dir / f"{key}_trades.csv", trades)
     report["rules"] = rule_reports
-    (out_dir / "results.json").write_text(json.dumps(report, indent=2, default=_json))
+    (out_dir / "results.json").write_text(json.dumps(report, indent=2, default=to_json))
     return report
 
 
@@ -561,17 +579,17 @@ def _fresh(key: str, rule: Rule, otr: OTR) -> Rule:
     return armed
 
 
-def _day(ms: int) -> str:
+def utc_day(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, tz=UTC).date().isoformat()
 
 
-def _json(value: object) -> object:
+def to_json(value: object) -> object:
     if isinstance(value, float) and not math.isfinite(value):
         return None
     return str(value)
 
 
-def _reasons(trades: list[sr.Trade]) -> dict[str, int]:
+def exit_reasons(trades: list[sr.Trade]) -> dict[str, int]:
     out: dict[str, int] = {}
     for t in trades:
         out[t.reason] = out.get(t.reason, 0) + 1
@@ -597,7 +615,7 @@ def _buy_and_hold(frames: Frames, start_ms: int, end_ms: int) -> dict[str, float
     }
 
 
-def _write_trades(path: Path, trades: list[sr.Trade]) -> None:
+def write_trades(path: Path, trades: list[sr.Trade]) -> None:
     lines = ["side,entry_ms,entry,exit_ms,exit,reason,gross_bps,spot_net_bps"]
     for t in trades:
         lines.append(
@@ -625,7 +643,7 @@ def main() -> None:
             args.symbol, today - timedelta(days=YEAR_DAYS + WARMUP_DAYS + 7), today
         )
     report = run(minutes, args.out)
-    print(json.dumps(report, indent=2, default=_json))
+    print(json.dumps(report, indent=2, default=to_json))
 
 
 if __name__ == "__main__":

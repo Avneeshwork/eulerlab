@@ -3,16 +3,19 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
-## BTC intraday support and resistance (2026-12-17, ADR-228, research 231)
+## BTC support and resistance, intraday and swing (2026-12-17, ADR-228, research 231, 232)
 
 Operator, 2026-12-17: intraday crypto rules on minute bars from support and resistance on 1h, 15m and 5m, TP/SL models from papers, backtest the last year, five strategies; then "let's first do for btc only".
-Verify: `uv run pytest -q tests/test_crypto_sr.py`; `make crypto-sr CSV=data/cache/claude-transfer/crypto_1m/BTCUSDT.csv.gz` (or no CSV, from the crypto store).
+Operator, 2026-12-17, round 2: "Swing: 4h/daily levels, 1h entries" and "keep delta exchange india trading cost in mind".
+Verify: `uv run pytest -q tests/test_crypto_sr.py`; `make crypto-sr CSV=data/cache/claude-transfer/crypto_1m/BTCUSDT.csv.gz` (or no CSV, from the crypto store); `make crypto-sr-swing CSV="data/cache/claude-transfer/crypto_1m/BTCUSDT_2020-09_2025-10.csv.gz data/cache/claude-transfer/crypto_1m/BTCUSDT.csv.gz"`.
 
 | ID | Task | Status |
 |---|---|---|
 | T-4756 | Five pre-registered BTC rules (H-0353 to H-0357), level book, minute-walk exits with fees and slippage, random-entry control, event study | DONE 2026-12-17. All five FAIL: gross -3.8 to +2.7 bps a trade against a 22 bp spot round trip (research 231) |
 | T-4757 | The same five rules on ETH, SOL, BNB and XRP (exported 2026-12-17, not run) | TODO. Operator chose BTC first |
-| T-4758 | Second round, as new pre-registered cards: 4h/daily levels with 1h entries and multi-day holds, on 2021-2025 of the archive first | TODO. Operator decision |
+| T-4758 | Second round, as new pre-registered cards: 4h/daily levels with 1h entries and multi-day holds, on 2021-2025 of the archive first | DONE 2026-12-17 (operator chose it). H-0358 to H-0362 all FAIL discovery at Delta Exchange India costs (research 232) |
+| T-4760 | Land Delta Exchange India's BTC funding history and replace the flat 0.01% per 8 h (A-177) | TODO |
+| T-4761 | W4's gross drift equals its random-entry control: test daily time-series momentum on BTC directly, without levels, on the full archive and other coins, as a new card | TODO. Operator decision |
 | T-4759 | Futures liquidations, open interest and funding around levels: land them (Binance public data), then test whether stop cascades show there | TODO |
 
 ## The stock research agent (2026-11-28, ADR-222, research 209)

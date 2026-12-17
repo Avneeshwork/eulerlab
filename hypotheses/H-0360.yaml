@@ -1,7 +1,7 @@
 id: H-0360
 title: 'W3 swing failed breakdown: a 4h close back inside after piercing a daily level, triple-barrier
   exit'
-status: draft
+status: rejected
 family: crypto_swing_sr
 source_kind: paper
 parent: ''
@@ -58,4 +58,5 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in round 1 (research 231); used here as the check year
-result: ''
+result: 'Screened 2026-12-17 (research 232): FAIL discovery. 175 trades, gross -16.9 bps, Delta taker
+  net -35.4 bps (t -1.5). Check year +28.7 bps on 29 trades (t 0.65): not evidence.'

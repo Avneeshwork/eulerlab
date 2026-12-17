@@ -1,6 +1,6 @@
 id: H-0358
 title: 'W1 swing bounce: fade a 1h test of a daily or 4h level touched twice or more, structural exit'
-status: draft
+status: rejected
 family: crypto_swing_sr
 source_kind: paper
 parent: ''
@@ -54,4 +54,6 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in round 1 (research 231); used here as the check year
-result: ''
+result: 'Screened 2026-12-17 (research 232): FAIL discovery. 285 trades Oct 2021-Dec 2025, gross -35.8
+  bps, Delta taker net -59.0 bps a trade (t -2.5), worse than random entries (-20.2 gross). Check year:
+  -37.3 bps on 60 trades.'

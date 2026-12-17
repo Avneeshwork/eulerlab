@@ -1,6 +1,6 @@
 id: H-0359
 title: W2 swing breakout and 1h retest of a daily level in the daily trend, ATR chandelier trail
-status: draft
+status: rejected
 family: crypto_swing_sr
 source_kind: paper
 parent: ''
@@ -57,4 +57,5 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in round 1 (research 231); used here as the check year
-result: ''
+result: 'Screened 2026-12-17 (research 232): FAIL discovery. 94 trades, gross -1.4 bps, Delta taker net
+  -25.1 bps (t -0.5). Check year: -15.4 bps on 16 trades.'

@@ -4744,3 +4744,13 @@ sigma units, scored by Sharpe net of the round trip.
 **Controls.** Each rule's exits replayed from random 5-minute closes
 (`random_control`, seeded), and a gross event study of every signal at 15 min
 to 24 h (`event_study`).
+
+**Swing round (research 232).** `strategies/studies/crypto_sr_swing.py`: the
+same parts on daily and 4h levels (90- and 30-day expiry) with 1h entries; W3
+reads 4h closes. W5's levels are volume-at-price: at each daily close, 30 days
+of 1h volume spread evenly from each bar's low to high in bins of 0.1
+ATR(daily); the three highest local peaks (`volume_nodes`). Trailing stops move
+at 4h closes (`Market.of(minutes, trail_bars)`). Costs can carry funding per
+day held (`Costs.funding_per_day`); `DELTA_TAKER` is the primary set. Discovery
+runs from 2021-10-01 to the check year; the check year is the last 365 days.
+

@@ -76,7 +76,7 @@ def load_csv(path: Path) -> Bars:
                     float(row["volume"]),
                 )
             )
-    return _from_rows(rows)
+    return from_rows(rows)
 
 
 def load_store(symbol: str, start: date, end: date) -> Bars:
@@ -95,10 +95,10 @@ def load_store(symbol: str, start: date, end: date) -> Bars:
         )
         for c in candles
     ]
-    return _from_rows(rows)
+    return from_rows(rows)
 
 
-def _from_rows(rows: list[tuple[int, float, float, float, float, float]]) -> Bars:
+def from_rows(rows: list[tuple[int, float, float, float, float, float]]) -> Bars:
     rows = sorted({r[0]: r for r in rows}.values())
     arr = np.asarray(rows, dtype=np.float64).reshape(-1, 6)
     return Bars(
@@ -252,9 +252,17 @@ class Costs:
     fee: float
     slip: float
     stop_slip: float
+    funding_per_day: float = 0.0
+    """Charged for every day a position is held, whatever its side (A-177)."""
 
     def scaled(self, factor: float, name: str) -> Costs:
-        return Costs(name, self.fee * factor, self.slip * factor, self.stop_slip * factor)
+        return Costs(
+            name,
+            self.fee * factor,
+            self.slip * factor,
+            self.stop_slip * factor,
+            self.funding_per_day * factor,
+        )
 
 
 GROSS = Costs("gross", 0.0, 0.0, 0.0)
@@ -263,6 +271,10 @@ GROSS = Costs("gross", 0.0, 0.0, 0.0)
 SPOT = Costs("spot 0.10%", 0.0010, 0.0001, 0.0002)
 # ASSUMPTION: A-176. Binance USDT-M futures regular-user taker 0.05%.
 FUTURES = Costs("futures 0.05%", 0.0005, 0.0001, 0.0002)
+# ASSUMPTION: A-177. Delta Exchange India futures: taker 0.05%, maker 0.02%, each
+# plus 18% GST; no 1% TDS on futures; funding 0.01% per 8 hours held (research 232).
+DELTA_TAKER = Costs("delta taker", 0.00059, 0.0001, 0.0002, 0.0003)
+DELTA_MAKER = Costs("delta maker", 0.000236, 0.0, 0.0002, 0.0003)
 
 
 @dataclass(frozen=True)
@@ -292,12 +304,13 @@ class Trade:
 
     def net(self, costs: Costs) -> float:
         exit_slip = costs.stop_slip if self.stop_fill else costs.slip
-        return self.gross - 2.0 * costs.fee - costs.slip - exit_slip
+        days = (self.exit_ms - self.entry_ms) / DAY_MS
+        return self.gross - 2.0 * costs.fee - costs.slip - exit_slip - costs.funding_per_day * days
 
 
 @dataclass(frozen=True)
 class Market:
-    """The minute bars as plain lists (fast scalar reads) plus the 15m ATR for trailing stops."""
+    """The minute bars as plain lists (fast scalar reads) plus the ATR a trailing stop moves by."""
 
     t: list[int]
     o: list[float]
@@ -305,11 +318,13 @@ class Market:
     low: list[float]
     c: list[float]
     t_array: I64
-    atr15_close_ms: I64
-    atr15: F64
+    trail_close_ms: I64
+    trail_atr: F64
+    trail_width_ms: int
 
     @classmethod
-    def of(cls, minutes: Bars, m15: Bars) -> Market:
+    def of(cls, minutes: Bars, trail: Bars) -> Market:
+        """`trail` is the timeframe whose ATR(14) moves a chandelier stop, at its closes."""
         return cls(
             t=minutes.t.tolist(),
             o=minutes.o.tolist(),
@@ -317,8 +332,9 @@ class Market:
             low=minutes.low.tolist(),
             c=minutes.c.tolist(),
             t_array=minutes.t,
-            atr15_close_ms=m15.close_ms,
-            atr15=atr(m15),
+            trail_close_ms=trail.close_ms,
+            trail_atr=atr(trail),
+            trail_width_ms=trail.width_ms,
         )
 
     def minute_at(self, ms: int) -> int:
@@ -336,12 +352,11 @@ def walk(market: Market, plan: Plan, start: int) -> Trade | None:
     deadline = entry_ms + plan.hold_ms
     stop = plan.stop
     best = entry
-    fifteen = 15 * MINUTE_MS
     for j in range(start, n):
         tj = market.t[j]
-        if plan.trail_atr is not None and j > start and tj % fifteen == 0:
-            k = last_closed(market.atr15_close_ms, tj)
-            width = market.atr15[k] if k >= 0 else math.nan
+        if plan.trail_atr is not None and j > start and tj % market.trail_width_ms == 0:
+            k = last_closed(market.trail_close_ms, tj)
+            width = market.trail_atr[k] if k >= 0 else math.nan
             if math.isfinite(width):
                 trail = best - side * plan.trail_atr * width
                 stop = max(stop, trail) if side > 0 else min(stop, trail)

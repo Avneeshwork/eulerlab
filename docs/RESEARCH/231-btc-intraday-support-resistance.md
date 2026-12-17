@@ -62,7 +62,8 @@ Per-trade returns compound at 1x, so "Spot total" is what one account would have
 3. **Round-number breaks reversed rather than cascaded.** S4 signals lose 6.9 bps at 4 h and 10.9 at 12 h (t −1.7, −1.8). That fits Urquhart's "no pattern after round numbers" and Osler's take-profit reversals better than her stop-loss cascades. It is too weak to trade the other way after costs.
 4. **The O-U fit says BTC is close to a random walk.** The deviation from the 1h EMA has phi = 0.9963 per 5 minutes, a half-life of about 16 hours. The optimal-rule grid's best simulated Sharpe was **negative** on both sides after costs (−0.44 long, −0.25 short), so the model itself said not to trade. The chosen stop (10 sigma, 1.6%) sits on the grid's edge. This is the failure Carr and López de Prado warn about.
 5. **S5's 12-24 h signal drift (+11.5 bps at 12 h) is the bear market, not a level effect.** The signals overlap heavily (25,600 signals, mostly the same moves), so its t of 10.9 is inflated many times over. In a year BTC fell 48%, trend-side shorts collect the drift. S5 at random times with the same exits made −1.2 bps gross.
-6. **Costs are the whole story at this frequency.** Gross results sit between −4 and +3 bps a trade; costs are 11 to 22 bps. Even maker-only futures fees (0.02% a side) would leave S5 at about −2 bps.
+6. **At Delta Exchange India costs** (0.059% taker with GST, research 232) the five lose 12.3 to 18.9 bps a trade (S5 to S1).
+7. **Costs are the whole story at this frequency.** Gross results sit between −4 and +3 bps a trade; costs are 11 to 22 bps. Even maker-only futures fees (0.02% a side) would leave S5 at about −2 bps.
 
 ## Decision
 

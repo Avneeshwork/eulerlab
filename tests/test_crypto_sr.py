@@ -137,3 +137,38 @@ def test_optimal_trading_rule_is_reproducible() -> None:
     assert first == second
     assert 0.85 < first.phi < 0.95
     assert first.long_sharpe > 0
+
+
+def test_funding_is_charged_per_day_held_whatever_the_side() -> None:
+    two_days = 2 * sr.DAY_MS
+    long = sr.Trade(1, 0, 100.0, two_days, 100.0, "time", False)
+    short = sr.Trade(-1, 0, 100.0, two_days, 100.0, "time", False)
+    expected = -2 * 0.00059 - 0.0001 - 0.0001 - 2 * 0.0003
+    assert math.isclose(long.net(sr.DELTA_TAKER), expected)
+    assert math.isclose(short.net(sr.DELTA_TAKER), expected)
+
+
+def test_volume_nodes_find_the_price_where_volume_sat() -> None:
+    from eulerlab.strategies.studies import crypto_sr_swing as swing
+
+    n = 48
+    lows = np.full(n, 99.0)
+    highs = np.full(n, 101.0)
+    vols = np.ones(n)
+    lows[10:20], highs[10:20], vols[10:20] = 104.5, 105.5, 50.0
+    t = T0 + np.arange(n, dtype=np.int64) * 3_600_000
+    h1 = sr.Bars(t, lows, highs, lows, highs, vols, 3_600_000)
+    nodes = swing.volume_nodes(h1, n, 0.5)
+    assert nodes and abs(nodes[0] - 105.0) <= 0.5
+    assert swing.volume_nodes(h1, 10, 0.5) == []  # fewer than 24 bars before index 10
+
+
+def test_merge_keeps_one_bar_a_minute_and_the_later_file_wins() -> None:
+    from eulerlab.strategies.studies import crypto_sr_swing as swing
+
+    old = _minutes([1.0, 2.0, 3.0])
+    new = _minutes([9.0, 9.0])
+    new = sr.Bars(new.t + 2 * sr.MINUTE_MS, new.o, new.h, new.low, new.c, new.v, new.width_ms)
+    merged = swing.merge([old, new])
+    assert merged.c.tolist() == [1.0, 2.0, 9.0, 9.0]
+    assert merged.t.tolist() == [T0 + i * sr.MINUTE_MS for i in range(4)]
