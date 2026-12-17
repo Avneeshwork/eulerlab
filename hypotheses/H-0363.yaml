@@ -1,0 +1,55 @@
+id: H-0363
+title: 'S/R as features: does adding support/resistance features to a walk-forward BTC 4h return model
+  improve it enough to trade on Delta costs'
+status: draft
+family: crypto_sr_features
+source_kind: paper
+parent: ''
+claim: Support/resistance features (distance to the nearest level above and below in zone widths, their
+  touch counts and ages, a break in the last hour, distance to a round 1,000) raise the out-of-sample
+  correlation of a ridge forecast of the next 4h BTC return over a price-only baseline, and the forecast
+  pays Delta Exchange India costs when traded only where it exceeds them.
+rationale: Research 233's level lab found real memory (bounce odds 4-8 points above shuffled prices at
+  1-15 minutes) but bounce and break moves too small to pay costs as stand-alone rules. Chan et al. (2022)
+  report that S/R features raised an FX model's profit by 65%; this is the plan's step 5.
+source:
+  research: '233'
+  paper: Chan, J. Y.-L., Phoong, S. W., Cheng, W. K. & Chen, Y.-L. (2022) Support Resistance Levels towards
+    Profitability in Intelligent Algorithmic Trading Models, Mathematics 10(20) 3888
+  claim: 'operator, 2026-12-17: research how to make good S/R, then backtest; plan step 5 approved with
+    ''go'''
+  replicates: false
+  written_by: Claude, research 233
+  day: '2026-12-17'
+configurations:
+- shape: crypto_sr_features
+  rules:
+  - 'Rows: every 1h close. Target: log return from the next minute''s open to 4h later.'
+  - 'Baseline features: log returns over the last 1h, 4h and 24h; realized volatility of 1h returns over
+    24h; hour-of-day sine and cosine.'
+  - 'S/R features, for M2 swing pivots at 15m and 60m and M7 time nodes at 60m (research 233''s levels):
+    signed distance to the nearest live level above and below in zone widths (capped at 10), that level''s
+    bounce count, its age in hours, and +1/-1/0 for a break of any such level in the last hour; plus the
+    signed distance to the nearest 1,000 USD in 1h ATRs.'
+  - 'Model: ridge regression (lambda 10 on standardized features, refit monthly), expanding window, first
+    forecast after 6 months of training. Baseline and baseline + S/R fitted the same way.'
+  - 'Trade: at each 4h boundary (00, 04, ... UTC) take the sign of the forecast if |forecast| exceeds
+    the Delta taker round trip plus 4h of funding (about 12.8 bps); hold 4h; one position.'
+  universe: BTCUSDT only
+  costs: Delta Exchange India taker 0.059% a side with GST, 1 bp slippage a side, funding 0.01% per 8
+    h (A-177); also gross and Delta maker
+  window: 'Discovery: forecasts 2022-04-01 to 2025-12-14 (training from 2021-10-01). Check: the last year
+    once, with the model refit monthly on everything before.'
+  pass: 'Passes if, in discovery: the S/R model''s monthly out-of-sample Pearson IC beats the baseline''s
+    on average with a paired t above 2; and its trades net positive at Delta taker costs in both halves
+    and at 2x costs.'
+red_flags:
+- Eleventh BTC S/R card in one day; the pass bar does not correct for that search.
+- The feature list was chosen after seeing research 233's level lab (which methods have memory), on the
+  same 2021-2025 data.
+- 4h-ahead BTC returns are close to unpredictable; an IC of 0.02 would be a normal outcome.
+- Pre-registered before the first run; ridge lambda and features fixed.
+holdout:
+  starts: '2025-12-15'
+  status: read in research 231 and 232; used as the check year
+result: ''
