@@ -21,8 +21,9 @@ Which behaviours carry that chance, and does buying the top of the list pay?
 3. **It does not make money bought at the close.** On stocks you can actually buy
    at the close (not locked at the upper band), the top 5 earn +39 bps gross a trade
    and -5 bps after delivery charges and 10 bps slippage a side; top 10 and top 20
-   are worse. All of the gross comes from tomorrow's opening gap (+60 bps), and
-   tomorrow's session gives a third of it back (-20 bps).
+   are worse, and 2024-2025 was worse still (-31 bps). All of the gross comes from
+   tomorrow's opening gap (+60 bps), and tomorrow's session gives a third of it back
+   (-20 bps).
 4. **Two traps that made it look tradeable**, both now fixed and in HISTORY: picks
    locked at the upper circuit (+45 bps a trade, Sharpe 2.0, but no seller exists),
    and a lock test that missed stocks locked all day (Sharpe 4.4 that was not real).
@@ -106,21 +107,101 @@ and India VIX (`index_history.jsonl`); sectors (`sectors.json`, 1,532 ISINs;
 a stock without one is compared with the market). Bulk and block deals, insider
 trades, ASM/GSM and board-meeting dates were not usable: the landing files are on
 B2 only, and the board-meeting file starts in October 2026. 1,547,765 eligible
-stock-sessions in 2017-2023; 10,268 next-day rises of 10%+, 3,095 falls.
+stock-sessions in 2017-2023; 10,286 next-day rises of 10%+, 3,062 falls.
 
 ## Results, 2017-2023 (walk-forward, out of sample)
 
-RESULTS_TABLES
+Hit rate = share of the top k names a day that made the move; base = share of all.
+
+| Model | Side | AUC | Top 5 | Top 10 | Top 20 | Recall top 10 | Days with a hit, top 10 |
+|---|---|---|---|---|---|---|---|
+| Trees, 48 inputs | up (base 0.66%) | 0.788 | 7.8% | 5.9% | 4.4% | 9.9% | 42% |
+| Trees, no results inputs | up | 0.789 | 7.7% | 5.8% | 4.3% | 9.8% | 41% |
+| Logistic on day ranks | up | 0.747 | 5.7% | 4.8% | 3.9% | 8.0% | 36% |
+| Rule: biggest move today | up | 0.640 | 7.0% | 5.0% | | | |
+| Rule: upper circuit today | up | 0.585 | 4.3% | 3.1% | | | |
+| Rule: volume surge | up | 0.619 | 3.3% | 2.9% | | | |
+| Rule: 10% moves in 250 sessions | up | 0.682 | 2.2% | 2.1% | | | |
+| Rule: 20-session volatility | up | 0.698 | 2.1% | 2.1% | | | |
+| Trees, 48 inputs | down (base 0.20%) | 0.814 | 2.7% | 2.0% | 1.4% | 11.2% | 14% |
+| Trees, no results inputs | down | 0.822 | 2.7% | 2.0% | 1.4% | 11.2% | 14% |
+| Logistic on day ranks | down | 0.681 | 2.3% | 1.7% | 1.3% | 9.7% | 12% |
+| Rule: biggest move today | down | 0.689 | 2.4% | 1.7% | | | |
+| Rule: lower circuit today | down | 0.555 | 1.6% | 1.1% | | | |
+| Rule: 20-session volatility | down | 0.726 | 1.0% | 0.8% | | | |
+
+By year, trees, top-10 hit and AUC. Up: 2017 5.7% / 0.78, 2018 4.8% / 0.81,
+2019 4.5% / 0.82, 2020 6.2% / 0.75, 2021 8.5% / 0.78, 2022 5.5% / 0.79, 2023
+6.0% / 0.78. Down: 2017 1.4% / 0.78, 2018 2.0% / 0.81, 2019 4.0% / 0.83, 2020
+2.4% / 0.82, 2021 0.9% / 0.79, 2022 1.8% / 0.74, 2023 1.5% / 0.79.
+
+Given that a 10% move happens (16,503 such sessions, 75% of them up), a tree
+fitted on those sessions alone calls the direction with AUC 0.69 pooled (0.63 to
+0.73 a year); the fifth it rates most likely up went up 89% of the time, the
+fifth it rates least likely 55%.
 
 ## Which behaviours come before a 10% move
 
-LIFT_TABLE
+Rates on 2017-2023 eligible sessions, next session.
 
-FAMILY_TABLE
+| Today | Sessions | +10% next day | -10% next day |
+|---|---|---|---|
+| Every eligible session | 1,547,765 | 0.66% | 0.20% |
+| Rose 10%+ | 11,921 | 6.20% | 1.34% |
+| Fell 10%+ | 3,062 | 5.29% | 5.75% |
+| Locked at the upper circuit (close = high, +4.9%+) | 14,688 | 2.17% | 0.11% |
+| Locked at the lower circuit | 7,929 | 0.09% | 0.93% |
+| Volume 5x its 20-session mean | 25,040 | 2.88% | 0.51% |
+| 3+ moves of 10% in 60 sessions | 90,118 | 1.86% | 0.58% |
+| At a 52-week high | 81,054 | 1.65% | 0.20% |
+| 20%+ of its sector moved 5% | 83,157 | 1.20% | 0.36% |
+| Delivery under half its mean (yesterday) | 35,378 | 0.96% | 0.34% |
+| Results filed before 15:25 | 8,708 | 0.95% | 0.34% |
+| Squeeze: 5-day volatility under half the 60-day | 328,049 | 0.51% | 0.09% |
+| Trade-for-trade list | 27,123 | 0.04% | 0.01% |
+
+The upper-circuit rate is lower than "rose 10%" because most locked stocks sit in
+the 5% band and cannot move 10% the next day. The trade-for-trade list is almost
+always in the 5% or 2% band.
+
+**Feature groups** (`family_test`: fitted to 2021, tested 2022-2023, so the
+results and F&O fields are seen; top-10 hit rate and AUC).
+
+| Group | Up: alone | Up: full model without it | Down: alone | Down: without it |
+|---|---|---|---|---|
+| Full model | 5.3%, 0.785 | | 1.6%, 0.772 | |
+| Today's move | 5.1%, 0.683 | 5.5%, 0.783 | 1.2%, 0.693 | 1.4%, 0.775 |
+| Volatility | 4.2%, 0.717 | 5.6%, 0.782 | 1.1%, 0.732 | 1.5%, 0.767 |
+| Volume, size and price | 3.6%, 0.691 | 5.5%, 0.773 | 0.8%, 0.644 | 1.5%, 0.763 |
+| Trend and 52-week levels | 3.5%, 0.707 | 5.1%, 0.772 | 0.9%, 0.730 | 1.6%, 0.758 |
+| Jump history and bands | 2.7%, 0.713 | 5.6%, 0.781 | 0.7%, 0.708 | 1.7%, 0.769 |
+| Delivery, lists and F&O | 1.8%, 0.635 | 5.6%, 0.779 | 0.3%, 0.610 | 1.4%, 0.762 |
+| Market and sector | 1.2%, 0.588 | 5.6%, 0.785 | 0.3%, 0.611 | 1.5%, 0.769 |
+| Results | 0.5%, 0.515 | 5.5%, 0.786 | 0.2%, 0.542 | 1.7%, 0.796 |
+
+No group is irreplaceable: the price groups overlap. Today's move alone gets
+almost all of the up model's top-10 hit rate. Delivery, F&O, market and results
+add nothing a price-and-volume model lacks. For falls, 2022-2023 hold only about
+1,000 events and the "without" columns move by noise (dropping results raised the
+AUC); the down model's average precision (0.008) was below "today's move" alone
+(0.016), so the full down model may overfit.
 
 ## The trade check
 
-TRADE_TABLE
+Buy the top k by `up` probability, among stocks not closed at their high on a
+rise, at today's close; sell at tomorrow's close. Net = gross − delivery charges
+(≈ 24 bps incl. DP on ₹1 lakh) − 10 bps slippage a side. 2017-2023.
+
+| k | Trades | Gross bps | Gap bps | Next-day session bps | Net bps | Median net | Win rate | Daily Sharpe |
+|---|---|---|---|---|---|---|---|---|
+| 5 | 8,665 | +39.0 | +60.5 | -20.1 | -4.8 | -71.5 | 40% | -0.2 |
+| 10 | 17,330 | +27.7 | +58.1 | -29.2 | -16.1 | -78.8 | 40% | -1.0 |
+| 20 | 34,660 | +22.9 | +55.0 | -31.0 | -20.9 | -79.0 | 40% | -1.5 |
+
+Net by year, top 5: 2017 +24, 2018 -40, 2019 -24, 2020 -22, 2021 +9, 2022 +10,
+2023 +9 bps. With the locked stocks left in (which cannot be bought), the top 5
+show +45 bps net, Sharpe 2.0: that number is not achievable. A tomorrow's-return
+regression on buyable stocks: top 5 -7 bps net, AUC 0.48.
 
 ## What failed, and why
 
@@ -155,4 +236,13 @@ entry price is the official close plus 10 bps, not a measured 15:25 fill (A-181)
   be scored forward.
 - Bulk/block deals and ASM/GSM history are on B2; restoring them would add the
   deal and surveillance features the plan named.
-- The 2024-2025 look: SELECTION_RESULT
+- The 2024-2025 look: read once on 2026-12-17 with the spec frozen (models
+  fitted on 2015-2023, scored on every 2024-2025 session):
+
+  | | Base | Top 5 | Top 10 | AUC | Rule "biggest move today", top 5 |
+  |---|---|---|---|---|---|
+  | Up 10% | 0.62% | 9.0% (15x) | 6.6% | 0.788 (2024 0.79, 2025 0.78) | 8.4% |
+  | Down 10% | 0.16% | 3.5% (22x) | 2.4% | 0.794 (2024 0.79, 2025 0.82) | 2.9% |
+
+  The ranking held out of sample. The trade did not: buyable top 5, -31 bps a trade
+  net (gross +13, gap +50, next session -37), -30 in 2024 and -32 in 2025.

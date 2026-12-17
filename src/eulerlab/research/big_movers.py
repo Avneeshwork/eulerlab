@@ -53,6 +53,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostin
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
 
+from eulerlab import constitution
 from eulerlab.costs.model import round_trip
 from eulerlab.costs.schedule import Segment
 from eulerlab.paths import data_path
@@ -62,8 +63,10 @@ THRESHOLD = 0.10
 MIN_TURNOVER = 1e7
 """₹1 crore 20-session mean traded value, the project's liquidity floor (ADR-112)."""
 MIN_PRICE = 20.0
-DISCOVERY_END = date(2023, 12, 31)
-SELECTION_END = date(2025, 12, 31)
+_PERIODS = constitution.load().periods
+DISCOVERY_END = _PERIODS.discovery_end
+SELECTION_END = _PERIODS.backtest_end
+"""Discovery to `discovery_end`; 2024-2025 read once; the forward test never (constitution)."""
 FIRST_TEST_YEAR = 2017
 TRADE_VALUE = 100_000.0
 SLIPPAGE_BPS = 10.0
@@ -948,7 +951,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--selection", action="store_true", help="score 2024-2025 once (spec frozen)"
     )
-    parser.add_argument("--root", type=Path, default=None, help="data/derived directory")
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=None,
+        help="the derived-data directory (default: the data directory's derived/)",
+    )
     parser.add_argument("--no-tonight", action="store_true")
     args = parser.parse_args(argv)
     df = load_all(args.root)
