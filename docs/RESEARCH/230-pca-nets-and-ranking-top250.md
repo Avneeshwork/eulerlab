@@ -180,3 +180,46 @@ signals' IC halves or worse. Top-down ML still leads. It is the only book
 that made money in 2026 (+17%), and it makes 0.57 since 2008, with halves of
 0.54 and 0.60. The stock-only booster stopped trading after 2023: its
 forecasts never cleared the cost band.
+
+## Addendum: midcaps and smallcaps (operator, 2026-12-17)
+
+The operator asked "so midcap stock backtest?" and "and top 100 smallcap".
+The bands are ranked by 20-session traded value at the previous close:
+midcaps are ranks 101 to 250 (SEBI's midcap band, by value, not market cap),
+and smallcaps are ranks 251 to 350. The three books, window, fills and
+settings are unchanged (`restrict_to_top(store, n, skip)`). This adds six
+more trials, for sixteen in this note.
+
+| Universe | Book | IC | Window Sharpe, real | Window return | Worst fall | 2022 | 2023 | 2024 | 2025 | 2026 | Full Sharpe, real | Halves | 2x costs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Top 50 | linear | 0.023 | 0.21 | +11% | -22% | -2% | +1% | +20% | +3% | -11% | 0.26 | 0.22 / 0.32 | — |
+| Top 50 | ml_topdown | 0.034 | 0.35 | +28% | -37% | -5% | +10% | -2% | +6% | +17% | 0.57 | 0.54 / 0.60 | — |
+| Top 250 | linear | 0.056 | 0.35 | +27% | -32% | -13% | +21% | +24% | +6% | -9% | 0.65 | 0.74 / 0.54 | 0.48 |
+| Top 250 | ml_topdown | 0.071 | 0.58 | +67% | -32% | -6% | +51% | +16% | +2% | -4% | 0.67 | 0.73 / 0.63 | 0.51 |
+| Mid 101-250 | linear | 0.067 | 0.32 | +24% | -29% | -8% | +17% | -5% | +11% | +6% | 0.65 | 0.68 / 0.63 | — |
+| Mid 101-250 | ml_stock | 0.034 | 0.48 | +48% | -36% | +2% | +30% | +8% | +2% | +2% | 0.36 | 0.10 / 0.69 | — |
+| Mid 101-250 | ml_topdown | 0.082 | 0.41 | +36% | -35% | +1% | +38% | +4% | -8% | +1% | 0.56 | 0.51 / 0.62 | — |
+| Small 251-350 | linear | 0.081 | 0.49 | +50% | -29% | -11% | +23% | +28% | +7% | -1% | 0.48 | 0.30 / 0.69 | 0.32 |
+| Small 251-350 | ml_stock | 0.045 | 0.39 | +35% | -46% | -10% | +69% | +14% | -26% | +4% | 0.02 | -0.34 / 0.44 | -0.14 |
+| Small 251-350 | ml_topdown | **0.096** | **0.60** | **+68%** | -34% | -14% | +66% | +11% | +6% | +1% | 0.45 | 0.21 / 0.72 | 0.29 |
+
+1. **The signals get stronger down the size ladder.** Top-down ML's IC
+   rises from 0.034 in the top 50 to 0.071 in the top 250, and to 0.096 in
+   smallcaps. The linear book's rises the same way. Smaller, less-watched
+   stocks are more predictable, as the limits-to-arbitrage finding in
+   Hanauer and Kalsbach would lead one to expect.
+2. **Costs eat more down the ladder.** Smallcaps' modelled spread and impact
+   take about 24% of gross, against 17% in the top 250. The window Sharpe
+   for smallcaps (0.60) is about the same as the top 250's (0.58), not
+   higher.
+3. **The top 250 has the steadiest record.** It has the highest full-history
+   Sharpe (0.67) and the most even halves (0.73 / 0.63). Smallcaps' first
+   half is weak (0.21), and they lost 14% in 2022.
+4. **Stock-only ML is unreliable outside the top 250.** In midcaps its
+   first half is 0.10, and in smallcaps its full history is 0.02, with costs
+   taking 81% of gross.
+
+**Decision (unchanged).** Top-down ML on the top 250 stays the candidate.
+Smallcaps are worth a separate paper book only after the top 250 has a
+forward record, and after the spread model is calibrated on smallcap fills
+(A-154 and A-155 are least certain there).

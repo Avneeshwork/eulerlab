@@ -248,17 +248,18 @@ def stock_features(
     }
 
 
-def restrict_to_top(store: Any, n: int) -> None:
-    """Keep only the `n` tradable stocks with the highest 20-session mean traded value, as known
-    at the previous close, on each session: the "top 250" universe (operator, 2026-12-17).
-    Traded value stands in for market cap, which the data does not hold point in time."""
+def restrict_to_top(store: Any, n: int, skip: int = 0) -> None:
+    """Keep only the tradable stocks ranked `skip + 1` to `n` by 20-session mean traded value,
+    as known at the previous close, on each session: the "top 250" universe, or with
+    `skip=100` the midcap band 101-250 (operator, 2026-12-17). Traded value stands in for
+    market cap, which the data does not hold point in time."""
     ev = lang.Evaluator(store)
     value = _value(ev, "delay(ts_mean(traded_value, 20), 1)")
     tradable = store.tradable
     keep = np.zeros_like(tradable)
     for t in range(len(store.days)):
         v = np.where(tradable[t] & ~np.isnan(value[t]), value[t], -np.inf)
-        top = np.argsort(-v, kind="stable")[:n]
+        top = np.argsort(-v, kind="stable")[skip:n]
         keep[t, top[np.isfinite(v[top])]] = True
     store.__dict__["tradable"] = keep
 
@@ -661,10 +662,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--variant", action="append", choices=[*VARIANTS, *ROUND_TWO], default=[])
     parser.add_argument("--no-record", action="store_true", help="screen only; record nothing")
     parser.add_argument("--top", type=int, default=0, help="only the N most traded stocks")
+    parser.add_argument("--skip", type=int, default=0, help="leave out the first SKIP of those")
     args = parser.parse_args(argv)
     engine = agent_tools.discovery_engine(constitution.load().periods.discovery_end)
     if args.top:
-        restrict_to_top(getattr(engine, "store"), args.top)  # noqa: B009 - a FastEngine
+        restrict_to_top(getattr(engine, "store"), args.top, args.skip)  # noqa: B009 - a FastEngine
     formulas = {s.name: s.formula() for s in stock_research.load_settings().signals}
     prices = fill_price.PriceModel(engine.data)
     out: dict[str, Any] = {}
