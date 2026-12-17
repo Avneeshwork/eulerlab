@@ -1,6 +1,6 @@
 id: H-0369
 title: 'R5 short-term oversold in the daily trend: 1h RSI(2) extreme, target the 5-hour average'
-status: draft
+status: rejected
 family: crypto_reversion
 source_kind: practitioner
 parent: ''
@@ -43,4 +43,5 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in research 231-233; run first here, as the operator asked
-result: ''
+result: 'Screened 2026-12-17 (research 234): FAIL in the check year. 258 trades, gross -15.4 bps, Delta
+  taker -30.5 bps (t -4.2).'

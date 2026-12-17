@@ -213,3 +213,18 @@ def test_ridge_recovers_a_planted_coefficient() -> None:
     fit = f.ridge_fit(x, y, 1.0)
     pred = f.ridge_predict(x, fit)
     assert np.corrcoef(pred, y)[0, 1] > 0.95
+
+
+def test_a_fair_value_gap_needs_a_displacement_and_a_hole() -> None:
+    from eulerlab.strategies.studies import crypto_reversion as rv
+
+    o = np.asarray([100.0, 100.0, 101.0, 106.0, 106.0])
+    h = np.asarray([101.0, 101.0, 106.5, 107.0, 107.0])
+    lo = np.asarray([99.0, 99.0, 100.5, 105.0, 105.0])
+    c = np.asarray([100.0, 100.5, 106.0, 106.5, 106.5])
+    t = T0 + np.arange(5, dtype=np.int64) * 3_600_000
+    bars = sr.Bars(t, o, h, lo, c, np.ones(5), 3_600_000)
+    found = rv.gaps(bars, np.full(5, 2.0), "1h")
+    gap = found[3][0]
+    assert gap.side == 1 and gap.near == 105.0 and gap.far == 101.0
+    assert rv.gaps(bars, np.full(5, 5.0), "1h") == {}  # 6-point bar is under 1.5 ATR

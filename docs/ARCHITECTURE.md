@@ -4765,3 +4765,12 @@ The null is the same minutes with 1-minute returns (and volume) shuffled
 within each UTC day (`shuffled`, seeded). `crypto_sr_features.py` turns live
 levels into features at each 1h close (`LevelSweep`) for a monthly
 walk-forward ridge forecast of the next 4 hours.
+
+**Reversion and fair value gaps (research 234).** `strategies/studies/crypto_reversion.py`:
+rules see `Tick`s (a 5m, 15m or 1h close and its bar index) and read
+precomputed arrays (`Frames`). A fair value gap (`gaps`) is a 3-bar hole after
+a displacement bar of 1.5 ATR or more; `GapWatch` keeps live gaps current at
+every close through `run_rule`'s pre hook, so gaps that form during an open
+trade are not lost. `run` does the check year for every card, then
+2021-2025 only for cards net positive there.
+

@@ -3,10 +3,10 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
-## BTC support and resistance, intraday, swing and level quality (2026-12-17, ADR-228, research 231 to 233)
+## BTC support and resistance, reversion and fair value gaps (2026-12-17, ADR-228, research 231 to 234)
 
 Operator, 2026-12-17: intraday crypto rules on minute bars from support and resistance on 1h, 15m and 5m, TP/SL models from papers, backtest the last year, five strategies; then "let's first do for btc only".
-Operator, 2026-12-17, round 2: "Swing: 4h/daily levels, 1h entries" and "keep delta exchange india trading cost in mind"; round 3: "research on how to make good support and resistance and then backtest", plan approved with "go".
+Operator, 2026-12-17, round 2: "Swing: 4h/daily levels, 1h entries" and "keep delta exchange india trading cost in mind"; round 3: "research on how to make good support and resistance and then backtest", plan approved with "go"; round 4: "reversion strategy or fair value gap strategy", "go first test last 1 year for all only for positive ones test long". `make crypto-reversion CSV="..."`.
 Verify: `uv run pytest -q tests/test_crypto_sr.py`; `make crypto-sr CSV=data/cache/claude-transfer/crypto_1m/BTCUSDT.csv.gz` (or no CSV, from the crypto store); `make crypto-sr-swing CSV="data/cache/claude-transfer/crypto_1m/BTCUSDT_2020-09_2025-10.csv.gz data/cache/claude-transfer/crypto_1m/BTCUSDT.csv.gz"`; `make crypto-sr-quality CSV="..."` and `make crypto-sr-features CSV="..."` with the same files.
 
 | ID | Task | Status |
@@ -17,6 +17,8 @@ Verify: `uv run pytest -q tests/test_crypto_sr.py`; `make crypto-sr CSV=data/cac
 | T-4760 | Land Delta Exchange India's BTC funding history and replace the flat 0.01% per 8 h (A-177) | TODO |
 | T-4762 | Level lab: seven S/R methods x four scales scored against shuffled prices; S/R features in a walk-forward 4h model (H-0363) | DONE 2026-12-17. Memory is real at 1-15 min (+4 to +8 points of bounce odds) but bounce and break moves stay under 14 bps; H-0363 FAIL (research 233) |
 | T-4763 | Order-book depth or liquidation data to see the orders behind levels; the 1-minute memory as a maker-only signal | TODO. Needs data the store lacks |
+| T-4764 | Six reversion and fair value gap cards, check year first, 2021-2025 only for positives (H-0364 to H-0369) | DONE 2026-12-17. All fail; R3 (fade a liquidation flush) the only entry beating random in both periods, -1.9 bps net on 2021-2025 (research 234) |
+| T-4765 | R3's entry with a longer hold as a new card, tested on ETH/SOL/BNB/XRP or forward paper, not BTC history | TODO. Operator decision |
 | T-4761 | W4's gross drift equals its random-entry control: test daily time-series momentum on BTC directly, without levels, on the full archive and other coins, as a new card | TODO. Operator decision |
 | T-4759 | Futures liquidations, open interest and funding around levels: land them (Binance public data), then test whether stop cascades show there | TODO |
 

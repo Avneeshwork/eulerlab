@@ -1,6 +1,6 @@
 id: H-0366
 title: 'R3 liquidation flush: fade a 5-minute move of 1.5%+ on 5x volume'
-status: draft
+status: rejected
 family: crypto_reversion
 source_kind: paper
 parent: ''
@@ -43,4 +43,6 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in research 231-233; run first here, as the operator asked
-result: ''
+result: 'Screened 2026-12-17 (research 234): FAIL. Check year: 27 trades, Delta taker +6.3 bps (t 0.2).
+  Discovery 2021-10 to 2025-12: 196 trades, gross +12.3 bps (random -2.9), Delta taker -1.9 bps; fails
+  net positive, both halves and 2x costs.'

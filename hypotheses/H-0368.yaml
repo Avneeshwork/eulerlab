@@ -1,6 +1,6 @@
 id: H-0368
 title: 'R4b FVG fill (reversion reading): fade the displacement toward the gap''s far edge'
-status: draft
+status: rejected
 family: crypto_reversion
 source_kind: practitioner
 parent: ''
@@ -43,4 +43,5 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in research 231-233; run first here, as the operator asked
-result: ''
+result: 'Screened 2026-12-17 (research 234): FAIL in the check year. 1,131 trades, gross -5.6 bps, Delta
+  taker -20.3 bps (t -9.1).'

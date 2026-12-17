@@ -1,6 +1,6 @@
 id: H-0364
 title: 'R1 big-move fade: fade a 1h return beyond 3 sigma, hold 4 hours'
-status: draft
+status: rejected
 family: crypto_reversion
 source_kind: paper
 parent: ''
@@ -40,4 +40,5 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in research 231-233; run first here, as the operator asked
-result: ''
+result: 'Screened 2026-12-17 (research 234): FAIL in the check year. 156 trades, gross -0.5 bps, Delta
+  taker -14.9 bps (t -1.0). Not run on 2021-2025 (operator: long test only for positive ones).'

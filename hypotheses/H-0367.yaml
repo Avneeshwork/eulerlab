@@ -1,6 +1,6 @@
 id: H-0367
 title: 'R4a FVG continuation (ICT reading): enter when price returns into a fair value gap that holds'
-status: draft
+status: rejected
 family: crypto_reversion
 source_kind: practitioner
 parent: ''
@@ -46,4 +46,5 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: read in research 231-233; run first here, as the operator asked
-result: ''
+result: 'Screened 2026-12-17 (research 234): FAIL in the check year. 850 trades, gross +1.8 bps, Delta
+  taker -13.2 bps (t -3.8).'
