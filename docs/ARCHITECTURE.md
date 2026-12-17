@@ -4765,4 +4765,3 @@ The null is the same minutes with 1-minute returns (and volume) shuffled
 within each UTC day (`shuffled`, seeded). `crypto_sr_features.py` turns live
 levels into features at each 1h close (`LevelSweep`) for a monthly
 walk-forward ridge forecast of the next 4 hours.
-
