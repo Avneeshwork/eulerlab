@@ -1,0 +1,46 @@
+id: H-0365
+title: 'R2 VWAP stretch: fade a 2.5-sigma deviation from the 24h VWAP, target the VWAP'
+status: draft
+family: crypto_reversion
+source_kind: paper
+parent: ''
+claim: When the 1h close is 2.5+ standard deviations (30-day sd of the deviation) from the trailing 24h
+  VWAP, price returns to the VWAP often enough to pay costs.
+rationale: Mean reversion to a volume-weighted anchor; De Nicola (2021) for the reverting tendency at
+  hours.
+source:
+  research: '234'
+  paper: 'De Nicola, G. (2021) Ledger 6; VWAP anchor: practitioner'
+  claim: 'operator 2026-12-17: ''work on some reversion strategy or fair value gap strategy''; plan approved
+    with ''go'''
+  replicates: false
+  written_by: Claude, research 234
+  day: '2026-12-17'
+configurations:
+- shape: crypto_reversion
+  rules:
+  - dev = log(close / VWAP of the last 24 1h bars, typical price x volume); z = dev / sd(dev over the
+    last 720 1h closes).
+  - 'Entry: |z| >= 2.5, side = -sign(z). Target: the VWAP at the signal. Stop: VWAP x exp(sign(dev) x
+    4 sd). Time exit 12 h.'
+  universe: BTCUSDT only
+  costs: Delta Exchange India futures taker 0.059% a side (0.05% + 18% GST), 1 bp slippage (2 on stops),
+    funding 0.01% per 8 h held (A-177); also gross, Delta maker and Delta taker x2. 1x, one position at
+    a time.
+  window: 'Operator, 2026-12-17: ''first test last 1 year for all, only for positive ones test long''.
+    Step 1: every card on the check year 2025-12-15 to 2026-12-14 (already read in research 231-233).
+    Step 2, only for cards net positive at Delta taker in step 1: discovery 2021-10-01 to 2025-12-14,
+    passing if net positive at Delta taker, positive in both halves, positive at 2x costs, positive in
+    3 of the 5 years 2021-2025, and gross above the random-entry control.'
+  common: Signals at bar closes, filled at the next 1-minute open; exits walked minute by minute, stop
+    first; a trade with stop or fixed target nearer than 0.25% skipped.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- The check year runs first, as the operator asked, and was already read in research 231-233; a card chosen
+  for step 2 by its check-year result is selected on that year.
+- Twelfth to seventeenth BTC cards in one day; no pass bar here corrects for that search.
+- Indian crypto tax (A-006) is not in the costs.
+holdout:
+  starts: '2025-12-15'
+  status: read in research 231-233; run first here, as the operator asked
+result: ''
