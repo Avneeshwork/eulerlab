@@ -745,7 +745,7 @@ stock-research-fit:
 
 # Research 229: linear vs stock-only ML vs top-down ML, 20-session swing, recorded once each (ADR-227).
 topdown-ml:
-	@uv run --extra research-ml python -m eulerlab.research.topdown_ml
+	@uv run --extra research-ml python -m eulerlab.research.topdown_ml $(if $(TOP),--top $(TOP),)
 
 # Research 182: the six top-down screeners and the lists they must beat (halves, 2x costs, by year).
 topdown-screen:

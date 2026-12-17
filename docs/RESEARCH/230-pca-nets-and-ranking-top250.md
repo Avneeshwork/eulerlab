@@ -89,4 +89,76 @@ also apply.
 
 ## Findings
 
-Pending the run.
+**One book met the bar, and it is the top-down booster from research 229,
+now with the sector fix on the top 250 stocks.** None of the four new models
+met it.
+
+Over Dec 2021 to Dec 2026, at realistic fills, it makes 0.58 Sharpe and +67%
+in total, against the linear book's 0.35 and +27%. Over the full walk-forward
+history (2007 to 2026), it makes 0.67, with halves of 0.73 and 0.63, and
+0.51 at 2x costs.
+
+All seven books are 20-session swings, long only, on the top 250. "Real"
+means spread and impact are included. The window figures are daily net
+returns over 2021-12-17 to 2026-12-15, compounded.
+
+| Book | IC | Window Sharpe, official | **Window Sharpe, real** | Window return, real | Worst fall | 2022 | 2023 | 2024 | 2025 | 2026 | Full Sharpe, real (2007 on) | Halves | 2x costs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| linear | 0.056 | 0.38 | 0.35 | +27% | -32% | -13% | +21% | +24% | +6% | -9% | 0.65 | 0.74 / 0.54 | 0.48 |
+| ml_stock | 0.032 | 0.50 | 0.47 | +49% | -31% | +8% | +25% | +30% | -6% | -9% | 0.26 | -0.08 / 0.60 | 0.11 |
+| **ml_topdown** | **0.071** | **0.61** | **0.58** | **+67%** | -32% | -6% | +51% | +16% | +2% | -4% | **0.67** | 0.73 / 0.63 | 0.51 |
+| linear_pca | 0.054 | 0.28 | 0.25 | +15% | -31% | -13% | +15% | +18% | +7% | -10% | 0.58 | 0.78 / 0.32 | 0.42 |
+| mlp | 0.047 | 0.14 | 0.10 | -1% | -33% | -14% | +41% | -5% | -1% | -13% | 0.24 | 0.11 / 0.39 | 0.09 |
+| top_class | 0.008 | 0.37 | 0.35 | +27% | -35% | 0% | -1% | +26% | -8% | +11% | 0.25 | 0.31 / 0.18 | 0.20 |
+| ensemble | 0.056 | 0.14 | 0.11 | -1% | -42% | -5% | +46% | -2% | -16% | -15% | 0.47 | 0.61 / 0.30 | 0.32 |
+
+1. **The sector fix and the liquid universe changed research 229's verdict.**
+   In research 229, top-down ML was the worst book (0.24). With every stock
+   keeping its training target, and on the 250 most traded stocks, it is the
+   best book, both in the last five years and since 2007. The fix gave the
+   booster roughly three times the training rows. Its inputs, in order of
+   importance: low volatility, 12-1 and 6-month momentum, market breadth,
+   the market's two-year return, bank credit growth and Nifty P/E.
+2. **The PCA residuals did not help.** Adding residual momentum and residual
+   reversal to the linear book lowered it (0.35 to 0.25 in the window, 0.65
+   to 0.58 since 2007). Blitz, Huij and Martens's result, built on
+   Fama-French residuals in US stocks, did not carry over to PCA residuals in
+   India's top 250.
+3. **The neural net was the weakest.** Three small nets averaged make 0.10 in
+   the window. Gu, Kelly and Xiu had 30,000 stocks and 94 characteristics;
+   here the inputs are 16 signals on 250 stocks. That is probably too little
+   for a net to beat trees.
+4. **The top-tenth classifier traded rarely.** It made 623 trades in 20
+   years, against about 2,000 for the others. Its probabilities seldom
+   cleared the cost band, it was not active at all in 2022, and it is
+   positive in only 4 of 20 years. Its window Sharpe (0.35) rests on few
+   trades.
+5. **Averaging hurt.** The ensemble averaged a good model with two weak ones
+   and made 0.11.
+6. **Every book lost in 2026**, except the classifier with its few trades.
+   Top-down ML lost the least, -4%. The worst fall was about -32% for every
+   book except the ensemble (-42%). That is a large drawdown for a 1x,
+   long-only book.
+
+**How much to trust it.** Seven books were tried, and the best was chosen
+after the run. A 0.58 Sharpe over five years has a t-statistic of about 1.3,
+so on its own it is not significant. The stronger evidence is the full
+history: 0.67 at realistic fills over 20 years (t about 3), both halves
+positive, 0.51 at 2x costs. But it fails the screen's "not a few lucky days"
+check, as every book here does. The window runs into the spent holdout and
+the 2026 forward year (operator's choice, above). Every forecast in it is
+walk-forward, but this is the last unseen period for these models.
+
+**Decision.** Top-down ML on the top 250 is the candidate for the agent's
+swing book. Before it ranks anything, it needs:
+- the run of record on the Mac, recorded in the experiment store (T-4747);
+- 09:25 fills in place of official prints (T-4749);
+- forward paper trading from now. That is the only test left that has not
+  been seen.
+
+The other four models are not pursued as they stand.
+
+**Confidence.** Medium that top-down ML beats the linear book on the top
+250. It wins both in the window and over 20 years, by a margin that holds at
+2x costs. Low that its 0.58 Sharpe holds forward, given seven tries and a
+-32% drawdown.

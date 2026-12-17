@@ -4747,3 +4747,19 @@ realised on earlier out-of-sample forecasts (in-sample for the first year,
 floored at zero). Settings are fixed (A-176). All three books start in the same
 year (three years after the first session), so their screens cover the same
 sessions.
+
+**Round two (research 230).** `research/pca_residuals.py`: each month, the top five
+principal components of the stocks' returns over the 250 sessions before it. Each
+session's residual is the stock's return net of its loadings times that session's
+cross-sectional factor returns. From the residuals come residual momentum (12-1
+months, per unit of residual volatility) and residual 5-day reversal. `topdown_ml`
+adds four books on the 14 signals plus those two:
+
+- `linear_pca` (`combine.walk_forward_z`)
+- `mlp` (three 32-16-8 nets, averaged)
+- `top_class` (a boosted classifier for the session's top tenth)
+- `ensemble` (the mean of the three)
+
+`restrict_to_top(store, n)` keeps the n stocks with the highest 20-session traded
+value at the previous close. Targets net of the sector use `combine.neutral_target`.
+It nets a stock with no sector against the market instead.

@@ -660,8 +660,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="make topdown-ml", description=__doc__)
     parser.add_argument("--variant", action="append", choices=[*VARIANTS, *ROUND_TWO], default=[])
     parser.add_argument("--no-record", action="store_true", help="screen only; record nothing")
+    parser.add_argument("--top", type=int, default=0, help="only the N most traded stocks")
     args = parser.parse_args(argv)
     engine = agent_tools.discovery_engine(constitution.load().periods.discovery_end)
+    if args.top:
+        restrict_to_top(getattr(engine, "store"), args.top)  # noqa: B009 - a FastEngine
     formulas = {s.name: s.formula() for s in stock_research.load_settings().signals}
     prices = fill_price.PriceModel(engine.data)
     out: dict[str, Any] = {}

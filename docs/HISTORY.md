@@ -678,3 +678,7 @@ Believed (research 004, 2026-08; research 210, 2026-11-28): the Office of the Ec
 ## 2026-11-29 — the release-day study already reached back to 2012
 
 Believed (research 211, its "Sources" line): the index file starts in 2015, so the study covered 2015-2025. True: `index_history.jsonl` starts on 2012-02-21; the 3,418 sessions were 2012-2025. The numbers in research 211 stand; only the stated window was wrong.
+
+## 2026-12-17 — two in three research stocks had no training target
+
+**Believed:** the combined books (ADR-192) and the stock research agent (ADR-222) were fitted on every liquid stock, with each target net of its sector. **True:** the sector map is today's ISINs, so only 991 of 2,748 research stocks have a sector, and `lang._neutral` gave every other stock a NaN target. Those stocks were left out of every fit: the IC weights, the scale and the boosters. They were still traded, using weights learned on the others. **Fix:** `combine.neutral_target` keeps such a stock's target, net of the market (research 230). **Now invalid:** research 209's and 229's fitted figures. Research 229's top-down booster went from the worst of three books (0.24 Sharpe) to the best of seven (0.67 since 2007, top 250) once the gap was closed. The agent's stored models in `data/derived/stock_research/` were fitted with the gap; refit with `make stock-research REFIT=1`.
