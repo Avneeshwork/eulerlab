@@ -4753,4 +4753,3 @@ ATR(daily); the three highest local peaks (`volume_nodes`). Trailing stops move
 at 4h closes (`Market.of(minutes, trail_bars)`). Costs can carry funding per
 day held (`Costs.funding_per_day`); `DELTA_TAKER` is the primary set. Discovery
 runs from 2021-10-01 to the check year; the check year is the last 365 days.
-
