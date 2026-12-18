@@ -3,6 +3,24 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## Top-down ML for the stock research agent (2026-12-17, ADR-227, research 229)
+
+Operator, 2026-12-17: "need to work on stock research agent for indian market work on some ML Framework with considering top down approach method"; "use most out of data we have collected and start working"; "take reference from actual published research papers also collect 4-5 research paper atleast".
+Verify: `uv run pytest -q tests/test_topdown_ml.py`; on the Mac, `make topdown-ml`.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4746 | Market, sector and stock layers; walk-forward booster; three pre-registered 20-session swing books (linear, stock-only ML, top-down ML) screened at official and realistic fills | DONE 2026-12-17, on a cloud copy of the data. FAILED its own bar: top-down ML 0.24 realistic Sharpe vs linear 0.75 (research 229) |
+| T-4747 | Operator: run `make topdown-ml TOP=250` on the Mac (discovery window, 2004-2023). It re-runs the three screens on the full data (with the B2 bulk-deal files the cloud copy lacked) and records them in the experiment store | TODO. Operator |
+| T-4749 | The linear book at 20 sessions makes 0.75 Sharpe at realistic fills (research 229). Pre-register it as the agent's swing book (in place of 5 sessions), with 09:25 fills, and screen once | TODO |
+| T-4750 | The market layer as a position-size dial on the linear book (Daniel-Moskowitz dynamic weighting), one pre-registered screen | TODO |
+| T-4751 | Point-in-time sector map: only 991 of 2,748 research symbols have a sector (today's ISIN map) | TODO |
+| T-4752 | Research 230 (Dec 2021 to Dec 2026, top 250, all data, operator's window): top-down ML 0.58 Sharpe at realistic fills vs linear 0.35; PCA residuals, neural net, classifier and ensemble did not beat linear. Sector-target gap fixed (HISTORY 2026-12-17) | DONE 2026-12-17 |
+| T-4753 | Operator: refit the agent's books after the sector fix (`make stock-research REFIT=1`) | TODO. Operator |
+| T-4754 | Top-down ML on the top 250 as the agent's swing book: 09:25 fills, then forward paper | TODO |
+| T-4755 | A true learning-to-rank model (LambdaRank) needs LightGBM or XGBoost: free, but a new dependency; propose only if the paper record of T-4754 justifies it | TODO |
+| T-4748 | FII/DII index-futures positions (participant OI, mostly in B2) as a market feature; the cloud copy had too few files | TODO |
+
 ## The stock research agent (2026-11-28, ADR-222, research 209)
 
 Operator, 2026-11-28: "build indian equity research agent help to identify good stock based on fundamental, economic, data, technical, news and many more"; approved the design with "start" (intraday long and short, Groq-only notes).
