@@ -269,7 +269,7 @@ def test_the_guard_keeps_two_actions_on_one_day(tmp_path: Path) -> None:
 
 
 def test_the_guard_matches_a_row_whose_isin_serial_changed(tmp_path: Path) -> None:
-    """TRIVENI's 2026-07-22 action moved from INE545A01016 to INE545A01024 in
+    """HEG's 2026-07-22 action moved from INE545A01016 to INE545A01024 in
     NSE's feed. Same company, same day, same factor: not a change. Keyed on the
     raw ISIN the guard refused every weekly rebuild for a month (HISTORY)."""
     from eulerlab.corp_actions.build_factors import swap_if_unchanged

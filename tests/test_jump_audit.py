@@ -48,12 +48,17 @@ def test_a_feed_date_off_by_days_and_a_gap_are_their_own_buckets() -> None:
     assert [f.bucket for f in ja.findings(gap, lambda i, d: 1.0, {})] == ["gap"]
 
 
-def test_an_etf_split_with_a_new_isin_is_matched_to_its_hand_added_factor() -> None:
-    # NIFTYBEES 1:10: the ISIN changed that day; the factor sits on the new one.
+def test_a_factor_is_looked_up_under_the_symbols_latest_isin() -> None:
+    # NIFTYBEES 1:10: the factor sits on the ISIN the symbol trades under now,
+    # which is how readers look it up, though both bars carry the old one.
     hist = {
         "NIFTYBEES": _h(
             "NIFTYBEES",
-            [("2019-12-18", "INF732E01011", 1292.54), ("2019-12-19", "INF204KB14I2", 130.20)],
+            [
+                ("2019-12-18", "INF732E01011", 1292.54),
+                ("2019-12-19", "INF732E01011", 130.20),
+                ("2019-12-20", "INF204KB14I2", 131.0),
+            ],
         )
     }
     known = {("INF204KB14I2", "2019-12-19"): 10.0}
@@ -136,3 +141,37 @@ def test_the_stored_series_divides_out_every_factor_and_keeps_raw_recoverable() 
     assert out[0]["h"] == 630.0 and out[0]["v"] == 500.0 and out[0]["f"] == 5.0
     assert out[1]["f"] == 1.0
     assert float(str(out[0]["c"])) * float(str(out[0]["f"])) == pytest.approx(3143.3)
+
+
+def test_a_hand_added_row_may_name_a_companys_instrument_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eulerlab.features import panel
+
+    price, manual = tmp_path / "p.jsonl", tmp_path / "m.jsonl"
+    _write(price, [])
+    _write(manual, [("INE003A010", "2025-04-07", 1.75), ("NOTANISIN", "2025-04-07", 9.0)])
+    monkeypatch.setattr(panel, "PRICE_FACTORS", price)
+    monkeypatch.setattr(panel, "MANUAL_PRICE_FACTORS", manual)
+    far = datetime(2999, 1, 1, tzinfo=UTC)
+    [record] = panel.load_price_factor_store(price).query(as_of=far)
+    assert (record.key, record.value) == ("INE003A010", 1.75)
+
+
+def test_every_hand_added_factor_in_the_repo_is_read_and_sourced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row the loader cannot key is dropped without a word, which is a missed
+    split: every line of the shipped file must load, and each names its source."""
+    from eulerlab.features import panel
+
+    shipped = Path(__file__).parents[1] / "config" / "manual_price_factors.jsonl"
+    lines = [line for line in shipped.read_text(encoding="utf-8").splitlines() if line.strip()]
+    monkeypatch.setattr(panel, "MANUAL_PRICE_FACTORS", shipped)
+    monkeypatch.setattr(panel, "PRICE_FACTORS", tmp_path / "price_factors.jsonl")
+    store = panel.load_price_factor_store(tmp_path / "price_factors.jsonl")
+    assert len(list(store.query(as_of=datetime(2100, 1, 1, tzinfo=UTC)))) == len(lines)
+    for line in lines:
+        row = json.loads(line)
+        assert row["factor"] > 0
+        assert "http" in row["note"] or "A-043" in row["note"], row["note"]

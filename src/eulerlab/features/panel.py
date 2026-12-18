@@ -150,6 +150,8 @@ class PanelRow:
 
 
 MANUAL_PRICE_FACTORS = Path("config/manual_price_factors.jsonl")
+ISSUER_KEY = re.compile(r"^INE[0-9A-Z]{7}$")
+"""A company's instrument key: the first 10 characters of its ISIN."""
 
 
 def load_price_factor_store(path: Path = PRICE_FACTORS) -> BitemporalStore:
@@ -183,7 +185,11 @@ def load_price_factor_store(path: Path = PRICE_FACTORS) -> BitemporalStore:
         # a missed factor is silently 1.0, i.e. no adjustment at all.
         raw = str(row["isin"])
         # An instrument with no ISIN (pre-2011, ADR-187) is keyed by its own id.
-        key = instrument_key(raw) or (raw if raw.startswith(NO_ISIN_PREFIX) else None)
+        # A hand-added row may name the instrument key itself (a company's
+        # 10-character issuer prefix), which is what the panel stores (ADR-227).
+        key = instrument_key(raw) or (
+            raw if raw.startswith(NO_ISIN_PREFIX) or ISSUER_KEY.match(raw) else None
+        )
         if key is None:
             continue
         store.append(

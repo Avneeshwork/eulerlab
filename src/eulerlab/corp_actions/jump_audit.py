@@ -75,26 +75,24 @@ def findings(
 ) -> list[Finding]:
     """Walked by symbol, not by ISIN: an ETF's unit split can change its ISIN
     outright (NIFTYBEES, A-043), and keyed by ISIN the jump would fall between
-    two histories and never be seen."""
+    two histories and never be seen. Factors are looked up under the symbol's
+    latest ISIN, as the readers do."""
     out: list[Finding] = []
     for symbol, bars in histories.items():
+        # Readers key a symbol's factors by its latest ISIN (`vector.
+        # _build_factor_adjusted_index`), so the audit does the same.
+        latest = bars[-1].isin if bars else ""
         for before, bar in pairwise(bars):
             if before.close <= 0 or bar.close <= 0:
                 continue
             day = bar.day.isoformat()
-            factor = known(bar.isin, day) * (
-                known(before.isin, day) if before.isin != bar.isin else 1.0
-            )
+            factor = known(latest, day)
             move = bar.close / before.close * factor
             if low <= move <= high:
                 continue
             if factor != 1.0:
                 bucket = "feed"
-            elif any(
-                abs((d - bar.day).days) <= NEAR_DAYS
-                for isin in {bar.isin, before.isin}
-                for d in factor_days.get(isin, ())
-            ):
+            elif any(abs((d - bar.day).days) <= NEAR_DAYS for d in factor_days.get(latest, ())):
                 bucket = "feed-near"
             elif (bar.day - before.day).days > GAP_DAYS:
                 bucket = "gap"
