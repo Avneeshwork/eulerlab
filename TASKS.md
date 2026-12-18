@@ -37,6 +37,7 @@ Verify: `uv run pytest -q tests/test_big_movers.py`; `make big-movers` (about 30
 | T-4773 | Restore bulk/block deals, insider trades and ASM/GSM history from B2 and add them as inputs | TODO |
 | T-4774 | A measured 15:00-15:25 entry for small caps (needs minute bars beyond the F&O names; operator chose not to fetch for now) | TODO. Operator |
 | T-4775 | Operator: run `make big-movers` on the Mac once to write `big_movers.json` from the data of record | TODO. Operator |
+| T-4776 | Operator: re-store the three portfolio cards' reports after the compounding fix (`make library-reports H="H-0251 H-0252 H-0253"`, HISTORY 2026-12-18) | TODO. Operator |
 ## Top-down ML for the stock research agent (2026-12-17, ADR-227, research 229)
 
 Operator, 2026-12-17: "need to work on stock research agent for indian market work on some ML Framework with considering top down approach method"; "use most out of data we have collected and start working"; "take reference from actual published research papers also collect 4-5 research paper atleast".
