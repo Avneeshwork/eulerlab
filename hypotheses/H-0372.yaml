@@ -1,0 +1,49 @@
+id: H-0372
+title: 'C3 quarter-hour first minute: follow a 2-sigma first minute after :00/:15/:30/:45 until the quarter ends'
+status: rejected
+family: crypto_scalp
+source_kind: paper
+parent: ''
+claim: The first minute after a quarter-hour mark carries order flow that keeps going until the next mark.
+rationale: Kim and Hansen (2026, arXiv:2607.09426) find BTC perpetual returns right after quarter-hour marks are
+  predictable (AUC 0.60) but the edge is about 0.5 bp, below fees. This card tests whether a coarser 1-minute version
+  survives.
+source:
+  research: '235'
+  paper: Kim & Hansen (2026) The Quarter-Hour Effect, arXiv:2607.09426
+  claim: 'operator 2026-12-17: ''research on some scalping strategy of minute level''; plan approved with ''go if
+    nothing work we will test 1,4hr trades'''
+  replicates: false
+  written_by: Claude, research 235
+  day: '2026-12-17'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - 'Entry at the close of the first minute of a quarter hour (bar opening at :00, :15, :30 or :45 UTC): |log(c/o)|
+    >= 2 x sigma1; side with the bar.'
+  - 'Stop: the bar''s other end. No target. Time exit at the end of the quarter hour (14 min).'
+  universe: BTCUSDT only
+  costs: Delta Exchange India futures taker 0.059% a side (0.05% + 18% GST), 1 bp slippage (2 on stops), funding
+    0.01% per 8 h held (A-187); also gross, Delta maker and Delta taker x2. 1x, one position at a time.
+  window: 'Step 1: every card on the check year 2025-12-15 to 2026-12-14 (already read in research 231-234). Step
+    2, only for cards net positive at their primary cost in step 1: discovery 2021-10-01 to 2025-12-14, passing
+    if net positive, positive in both halves, positive at 2x costs, positive in 3 of the 5 years 2021-2025, and
+    gross above the random-entry control. Step 3, operator 2026-12-17 (''if nothing work we will test 1,4hr trades''):
+    if no card passes step 2, every card''s entry is re-run with a 1 h hold and a 4 h hold (stop 1.5 x the 1h ATR(14),
+    no target), through the same steps 1 and 2.'
+  common: Signals at 1-minute bar closes, filled at the next 1-minute open (taker cards); exits walked minute by
+    minute, stop first; a trade with its stop nearer than 0.10% or its target nearer than 0.15% skipped. sigma1
+    = std of the last 1440 1m log returns; vol60 = mean volume of the last 60 1m bars; both exclude the signal bar.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- Median BTC 1-minute move is 2.5 bps against a 14 bp taker round trip (research 235); the card needs rare large
+  moves.
+- The check year runs first, as the operator asked, and was already read in research 231-234.
+- Eighteenth to twenty-second BTC cards in one day; no pass bar here corrects for that search.
+- 'OHLCV only: no order book or trade-sign data, so the papers'' signals are approximated, not replicated.'
+- Indian crypto tax (A-006) is not in the costs.
+holdout:
+  starts: '2025-12-15'
+  status: read in research 231-234; run first here, as the operator asked
+result: 'Screened 2026-12-17 (research 235): FAIL. Check year: 1,947 trades, gross +0.8 bps (random +0.1), Delta
+  taker -13.5 bps (t -17.8). 1h hold -14.6, 4h hold -10.6. Not run on 2021-2025.'

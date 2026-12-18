@@ -1,0 +1,50 @@
+id: H-0367
+title: 'R4a FVG continuation (ICT reading): enter when price returns into a fair value gap that holds'
+status: rejected
+family: crypto_reversion
+source_kind: practitioner
+parent: ''
+claim: After a displacement candle leaves a 3-candle gap on 15m or 1h bars, the first return into the
+  gap that closes back out of it continues in the displacement's direction.
+rationale: Practitioner (ICT). No academic study of fair value gaps was found; a broker blog (FXNX) reports
+  fill rates on FX and gold but no returns.
+source:
+  research: '234'
+  paper: practitioner; FXNX blog, Fair Value Gap Fill Rate (fetched 2026-12-17)
+  claim: 'operator 2026-12-17: ''work on some reversion strategy or fair value gap strategy''; plan approved
+    with ''go'''
+  replicates: false
+  written_by: Claude, research 234
+  day: '2026-12-17'
+configurations:
+- shape: crypto_reversion
+  rules:
+  - 'Gap on 15m or 1h bars: bullish when low[k] > high[k-2] and bar k-1''s range >= 1.5 ATR(14) of that
+    timeframe (bearish mirrored); known at bar k''s close; live 48 bars or until a close beyond its far
+    edge.'
+  - Entry at a later bar close of the same timeframe whose low reaches the gap top (bullish) and whose
+    close is above the gap bottom; long (mirror short).
+  - 'Stop: gap bottom - 0.25 ATR. Target: the displacement bar''s high if at least 1.5R away, else 2R.
+    Time exit 24 h.'
+  universe: BTCUSDT only
+  costs: Delta Exchange India futures taker 0.059% a side (0.05% + 18% GST), 1 bp slippage (2 on stops),
+    funding 0.01% per 8 h held (A-187); also gross, Delta maker and Delta taker x2. 1x, one position at
+    a time.
+  window: 'Operator, 2026-12-17: ''first test last 1 year for all, only for positive ones test long''.
+    Step 1: every card on the check year 2025-12-15 to 2026-12-14 (already read in research 231-233).
+    Step 2, only for cards net positive at Delta taker in step 1: discovery 2021-10-01 to 2025-12-14,
+    passing if net positive at Delta taker, positive in both halves, positive at 2x costs, positive in
+    3 of the 5 years 2021-2025, and gross above the random-entry control.'
+  common: Signals at bar closes, filled at the next 1-minute open; exits walked minute by minute, stop
+    first; a trade with stop or fixed target nearer than 0.25% skipped.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- The check year runs first, as the operator asked, and was already read in research 231-233; a card chosen
+  for step 2 by its check-year result is selected on that year.
+- Twelfth to seventeenth BTC cards in one day; no pass bar here corrects for that search.
+- Indian crypto tax (A-006) is not in the costs.
+holdout:
+  starts: '2025-12-15'
+  status: read in research 231-233; run first here, as the operator asked
+result: 'Screened 2026-12-17 (research 234): FAIL in the check year. 850 trades, gross +1.8 bps, Delta
+  taker -13.2 bps (t -3.8).'

@@ -4809,3 +4809,74 @@ adds four books on the 14 signals plus those two:
 `restrict_to_top(store, n)` keeps the n stocks with the highest 20-session traded
 value at the previous close. Targets net of the sector use `combine.neutral_target`.
 It nets a stock with no sector against the market instead.
+
+## BTC intraday support and resistance (ADR-230, research 231)
+
+A study, not a strategy in the registry. `intraday/crypto_sr.py` holds the
+parts; `strategies/studies/crypto_sr_five.py` the five rules; `make crypto-sr`.
+
+**Bars.** Minute bars rolled up to 5m, 15m and 1h on UTC boundaries
+(`resample`); crypto has no session. A bar is known at its close.
+
+**Levels.** Swing pivots with 3 bars each side (`pivots`), stamped with the
+close of the third bar after them. `LevelBook.advance(now)` admits pivots known
+by `now`; a pivot within 0.5 ATR(14) of a live level is another touch and moves
+the level to the mean of its touches; a level untouched for 14 days (1h) or 3
+days (15m) is dropped. Rules read levels with 2+ touches.
+
+**Fills.** A signal at a 5-minute close fills at the next minute's open.
+`walk` checks each minute: the stop first (filled at the stop, or the open if
+the minute gapped through it), then the target, then the time limit. A
+chandelier trail moves only at 15-minute closes and never loosens. Net return
+= side x (exit - entry) / entry - 2 x fee - entry slippage - exit slippage
+(stop slippage on stop fills).
+
+**Exit models.** S1 structural (stop past the zone, next opposing level or 2R);
+S2 ATR chandelier; S3 triple barrier (stop past the sweep, 1.5 x EWMA sigma
+over 6 h, 6 h); S4 fixed ATR (1 ATR target, 2 h); S5 Carr-Lopez de Prado: OLS
+fit of x' = a + phi x + e to log(close 5m) - log(EMA50 1h) on the warm-up,
+20,000 seeded paths of 288 steps, a 20 x 20 grid of profit-take and stop in
+sigma units, scored by Sharpe net of the round trip.
+
+**Controls.** Each rule's exits replayed from random 5-minute closes
+(`random_control`, seeded), and a gross event study of every signal at 15 min
+to 24 h (`event_study`).
+
+**Swing round (research 232).** `strategies/studies/crypto_sr_swing.py`: the
+same parts on daily and 4h levels (90- and 30-day expiry) with 1h entries; W3
+reads 4h closes. W5's levels are volume-at-price: at each daily close, 30 days
+of 1h volume spread evenly from each bar's low to high in bins of 0.1
+ATR(daily); the three highest local peaks (`volume_nodes`). Trailing stops move
+at 4h closes (`Market.of(minutes, trail_bars)`). Costs can carry funding per
+day held (`Costs.funding_per_day`); `DELTA_TAKER` is the primary set. Discovery
+runs from 2021-10-01 to the check year; the check year is the last 365 days.
+
+**Level lab (research 233).** `strategies/studies/crypto_sr_quality.py`: seven
+causal level methods (`METHODS`) on closes sampled every 1, 5, 15, 60 minutes
+(`sample`), a zone of +/- the previous day's mean absolute change per bar.
+`walk_level` reads a level's path as above/inside/below runs: a visit that
+leaves on the side it came from is a bounce, otherwise a break that ends the
+level; a jump across the zone is a break. `score` reads each level over 64,
+then 512 bars, then its whole life, stopping at the first span it breaks in.
+The null is the same minutes with 1-minute returns (and volume) shuffled
+within each UTC day (`shuffled`, seeded). `crypto_sr_features.py` turns live
+levels into features at each 1h close (`LevelSweep`) for a monthly
+walk-forward ridge forecast of the next 4 hours.
+
+**Reversion and fair value gaps (research 234).** `strategies/studies/crypto_reversion.py`:
+rules see `Tick`s (a 5m, 15m or 1h close and its bar index) and read
+precomputed arrays (`Frames`). A fair value gap (`gaps`) is a 3-bar hole after
+a displacement bar of 1.5 ATR or more; `GapWatch` keeps live gaps current at
+every close through `run_rule`'s pre hook, so gaps that form during an open
+trade are not lost. `run` does the check year for every card, then
+2021-2025 only for cards net positive there.
+
+**Minute-level scalping (research 235).** `strategies/studies/crypto_scalp.py`:
+each card finds its candidate 1-minute closes with numpy (`*_candidates`), and
+a rule turns each into a plan. sigma1 and vol60 exclude the signal bar. C4 is
+a resting limit order (`maker_fill`): live 3 minutes, filled only when a later
+minute trades strictly through it, and in the fill minute only the stop can
+trigger. The random control samples every minute in the window
+(`MinuteTicks`, built on demand). If no card passes, `run` re-runs every
+entry with 1 h and 4 h holds (`held`: stop 1.5 x the 1h ATR, no target).
+`swing.passes` takes the card's primary cost.

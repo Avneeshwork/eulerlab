@@ -1,0 +1,52 @@
+id: H-0357
+title: 'S5 multi-timeframe pullback: buy a 15m support in a 1h uptrend (sell resistance in a downtrend),
+  exits from Carr and Lopez de Prado''s optimal trading rule'
+status: rejected
+family: crypto_intraday_sr
+source_kind: paper
+parent: ''
+claim: In a 1h trend, a 5-minute rejection at a 15m level in the trend direction pays, with profit-take
+  and stop chosen by simulation on a fitted mean-reverting process, not by backtest.
+rationale: Shen, Urquhart and Wang (2022) find intraday time-series momentum in Bitcoin; a pullback to
+  structure in the trend is the practitioner form. Carr and Lopez de Prado (2014) choose profit-take and
+  stop by simulating a fitted Ornstein-Uhlenbeck process.
+source:
+  research: '231'
+  paper: Shen, D., Urquhart, A. & Wang, P. (2022) Bitcoin intraday time series momentum, Financial Review
+    57(2); Carr, P. & Lopez de Prado, M. (2014) Determining Optimal Trading Rules Without Backtesting,
+    arXiv:1408.1159
+  claim: 'operator request 2026-12-17: intraday crypto S/R on 1h, 15m, 5m'
+  replicates: false
+  written_by: Claude, research 231
+  day: '2026-12-17'
+configurations:
+- shape: crypto_sr_study
+  rules:
+  - 'Bias: last 1h close above EMA(50, 1h) and EMA rising over 6 hours (mirror for shorts).'
+  - 'Entry: a 5-minute bar comes within 0.2 ATR(1h) of a 15m level (two or more touches) on the trend''s
+    near side and closes back in the trend direction.'
+  - 'Exit: profit-take and stop in sigma units of a discrete OU fitted to log(close 5m) - log(EMA50 1h)
+    on the warm-up only, chosen on a grid by 20,000 simulated paths each (net of costs), vertical barrier
+    24 h. Fixed for the year.'
+  universe: BTCUSDT spot only (operator, 2026-12-17)
+  costs: 'Binance spot regular user: 0.10% fee a side (taker) plus 1 bp slippage a side, 2 bps on stop
+    fills; also run gross, at 2x costs and at USDT-M futures taker 0.05% (research 231, A-186)'
+  window: BTCUSDT 1-minute bars; signals 2025-12-15 to 2026-12-14 UTC; 2025-11-01 to 2025-12-14 warms
+    up levels, ATR and the S5 calibration
+  common: One position at a time; enter at the next 1-minute open after the 5-minute signal close; exits
+    checked minute by minute, the stop first when one minute touches both; skip a trade whose stop is
+    under 0.25% away or whose fixed target is under 0.40% away (twice the round-trip cost).
+red_flags:
+- Carr and Lopez de Prado warn that the optimum is ill-defined when the process is close to a random walk,
+  which BTC likely is.
+- Six weeks of warm-up is little to fit an OU on.
+- Pre-registered before the first run; parameters fixed. Results are a screen, not a gate entry; the gate
+  has not been run.
+- 'One year of one coin: about one market regime. 2026 is the agent fund''s forward-test year (constitution);
+  the operator asked for this window explicitly.'
+- Indian tax on crypto (30% on gains, 1% TDS, A-006) is not in the costs.
+holdout:
+  starts: '2099-01-01'
+  status: 'no holdout: the operator asked for the last year'
+result: 'Screened 2026-12-17 (research 231): FAIL. 1,059 trades, gross +2.7 bps, spot net -19.6 bps a trade (t
+  -5.6); the fitted O-U optimal rule had a negative best Sharpe on both sides (phi 0.9963 per 5 min).'

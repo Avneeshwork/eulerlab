@@ -1,0 +1,61 @@
+id: H-0359
+title: W2 swing breakout and 1h retest of a daily level in the daily trend, ATR chandelier trail
+status: rejected
+family: crypto_swing_sr
+source_kind: paper
+parent: ''
+claim: A daily close through a daily level touched 2+ times, in the direction of the daily trend, followed
+  by a 1h retest that holds, starts a multi-day move the chandelier trail captures.
+rationale: Brock, Lakonishok and LeBaron (1992) find trading-range breaks predict returns on daily data;
+  daily-frequency trend rules are the one technical family with repeated crypto evidence (Hudson and Urquhart
+  2021). Osler (2005) explains acceleration through levels by stop-loss clusters.
+source:
+  research: '232'
+  paper: Brock, Lakonishok & LeBaron (1992) J. Finance 47(5); Hudson, R. & Urquhart, A. (2021) Technical
+    trading and cryptocurrencies, Annals of Operations Research 297
+  claim: 'operator choice 2026-12-17: second round on 4h/daily levels with 1h entries'
+  replicates: false
+  written_by: Claude, research 232
+  day: '2026-12-17'
+configurations:
+- shape: crypto_sr_swing
+  rules:
+  - 'Trigger: a daily close (00:00 UTC) beyond the level by 0.25 ATR(daily), the previous daily close
+    on the other side, and the daily close on the trend side of EMA(50, daily). Armed 5 days.'
+  - 'Entry: a 1h bar comes back within 0.25 ATR(daily) of the level and closes beyond it in the breakout
+    direction.'
+  - 'Exit: stop at the level minus (plus) 0.75 ATR(daily), then a chandelier trail: best price since entry
+    minus 3 ATR(4h), moved only at 4h closes, never loosened. Time stop 30 days. No fixed target.'
+  universe: BTCUSDT spot only
+  costs: 'Primary (operator, 2026-12-17): Delta Exchange India BTC futures, taker 0.05% a side plus 18%
+    GST = 0.059%, plus 1 bp slippage (2 bps on stops), plus funding charged at 0.01% per 8 hours held
+    whatever the side (A-187), about 14 bps a round trip before funding. Also reported: gross, Delta maker
+    0.0236% a side, Binance spot 0.10% and Delta at 2x. No 1% TDS on Delta futures.'
+  window: 'BTCUSDT 1-minute bars. Discovery: signals 2021-01-01 to 2025-12-14 UTC (warm-up from 2020-09-01).
+    Check: signals 2025-12-15 to 2026-12-14, run once with nothing changed, for every card whatever its
+    discovery result.'
+  common: 'One position at a time. Signals at 1h closes; fill at the next 1-minute open; exits walked
+    minute by minute, stop first when one minute touches both. Levels: swing pivots with 3 bars each side
+    on 4h and daily bars, known only 3 bars later; a pivot within 0.5 ATR(14) of the same timeframe joins
+    a level; levels need 2+ touches and expire 90 days (daily) or 30 days (4h) after the last touch. Skip
+    a trade whose stop is under 1.0% away or whose fixed target is under 1.0% away (about 5x the spot
+    round trip). Long and short.'
+  pass: 'Passes discovery only if, at Delta taker costs with funding: mean net per trade > 0; net positive
+    in each half of the discovery window; net positive at 2x costs; positive in at least 3 of the 5 calendar
+    years 2021-2025; and gross mean above the random-entry control''s.'
+red_flags:
+- Hudson and Urquhart test many rules over 2010s data; their best rules may be a selected subset.
+- The chandelier multiple is a practitioner convention.
+- Pre-registered before the first run; parameters fixed; one discovery pass, one check pass.
+- 'Round 2 after round 1 failed (research 231): ten BTC S/R cards in total. The pass bar does not correct
+  for that.'
+- The check year was already read in round 1 (different rules, same prices).
+- Indian crypto tax (A-006) is not in the costs.
+- 'Amended before the first run, 2026-12-17: the crypto store''s BTC minutes start 2021-08-01, not 2020-09,
+  so discovery signals start 2021-10-01 (two months of warm-up), and ''3 of 5 years'' counts 2021 as its
+  last quarter only.'
+holdout:
+  starts: '2025-12-15'
+  status: read in round 1 (research 231); used here as the check year
+result: 'Screened 2026-12-17 (research 232): FAIL discovery. 94 trades, gross -1.4 bps, Delta taker net
+  -25.1 bps (t -0.5). Check year: -15.4 bps on 16 trades.'

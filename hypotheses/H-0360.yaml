@@ -1,0 +1,62 @@
+id: H-0360
+title: 'W3 swing failed breakdown: a 4h close back inside after piercing a daily level, triple-barrier
+  exit'
+status: rejected
+family: crypto_swing_sr
+source_kind: paper
+parent: ''
+claim: When a 4h bar pierces a daily level touched 2+ times and closes back inside, the stops it triggered
+  are spent and price reverts for days.
+rationale: Osler (2003) finds stop-loss orders cluster just beyond levels; a sweep that triggers them
+  and fails leaves no fuel. Round 1's 5m version had no edge at hours; this tests whether it shows at
+  days.
+source:
+  research: '232'
+  paper: Osler, C. L. (2003) J. Finance 58(5); Lopez de Prado, M. (2018) Advances in Financial Machine
+    Learning, ch. 3
+  claim: 'operator choice 2026-12-17: second round on 4h/daily levels with 1h entries'
+  replicates: false
+  written_by: Claude, research 232
+  day: '2026-12-17'
+configurations:
+- shape: crypto_sr_swing
+  rules:
+  - 'Entry (checked at 4h closes, filled at the next minute): previous 4h close on the near side; this
+    4h bar''s extreme through the level by more than 0.1 ATR(daily) and less than 1.0 ATR(daily); close
+    back on the near side.'
+  - 'Exit (triple barrier): stop at the sweep extreme plus 0.1 ATR(daily); profit barrier at 1.5 x sigma_d
+    x sqrt(3), sigma_d the EWMA (span 30) standard deviation of daily log returns; vertical barrier 3
+    days.'
+  universe: BTCUSDT spot only
+  costs: 'Primary (operator, 2026-12-17): Delta Exchange India BTC futures, taker 0.05% a side plus 18%
+    GST = 0.059%, plus 1 bp slippage (2 bps on stops), plus funding charged at 0.01% per 8 hours held
+    whatever the side (A-187), about 14 bps a round trip before funding. Also reported: gross, Delta maker
+    0.0236% a side, Binance spot 0.10% and Delta at 2x. No 1% TDS on Delta futures.'
+  window: 'BTCUSDT 1-minute bars. Discovery: signals 2021-01-01 to 2025-12-14 UTC (warm-up from 2020-09-01).
+    Check: signals 2025-12-15 to 2026-12-14, run once with nothing changed, for every card whatever its
+    discovery result.'
+  common: 'One position at a time. Signals at 1h closes; fill at the next 1-minute open; exits walked
+    minute by minute, stop first when one minute touches both. Levels: swing pivots with 3 bars each side
+    on 4h and daily bars, known only 3 bars later; a pivot within 0.5 ATR(14) of the same timeframe joins
+    a level; levels need 2+ touches and expire 90 days (daily) or 30 days (4h) after the last touch. Skip
+    a trade whose stop is under 1.0% away or whose fixed target is under 1.0% away (about 5x the spot
+    round trip). Long and short.'
+  pass: 'Passes discovery only if, at Delta taker costs with funding: mean net per trade > 0; net positive
+    in each half of the discovery window; net positive at 2x costs; positive in at least 3 of the 5 calendar
+    years 2021-2025; and gross mean above the random-entry control''s.'
+red_flags:
+- Signals fire on 4h closes, not 1h, because the pattern is defined on the 4h bar.
+- The 5m version of this card (H-0355) failed.
+- Pre-registered before the first run; parameters fixed; one discovery pass, one check pass.
+- 'Round 2 after round 1 failed (research 231): ten BTC S/R cards in total. The pass bar does not correct
+  for that.'
+- The check year was already read in round 1 (different rules, same prices).
+- Indian crypto tax (A-006) is not in the costs.
+- 'Amended before the first run, 2026-12-17: the crypto store''s BTC minutes start 2021-08-01, not 2020-09,
+  so discovery signals start 2021-10-01 (two months of warm-up), and ''3 of 5 years'' counts 2021 as its
+  last quarter only.'
+holdout:
+  starts: '2025-12-15'
+  status: read in round 1 (research 231); used here as the check year
+result: 'Screened 2026-12-17 (research 232): FAIL discovery. 175 trades, gross -16.9 bps, Delta taker
+  net -35.4 bps (t -1.5). Check year +28.7 bps on 29 trades (t 0.65): not evidence.'

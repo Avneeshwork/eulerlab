@@ -1,0 +1,50 @@
+id: H-0353
+title: 'S1 zone bounce: fade a test of a 1h support/resistance zone with two or more touches'
+status: rejected
+family: crypto_intraday_sr
+source_kind: paper
+parent: ''
+claim: A 5-minute rejection at a 1h zone touched two or more times reverses often enough to pay a structural
+  target.
+rationale: Chung and Bellotti (2021) find intraday S/R levels reverse trends at a significant rate and
+  that more prior bounces raise the bounce odds; Garzarelli et al. (2014) find prices bounce on S/R more
+  than they cross.
+source:
+  research: '231'
+  paper: Chung, K. & Bellotti, A. (2021) Evidence and Behaviour of Support and Resistance Levels in Financial
+    Time Series, arXiv:2101.07410
+  claim: 'operator request 2026-12-17: intraday crypto S/R on 1h, 15m, 5m'
+  replicates: false
+  written_by: Claude, research 231
+  day: '2026-12-17'
+configurations:
+- shape: crypto_sr_study
+  rules:
+  - 'Entry: the last 12 five-minute closes were on the far side of the zone by 0.25 ATR(1h); this bar''s
+    extreme comes within 0.25 ATR(1h) of the level and no more than 0.5 ATR(1h) through it; the bar closes
+    back 0.1 ATR(1h) on the near side and in the bounce direction.'
+  - 'Stop: level minus (plus, for shorts) 0.5 ATR(1h). Target: the nearest opposing 1h level at least
+    1.5R away, else 2R. Time stop 24 h.'
+  universe: BTCUSDT spot only (operator, 2026-12-17)
+  costs: 'Binance spot regular user: 0.10% fee a side (taker) plus 1 bp slippage a side, 2 bps on stop
+    fills; also run gross, at 2x costs and at USDT-M futures taker 0.05% (research 231, A-186)'
+  window: BTCUSDT 1-minute bars; signals 2025-12-15 to 2026-12-14 UTC; 2025-11-01 to 2025-12-14 warms
+    up levels, ATR and the S5 calibration
+  common: One position at a time; enter at the next 1-minute open after the 5-minute signal close; exits
+    checked minute by minute, the stop first when one minute touches both; skip a trade whose stop is
+    under 0.25% away or whose fixed target is under 0.40% away (twice the round-trip cost).
+red_flags:
+- The papers test bounces on equities and FX, not crypto, and do not net costs.
+- Zone width and the 0.25 ATR tolerance are ours, not the papers'.
+- A target at the next level assumes that level holds as resistance; it is the same assumption the entry
+  makes.
+- Pre-registered before the first run; parameters fixed. Results are a screen, not a gate entry; the gate
+  has not been run.
+- 'One year of one coin: about one market regime. 2026 is the agent fund''s forward-test year (constitution);
+  the operator asked for this window explicitly.'
+- Indian tax on crypto (30% on gains, 1% TDS, A-006) is not in the costs.
+holdout:
+  starts: '2099-01-01'
+  status: 'no holdout: the operator asked for the last year'
+result: 'Screened 2026-12-17 (research 231): FAIL. 612 trades, gross -3.8 bps, spot net -26.4 bps a trade (t -6.9),
+  -81% over the year; random entries with the same exits made +8.7 bps gross.'

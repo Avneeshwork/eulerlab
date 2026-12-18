@@ -1,0 +1,48 @@
+id: H-0366
+title: 'R3 liquidation flush: fade a 5-minute move of 1.5%+ on 5x volume'
+status: rejected
+family: crypto_reversion
+source_kind: paper
+parent: ''
+claim: A 5-minute bar that moves 1.5% or more on at least 5 times the mean volume of the last 24 hours
+  is a forced flush that partly reverts.
+rationale: De Nicola (2021) attributes Bitcoin's intraday reversals partly to cascading liquidations;
+  Osler (2005) finds stop-loss cascades are followed by partial reversal.
+source:
+  research: '234'
+  paper: De Nicola, G. (2021) Ledger 6; Osler, C. L. (2005) J. Int. Money and Finance 24(2)
+  claim: 'operator 2026-12-17: ''work on some reversion strategy or fair value gap strategy''; plan approved
+    with ''go'''
+  replicates: false
+  written_by: Claude, research 234
+  day: '2026-12-17'
+configurations:
+- shape: crypto_reversion
+  rules:
+  - 'Entry at a 5m close: |close/open - 1| >= 1.5% and volume >= 5 x mean of the last 288 5m bars; side
+    against the bar.'
+  - 'Target: 50% retrace of the bar''s open-to-close move. Stop: 1.0 x the move beyond the close. Time
+    exit 6 h.'
+  universe: BTCUSDT only
+  costs: Delta Exchange India futures taker 0.059% a side (0.05% + 18% GST), 1 bp slippage (2 on stops),
+    funding 0.01% per 8 h held (A-187); also gross, Delta maker and Delta taker x2. 1x, one position at
+    a time.
+  window: 'Operator, 2026-12-17: ''first test last 1 year for all, only for positive ones test long''.
+    Step 1: every card on the check year 2025-12-15 to 2026-12-14 (already read in research 231-233).
+    Step 2, only for cards net positive at Delta taker in step 1: discovery 2021-10-01 to 2025-12-14,
+    passing if net positive at Delta taker, positive in both halves, positive at 2x costs, positive in
+    3 of the 5 years 2021-2025, and gross above the random-entry control.'
+  common: Signals at bar closes, filled at the next 1-minute open; exits walked minute by minute, stop
+    first; a trade with stop or fixed target nearer than 0.25% skipped.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- The check year runs first, as the operator asked, and was already read in research 231-233; a card chosen
+  for step 2 by its check-year result is selected on that year.
+- Twelfth to seventeenth BTC cards in one day; no pass bar here corrects for that search.
+- Indian crypto tax (A-006) is not in the costs.
+holdout:
+  starts: '2025-12-15'
+  status: read in research 231-233; run first here, as the operator asked
+result: 'Screened 2026-12-17 (research 234): FAIL. Check year: 27 trades, Delta taker +6.3 bps (t 0.2).
+  Discovery 2021-10 to 2025-12: 196 trades, gross +12.3 bps (random -2.9), Delta taker -1.9 bps; fails
+  net positive, both halves and 2x costs.'

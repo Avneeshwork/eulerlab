@@ -1,0 +1,50 @@
+id: H-0355
+title: 'S3 liquidity sweep: fade a 5-minute wick through a 1h or 15m level that closes back inside'
+status: rejected
+family: crypto_intraday_sr
+source_kind: paper
+parent: ''
+claim: When a 5-minute bar pierces a level where stops sit and closes back on the original side, price
+  reverts often enough to pay a triple-barrier target.
+rationale: Osler (2003) finds stop-loss orders cluster just beyond round numbers and S/R; a sweep that
+  triggers them and then fails leaves the price to revert. De Nicola (2021) finds negative 1-4 h return
+  autocorrelation in Bitcoin.
+source:
+  research: '231'
+  paper: 'Osler, C. L. (2003) Currency Orders and Exchange Rate Dynamics: An Explanation for the Predictive
+    Success of Technical Analysis, Journal of Finance 58(5); De Nicola, G. (2021) On the Intraday Behavior
+    of Bitcoin, Ledger 6'
+  claim: 'operator request 2026-12-17: intraday crypto S/R on 1h, 15m, 5m'
+  replicates: false
+  written_by: Claude, research 231
+  day: '2026-12-17'
+configurations:
+- shape: crypto_sr_study
+  rules:
+  - 'Entry: previous 5-minute close on the near side; this bar''s extreme goes through the level by more
+    than 0.1 ATR(1h) but less than 1.0 ATR(1h), and the close is back on the near side. Levels from 1h
+    and 15m with two or more touches.'
+  - 'Exit (triple barrier, Lopez de Prado 2018 ch. 3): stop at the sweep extreme plus 0.1 ATR(1h); profit
+    barrier at 1.5 sigma, sigma the EWMA (span 288) standard deviation of 5-minute log returns times sqrt(72);
+    vertical barrier 6 h.'
+  universe: BTCUSDT spot only (operator, 2026-12-17)
+  costs: 'Binance spot regular user: 0.10% fee a side (taker) plus 1 bp slippage a side, 2 bps on stop
+    fills; also run gross, at 2x costs and at USDT-M futures taker 0.05% (research 231, A-186)'
+  window: BTCUSDT 1-minute bars; signals 2025-12-15 to 2026-12-14 UTC; 2025-11-01 to 2025-12-14 warms
+    up levels, ATR and the S5 calibration
+  common: One position at a time; enter at the next 1-minute open after the 5-minute signal close; exits
+    checked minute by minute, the stop first when one minute touches both; skip a trade whose stop is
+    under 0.25% away or whose fixed target is under 0.40% away (twice the round-trip cost).
+red_flags:
+- Osler's order data are FX at one bank in the 1990s.
+- The sweep depth bounds (0.1 to 1.0 ATR) are ours.
+- Pre-registered before the first run; parameters fixed. Results are a screen, not a gate entry; the gate
+  has not been run.
+- 'One year of one coin: about one market regime. 2026 is the agent fund''s forward-test year (constitution);
+  the operator asked for this window explicitly.'
+- Indian tax on crypto (30% on gains, 1% TDS, A-006) is not in the costs.
+holdout:
+  starts: '2099-01-01'
+  status: 'no holdout: the operator asked for the last year'
+result: 'Screened 2026-12-17 (research 231): FAIL. 1,176 trades, gross +0.7 bps, spot net -22.0 bps a trade (t
+  -9.2), -93% over the year.'

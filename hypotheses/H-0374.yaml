@@ -1,0 +1,48 @@
+id: H-0374
+title: 'C5 hour-open momentum: follow a 2.5-sigma first five minutes of a UTC hour for the rest of the hour'
+status: rejected
+family: crypto_scalp
+source_kind: paper
+parent: ''
+claim: A large move in the first five minutes of a UTC hour continues for the rest of the hour.
+rationale: Kim and Hansen (2026) find the hour mark the strongest of the quarter-hour marks; this card uses a 5-minute
+  window so the move is large enough to clear costs.
+source:
+  research: '235'
+  paper: Kim & Hansen (2026) arXiv:2607.09426
+  claim: 'operator 2026-12-17: ''research on some scalping strategy of minute level''; plan approved with ''go if
+    nothing work we will test 1,4hr trades'''
+  replicates: false
+  written_by: Claude, research 235
+  day: '2026-12-17'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - 'Entry at hh:05 UTC: log(c[hh:04 bar] / o[hh:00 bar]) beyond 2.5 x sigma1 x sqrt(5); side with the move.'
+  - 'Stop: the other end of the five-minute range. No target. Time exit at hh:60 (55 min).'
+  universe: BTCUSDT only
+  costs: Delta Exchange India futures taker 0.059% a side (0.05% + 18% GST), 1 bp slippage (2 on stops), funding
+    0.01% per 8 h held (A-187); also gross, Delta maker and Delta taker x2. 1x, one position at a time.
+  window: 'Step 1: every card on the check year 2025-12-15 to 2026-12-14 (already read in research 231-234). Step
+    2, only for cards net positive at their primary cost in step 1: discovery 2021-10-01 to 2025-12-14, passing
+    if net positive, positive in both halves, positive at 2x costs, positive in 3 of the 5 years 2021-2025, and
+    gross above the random-entry control. Step 3, operator 2026-12-17 (''if nothing work we will test 1,4hr trades''):
+    if no card passes step 2, every card''s entry is re-run with a 1 h hold and a 4 h hold (stop 1.5 x the 1h ATR(14),
+    no target), through the same steps 1 and 2.'
+  common: Signals at 1-minute bar closes, filled at the next 1-minute open (taker cards); exits walked minute by
+    minute, stop first; a trade with its stop nearer than 0.10% or its target nearer than 0.15% skipped. sigma1
+    = std of the last 1440 1m log returns; vol60 = mean volume of the last 60 1m bars; both exclude the signal bar.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- Median BTC 1-minute move is 2.5 bps against a 14 bp taker round trip (research 235); the card needs rare large
+  moves.
+- The check year runs first, as the operator asked, and was already read in research 231-234.
+- Eighteenth to twenty-second BTC cards in one day; no pass bar here corrects for that search.
+- 'OHLCV only: no order book or trade-sign data, so the papers'' signals are approximated, not replicated.'
+- Indian crypto tax (A-006) is not in the costs.
+holdout:
+  starts: '2025-12-15'
+  status: read in research 231-234; run first here, as the operator asked
+result: 'Screened 2026-12-17 (research 235): FAIL. Check year: 322 trades, gross +8.2 bps (random +0.8), Delta maker
+  +2.8, Delta taker -6.0 bps (t -1.7). Forward drift +7.7 bps at 1h (t 1.9), +15.6 at 4h (t 2.4). 1h hold -9.3,
+  4h hold -10.1. Not run on 2021-2025.'

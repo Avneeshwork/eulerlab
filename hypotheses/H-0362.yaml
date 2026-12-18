@@ -1,0 +1,62 @@
+id: H-0362
+title: 'W5 volume-profile levels: fade a 1h test of a 30-day high-volume node, symmetric triple barrier'
+status: rejected
+family: crypto_swing_sr
+source_kind: paper
+parent: ''
+claim: Prices where most of the last 30 days' volume traded act as support/resistance; a 1h rejection
+  there reverts for days.
+rationale: 'A different detection method from pivots: volume at price. Practitioner literature calls high-volume
+  nodes S/R; we found no peer-reviewed test, so this card checks it. Harris''s negotiation hypothesis
+  and Urquhart (2017) tie price clustering to volume.'
+source:
+  research: '232'
+  paper: 'Urquhart, A. (2017) Price clustering in Bitcoin, Economics Letters 159; volume profile: practitioner
+    (no paper found)'
+  claim: 'operator choice 2026-12-17: second round on 4h/daily levels with 1h entries'
+  replicates: false
+  written_by: Claude, research 232
+  day: '2026-12-17'
+configurations:
+- shape: crypto_sr_swing
+  rules:
+  - 'Levels: at each daily close, a histogram of the last 30 days of 1h volume by price (bins of 0.1 ATR(daily),
+    each bar''s volume spread evenly from low to high); the three highest local peaks are that day''s
+    nodes, used the next day.'
+  - 'Entry: same pattern as W1 (24 1h closes on the far side by 0.25 ATR(4h), touch within 0.25 ATR(4h),
+    close back 0.1 ATR(4h) in the bounce direction) at a node.'
+  - 'Exit (symmetric triple barrier): profit and stop barriers both at 1.0 x sigma_d x sqrt(3); vertical
+    barrier 3 days.'
+  universe: BTCUSDT spot only
+  costs: 'Primary (operator, 2026-12-17): Delta Exchange India BTC futures, taker 0.05% a side plus 18%
+    GST = 0.059%, plus 1 bp slippage (2 bps on stops), plus funding charged at 0.01% per 8 hours held
+    whatever the side (A-187), about 14 bps a round trip before funding. Also reported: gross, Delta maker
+    0.0236% a side, Binance spot 0.10% and Delta at 2x. No 1% TDS on Delta futures.'
+  window: 'BTCUSDT 1-minute bars. Discovery: signals 2021-01-01 to 2025-12-14 UTC (warm-up from 2020-09-01).
+    Check: signals 2025-12-15 to 2026-12-14, run once with nothing changed, for every card whatever its
+    discovery result.'
+  common: 'One position at a time. Signals at 1h closes; fill at the next 1-minute open; exits walked
+    minute by minute, stop first when one minute touches both. Levels: swing pivots with 3 bars each side
+    on 4h and daily bars, known only 3 bars later; a pivot within 0.5 ATR(14) of the same timeframe joins
+    a level; levels need 2+ touches and expire 90 days (daily) or 30 days (4h) after the last touch. Skip
+    a trade whose stop is under 1.0% away or whose fixed target is under 1.0% away (about 5x the spot
+    round trip). Long and short.'
+  pass: 'Passes discovery only if, at Delta taker costs with funding: mean net per trade > 0; net positive
+    in each half of the discovery window; net positive at 2x costs; positive in at least 3 of the 5 calendar
+    years 2021-2025; and gross mean above the random-entry control''s.'
+red_flags:
+- No academic test of volume-profile levels was found; the card is a practitioner idea.
+- Bin width and the 30-day window are ours.
+- Pre-registered before the first run; parameters fixed; one discovery pass, one check pass.
+- 'Round 2 after round 1 failed (research 231): ten BTC S/R cards in total. The pass bar does not correct
+  for that.'
+- The check year was already read in round 1 (different rules, same prices).
+- Indian crypto tax (A-006) is not in the costs.
+- 'Amended before the first run, 2026-12-17: the crypto store''s BTC minutes start 2021-08-01, not 2020-09,
+  so discovery signals start 2021-10-01 (two months of warm-up), and ''3 of 5 years'' counts 2021 as its
+  last quarter only.'
+holdout:
+  starts: '2025-12-15'
+  status: read in round 1 (research 231); used here as the check year
+result: 'Screened 2026-12-17 (research 232): FAIL discovery. 129 trades, gross -11.2 bps, Delta taker
+  net -32.0 bps (t -1.0). Check year +50.4 bps on 30 trades (t 0.99), nearly all in its first half.'

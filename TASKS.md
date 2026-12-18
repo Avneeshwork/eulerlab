@@ -3,6 +3,27 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## BTC support and resistance, reversion and fair value gaps (2026-12-17, ADR-230, research 231 to 234)
+
+Operator, 2026-12-17: intraday crypto rules on minute bars from support and resistance on 1h, 15m and 5m, TP/SL models from papers, backtest the last year, five strategies; then "let's first do for btc only".
+Operator, 2026-12-17, round 2: "Swing: 4h/daily levels, 1h entries" and "keep delta exchange india trading cost in mind"; round 3: "research on how to make good support and resistance and then backtest", plan approved with "go"; round 4: "reversion strategy or fair value gap strategy", "go first test last 1 year for all only for positive ones test long". `make crypto-reversion CSV="..."`.
+Verify: `uv run pytest -q tests/test_crypto_sr.py`; `make crypto-sr CSV=data/cache/claude-transfer/crypto_1m/BTCUSDT.csv.gz` (or no CSV, from the crypto store); `make crypto-sr-swing CSV="data/cache/claude-transfer/crypto_1m/BTCUSDT_2020-09_2025-10.csv.gz data/cache/claude-transfer/crypto_1m/BTCUSDT.csv.gz"`; `make crypto-sr-quality CSV="..."` and `make crypto-sr-features CSV="..."` with the same files.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4756 | Five pre-registered BTC rules (H-0353 to H-0357), level book, minute-walk exits with fees and slippage, random-entry control, event study | DONE 2026-12-17. All five FAIL: gross -3.8 to +2.7 bps a trade against a 22 bp spot round trip (research 231) |
+| T-4757 | The same five rules on ETH, SOL, BNB and XRP (exported 2026-12-17, not run) | TODO. Operator chose BTC first |
+| T-4758 | Second round, as new pre-registered cards: 4h/daily levels with 1h entries and multi-day holds, on 2021-2025 of the archive first | DONE 2026-12-17 (operator chose it). H-0358 to H-0362 all FAIL discovery at Delta Exchange India costs (research 232) |
+| T-4760 | Land Delta Exchange India's BTC funding history and replace the flat 0.01% per 8 h (A-187) | TODO |
+| T-4762 | Level lab: seven S/R methods x four scales scored against shuffled prices; S/R features in a walk-forward 4h model (H-0363) | DONE 2026-12-17. Memory is real at 1-15 min (+4 to +8 points of bounce odds) but bounce and break moves stay under 14 bps; H-0363 FAIL (research 233) |
+| T-4763 | Order-book depth or liquidation data to see the orders behind levels; the 1-minute memory as a maker-only signal | TODO. Needs data the store lacks |
+| T-4764 | Six reversion and fair value gap cards, check year first, 2021-2025 only for positives (H-0364 to H-0369) | DONE 2026-12-17. All fail; R3 (fade a liquidation flush) the only entry beating random in both periods, -1.9 bps net on 2021-2025 (research 234) |
+| T-4765 | R3's entry with a longer hold as a new card, tested on ETH/SOL/BNB/XRP or forward paper, not BTC history | TODO. Operator decision |
+| T-4766 | Five minute-level scalping cards (H-0370 to H-0374), check year first, with 1 h and 4 h holds as the fallback | DONE 2026-12-17. All fail in the check year at every hold; maker fills adversely selected; C5 hour-open drift +15.6 bps at 4 h (research 235) |
+| T-4767 | C5's hour-open entry as a new card on ETH/SOL/BNB/XRP or forward paper, not BTC history | TODO. Operator decision |
+| T-4761 | W4's gross drift equals its random-entry control: test daily time-series momentum on BTC directly, without levels, on the full archive and other coins, as a new card | TODO. Operator decision |
+| T-4759 | Futures liquidations, open interest and funding around levels: land them (Binance public data), then test whether stop cascades show there | TODO |
+
 ## Next-day big movers (2026-12-17, ADR-229, research 236)
 
 Operator, 2026-12-17: "what can be earlier signal ... which all stock potentially move tomorrow ... build some model"; "we will take trade on day before"; "focus only on stock trading and identify feature help us to predict large move next day"; "use current data for now".

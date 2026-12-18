@@ -1,0 +1,53 @@
+id: H-0373
+title: 'C4 maker micro-reversion: a resting limit order at a 3-sigma 1m stretch from the 20-minute mean'
+status: rejected
+family: crypto_scalp
+source_kind: paper
+parent: ''
+claim: A 1-minute close 3 standard deviations below (above) its 20-minute mean, bought (sold) with a resting limit
+  order that fills only when price trades through it, reverts to the mean by more than maker-in, taker-out costs.
+rationale: Albers, Cucuringu, Howison and Shestopaloff (2025, arXiv:2502.18625) find on live Binance BTC perpetuals
+  that maker fills are adversely selected and most maker rules lose; the ones that worked traded against short-term
+  imbalance. This card is the closest OHLCV version.
+source:
+  research: '235'
+  paper: Albers et al. (2025) The Market Maker's Dilemma, arXiv:2502.18625
+  claim: 'operator 2026-12-17: ''research on some scalping strategy of minute level''; plan approved with ''go if
+    nothing work we will test 1,4hr trades'''
+  replicates: false
+  written_by: Claude, research 235
+  day: '2026-12-17'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - 'Signal at a 1m close: z = (c - SMA20)/SD20 of 1m closes <= -3 (long) or >= 3 (short), and |c/SMA20 - 1| >=
+    0.15%.'
+  - Limit order at the signal close, live 3 minutes; filled only if a later minute trades strictly through it (low
+    < limit for a buy). In the fill minute only the stop can trigger.
+  - 'Target: SMA20 at the signal. Stop: 2 x (SMA20 - limit) beyond the limit. Time exit 15 min after the fill.'
+  universe: BTCUSDT only
+  costs: 'Primary: Delta maker in, taker out, 0.0413% a side average (0.0236% maker + 0.059% taker, A-187), 0.5
+    bp slippage (2 on stops), funding as A-187; also gross, all-maker and all-taker. 1x, one position at a time.'
+  window: 'Step 1: every card on the check year 2025-12-15 to 2026-12-14 (already read in research 231-234). Step
+    2, only for cards net positive at their primary cost in step 1: discovery 2021-10-01 to 2025-12-14, passing
+    if net positive, positive in both halves, positive at 2x costs, positive in 3 of the 5 years 2021-2025, and
+    gross above the random-entry control. Step 3, operator 2026-12-17 (''if nothing work we will test 1,4hr trades''):
+    if no card passes step 2, every card''s entry is re-run with a 1 h hold and a 4 h hold (stop 1.5 x the 1h ATR(14),
+    no target), through the same steps 1 and 2.'
+  common: Signals at 1-minute bar closes, filled at the next 1-minute open (taker cards); exits walked minute by
+    minute, stop first; a trade with its stop nearer than 0.10% or its target nearer than 0.15% skipped. sigma1
+    = std of the last 1440 1m log returns; vol60 = mean volume of the last 60 1m bars; both exclude the signal bar.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- Median BTC 1-minute move is 2.5 bps against a 14 bp taker round trip (research 235); the card needs rare large
+  moves.
+- The check year runs first, as the operator asked, and was already read in research 231-234.
+- Eighteenth to twenty-second BTC cards in one day; no pass bar here corrects for that search.
+- 'OHLCV only: no order book or trade-sign data, so the papers'' signals are approximated, not replicated.'
+- Indian crypto tax (A-006) is not in the costs.
+holdout:
+  starts: '2025-12-15'
+  status: read in research 231-234; run first here, as the operator asked
+result: 'Screened 2026-12-17 (research 235): FAIL. Check year: 2,575 of 3,333 orders filled, gross -1.9 bps (random
+  -0.4: fills adversely selected), maker in taker out -11.3 bps (t -16.7), all maker -6.8. 1h hold -14.9, 4h hold
+  -17.8. Not run on 2021-2025.'
