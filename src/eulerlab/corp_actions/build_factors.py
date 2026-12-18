@@ -318,12 +318,21 @@ bonus and a split), so a key holds a list, never a single factor."""
 
 
 def _factor_rows(path: Path) -> Rows:
+    """Rows keyed by (instrument, event time), not by the raw ISIN string.
+
+    NSE re-issues the ISIN serial for a face-value change and sometimes lists
+    an older action under the new serial. Keyed on the raw string, HEG's
+    2026-07-22 dividend "was gone" when the feed moved it from INE545A01016 to
+    INE545A01024, and the guard refused every weekly rebuild from 2026-11-15
+    (HISTORY 2026-12-18). The instrument key is the join every reader uses."""
     out: Rows = {}
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
             if line:
                 row = json.loads(line)
-                out.setdefault((str(row["isin"]), str(row["event_time"])), []).append(row)
+                raw = str(row["isin"])
+                ident = instrument_key(raw) or raw
+                out.setdefault((ident, str(row["event_time"])), []).append(row)
     return out
 
 
