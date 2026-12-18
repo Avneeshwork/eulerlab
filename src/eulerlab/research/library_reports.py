@@ -188,12 +188,23 @@ def before(run: Any, cut: date) -> Any:
 
 
 def curve(run: Any) -> tuple[list[date], list[float]]:
+    """Equity over every session.
+
+    Day trades are rupee P&L on fixed capital, so they add. A portfolio card's
+    `BookDay` is the book's own daily return written on fixed capital (ADR-203),
+    so it compounds; adding it understated H-0251's curve (HISTORY 2026-12-18).
+    """
+    from eulerlab.validation.intraday import BookDay
+
     pnl: dict[date, float] = defaultdict(float)
     for t in run.trades:
         pnl[t.day] += t.gross - t.costs
-    value, equity = float(run.capital), []
+    capital = float(run.capital)
+    compound = bool(run.trades) and all(isinstance(t, BookDay) for t in run.trades)
+    value, equity = capital, []
     for day in run.sessions:
-        value += pnl.get(day, 0.0)
+        step = pnl.get(day, 0.0)
+        value = value * (1.0 + step / capital) if compound else value + step
         equity.append(value)
     return list(run.sessions), equity
 
