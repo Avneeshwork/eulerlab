@@ -300,6 +300,22 @@ live files and swaps only if every live row from 2015 on is still there with
 the same factors (one day may hold two actions), keeping unchanged rows byte
 for byte. A refused rebuild leaves the live files alone and says which rows.
 
+**Actions the feed misses (ADR-228).** NSE's feed has no demergers, and ETF
+unit splits and consolidations are not in it. `make adjust-audit` lists
+every one-day move beyond -40% / +67% that is left after all known factors,
+one bucket each (`unexplained`, `gap`, `feed`, `feed-near`), in
+`adjustment_audit.json`. An `unexplained` move that a published source shows
+was an action gets a row in `config/manual_price_factors.jsonl`, with the
+source in its `note`. Both the price store and the total-return store read
+that file. NSE's bhavcopy previous close is no help here: it is not adjusted
+(A-179, resolved false).
+
+**The stored corrected series.** `make adjusted-panel` writes
+`price_panel_adjusted.jsonl` beside the raw panel: each row divided by today's
+divisor `f`, which is stored, so the raw price is `price * f`. It is adjusted
+as of today, so a 2018 level reflects a 2022 bonus. Charts and checks read it;
+signals still adjust per decision date.
+
 When a company splits its stock 1-for-1, the price halves overnight. A holder
 loses nothing — they now own twice as many shares — but a naive price series
 shows a **−50% crash**.
@@ -4742,3 +4758,54 @@ book and shown beside the screen.
 
 **Where it shows.** `GET /api/stock-research`; the Screener page's "Research
 agent ideas" panel (swing and intraday tabs, forward record, backtest).
+
+### Top-down machine learning (ADR-227, research 229)
+
+`research/topdown_ml.py`, `make topdown-ml`. A research comparison, not yet the
+agent's ranking. Three books on the agent's fourteen signals, each a 20-session
+swing book screened by `combine.screen_book` (the linear book's own path), once
+at official fills and once with `fill_price.PriceModel`:
+
+| Book | Forecast |
+|---|---|
+| linear | `combine.walk_forward`, rank-IC weights, monthly |
+| ml_stock | boosted trees on the 14 z-scores; target net of the sector |
+| ml_topdown | boosted trees on the 14 z-scores, the market's state, the sector's state and a sector model's forecast; target net of the market only |
+
+**Market layer** (one value a session, known at the previous close): the
+equal-weighted return of the liquid stocks over 21, 63, 250 and 500 sessions,
+its 20- and 120-session volatility and their ratio, breadth (the share with a
+positive 126-session return), cross-sectional dispersion, FII and DII 20-session
+cash flow (2021 on), India VIX and Nifty 50 P/E at the previous close (2012 on),
+and seven India macro series as known before 09:15 (`india_macro.signals.daily`).
+
+**Sector layer** (per stock, its sector's value; sectors from `store.groups()`):
+mean 21-, 126- and 250-session return, breadth, dispersion, and the stock's
+126-session return less its sector's. A sector booster on one row per
+sector-session forecasts the sector's forward return net of the market; its
+out-of-sample forecast is an input to the stock booster.
+
+**Walk-forward.** Each January, fit on every fifth session whose target closed
+before that January (`cut = start - horizon + 1`), on the target ranked and
+z-scored per session. A column with no value yet is left out of that year's
+fit. Forecast the year. Put the forecast in return units by the slope of
+realised on earlier out-of-sample forecasts (in-sample for the first year,
+floored at zero). Settings are fixed (A-176). All three books start in the same
+year (three years after the first session), so their screens cover the same
+sessions.
+
+**Round two (research 230).** `research/pca_residuals.py`: each month, the top five
+principal components of the stocks' returns over the 250 sessions before it. Each
+session's residual is the stock's return net of its loadings times that session's
+cross-sectional factor returns. From the residuals come residual momentum (12-1
+months, per unit of residual volatility) and residual 5-day reversal. `topdown_ml`
+adds four books on the 14 signals plus those two:
+
+- `linear_pca` (`combine.walk_forward_z`)
+- `mlp` (three 32-16-8 nets, averaged)
+- `top_class` (a boosted classifier for the session's top tenth)
+- `ensemble` (the mean of the three)
+
+`restrict_to_top(store, n)` keeps the n stocks with the highest 20-session traded
+value at the previous close. Targets net of the sector use `combine.neutral_target`.
+It nets a stock with no sector against the market instead.

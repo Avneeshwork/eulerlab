@@ -16,6 +16,23 @@ Verify: `uv run pytest -q tests/test_big_movers.py`; `make big-movers` (about 30
 | T-4773 | Restore bulk/block deals, insider trades and ASM/GSM history from B2 and add them as inputs | TODO |
 | T-4774 | A measured 15:00-15:25 entry for small caps (needs minute bars beyond the F&O names; operator chose not to fetch for now) | TODO. Operator |
 | T-4775 | Operator: run `make big-movers` on the Mac once to write `big_movers.json` from the data of record | TODO. Operator |
+## Top-down ML for the stock research agent (2026-12-17, ADR-227, research 229)
+
+Operator, 2026-12-17: "need to work on stock research agent for indian market work on some ML Framework with considering top down approach method"; "use most out of data we have collected and start working"; "take reference from actual published research papers also collect 4-5 research paper atleast".
+Verify: `uv run pytest -q tests/test_topdown_ml.py`; on the Mac, `make topdown-ml`.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4746 | Market, sector and stock layers; walk-forward booster; three pre-registered 20-session swing books (linear, stock-only ML, top-down ML) screened at official and realistic fills | DONE 2026-12-17, on a cloud copy of the data. FAILED its own bar: top-down ML 0.24 realistic Sharpe vs linear 0.75 (research 229) |
+| T-4747 | Operator: run `make topdown-ml TOP=250` on the Mac (discovery window, 2004-2023). It re-runs the three screens on the full data (with the B2 bulk-deal files the cloud copy lacked) and records them in the experiment store | TODO. Operator |
+| T-4749 | The linear book at 20 sessions makes 0.75 Sharpe at realistic fills (research 229). Pre-register it as the agent's swing book (in place of 5 sessions), with 09:25 fills, and screen once | TODO |
+| T-4750 | The market layer as a position-size dial on the linear book (Daniel-Moskowitz dynamic weighting), one pre-registered screen | TODO |
+| T-4751 | Point-in-time sector map: only 991 of 2,748 research symbols have a sector (today's ISIN map) | TODO |
+| T-4752 | Research 230 (Dec 2021 to Dec 2026, top 250, all data, operator's window): top-down ML 0.58 Sharpe at realistic fills vs linear 0.35; PCA residuals, neural net, classifier and ensemble did not beat linear. Sector-target gap fixed (HISTORY 2026-12-17) | DONE 2026-12-17 |
+| T-4753 | Operator: refit the agent's books after the sector fix (`make stock-research REFIT=1`) | TODO. Operator |
+| T-4754 | Top-down ML on the top 250 as the agent's swing book: 09:25 fills, then forward paper | TODO |
+| T-4755 | A true learning-to-rank model (LambdaRank) needs LightGBM or XGBoost: free, but a new dependency; propose only if the paper record of T-4754 justifies it | TODO |
+| T-4748 | FII/DII index-futures positions (participant OI, mostly in B2) as a market feature; the cloud copy had too few files | TODO |
 
 ## The stock research agent (2026-11-28, ADR-222, research 209)
 
@@ -204,7 +221,7 @@ Operator, 2026-11-13: Rs 1 lakh test capital; backtest to the end of 2025, 2026 
 | T-4618 | Research tools two: IC of a formula by horizon, an event study with a placebo, both on discovery data and recorded (#162, #129); agents define features as checked formulas (#163); the research agenda (#164) | DONE 2026-11-14 in code, unit-tested on made-up data — `uv run pytest -q tests/test_research_bench.py tests/test_research_loop.py`, ADR-191 |
 | T-4619 | Research tools three: read-only SQL over the columnar store and a sandboxed Python tool with CPU, memory and time limits and no network (#162, #166, S-021) | TODO. Needs #166 |
 | T-4620 | Prune traces on a schedule (180 days), trace the translator path, and show a run's traces as a timeline on the AI tab (#165) | TODO |
-| T-4621 | A split-adjusted price table for the raw price fields, so agent features that divide prices are right across splits (S-070) | TODO |
+| T-4621 | A split-adjusted price table for the raw price fields, so agent features that divide prices are right across splits (S-070) | DOING 2026-12-18 — the table exists (`make adjusted-panel`, ADR-228). Agent features still read raw: switching them needs per-date adjustment, because the stored table is adjusted as of today and a price level in it would see later actions |
 | T-4622 | Count IC and event-study looks in the firewall's bar (S-071), and show the agenda and the feature registry on the AI tab (#164) | TODO |
 | T-4623 | Run `make combine` on the Mac for a swing and an intraday book from signals that failed alone; write the research note (net Sharpe walk-forward, turnover, cost share) that closes #155 | TODO. Built 2026-11-14 (ADR-192) |
 | T-4624 | Show `forward_shadow.expected_live` beside the gate report's Sharpe and use the haircut as the decay monitor's prior (#156); the operator decides whether it enters `gates.py` | TODO. Operator decision |
@@ -2279,3 +2296,17 @@ attribution · 29–30 compliance sprint · 31 first micro-live capital (1–2%)
 | T-315 | Broker symbology map (internal id ↔ Kite token) | DONE — 71.9% of mappable equities; residual is SME listings absent from the main board |
 | T-316 | Ingest SME-platform listings so the broker map reaches 100% | **SKIPPED** — operator decision 2026-08-19. SME names are illiquid and outside the tradable universe; 71.9% coverage of main-board equities is the intended scope, not a shortfall |
 | T-317 | Run `make build-master --cadence daily` once, to catch renames that reverse inside a month | TODO |
+
+## Corporate-action corrections (2026-12-18, ADR-228)
+
+Operator, 2026-12-18: "correct the data series of stocks which are showing wrong due to rights issue, split or other corporate action and store correct series only". Decision card: keep raw beside the corrected series.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4746 | The guard compares factor rows by instrument, not by raw ISIN. Hand-added factors go into both stores. Adds the jump audit and the stored corrected series | DONE 2026-12-18 — `uv run pytest tests/test_jump_audit.py tests/test_corp_actions_feed.py`. A dry run on the Mac would add 33 price and 750 total-return rows and change no earlier row |
+| T-4747 | On the Mac: `make factors-weekly` (swaps in the actions since 2026-08-25), `make adjust-audit`, then `make adjusted-panel`. These change what past backtests and paper books replay | DONE 2026-12-18: guard swap added 33 price and 750 total-return rows, nothing earlier changed; audit unexplained 819 -> 738; adjusted panel 5,544,619 rows. Backup in `data/derived/review-2026-12-18/live-backup-131811/`. The 80 hand-added factors reach the app's checkout only after this branch merges |
+| T-4750 | Check the 92 liquid `unexplained` moves against published sources and add each confirmed action to `config/manual_price_factors.jsonl` | DONE 2026-12-18: 80 added (research 237). Left out: 5 real moves, ADANIENT 2015 and PATINTLOG 2021 (no sound factor yet), GBGLOBAL 2016 and AGI 2019 (not identified), 2 rights entitlements |
+| T-4751 | Ten ETFs are split across two names at their unit split (KOTAKNIFTY/NIFTY1, AXISGOLD/GOLDAXIS, HDFCMFGETF/HDFCGOLD, UTIBANKETF/BANKBETA, GOLDSHARE/GOLDBETA, KOTAKGOLD/GOLD1, ICICI500/BSE500IETF, SETFGOLD/SBIGOLD, ICICIBANKN/BANKIETF, ICICITECH/ITIETF). The factor fixes the old name; the current name still has no history before the split. Link the two in `canonical_symbols` | TODO |
+| T-4752 | ADANIENT 2015-06-03 demerger and PATINTLOG 2021-10-28 rights issue: find the cost-apportionment and rights terms, then add their factors | TODO |
+| T-4748 | `factors-weekly` failed every Sunday from 2026-11-15 to 2026-12-13 and nothing said so. `make health` should show the newest factor's ex-date and the job's last exit | TODO |
+| T-4749 | Actions that move the price less than 40% (most rights issues, small demergers) are not listed by the audit. Widen it with a check that separates news moves | TODO |

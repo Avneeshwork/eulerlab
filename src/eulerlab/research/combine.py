@@ -92,6 +92,18 @@ def forward_returns(store: Any, horizon: int) -> lang.Matrix:
     return np.asarray(raw - mean, dtype=np.float64)
 
 
+def neutral_target(y: lang.Matrix, groups: Any) -> lang.Matrix:
+    """`y` net of each stock's sector mean where its sector is known; net of the market (as
+    `forward_returns` already is) where it is not. Before 2026-12-17 a stock with no sector
+    got no target at all, and only 991 of 2,748 research stocks have one (HISTORY)."""
+    if not (groups >= 0).any():
+        return y
+    out = lang._neutral(y, groups)
+    unknown = groups < 0
+    out[:, unknown] = y[:, unknown]
+    return out
+
+
 def _ic_series(score: lang.Matrix, ahead: lang.Matrix) -> lang.Matrix:
     rs, ra = lang._rank(score), lang._rank(ahead)
     out = np.full(rs.shape[0], np.nan)
@@ -204,10 +216,36 @@ def walk_forward(
     ev = lang.Evaluator(store)
     tradable = store.tradable
     z = np.stack([_z(np.where(tradable, ev.value(tree), np.nan)) for tree in trees])
+    return walk_forward_z(
+        store,
+        z,
+        horizon=horizon,
+        method=method,
+        shrink=shrink,
+        min_train=min_train,
+        neutral=neutral,
+        names=names,
+    )
+
+
+def walk_forward_z(
+    store: Any,
+    z: lang.Matrix,
+    *,
+    horizon: int,
+    method: Method = "ic",
+    shrink: float = SHRINK,
+    min_train: int = MIN_TRAIN,
+    neutral: bool = True,
+    names: Sequence[str] = (),
+) -> Forecast:
+    """`walk_forward` on inputs already ranked and z-scored, stacked (k, sessions, stocks):
+    for inputs that are not language formulas, such as PCA residuals (`research/pca_residuals`)."""
+    tradable = store.tradable
     y = forward_returns(store, horizon)
     groups = store.groups()
-    if neutral and (groups >= 0).any():
-        y = lang._neutral(y, groups)
+    if neutral:
+        y = neutral_target(y, groups)
     xtx, xty, ics = _sums(z, y)
     cum_xtx = np.concatenate([np.zeros((1, *xtx.shape[1:])), np.cumsum(xtx, axis=0)])
     cum_xty = np.concatenate([np.zeros((1, xty.shape[1])), np.cumsum(xty, axis=0)])
@@ -280,8 +318,10 @@ class Combined:
 class _Book(rule_engine.Engine):
     """The engine's books and checks on entries chosen outside it."""
 
-    def __init__(self, data: rule_engine.Data, chosen: list[rule_engine.Event]) -> None:
-        super().__init__(data)
+    def __init__(
+        self, data: rule_engine.Data, chosen: list[rule_engine.Event], prices: Any = None
+    ) -> None:
+        super().__init__(data, prices)
         self._chosen = chosen
 
     def events(self, spec: rule_engine.Rule) -> list[rule_engine.Event]:
@@ -360,25 +400,35 @@ def combine(
         msg = f"under {min_train} sessions of history: nothing to fit"
         raise ValueError(msg)
     rule = Combined(kind, hold, store.days[fit.first], texts, method, shrink, min_train)
-    chosen = entries(fit, store, kind)
-    book = _Book(engine.data, chosen)
+    found = screen_book(engine, fit, rule, kind)
+    ev = lang.Evaluator(store)
+    found["ic_decay"] = {
+        text: ic_decay(np.where(store.tradable, ev.value(tree), np.nan), store)
+        for text, tree in zip(texts, trees, strict=True)
+    }
+    return found
+
+
+def screen_book(
+    engine: Any, fit: Forecast, rule: Combined, kind: Kind, prices: Any = None
+) -> dict[str, Any]:
+    """Trade a forecast where it beats the round trip, through the engine's books and checks.
+    Shared by the linear book here and the machine-learning books (`research/topdown_ml.py`).
+    `prices` is a fill-price model (`intraday/fill_price.PriceModel`); None is official fills."""
+    chosen = entries(fit, engine.store, kind)
+    book = _Book(engine.data, chosen, prices)
     screen = book.screen(rule)
     daily = book.returns.pop(rule.fingerprint(), {})
     pieces = book.pieces(rule)
     gross = sum(p.gross for p in pieces)
     costs = sum(p.costs for p in pieces)
     window = book.window(rule)
-    ev = lang.Evaluator(store)
-    decay = {
-        text: ic_decay(np.where(store.tradable, ev.value(tree), np.nan), store)
-        for text, tree in zip(texts, trees, strict=True)
-    }
     return {
         "rule": rule,
         "screen": screen,
         "daily": daily,
         "months": fit.months,
-        "ic_decay": decay,
+        "ic_decay": {},
         "entries_per_session": round(screen.get("count", 0) / len(window), 2) if window else 0,
         "cost_share": round(costs / gross, 3) if gross > 0 else None,
     }
