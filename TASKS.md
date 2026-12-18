@@ -3,6 +3,19 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## Next-day big movers (2026-12-17, ADR-229, research 236)
+
+Operator, 2026-12-17: "what can be earlier signal ... which all stock potentially move tomorrow ... build some model"; "we will take trade on day before"; "focus only on stock trading and identify feature help us to predict large move next day"; "use current data for now".
+Verify: `uv run pytest -q tests/test_big_movers.py`; `make big-movers` (about 30 minutes), then `data/derived/big_movers.json`.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4770 | Up and down 10% classifiers, 48 point-in-time inputs, walk-forward 2017-2023, rules and logistic for comparison, trade check, family test | DONE 2026-12-17 |
+| T-4771 | Read 2024-2025 once with the spec frozen | DONE 2026-12-17 (research 236) |
+| T-4772 | Board-meeting dates as a "results due tomorrow" input, scored forward from October 2026 | TODO |
+| T-4773 | Restore bulk/block deals, insider trades and ASM/GSM history from B2 and add them as inputs | TODO |
+| T-4774 | A measured 15:00-15:25 entry for small caps (needs minute bars beyond the F&O names; operator chose not to fetch for now) | TODO. Operator |
+| T-4775 | Operator: run `make big-movers` on the Mac once to write `big_movers.json` from the data of record | TODO. Operator |
 ## Top-down ML for the stock research agent (2026-12-17, ADR-227, research 229)
 
 Operator, 2026-12-17: "need to work on stock research agent for indian market work on some ML Framework with considering top down approach method"; "use most out of data we have collected and start working"; "take reference from actual published research papers also collect 4-5 research paper atleast".
