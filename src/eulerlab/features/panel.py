@@ -163,7 +163,7 @@ def load_price_factor_store(path: Path = PRICE_FACTORS) -> BitemporalStore:
 
     The two live factor files (price and total return) also take the actions
     NSE's equity feed never carries, added by hand with their source (A-043,
-    ADR-227). A share-count change moves the total-return series exactly as it
+    ADR-228). A share-count change moves the total-return series exactly as it
     moves the price series, so both read them; before 2026-12-18 the
     total-return store missed NIFTYBEES's 1:10 split (HISTORY). Read only
     beside the real files, so a test pointing `path` elsewhere stays isolated.
@@ -186,7 +186,7 @@ def load_price_factor_store(path: Path = PRICE_FACTORS) -> BitemporalStore:
         raw = str(row["isin"])
         # An instrument with no ISIN (pre-2011, ADR-187) is keyed by its own id.
         # A hand-added row may name the instrument key itself (a company's
-        # 10-character issuer prefix), which is what the panel stores (ADR-227).
+        # 10-character issuer prefix), which is what the panel stores (ADR-228).
         key = instrument_key(raw) or (
             raw if raw.startswith(NO_ISIN_PREFIX) or ISSUER_KEY.match(raw) else None
         )

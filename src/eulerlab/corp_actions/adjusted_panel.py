@@ -1,4 +1,4 @@
-"""`make adjusted-panel`: the stored, corrected price series (T-4621, ADR-227).
+"""`make adjusted-panel`: the stored, corrected price series (T-4621, ADR-228).
 
 `price_panel.jsonl` holds what the exchange printed and stays as it is: fills,
 costs and the point-in-time rule need raw prices (operator, 2026-12-18). This

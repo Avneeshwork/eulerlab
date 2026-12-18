@@ -1,10 +1,10 @@
 # 237 — Corporate actions NSE's feed missed, 2015-2026
 
-**Question.** Which of the liquid one-day jumps that no factor explains (ADR-227, `make adjust-audit`; 92 moves beyond -40% / +67% in names trading at least Rs 1 crore that day) were corporate actions, and what factor corrects each?
+**Question.** Which of the liquid one-day jumps that no factor explains (ADR-228, `make adjust-audit`; 92 moves beyond -40% / +67% in names trading at least Rs 1 crore that day) were corporate actions, and what factor corrects each?
 
 **Method.** One web search per action (2026-12-18), reading the result titles and, for the largest names, the page itself. The jump's date is the ex-date in our data. Factors:
 - **Splits, bonuses, ETF unit splits, consolidations:** the exact ratio from the source (5 for a 1:5 split, 100 for a 1:100 unit split, 0.1 for a 10:1 consolidation).
-- **Demergers:** the previous close divided by the ex-date open. Since NSE's special pre-open session for demergers, that open is the price NSE discovered for the remaining company. For the 2015-2017 demergers it is the first traded price, a weaker estimate (A-177).
+- **Demergers:** the previous close divided by the ex-date open. Since NSE's special pre-open session for demergers, that open is the price NSE discovered for the remaining company. For the 2015-2017 demergers it is the first traded price, a weaker estimate (A-180).
 
 **Sources.** Each row of `config/manual_price_factors.jsonl` added on 2026-12-18 names its source URL in `note`, all fetched or searched 2026-12-18. Pages read in full: Business Standard on Siemens (ex 2025-04-07), Raymond (2025-05-14), Piramal Enterprises (2022-08-30), ABFRL (2025-05-22, previous close Rs 269.15) and Tata Motors (record 2025-10-14); Kotak Neo on Vedanta (ex 2026-04-30, opened Rs 289.50, previous close Rs 773.60, both equal to our panel).
 

@@ -117,8 +117,8 @@ help:
 	@echo "  make build-panel [FROM=2023-01-01]  adjusted price panel for features"
 	@echo "  make build-factors [OUT=dir]  build price + total-return adjustment factors"
 	@echo "  make factors-weekly  refresh this year's corporate actions; rebuild factors if no earlier row changes"
-	@echo "  make adjust-audit    one-day price jumps no corporate-action factor explains (ADR-227)"
-	@echo "  make adjusted-panel  write the corrected price series beside the raw panel (ADR-227)"
+	@echo "  make adjust-audit    one-day price jumps no corporate-action factor explains (ADR-228)"
+	@echo "  make adjusted-panel  write the corrected price series beside the raw panel (ADR-228)"
 	@echo "  make legacy-isin STAGING=.. OUT=..  ISINs for pre-2011 rows by symbol-change chain"
 	@echo "                    (cached and resumable; see RUNBOOKS/b2-transaction-cap.md)"
 	@echo ""
@@ -586,12 +586,12 @@ factors-weekly:
 	uv run python -m eulerlab.corp_actions.feed --refresh
 	uv run python -m eulerlab.ingest.filelock feed -- uv run python -m eulerlab.corp_actions.build_factors --guard --no-isin-master data/derived/instruments_no_isin.jsonl
 
-# One-day moves beyond -40% / +67% that no factor explains (ADR-227), one
+# One-day moves beyond -40% / +67% that no factor explains (ADR-228), one
 # bucket each, in data/derived/adjustment_audit.json. Reads the panel only.
 adjust-audit:
 	uv run python -m eulerlab.corp_actions.jump_audit $(if $(FACTORS),--price-factors $(FACTORS),)
 
-# The stored corrected series beside the raw panel (ADR-227, T-4621): every
+# The stored corrected series beside the raw panel (ADR-228, T-4621): every
 # known factor divided out as of today. For charts and checking, not signals.
 adjusted-panel:
 	uv run python -m eulerlab.corp_actions.adjusted_panel

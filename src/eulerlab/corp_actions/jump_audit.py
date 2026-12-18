@@ -1,5 +1,5 @@
 """`make adjust-audit`: every large one-day move the factors do not explain
-(ADR-227).
+(ADR-228).
 
 NSE's corporate-actions feed misses actions: it has no demerger kind, and ETF
 unit splits and consolidations are not in it. A missed action reads as a
@@ -9,7 +9,7 @@ published source and, if it was an action, added with that source to
 `config/manual_price_factors.jsonl`. Nothing is adjusted here.
 
 NSE's previous close cannot do this job: it is not adjusted for corporate
-actions in the bhavcopy (A-176 was wrong; HISTORY 2026-12-18).
+actions in the bhavcopy (A-179 was wrong; HISTORY 2026-12-18).
 
 Each move gets one bucket in `adjustment_audit.json`:
 

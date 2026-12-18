@@ -253,7 +253,7 @@ run them to check that they work (T-2609).
 
 - **Corporate actions since 2026-08-25, demergers and ETF unit splits** were
   not adjusted (885 false jumps; HISTORY 2026-12-18). The stale factors are fixed in
-  code (ADR-227). 80 source-checked demergers, splits and ETF unit splits
+  code (ADR-228). 80 source-checked demergers, splits and ETF unit splits
   are added by hand (research 237). The Mac is correct only after T-4747.
   Ten ETFs still have their history split across two names (T-4751).
 - **Sprint 8's IC figures** come from raw prices (T-1317).

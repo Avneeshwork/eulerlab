@@ -190,7 +190,7 @@ Operator, 2026-11-13: Rs 1 lakh test capital; backtest to the end of 2025, 2026 
 | T-4618 | Research tools two: IC of a formula by horizon, an event study with a placebo, both on discovery data and recorded (#162, #129); agents define features as checked formulas (#163); the research agenda (#164) | DONE 2026-11-14 in code, unit-tested on made-up data — `uv run pytest -q tests/test_research_bench.py tests/test_research_loop.py`, ADR-191 |
 | T-4619 | Research tools three: read-only SQL over the columnar store and a sandboxed Python tool with CPU, memory and time limits and no network (#162, #166, S-021) | TODO. Needs #166 |
 | T-4620 | Prune traces on a schedule (180 days), trace the translator path, and show a run's traces as a timeline on the AI tab (#165) | TODO |
-| T-4621 | A split-adjusted price table for the raw price fields, so agent features that divide prices are right across splits (S-070) | DOING 2026-12-18 — the table exists (`make adjusted-panel`, ADR-227). Agent features still read raw: switching them needs per-date adjustment, because the stored table is adjusted as of today and a price level in it would see later actions |
+| T-4621 | A split-adjusted price table for the raw price fields, so agent features that divide prices are right across splits (S-070) | DOING 2026-12-18 — the table exists (`make adjusted-panel`, ADR-228). Agent features still read raw: switching them needs per-date adjustment, because the stored table is adjusted as of today and a price level in it would see later actions |
 | T-4622 | Count IC and event-study looks in the firewall's bar (S-071), and show the agenda and the feature registry on the AI tab (#164) | TODO |
 | T-4623 | Run `make combine` on the Mac for a swing and an intraday book from signals that failed alone; write the research note (net Sharpe walk-forward, turnover, cost share) that closes #155 | TODO. Built 2026-11-14 (ADR-192) |
 | T-4624 | Show `forward_shadow.expected_live` beside the gate report's Sharpe and use the haircut as the decay monitor's prior (#156); the operator decides whether it enters `gates.py` | TODO. Operator decision |
@@ -2266,7 +2266,7 @@ attribution · 29–30 compliance sprint · 31 first micro-live capital (1–2%)
 | T-316 | Ingest SME-platform listings so the broker map reaches 100% | **SKIPPED** — operator decision 2026-08-19. SME names are illiquid and outside the tradable universe; 71.9% coverage of main-board equities is the intended scope, not a shortfall |
 | T-317 | Run `make build-master --cadence daily` once, to catch renames that reverse inside a month | TODO |
 
-## Corporate-action corrections (2026-12-18, ADR-227)
+## Corporate-action corrections (2026-12-18, ADR-228)
 
 Operator, 2026-12-18: "correct the data series of stocks which are showing wrong due to rights issue, split or other corporate action and store correct series only". Decision card: keep raw beside the corrected series.
 

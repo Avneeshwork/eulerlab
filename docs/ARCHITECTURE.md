@@ -300,7 +300,7 @@ live files and swaps only if every live row from 2015 on is still there with
 the same factors (one day may hold two actions), keeping unchanged rows byte
 for byte. A refused rebuild leaves the live files alone and says which rows.
 
-**Actions the feed misses (ADR-227).** NSE's feed has no demergers, and ETF
+**Actions the feed misses (ADR-228).** NSE's feed has no demergers, and ETF
 unit splits and consolidations are not in it. `make adjust-audit` lists
 every one-day move beyond -40% / +67% that is left after all known factors,
 one bucket each (`unexplained`, `gap`, `feed`, `feed-near`), in
@@ -308,7 +308,7 @@ one bucket each (`unexplained`, `gap`, `feed`, `feed-near`), in
 was an action gets a row in `config/manual_price_factors.jsonl`, with the
 source in its `note`. Both the price store and the total-return store read
 that file. NSE's bhavcopy previous close is no help here: it is not adjusted
-(A-176, resolved false).
+(A-179, resolved false).
 
 **The stored corrected series.** `make adjusted-panel` writes
 `price_panel_adjusted.jsonl` beside the raw panel: each row divided by today's

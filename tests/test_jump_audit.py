@@ -1,5 +1,5 @@
 """Unexplained price jumps, the hand-added factors in both stores, and the
-stored corrected series (ADR-227)."""
+stored corrected series (ADR-228)."""
 
 from __future__ import annotations
 
