@@ -1,4 +1,4 @@
-# ADR-228 — BTC intraday support/resistance study on the last year, its own minute simulator
+# ADR-230 — BTC intraday support/resistance study on the last year, its own minute simulator
 
 **Context.** Operator, 2026-12-17: intraday crypto rules on minute bars from support and resistance on 1h, 15m and 5m, with take-profit and stop-loss models from published work, backtested on the last year; then "BTC only". The crypto store has 1-minute bars to 2026-12-14 (B2). The constitution's research window ends 2025-12-31 (ADR-184), and 2026 is the agent fund's forward test.
 **Options.** (a) Run inside the existing crypto `Detect`/`Plan` intraday frame (`strategies/intraday/crypto`), which reads one session's candles and exits on 1-minute bars; (b) a separate study with UTC-anchored 5m/15m/1h bars, a level book built from pivots as they become known, and a minute-walk exit that supports trailing stops; (c) wait for the constitution window.

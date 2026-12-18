@@ -37,7 +37,7 @@ configurations:
     the Delta taker round trip plus 4h of funding (about 12.8 bps); hold 4h; one position.'
   universe: BTCUSDT only
   costs: Delta Exchange India taker 0.059% a side with GST, 1 bp slippage a side, funding 0.01% per 8
-    h (A-177); also gross and Delta maker
+    h (A-187); also gross and Delta maker
   window: 'Discovery: forecasts 2022-04-01 to 2025-12-14 (training from 2021-10-01). Check: the last year
     once, with the model refit monthly on everything before.'
   pass: 'Passes if, in discovery: the S/R model''s monthly out-of-sample Pearson IC beats the baseline''s

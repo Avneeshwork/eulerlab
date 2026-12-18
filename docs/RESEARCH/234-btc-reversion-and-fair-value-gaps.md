@@ -19,7 +19,7 @@ Operator, 2026-12-17: "let's work on some reversion strategy or fair value gap s
 
 ## Method
 
-`strategies/studies/crypto_reversion.py`, `make crypto-reversion CSV="old new"`. BTCUSDT 1-minute bars, 2021-08 to 2026-12-14. Fills at the next minute's open, exits minute by minute with the stop first, 1x, one position at a time. Costs: Delta taker 0.059% a side plus slippage and funding (A-177). The six cards (H-0364 to H-0369) were committed before the run. Step 1 runs all six on 2025-12-15 to 2026-12-14. Step 2 runs 2021-10-01 to 2025-12-14 only for cards net positive at Delta taker in step 1.
+`strategies/studies/crypto_reversion.py`, `make crypto-reversion CSV="old new"`. BTCUSDT 1-minute bars, 2021-08 to 2026-12-14. Fills at the next minute's open, exits minute by minute with the stop first, 1x, one position at a time. Costs: Delta taker 0.059% a side plus slippage and funding (A-187). The six cards (H-0364 to H-0369) were committed before the run. Step 1 runs all six on 2025-12-15 to 2026-12-14. Step 2 runs 2021-10-01 to 2025-12-14 only for cards net positive at Delta taker in step 1.
 
 ## Findings
 

@@ -25,7 +25,7 @@ configurations:
     24 h. (Connors exits on an RSI cross; a fixed target stands in because the simulator takes prices.)'
   universe: BTCUSDT only
   costs: Delta Exchange India futures taker 0.059% a side (0.05% + 18% GST), 1 bp slippage (2 on stops),
-    funding 0.01% per 8 h held (A-177); also gross, Delta maker and Delta taker x2. 1x, one position at
+    funding 0.01% per 8 h held (A-187); also gross, Delta maker and Delta taker x2. 1x, one position at
     a time.
   window: 'Operator, 2026-12-17: ''first test last 1 year for all, only for positive ones test long''.
     Step 1: every card on the check year 2025-12-15 to 2026-12-14 (already read in research 231-233).

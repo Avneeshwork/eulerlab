@@ -24,7 +24,7 @@ configurations:
   - 'Stop: the bar''s other end. Target: 2 x the risk. Time exit 30 min.'
   universe: BTCUSDT only
   costs: Delta Exchange India futures taker 0.059% a side (0.05% + 18% GST), 1 bp slippage (2 on stops), funding
-    0.01% per 8 h held (A-177); also gross, Delta maker and Delta taker x2. 1x, one position at a time.
+    0.01% per 8 h held (A-187); also gross, Delta maker and Delta taker x2. 1x, one position at a time.
   window: 'Step 1: every card on the check year 2025-12-15 to 2026-12-14 (already read in research 231-234). Step
     2, only for cards net positive at their primary cost in step 1: discovery 2021-10-01 to 2025-12-14, passing
     if net positive, positive in both halves, positive at 2x costs, positive in 3 of the 5 years 2021-2025, and

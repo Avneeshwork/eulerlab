@@ -24,7 +24,7 @@ Research 231's intraday rules had moves of a few bps against 14-22 bps of cost. 
 - **Data:** BTCUSDT 1-minute bars from the crypto store, 2021-08-01 to 2026-12-14 (2,824,810 bars; three Binance outages of 80-270 minutes, S-027). The store has no BTC before August 2021, so discovery starts 2021-10-01, not 2021-01-01. The cards were amended for this before the first run.
 - **Levels:** swing pivots with 3 bars each side on daily and 4h bars, known 3 bars later; 2+ touches; expiry 90 days (daily) and 30 days (4h). W5's levels are the three highest peaks of a 30-day volume-at-price histogram of 1h bars, rebuilt at each daily close.
 - **Fills:** signals at 1h closes (W3 at 4h closes), filled at the next minute's open; exits walked minute by minute, stop first; trailing stops move at 4h closes. A trade with its stop or fixed target nearer than 1% is skipped.
-- **Costs per side (primary): Delta taker 0.059%** (0.05% + 18% GST) plus 1 bp slippage (2 on stops), plus funding at 0.01% per 8 hours held, charged to either side (A-177). Also gross, Delta maker (0.0236%), Delta at 2x and Binance spot.
+- **Costs per side (primary): Delta taker 0.059%** (0.05% + 18% GST) plus 1 bp slippage (2 on stops), plus funding at 0.01% per 8 hours held, charged to either side (A-187). Also gross, Delta maker (0.0236%), Delta at 2x and Binance spot.
 - **Pass bar (pre-registered, H-0358 to H-0362):** at Delta taker costs with funding, mean net > 0, positive in both halves, positive at 2x costs, positive in 3 of the 5 years 2021-2025, and gross above a random-entry control with the same exits. Then the check year (2025-12-15 to 2026-12-14, the year research 231 used) is run once for all five.
 - BTC rose 102% over discovery and fell 49% over the check year.
 
@@ -57,7 +57,7 @@ All five are rejected. Nothing goes to the gate or to paper. On BTC minute data,
 
 ## What could not be done
 
-- Funding is a flat assumption (A-177); real BTC funding swings by sign and size, and a daily-trend long pays the most when funding is highest.
+- Funding is a flat assumption (A-187); real BTC funding swings by sign and size, and a daily-trend long pays the most when funding is highest.
 - No BTC before August 2021 in the store, so 2021's first half (a bull top) and 2020 are missing.
 - Delta's own BTC futures prices are not in the store; Binance spot stands in for them.
 

@@ -77,8 +77,8 @@ What the numbers point to for any second round, which would need new pre-registe
 ## What could not be done
 
 - One coin and one year, falling almost the whole time; no other regime was tested (the operator asked for BTC first).
-- Order-book spread and depth are not in the archive; 1 bp of slippage on BTCUSDT is assumed (A-176).
-- No holdout: the operator asked for the last year, which is also the agent fund's forward-test year (ADR-228).
+- Order-book spread and depth are not in the archive; 1 bp of slippage on BTCUSDT is assumed (A-186).
+- No holdout: the operator asked for the last year, which is also the agent fund's forward-test year (ADR-230).
 - López de Prado (2018) and Wilder (1978) are books and were not fetched.
 
 ## Open questions

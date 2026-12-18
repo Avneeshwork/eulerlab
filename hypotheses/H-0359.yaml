@@ -29,7 +29,7 @@ configurations:
   universe: BTCUSDT spot only
   costs: 'Primary (operator, 2026-12-17): Delta Exchange India BTC futures, taker 0.05% a side plus 18%
     GST = 0.059%, plus 1 bp slippage (2 bps on stops), plus funding charged at 0.01% per 8 hours held
-    whatever the side (A-177), about 14 bps a round trip before funding. Also reported: gross, Delta maker
+    whatever the side (A-187), about 14 bps a round trip before funding. Also reported: gross, Delta maker
     0.0236% a side, Binance spot 0.10% and Delta at 2x. No 1% TDS on Delta futures.'
   window: 'BTCUSDT 1-minute bars. Discovery: signals 2021-01-01 to 2025-12-14 UTC (warm-up from 2020-09-01).
     Check: signals 2025-12-15 to 2026-12-14, run once with nothing changed, for every card whatever its

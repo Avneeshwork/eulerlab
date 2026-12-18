@@ -253,7 +253,7 @@ class Costs:
     slip: float
     stop_slip: float
     funding_per_day: float = 0.0
-    """Charged for every day a position is held, whatever its side (A-177)."""
+    """Charged for every day a position is held, whatever its side (A-187)."""
 
     def scaled(self, factor: float, name: str) -> Costs:
         return Costs(
@@ -266,12 +266,12 @@ class Costs:
 
 
 GROSS = Costs("gross", 0.0, 0.0, 0.0)
-# ASSUMPTION: A-176. Binance spot regular-user fee 0.10% a side; slippage 1 bp,
+# ASSUMPTION: A-186. Binance spot regular-user fee 0.10% a side; slippage 1 bp,
 # 2 bps on stop fills, for BTCUSDT (research 231).
 SPOT = Costs("spot 0.10%", 0.0010, 0.0001, 0.0002)
-# ASSUMPTION: A-176. Binance USDT-M futures regular-user taker 0.05%.
+# ASSUMPTION: A-186. Binance USDT-M futures regular-user taker 0.05%.
 FUTURES = Costs("futures 0.05%", 0.0005, 0.0001, 0.0002)
-# ASSUMPTION: A-177. Delta Exchange India futures: taker 0.05%, maker 0.02%, each
+# ASSUMPTION: A-187. Delta Exchange India futures: taker 0.05%, maker 0.02%, each
 # plus 18% GST; no 1% TDS on futures; funding 0.01% per 8 hours held (research 232).
 DELTA_TAKER = Costs("delta taker", 0.00059, 0.0001, 0.0002, 0.0003)
 DELTA_MAKER = Costs("delta maker", 0.000236, 0.0, 0.0002, 0.0003)

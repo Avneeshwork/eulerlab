@@ -40,7 +40,7 @@ MIN_TARGET = 0.0015
 MAKER_WAIT_MIN = 3
 SEED = 235
 HORIZONS_MIN = (1, 5, 15, 60, 240)
-# ASSUMPTION: A-177. Maker entry (0.0236% with GST), taker exit (0.059%):
+# ASSUMPTION: A-187. Maker entry (0.0236% with GST), taker exit (0.059%):
 # 0.0413% a side on average; 0.5 bp slippage on average, 2 bp on stops.
 MAKER_IN_TAKER_OUT = sr.Costs("delta maker in, taker out", 0.000413, 0.00005, 0.0002, 0.0003)
 COSTS = (*swing.COSTS, MAKER_IN_TAKER_OUT)

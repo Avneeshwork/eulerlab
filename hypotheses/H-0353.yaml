@@ -27,7 +27,7 @@ configurations:
     1.5R away, else 2R. Time stop 24 h.'
   universe: BTCUSDT spot only (operator, 2026-12-17)
   costs: 'Binance spot regular user: 0.10% fee a side (taker) plus 1 bp slippage a side, 2 bps on stop
-    fills; also run gross, at 2x costs and at USDT-M futures taker 0.05% (research 231, A-176)'
+    fills; also run gross, at 2x costs and at USDT-M futures taker 0.05% (research 231, A-186)'
   window: BTCUSDT 1-minute bars; signals 2025-12-15 to 2026-12-14 UTC; 2025-11-01 to 2025-12-14 warms
     up levels, ATR and the S5 calibration
   common: One position at a time; enter at the next 1-minute open after the 5-minute signal close; exits

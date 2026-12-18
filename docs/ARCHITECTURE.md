@@ -4713,7 +4713,7 @@ book and shown beside the screen.
 **Where it shows.** `GET /api/stock-research`; the Screener page's "Research
 agent ideas" panel (swing and intraday tabs, forward record, backtest).
 
-## BTC intraday support and resistance (ADR-228, research 231)
+## BTC intraday support and resistance (ADR-230, research 231)
 
 A study, not a strategy in the registry. `intraday/crypto_sr.py` holds the
 parts; `strategies/studies/crypto_sr_five.py` the five rules; `make crypto-sr`.

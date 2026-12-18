@@ -38,7 +38,7 @@ YEAR_DAYS = 365
 WARMUP_DAYS = 44
 """The operator asked for the last year (2026-12-17): signals at 5-minute closes in the
 365 days before the data's last full UTC day ends; the 44 days before that warm up the
-levels, ATR and the S5 fit. Read from the data, not written as dates (ADR-228)."""
+levels, ATR and the S5 fit. Read from the data, not written as dates (ADR-230)."""
 
 
 @dataclass(frozen=True)
