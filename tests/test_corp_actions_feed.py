@@ -266,3 +266,23 @@ def test_the_guard_keeps_two_actions_on_one_day(tmp_path: Path) -> None:
     assert live.read_bytes() == before
     lost = _factors(tmp_path / "lost.jsonl", [("INE012Q01021", t, 2.0)])
     assert swap_if_unchanged([(lost, live)]) == 3
+
+
+def test_the_guard_matches_a_row_whose_isin_serial_changed(tmp_path: Path) -> None:
+    """TRIVENI's 2026-07-22 action moved from INE545A01016 to INE545A01024 in
+    NSE's feed. Same company, same day, same factor: not a change. Keyed on the
+    raw ISIN the guard refused every weekly rebuild for a month (HISTORY)."""
+    from eulerlab.corp_actions.build_factors import swap_if_unchanged
+
+    t, t2 = "2026-07-22T15:30:00+05:30", "2026-11-06T15:30:00+05:30"
+    live = _factors(tmp_path / "live.jsonl", [("INE545A01016", t, 1.0056)])
+    rebuilt = _factors(
+        tmp_path / "new.jsonl", [("INE545A01024", t, 1.0056), ("INE000B01011", t2, 5.0)]
+    )
+    assert swap_if_unchanged([(rebuilt, live)]) == 0
+    rows = [json.loads(line) for line in live.read_text().splitlines()]
+    # The live row is kept as it was, and not doubled by its re-keyed copy.
+    assert sorted((r["isin"], r["event_time"]) for r in rows) == [
+        ("INE000B01011", t2),
+        ("INE545A01016", t),
+    ]

@@ -50,7 +50,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from eulerlab.bitemporal.store import BitemporalStore, Record
-from eulerlab.corp_actions.build_factors import PRICE_FACTORS, cached_dates
+from eulerlab.corp_actions.build_factors import PRICE_FACTORS, TOTAL_RETURN_FACTORS, cached_dates
 from eulerlab.corp_actions.prices import instrument_key
 from eulerlab.filecache import FileMemo
 from eulerlab.master.legacy_isin import NO_ISIN_PREFIX
@@ -158,15 +158,19 @@ def load_price_factor_store(path: Path = PRICE_FACTORS) -> BitemporalStore:
     Read back through `BitemporalStore` rather than applied as a flat lookup,
     so the panel build inherits Sprint 4's firewall: a factor cannot be
     applied to a date before it was knowable.
+
+    The two live factor files (price and total return) also take the actions
+    NSE's equity feed never carries, added by hand with their source (A-043,
+    ADR-227). A share-count change moves the total-return series exactly as it
+    moves the price series, so both read them; before 2026-12-18 the
+    total-return store missed NIFTYBEES's 1:10 split (HISTORY). Read only
+    beside the real files, so a test pointing `path` elsewhere stays isolated.
     """
     store = BitemporalStore()
     lines: list[str] = []
     if path.exists():
         lines += path.read_text(encoding="utf-8").splitlines()
-    # Actions NSE's equity corporate-actions feed never carries — an ETF's
-    # unit split — added by hand with their evidence (A-043). Read only beside
-    # the real factor file, so a test pointing `path` elsewhere stays isolated.
-    if path == PRICE_FACTORS and MANUAL_PRICE_FACTORS.exists():
+    if path in (PRICE_FACTORS, TOTAL_RETURN_FACTORS) and MANUAL_PRICE_FACTORS.exists():
         lines += MANUAL_PRICE_FACTORS.read_text(encoding="utf-8").splitlines()
     for line in lines:
         if not line.strip():
