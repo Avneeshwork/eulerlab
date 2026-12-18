@@ -6,6 +6,10 @@
 
 **2026-12-17:** BTC support/resistance (ADR-230, research 231 to 234): twenty-two pre-registered tests, `make crypto-sr`, `crypto-sr-swing`, `crypto-sr-quality`, `crypto-sr-features`, `crypto-reversion`, `crypto-scalp`. **All fail on Delta Exchange India costs.** Levels are real at 1-15 minutes (bounce odds 4-8 points above shuffled prices, more after each bounce), but bounces are a few bps and breaks overshoot; S/R features do not help a 4h forecast. Reversion and fair value gaps (research 234) fail too; fading a 5-minute liquidation flush is the one entry that beats random entries, but not Delta taker costs. Minute-level scalping (research 235, `make crypto-scalp`) fails too, also held 1 h and 4 h: BTC's median 1-minute move is 2.5 bps against a 14 bp taker round trip; only the hour-open move (C5) drifts, +16 bps over 4 h, about the fee.
 
+**2026-12-17:** next-day big movers (ADR-229, research 236): two classifiers rank every liquid NSE stock by its chance of a 10% rise or fall tomorrow; top 5 hit 7.8% up / 2.7% down against 0.66% / 0.20% (2017-2023 walk-forward, AUC 0.79 / 0.81). Not tradeable bought at the close: -5 bps net on buyable stocks. `make big-movers` writes tonight's lists.
+
+**2026-12-17:** top-down ML for the stock research agent (ADR-227, research 229 and 230, `make topdown-ml`). On the top 250 stocks, Dec 2021 to Dec 2026 (operator's window, all data), it makes 0.58 Sharpe at realistic fills against the linear book's 0.35, and 0.67 since 2007. PCA residuals, a neural net, a top-tenth classifier and their ensemble did not beat linear. Top 50: 0.35; midcaps (101-250): 0.41; smallcaps (251-350): 0.60 but a weak first half. Fixed: two in three stocks had no training target (HISTORY 2026-12-17). Next: 09:25 fills and forward paper (T-4754).
+
 **2026-11-28:** plumbing for the first trading week (ADR-221): the live-price plan no longer crashes on weekdays (1 session in 15 measured before); option chain snapshots are scheduled; every launchd job keeps the Mac awake; paper books keep going when revised data adds a past trade; `make health` shows stuck books, live-price sessions and model access, and `make preopen-check` checks a trading morning; intraday autopilot survivors are priced at 09:20 before a gate entry. Models are down: Anthropic has no credit and Groq does not answer (T-4699).
 
 **2026-11-28:** stock research agent (ADR-222, research 209): fourteen technical, flow, fundamental and futures signals in one walk-forward forecast; `make stock-research` writes tonight's ranked ideas with evidence (Screener page) and scores past lists forward. Neither book is tradeable yet: intraday makes 2.24 at official fills but -0.81 at 09:25 with spread and impact; swing -0.19. Found and fixed: sector neutralization never ran on real data (HISTORY 2026-11-28).
@@ -253,6 +257,11 @@ run them to check that they work (T-2609).
 
 ## Known to be wrong, right now
 
+- **Corporate actions since 2026-08-25, demergers and ETF unit splits** were
+  not adjusted (885 false jumps; HISTORY 2026-12-18). The stale factors are fixed in
+  code (ADR-228). 80 source-checked demergers, splits and ETF unit splits
+  are added by hand (research 237). The Mac is correct only after T-4747.
+  Ten ETFs still have their history split across two names (T-4751).
 - **Sprint 8's IC figures** come from raw prices (T-1317).
 - **Every cost rate** is from secondary sources (T-906). Market impact is not
   modelled (T-907).

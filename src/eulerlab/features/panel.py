@@ -50,7 +50,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from eulerlab.bitemporal.store import BitemporalStore, Record
-from eulerlab.corp_actions.build_factors import PRICE_FACTORS, cached_dates
+from eulerlab.corp_actions.build_factors import PRICE_FACTORS, TOTAL_RETURN_FACTORS, cached_dates
 from eulerlab.corp_actions.prices import instrument_key
 from eulerlab.filecache import FileMemo
 from eulerlab.master.legacy_isin import NO_ISIN_PREFIX
@@ -150,6 +150,8 @@ class PanelRow:
 
 
 MANUAL_PRICE_FACTORS = Path("config/manual_price_factors.jsonl")
+ISSUER_KEY = re.compile(r"^INE[0-9A-Z]{7}$")
+"""A company's instrument key: the first 10 characters of its ISIN."""
 
 
 def load_price_factor_store(path: Path = PRICE_FACTORS) -> BitemporalStore:
@@ -158,15 +160,19 @@ def load_price_factor_store(path: Path = PRICE_FACTORS) -> BitemporalStore:
     Read back through `BitemporalStore` rather than applied as a flat lookup,
     so the panel build inherits Sprint 4's firewall: a factor cannot be
     applied to a date before it was knowable.
+
+    The two live factor files (price and total return) also take the actions
+    NSE's equity feed never carries, added by hand with their source (A-043,
+    ADR-228). A share-count change moves the total-return series exactly as it
+    moves the price series, so both read them; before 2026-12-18 the
+    total-return store missed NIFTYBEES's 1:10 split (HISTORY). Read only
+    beside the real files, so a test pointing `path` elsewhere stays isolated.
     """
     store = BitemporalStore()
     lines: list[str] = []
     if path.exists():
         lines += path.read_text(encoding="utf-8").splitlines()
-    # Actions NSE's equity corporate-actions feed never carries — an ETF's
-    # unit split — added by hand with their evidence (A-043). Read only beside
-    # the real factor file, so a test pointing `path` elsewhere stays isolated.
-    if path == PRICE_FACTORS and MANUAL_PRICE_FACTORS.exists():
+    if path in (PRICE_FACTORS, TOTAL_RETURN_FACTORS) and MANUAL_PRICE_FACTORS.exists():
         lines += MANUAL_PRICE_FACTORS.read_text(encoding="utf-8").splitlines()
     for line in lines:
         if not line.strip():
@@ -179,7 +185,11 @@ def load_price_factor_store(path: Path = PRICE_FACTORS) -> BitemporalStore:
         # a missed factor is silently 1.0, i.e. no adjustment at all.
         raw = str(row["isin"])
         # An instrument with no ISIN (pre-2011, ADR-187) is keyed by its own id.
-        key = instrument_key(raw) or (raw if raw.startswith(NO_ISIN_PREFIX) else None)
+        # A hand-added row may name the instrument key itself (a company's
+        # 10-character issuer prefix), which is what the panel stores (ADR-228).
+        key = instrument_key(raw) or (
+            raw if raw.startswith(NO_ISIN_PREFIX) or ISSUER_KEY.match(raw) else None
+        )
         if key is None:
             continue
         store.append(
