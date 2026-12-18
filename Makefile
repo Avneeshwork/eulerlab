@@ -740,7 +740,7 @@ screener:
 stock-research:
 	@uv run python -m eulerlab.research.stock_research $(if $(REFIT),--refit,)
 
-# Which stocks move 10%+ tomorrow (research 236, ADR-228): walk-forward report on
+# Which stocks move 10%+ tomorrow (research 236, ADR-229): walk-forward report on
 # 2017-2023 and tonight's ranked up and down lists, data/derived/big_movers.json.
 # SELECTION=1 scores 2024-2025 once, with the spec frozen. About 30 minutes.
 big-movers:

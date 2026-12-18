@@ -3,7 +3,7 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
-## Next-day big movers (2026-12-17, ADR-228, research 236)
+## Next-day big movers (2026-12-17, ADR-229, research 236)
 
 Operator, 2026-12-17: "what can be earlier signal ... which all stock potentially move tomorrow ... build some model"; "we will take trade on day before"; "focus only on stock trading and identify feature help us to predict large move next day"; "use current data for now".
 Verify: `uv run pytest -q tests/test_big_movers.py`; `make big-movers` (about 30 minutes), then `data/derived/big_movers.json`.

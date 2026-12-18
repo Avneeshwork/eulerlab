@@ -681,7 +681,7 @@ Believed (research 211, its "Sources" line): the index file starts in 2015, so t
 
 ## 2026-12-17 — a bonus filter that threw away real crashes (research 236)
 
-Believed (the first big-movers build, same day): a session that opens on a ratio a/(a+b) of a bonus or split, within 0.6%, is a corporate action the factor store missed; dropping them "cut the -10% rate by a quarter" (told to the operator). True: those ratios include 0.9 and 0.8, where a stock opens locked at its -10% or -20% band, and with every a ≤ 5 and b ≤ 10 they cover much of the -9% to -20% range. 14,335 real sessions were dropped, most of them crash opens. Fixed: nine common ratios only, within 0.2%, never on a session locked all day (high = low), and never 0.8, 0.9 or 0.95 (A-180). The -10% next-day rate is 0.20%, not 0.17%. Every number in research 236 is from the fixed build.
+Believed (the first big-movers build, same day): a session that opens on a ratio a/(a+b) of a bonus or split, within 0.6%, is a corporate action the factor store missed; dropping them "cut the -10% rate by a quarter" (told to the operator). True: those ratios include 0.9 and 0.8, where a stock opens locked at its -10% or -20% band, and with every a ≤ 5 and b ≤ 10 they cover much of the -9% to -20% range. 14,335 real sessions were dropped, most of them crash opens. Fixed: nine common ratios only, within 0.2%, never on a session locked all day (high = low), and never 0.8, 0.9 or 0.95 (A-181). The -10% next-day rate is 0.20%, not 0.17%. Every number in research 236 is from the fixed build.
 
 ## 2026-12-17 — "closed at the high" missed stocks locked all day (research 236)
 

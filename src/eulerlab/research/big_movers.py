@@ -1,4 +1,4 @@
-"""Which NSE stocks will move 10% or more tomorrow? (research 236, ADR-228)
+"""Which NSE stocks will move 10% or more tomorrow? (research 236, ADR-229)
 
 Operator, 2026-12-17: "everyday some stocks move 10-15% ... what can be earlier
 signal ... build some model which analyze by what behaviour we can predict
@@ -10,14 +10,14 @@ known by about 15:25 today.
 session where a corporate action goes ex is dropped: the factor store
 (`derived/price_factors.jsonl`) names the ex-date, and a move whose open gap
 sits on a common split or bonus ratio is dropped as a likely action the store
-lacks (A-180). `up` is +10% or more, `down` is -10% or less. They are two
+lacks (A-181). `up` is +10% or more, `down` is -10% or less. They are two
 separate models, because direction is what a trade needs.
 
 **When each input is known.** Two kinds:
 
 - ``close``: today's own prices and volume, known live at about 15:25 (the
   close itself is the 15:00-15:30 average, so an entry at 15:25 sees a price
-  close to it; A-181).
+  close to it; A-182).
 - ``evening``: anything NSE publishes after the close: delivery, F&O open
   interest, the trade-for-trade list for tomorrow. These are lagged one
   session, so today's row reads yesterday's evening files.
@@ -70,7 +70,7 @@ SELECTION_END = _PERIODS.backtest_end
 FIRST_TEST_YEAR = 2017
 TRADE_VALUE = 100_000.0
 SLIPPAGE_BPS = 10.0
-"""Per side, on top of charges: a 15:25 entry and a closing-session exit (A-181)."""
+"""Per side, on top of charges: a 15:25 entry and a closing-session exit (A-182)."""
 TOP_K = (5, 10, 20)
 
 Side = Literal["up", "down"]
@@ -84,7 +84,7 @@ _ACTION_RATIOS = (2 / 3, 3 / 4, 5 / 6, 10 / 11, 1 / 2, 1 / 3, 2 / 5, 1 / 5, 1 / 
 _ACTION_TOL = 0.002
 MAX_GAP = 0.30
 """An open more than 30% from the previous close is taken as a corporate action
-(demerger, special dividend, relisting): NSE price bands stop at 20% (A-180)."""
+(demerger, special dividend, relisting): NSE price bands stop at 20% (A-181)."""
 
 
 @dataclass(frozen=True)
@@ -456,7 +456,7 @@ def build(
     df["down"] = (fwd <= -THRESHOLD).astype(float).where(fwd.notna())
     df["eligible"] = (df["tv20"] >= MIN_TURNOVER) & (df["c"] >= MIN_PRICE)
     # Closed at the day's high on a rise: possibly locked at its upper band, when
-    # there is no seller at 15:25 and a buy order does not fill (A-184).
+    # there is no seller at 15:25 and a buy order does not fill (A-185).
     # A day with high equal to low (a lock all session) counts: its close_loc is 0.5.
     df["buyable"] = ~((df["c"] >= df["h"]) & (df["r1"] > 0))
 
@@ -598,7 +598,7 @@ Model = Literal["trees", "logistic", "regress"]
 
 
 def make_model(kind: Model) -> Any:
-    """Settings fixed before any real-data run (A-182); not tuned."""
+    """Settings fixed before any real-data run (A-183); not tuned."""
     if kind == "trees":
         return HistGradientBoostingClassifier(
             max_iter=300,
@@ -764,7 +764,7 @@ def trade_check(
     """Buy the top `k` by up-probability at today's close, sell at tomorrow's close.
 
     Net of delivery charges and `slippage_bps` a side. Long only: an overnight
-    short in cash shares is not possible (A-183)."""
+    short in cash shares is not possible (A-184)."""
     ranked = preds.assign(_rk=preds.groupby("d")["p"].rank(ascending=False, method="first"))
     top = ranked[ranked["_rk"] <= k].copy()
     rates = {y: cost_rate(date(int(y), 6, 30)) for y in top["year"].unique()}

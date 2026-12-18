@@ -4649,7 +4649,7 @@ retries with the check output and a 60-line window. Then the next model in
 before. Requests are paced to the per-minute limit by `assistant/chat.pace`
 (ADR-125).
 
-## Next-day big movers (ADR-228)
+## Next-day big movers (ADR-229)
 
 `research/big_movers.py`, run by `make big-movers`. Two classifiers over every
 liquid NSE share (₹1 crore 20-session traded value, price ₹20 or more):
@@ -4658,7 +4658,7 @@ P(tomorrow's close ≥ today's +10%) and P(≤ -10%).
 **Labels.** From the raw price panel. A session is dropped as a corporate action
 when the factor store names it, when it opens more than 30% from the previous
 close, or when a traded session opens within 0.2% of a common bonus or split ratio
-(A-180). A stock is `buyable` unless it closed at its high on a rise (A-184).
+(A-181). A stock is `buyable` unless it closed at its high on a rise (A-185).
 
 **Inputs.** 48, in `FEATURES`, each tagged `close` (today's prices, read as at
 15:25), `evening` (delivery, F&O open interest, trade-for-trade: shifted one
@@ -4667,7 +4667,7 @@ counts for the first session whose 15:25 it precedes). Groups in `FAMILIES`.
 Sector features leave the stock itself out; a stock with no sector is compared
 with the Nifty.
 
-**Fit.** `HistGradientBoostingClassifier`, fixed settings (A-182), refitted each
+**Fit.** `HistGradientBoostingClassifier`, fixed settings (A-183), refitted each
 January on every earlier eligible row with the last session dropped; a field the
 training years never saw is left out. `score` reports precision, lift and recall
 in the top 5, 10 and 20 a day, AUC and average precision, by year.

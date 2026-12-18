@@ -1,4 +1,4 @@
-# ADR-228 — Next-day big movers: a ranking model and a feature study, not a strategy
+# ADR-229 — Next-day big movers: a ranking model and a feature study, not a strategy
 
 **Context.** Operator, 2026-12-17: "everyday some stocks move 10-15% ... what can be earlier signal ... build some model". They will trade at the close the day before, on stocks only, with the data already held (no new minute fetch). Research 236.
 **Options.** (a) A hand-written screen (biggest movers, volume surges); (b) one return-prediction model; (c) two classifiers, P(+10% tomorrow) and P(-10% tomorrow), walk-forward, scored against the base rate, with a separate cost check of buying the top picks.

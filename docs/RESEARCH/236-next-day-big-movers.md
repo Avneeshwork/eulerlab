@@ -37,18 +37,18 @@ Which behaviours carry that chance, and does buying the top of the list pay?
 - Universe: NSE equity shares (ISIN INE...), 20-session mean traded value at least
   ₹1 crore (ADR-112), price at least ₹20. About 1,200 stocks a day.
 - Labels: tomorrow's close over today's close, +10% (`up`) and -10% (`down`), two
-  separate models. Corporate-action sessions dropped (A-180).
+  separate models. Corporate-action sessions dropped (A-181).
 - Inputs: 48, each tagged with when it is known (`big_movers.FEATURES`): today's
-  prices at 15:25 (A-181), NSE's evening files (delivery, F&O OI, trade-for-trade)
+  prices at 15:25 (A-182), NSE's evening files (delivery, F&O OI, trade-for-trade)
   lagged one session, results filings by their `knowledge_time` before 15:25.
-- Model: `HistGradientBoostingClassifier`, settings fixed and not tuned (A-182).
+- Model: `HistGradientBoostingClassifier`, settings fixed and not tuned (A-183).
   Compared with a logistic regression on within-day ranks and five one-line rules.
 - Test: refit each January on every earlier year, last training session dropped;
   test years 2017-2023 (discovery). 2024-2025 to be read once, spec frozen. 2026
   never read except to rank tonight's list.
 - Trade check: buy the top k by `up` probability at today's close, sell at
   tomorrow's close, ₹1 lakh each, delivery charges from `costs.model.round_trip`
-  plus ₹15.93 DP, plus 10 bps slippage a side. Long only (A-183).
+  plus ₹15.93 DP, plus 10 bps slippage a side. Long only (A-184).
 
 ## Sources
 
@@ -88,10 +88,10 @@ Fetched 2026-12-17 (abstract pages; full texts were not read unless said).
 7. Banerjee, "Price discovery after circuit breaker exhaustion: evidence from the
    National Stock Exchange of India", SSRN 6621599 (research 100; abstract only).
    After an upper-circuit day the next open overshoots by 1.86%. → `upper_lock`,
-   `lower_lock`, `band_hits_60`, and the buyable rule (A-184).
+   `lower_lock`, `band_hits_60`, and the buyable rule (A-185).
 8. NSE price bands of 2, 5, 10 and 20%, none for stocks with derivatives: Upstox
    help page, https://upstox.com/help-center/t-41535/ (a broker's page, not NSE's
-   circular; NSE's own page redirected off nseindia.com and was not followed). → A-180.
+   circular; NSE's own page redirected off nseindia.com and was not followed). → A-181.
 
 Not found: a published model that ranks next-day 10% movers in India. The
 closest work predicts jumps or crash risk in the US (Lee 2012; Karasan et al.,
@@ -217,7 +217,7 @@ regression on buyable stocks: top 5 -7 bps net, AUC 0.48.
 
 ## Decision
 
-The model is kept as an information tool (ADR-228): `make big-movers` writes
+The model is kept as an information tool (ADR-229): `make big-movers` writes
 tonight's two lists with each stock's probability, its base rate, today's move,
 volume surge and count of 10% moves in a year. It is not a strategy and goes to no
 gate. Nothing here was recorded in the experiment store, because no rule is
@@ -225,11 +225,11 @@ proposed; the five trade checks are written up here instead.
 
 **Confidence.** High that big moves are predictable as big moves (seven years, each
 year AUC above 0.74, beats simple rules). Medium on the cost conclusion: the
-entry price is the official close plus 10 bps, not a measured 15:25 fill (A-181).
+entry price is the official close plus 10 bps, not a measured 15:25 fill (A-182).
 
 ## Open questions
 
-- A real 15:00 or 15:25 entry price for small caps would settle A-181. The operator
+- A real 15:00 or 15:25 entry price for small caps would settle A-182. The operator
   chose not to fetch more minute data for now (2026-12-17).
 - Results-due dates (board-meeting notices, two working days ahead) are the obvious
   missing input; the board-meeting file starts in October 2026, so this can only
