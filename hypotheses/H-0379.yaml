@@ -1,6 +1,6 @@
 id: H-0379
 title: 'N5 altcoin laggards: follow a BTC jump in a coin that has not moved with it'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: paper
 parent: ''
@@ -47,3 +47,4 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: the check year is run first, as the operator approved on 2026-12-22
+result: 'Screened 2026-12-22 (research 238): FAIL at the raw move. Check year: 2,471 signals, -0.4 bps at 14 minutes (t -0.2). Not backtested.'

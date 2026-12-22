@@ -1,6 +1,6 @@
 id: H-0378
 title: 'N4 ADR gap: trade five Indian stocks toward last night''s US price, 09:20 to 10:15'
-status: draft
+status: rejected
 family: cross_listing
 source_kind: paper
 parent: ''
@@ -39,3 +39,4 @@ red_flags:
 holdout:
   starts: '2024-12-01'
   status: unread
+result: 'Tested 2026-12-22 (research 238): FAIL. 2,383 trades, 2021-10 to 2024-11, gross +2.2 bps, cost 8.5, net -6.2. Holdout from 2024-12-01 not read.'

@@ -1,7 +1,7 @@
 id: H-0375
 title: 'N1 closing-auction dip: buy a stock the NSE closing auction prints 1% below its reference, sell 09:20 next
   day'
-status: draft
+status: rejected
 family: auction_reversal
 source_kind: paper
 parent: ''
@@ -42,3 +42,4 @@ red_flags:
 holdout:
   starts: '2026-12-07'
   status: unread
+result: 'Tested 2026-12-22 (research 238): FAIL on t of daily means (1.41, needs 2); every other check passes. 174 trades on 32 days, gross +130.6 bps, cost 26.8, net +103.8, halves +124.1 / +6.4. 113 of the 174 trades fall on three index-rebalance days. Not retuned; needs a new card on new days.'

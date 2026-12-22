@@ -23,12 +23,13 @@ import statistics
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from eulerlab.costs.router import dp_charges
 from eulerlab.costs.schedule import Side
 from eulerlab.intraday.screen_common import daily_stats, round_trip_cost
+from eulerlab.research.library_reports import holdout_start
 from eulerlab.strategies.studies.other_data import delivery_fee
 
 SEED = 238
@@ -39,7 +40,7 @@ SPECIAL_SESSION = date(2026, 11, 8)
 NEW_HOURS = date(2026, 12, 7)
 DIP = 0.01
 AUCTION_RUPEES = 100_000.0
-ADR_FIRST, ADR_LAST = date(2021, 10, 1), date(2024, 11, 30)
+ADR_FIRST = date(2021, 10, 1)
 ADR_OF = {"INFY": "INFY", "WIPRO": "WIT", "HDFCBANK": "HDB", "ICICIBANK": "IBN", "DRREDDY": "RDY"}
 ADR_GAP = 0.005
 ADR_DAYS = 20
@@ -347,7 +348,8 @@ def run_auction(folder: Path) -> dict[str, object]:
 
 
 def run_adr(folder: Path) -> dict[str, object]:
-    minutes = load_minutes(folder / "adr_nse_minutes.csv.gz", ADR_LAST)
+    last = holdout_start("H-0378") - timedelta(days=1)
+    minutes = load_minutes(folder / "adr_nse_minutes.csv.gz", last)
     # Last traded minute, not the official close: the minute bars carry vendor
     # dividend adjustments the daily file lacks, and the gap must be measured on
     # one price basis (INFY and WIPRO differ by 2% and 4%).
@@ -355,7 +357,7 @@ def run_adr(folder: Path) -> dict[str, object]:
         s: {d: bars[max(bars)][3] for d, bars in by_day.items() if max(bars) >= "15:20"}
         for s, by_day in minutes.items()
     }
-    us = load_closes(folder / "adr_us_daily.csv", ADR_LAST)
+    us = load_closes(folder / "adr_us_daily.csv", last, "close_adj")
     rng = random.Random(SEED)
     trades: list[Trade] = []
     control: list[float] = []
@@ -373,7 +375,7 @@ def run_adr(folder: Path) -> dict[str, object]:
     return {
         "stock_mornings": seen,
         "by_stock": by_stock,
-        "result": judge(trades, _bps(control), ADR_FIRST, ADR_LAST),
+        "result": judge(trades, _bps(control), ADR_FIRST, last),
     }
 
 

@@ -3,6 +3,17 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## New minute-level ideas for Indian stocks and crypto (2026-12-22, ADR-231, research 238)
+
+Operator, 2026-12-22: "start researching on new minute level trading strategies on indian stock / crypto"; shortlist and test plan approved with "go".
+Verify: `uv run pytest -q tests/test_minute_shortlist.py`; `make auction-adr DIR=…` and `make crypto-fast-window DIR=…` on the exported files (on the Mac: `data/cache/claude-transfer/research238`).
+
+| ID | Task | Status |
+|---|---|---|
+| T-4780 | Five pre-registered cards (H-0375 to H-0379): closing-auction dip, flush fade on four coins, New York close reversal, ADR gap, lagging altcoins | DONE 2026-12-22. All fail their bar. The auction dip nets +103.8 bps a trade but on 32 days (t 1.41), mostly three index-rebalance days |
+| T-4781 | The auction dip as a new card, forward from 2026-12-07 under the new auction hours, with the fill at the limit checked | TODO. Operator decision: it opens H-0375's holdout |
+| T-4782 | Backfill minute bars for F&O stocks on 2026-11-25 and 2026-12-01, missing from the store; 2026-12-01 is the morning after an MSCI rebalance | TODO |
+
 ## BTC support and resistance, reversion and fair value gaps (2026-12-17, ADR-230, research 231 to 234)
 
 Operator, 2026-12-17: intraday crypto rules on minute bars from support and resistance on 1h, 15m and 5m, TP/SL models from papers, backtest the last year, five strategies; then "let's first do for btc only".

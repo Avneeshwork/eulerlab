@@ -4880,3 +4880,14 @@ trigger. The random control samples every minute in the window
 (`MinuteTicks`, built on demand). If no card passes, `run` re-runs every
 entry with 1 h and 4 h holds (`held`: stop 1.5 x the 1h ATR, no target).
 `swing.passes` takes the card's primary cost.
+
+**Minute-level shortlist (ADR-231, research 238).** Two studies read exported
+CSV files and measure a signal's raw move against random entries and cost
+before any backtest. `strategies/studies/crypto_fast_window.py` runs three
+rules on BTC, ETH, SOL, BNB and XRP through the same minute walk, with exits
+inside Delta's fee-free closing window. `strategies/studies/auction_and_adr.py`
+holds two daily-clustered checks: `reference` rebuilds the closing auction's
+reference price as sum(typical price x volume) / sum(volume) over the last 15
+continuous minutes, and `implied_prices` turns an ADR close into rupees with
+the mean ADR / NSE ratio of the previous 20 shared dates. `judge` takes t from
+daily means, because trades on one day move together.

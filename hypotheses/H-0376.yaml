@@ -1,6 +1,6 @@
 id: H-0376
 title: 'N2 flush fade inside the free-close window: H-0366''s entry on four other coins'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: paper
 parent: ''
@@ -45,3 +45,4 @@ red_flags:
 holdout:
   starts: '2025-12-15'
   status: the check year is run first, as the operator approved on 2026-12-22
+result: 'Tested 2026-12-22 (research 238): FAIL. 2021-2025: 1,804 trades, gross +9.7 bps, Scalper Offer +1.6 (t 0.3), second half -1.3, Delta taker -4.3, x2 -18.3. The raw move beats random entries in both periods but is too small.'
