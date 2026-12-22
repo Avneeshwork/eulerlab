@@ -1,0 +1,55 @@
+id: H-0394
+title: 'L4 rival''s results: fade a stock that gapped with a rival''s results and had no news of its own, 09:20
+  to 15:10'
+status: rejected
+family: results_spillover
+source_kind: paper
+parent: ''
+claim: When a company gaps 5% or more on results, a same-industry stock that gapped 1.5% or more the same way with
+  no filing of its own reverses from 09:20 to 15:10 by more than costs.
+rationale: 'Thomas and Zhang (2008): stocks overreact to earlier results of industry peers.'
+source:
+  research: '242'
+  paper: Thomas and Zhang (2008), J. Accounting Research 46(4), abstract and a summary
+  claim: 'operator 2026-12-22: ''research separately on more stock trading strategy intraday can be go to 4x leverage'';
+    plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 242
+  day: '2026-12-22'
+configurations:
+- shape: event_intraday
+  rules:
+  - Gaps are the close of the 09:19 minute over the previous official close, less the same for the Nifty 50.
+  - 'Reactor: results disclosed from the previous 15:30 to 09:15, |gap| >= 5%.'
+  - 'Peer: same industry in company_digest.json, gap >= 1.5% the same way, no non-administrative filing (research
+    171 list) since the previous 15:30, not itself a reactor. If reactors in one industry disagree in sign, no trade.'
+  - Trade against the peer gap; largest gap first.
+  common: 'Enter at the open of the 09:20 minute, exit at the open of the 15:10 minute (first traded minute within
+    5 minutes after either, else no trade). Rs 1 lakh a position, 1x, at most ten a day. NSE stocks in series EQ
+    on the day, 09:19 price at least Rs 20. Amended before any run: the price floor is on the raw previous close,
+    because old minute bars are scaled for later splits.'
+  universe: Stocks with minute bars in the store.
+  costs: Intraday charges by date for a Rs 1 lakh order, plus slippage a side of max(2 bps, half spread by 20-session
+    traded value (A-154) + daily volatility x sqrt(order / traded value) (A-155)). Sessions since listing are used
+    when there are fewer than 20.
+  window: 2021-07-01 to 2024-11-29
+  control: The same fade on stocks with a gap >= 1.5% net of the Nifty and no filing, in industries with no reactor
+    that day.
+  bar: 'Judged on net bps: positive overall, in each half of the window by date, and at 2x costs; positive after
+    taking off the Nifty''s move over the same minutes in the same direction; t of daily means >= 2; raw move above
+    the control. All six or it fails.'
+  leverage: 'Only if the card passes at 1x: 1x to 4x, margin of 10% of the balance a trade (operator, 2026-12-22,
+    said for crypto; assumed here).'
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- Close relative of H-0194 (no-news gap fade); trades it shares are reported.
+- In the paper the correction comes at the peer's own results, not the same day.
+- 'Universe is today''s F&O and top-250 lists, not the lists of the time (HISTORY #82).'
+- Today's industry labels.
+- Which stocks a broker let you short intraday on the day is not recorded, so fills are an upper bound.
+- Results filings are nearly missing for July to December 2022 (30 against about 1,900 a quarter).
+holdout:
+  starts: '2024-12-01'
+  status: unread
+result: 'Screened 2026-12-22 (research 242): FAIL. 266 trades, gross +43.0 bps
+  (control +16.1), net +16.3 (t 0.34), second half -17.8, -10.5 at 2x costs. Not run with leverage.'

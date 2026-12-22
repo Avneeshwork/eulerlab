@@ -1,0 +1,56 @@
+id: H-0391
+title: 'L1 anchor unlock: short a new listing on the first session its anchor investors can sell, 09:20 to 15:10'
+status: rejected
+family: ipo_unlock
+source_kind: paper
+parent: ''
+claim: A mainboard IPO stock falls from 09:20 to 15:10 on the first session on or after 30 calendar days from allotment,
+  by more than costs.
+rationale: SEBI (August 2026, 242 IPOs) finds prices fall 0.4% to 3.5% from day 29 to day 33 after allotment, more
+  where anchors sold more. The date is public weeks ahead.
+source:
+  research: '242'
+  paper: SEBI study, August 2026; Field and Hanka (2001), J. Finance 56(2), abstract
+  claim: 'operator 2026-12-22: ''research separately on more stock trading strategy intraday can be go to 4x leverage'';
+    plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 242
+  day: '2026-12-22'
+configurations:
+- shape: event_intraday
+  rules:
+  - 'Unlock session = first NSE session on or after allotment date + 30 calendar days. Paytm fits: allotted 2021-11-15,
+    unlock reported 2021-12-15.'
+  - Allotment date from a public IPO record; where none is found, two sessions before listing, counted and reported
+    apart.
+  - Short.
+  common: 'Enter at the open of the 09:20 minute, exit at the open of the 15:10 minute (first traded minute within
+    5 minutes after either, else no trade). Rs 1 lakh a position, 1x, at most ten a day. NSE stocks in series EQ
+    on the day, 09:19 price at least Rs 20. Amended before any run: the price floor is on the raw previous close,
+    because old minute bars are scaled for later splits.'
+  universe: Mainboard IPOs of equity shares on NSE; no SME, FPO, REIT or InvIT issues; the issue had an anchor book
+    where the record says so.
+  costs: Intraday charges by date for a Rs 1 lakh order, plus slippage a side of max(2 bps, half spread by 20-session
+    traded value (A-154) + daily volatility x sqrt(order / traded value) (A-155)). Sessions since listing are used
+    when there are fewer than 20.
+  window: Unlock sessions 2018-11-01 to 2024-11-29
+  control: The same short on every other session of the same stock within ten sessions of the unlock.
+  bar: 'Judged on net bps: positive overall, in each half of the window by date, and at 2x costs; positive after
+    taking off the Nifty''s move over the same minutes in the same direction; t of daily means >= 2; raw move above
+    the control. All six or it fails.'
+  leverage: 'Only if the card passes at 1x: 1x to 4x, margin of 10% of the balance a trade (operator, 2026-12-22,
+    said for crypto; assumed here).'
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- SEBI's figures are raw moves over about four days, not one session.
+- Paytm fell on its unlock day; that was known before this card was written.
+- An Indian study of 165 expiries (2003-2009) found no effect.
+- From April 2022 half the anchor shares stay locked for 90 days.
+- A stock locked at its upper circuit cannot be bought back.
+- New listings are thinly covered by minute data.
+- Which stocks a broker let you short intraday on the day is not recorded, so fills are an upper bound.
+holdout:
+  starts: '2024-12-01'
+  status: unread
+result: 'Screened 2026-12-22 (research 242): FAIL. 252 trades, gross +66.5 bps
+  (control +17.1), net +26.4 (t 0.95), -13.8 at 2x costs. Not run with leverage.'

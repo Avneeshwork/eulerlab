@@ -1,0 +1,49 @@
+id: H-0393
+title: 'L3 index change: buy additions and short deletions on the last session before the change, 09:20 to 15:10'
+status: rejected
+family: index_flow
+source_kind: paper
+parent: ''
+claim: On the last session before a Nifty 50 or Nifty Next 50 change takes effect, additions rise and deletions
+  fall from 09:20 to 15:10, by more than costs.
+rationale: Index funds must trade that day and the list is public weeks ahead.
+source:
+  research: '242'
+  paper: 'NSE research paper 90 (Nifty changes 1996-2003: +1.47% and -1.60% on the effective day)'
+  claim: 'operator 2026-12-22: ''research separately on more stock trading strategy intraday can be go to 4x leverage'';
+    plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 242
+  day: '2026-12-22'
+configurations:
+- shape: event_intraday
+  rules:
+  - Changes announced at least three sessions ahead, from NSE Indices press releases. Buy an addition, short a deletion.
+  - A stock moving between the two indices counts once, for its Nifty 50 change.
+  common: 'Enter at the open of the 09:20 minute, exit at the open of the 15:10 minute (first traded minute within
+    5 minutes after either, else no trade). Rs 1 lakh a position, 1x, at most ten a day. NSE stocks in series EQ
+    on the day, 09:19 price at least Rs 20. Amended before any run: the price floor is on the raw previous close,
+    because old minute bars are scaled for later splits.'
+  universe: Nifty 50 and Nifty Next 50.
+  costs: Intraday charges by date for a Rs 1 lakh order, plus slippage a side of max(2 bps, half spread by 20-session
+    traded value (A-154) + daily volatility x sqrt(order / traded value) (A-155)). Sessions since listing are used
+    when there are fewer than 20.
+  window: 2018-11-01 to 2024-11-29
+  control: The same side on every other session of the same stock within ten sessions of the change.
+  bar: 'Judged on net bps: positive overall, in each half of the window by date, and at 2x costs; positive after
+    taking off the Nifty''s move over the same minutes in the same direction; t of daily means >= 2; raw move above
+    the control. All six or it fails.'
+  leverage: 'Only if the card passes at 1x: 1x to 4x, margin of 10% of the balance a trade (operator, 2026-12-22,
+    said for crypto; assumed here).'
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- The paper is old, found no unusual volume and found nothing for the junior index.
+- Few events, clustered on about a dozen days.
+- Since August 2026 this trading may move to the closing auction, after the exit.
+- Promotions from Next 50 to Nifty 50 have offsetting flows.
+- Which stocks a broker let you short intraday on the day is not recorded, so fills are an upper bound.
+holdout:
+  starts: '2024-12-01'
+  status: unread
+result: 'Screened 2026-12-22 (research 242): FAIL. 129 trades on 16 days, gross
+  +46.0 bps (control -5.6), net +25.5 (t 0.39), second half -19.6. Not run with leverage.'
