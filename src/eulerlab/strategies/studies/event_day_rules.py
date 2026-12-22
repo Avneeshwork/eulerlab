@@ -602,7 +602,17 @@ def positions(fills: Sequence[Fill], market: Market) -> list[Position]:
     ]
 
 
-def run(folder: Path) -> dict[str, Any]:
+def write_trades(path: Path, card: str, fills: Sequence[Fill]) -> None:
+    with path.open("a", encoding="utf-8") as handle:
+        for f in fills:
+            handle.write(
+                f"{card},{f.symbol},{f.day},{f.side},{f.entry},{f.exit},"
+                f"{f.gross:.6f},{f.cost:.6f},{f.nifty:.6f}\n"
+            )
+
+
+def run(folder: Path, trades_csv: Path) -> dict[str, Any]:
+    trades_csv.write_text("card,symbol,day,side,entry,exit,gross,cost,nifty\n", encoding="utf-8")
     last = date(2024, 12, 1)
     daily = load_daily(folder / "daily.csv.gz", last)
     nifty = load_sessions(folder / "nifty_minutes.csv.gz", last)
@@ -619,6 +629,7 @@ def run(folder: Path) -> dict[str, Any]:
     }
     for card, events in simple.items():
         report[card], fills = judged(events, market, card)
+        write_trades(trades_csv, card, fills)
         if card == "H-0384":
             split = {(e.symbol, e.day) for e in known}
             for name, want in (("found", True), ("estimated", False)):
@@ -646,6 +657,9 @@ def run(folder: Path) -> dict[str, Any]:
         "events": len(chosen),
         **verdict(fills, control, FIRST["H-0387"], holdout_start("H-0387")),
     }
+    big = [f for f in fills if abs(gap(f.symbol, f.day, peers) or 0.0) >= 0.03]
+    report["H-0387"]["also_a_3pct_no_news_gap"] = [len(big), bps([f.net for f in big])]
+    write_trades(trades_csv, "H-0387", fills)
     if report["H-0387"]["pass"]:
         passed["H-0387"] = (fills, peers)
 
@@ -654,6 +668,7 @@ def run(folder: Path) -> dict[str, Any]:
         press = Market(load_sessions(folder / "press_minutes.csv.gz", cut), daily, nifty)
         filings = times(folder / "old_press_releases.csv.gz", keep=lambda _d: True)
         fills, control = press_fills(press, filings, FIRST["H-0388"])
+        write_trades(trades_csv, "H-0388", fills)
         report["H-0388"] = verdict(fills, control, FIRST["H-0388"], cut)
         if report["H-0388"]["pass"]:
             passed["H-0388"] = (fills, press)
@@ -679,8 +694,8 @@ def main() -> None:
     parser.add_argument("--dir", type=Path, required=True, help="folder of exported files")
     parser.add_argument("--out", type=Path, default=Path("logs/event-day-rules"))
     args = parser.parse_args()
-    text = json.dumps(run(args.dir), indent=2)
     args.out.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(run(args.dir, args.out / "trades.csv"), indent=2)
     (args.out / "results.json").write_text(text + "\n", encoding="utf-8")
     print(text)
 
