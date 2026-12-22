@@ -29,7 +29,7 @@ configurations:
   costs: Intraday rates by date, Rs 5 lakh a trade, Rs 20 brokerage an order, 2 bps slippage a side (about 8.5 bps).
   window: 2021-10-01 to 2024-11-30. Raw move first; then net positive, both halves, 2x costs, t of daily means >=
     2, above random days with the same sides.
-  common: Rupee moves are absorbed by the 20-day mean ratio.
+  common: Rupee moves are absorbed by the 20-day mean ratio. As fixed before any run, the NSE close is the last traded minute, so ratio and gap share the minute bars price basis.
 red_flags:
 - Pre-registered before the first run; parameters fixed.
 - No source paper was read; the case is logic only.

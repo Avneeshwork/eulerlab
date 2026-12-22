@@ -21,7 +21,7 @@ import math
 import random
 import statistics
 from collections import defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -34,6 +34,8 @@ from eulerlab.strategies.studies.other_data import delivery_fee
 SEED = 238
 SLIPPAGE_BPS = 2.0
 AUCTION_FIRST, AUCTION_LAST = date(2026, 8, 3), date(2026, 12, 4)
+SPECIAL_SESSION = date(2026, 11, 8)
+"""Diwali Muhurat trading, a Sunday hour with its own clock (research 183)."""
 NEW_HOURS = date(2026, 12, 7)
 DIP = 0.01
 AUCTION_RUPEES = 100_000.0
@@ -75,12 +77,12 @@ def load_minutes(path: Path, last: date) -> Minutes:
     return out
 
 
-def load_closes(path: Path, last: date) -> dict[str, dict[date, float]]:
+def load_closes(path: Path, last: date, column: str = "close") -> dict[str, dict[date, float]]:
     out: dict[str, dict[date, float]] = defaultdict(dict)
     for r in _rows(path):
         day = date.fromisoformat(r["day"])
         if day <= last:
-            out[r["symbol"]][day] = float(r["close"])
+            out[r["symbol"]][day] = float(r[column])
     return out
 
 
@@ -121,10 +123,17 @@ class Night:
 
 
 def nights(
-    minutes: Minutes, closes: Mapping[str, Mapping[date, float]], ex: set[tuple[str, date]]
+    minutes: Minutes,
+    closes: Mapping[str, Mapping[date, float]],
+    ex: set[tuple[str, date]],
+    listed: Callable[[str, date], bool] = lambda _s, _d: True,
 ) -> list[Night]:
-    """Every stock-night with a reference, an official close and a 09:20 price, ex-dates dropped."""
-    sessions = sorted({d for by_day in minutes.values() for d in by_day})
+    """Every stock-night with a reference, an official close and a 09:20 price, ex-dates dropped.
+
+    Sessions come from the exchange's daily files, so a day whose minute bars
+    are missing drops its nights instead of stretching one across it.
+    """
+    sessions = sorted({d for by_day in closes.values() for d in by_day})
     following = dict(itertools.pairwise(sessions))
     out: list[Night] = []
     for symbol, by_day in sorted(minutes.items()):
@@ -132,6 +141,8 @@ def nights(
             nxt = following.get(day)
             close = closes.get(symbol, {}).get(day)
             if day < AUCTION_FIRST or nxt is None or close is None or (symbol, nxt) in ex:
+                continue
+            if day == SPECIAL_SESSION or not listed(symbol, day):
                 continue
             morning = by_day.get(nxt, {}).get("09:20")
             ref = reference(session, day)
@@ -267,13 +278,48 @@ def judge(
     }
 
 
+def drop_scaled(minutes: Minutes, opens: Mapping[str, Mapping[date, float]]) -> list[str]:
+    """Remove stock-days whose minute bars sit on another price basis than the exchange's file.
+
+    The vendor scales old bars for some dividends and bonuses; the auction
+    close is raw, and a mismatch would look like a move in the auction.
+    """
+    dropped: list[str] = []
+    for symbol, by_day in minutes.items():
+        for day in list(by_day):
+            first, raw = by_day[day].get("09:15"), opens.get(symbol, {}).get(day)
+            if first is None or raw is None or abs(first[0] / raw - 1.0) > 0.005:
+                del by_day[day]
+                dropped.append(f"{symbol} {day}")
+    return dropped
+
+
+def load_listed(path: Path) -> Callable[[str, date], bool]:
+    """Was the stock in F&O, and so in the closing auction, on that day?"""
+    spans: dict[tuple[str, str], tuple[date, date]] = {
+        (r["symbol"], r["month"][:7]): (
+            date.fromisoformat(r["first_day"]),
+            date.fromisoformat(r["last_day"]),
+        )
+        for r in _rows(path)
+    }
+
+    def listed(symbol: str, day: date) -> bool:
+        span = spans.get((symbol, day.isoformat()[:7]))
+        return span is not None and span[0] <= day <= span[1]
+
+    return listed
+
+
 def run_auction(folder: Path) -> dict[str, object]:
     minutes = load_minutes(folder / "cas_minutes.csv.gz", AUCTION_LAST)
-    closes = load_closes(folder / "cas_daily.csv.gz", AUCTION_LAST)
+    daily = folder / "cas_daily.csv.gz"
+    closes = load_closes(daily, AUCTION_LAST)
+    dropped = drop_scaled(minutes, load_closes(daily, AUCTION_LAST, "open"))
     ex = {
         (r["symbol"], date.fromisoformat(r["ex_date"])) for r in _rows(folder / "cas_exdates.csv")
     }
-    every = nights(minutes, closes, ex)
+    every = nights(minutes, closes, ex, load_listed(folder / "cas_universe.csv"))
     dips = [n for n in every if n.away <= -DIP]
     hit = {n.day for n in dips}
     same_nights = [n.move for n in every if n.day in hit]
@@ -283,6 +329,7 @@ def run_auction(folder: Path) -> dict[str, object]:
     buckets = (-1.0, -0.01, -0.005, -0.0025, 0.0, 0.0025, 0.005, 0.01, 1.0)
     return {
         "stock_nights": len(every),
+        "stock_days_dropped_for_price_basis": len(dropped),
         "stocks": len({n.symbol for n in every}),
         "sessions": len({n.day for n in every}),
         "mean_distance_from_reference_pct": {
@@ -301,7 +348,13 @@ def run_auction(folder: Path) -> dict[str, object]:
 
 def run_adr(folder: Path) -> dict[str, object]:
     minutes = load_minutes(folder / "adr_nse_minutes.csv.gz", ADR_LAST)
-    nse = load_closes(folder / "adr_nse_daily.csv.gz", ADR_LAST)
+    # Last traded minute, not the official close: the minute bars carry vendor
+    # dividend adjustments the daily file lacks, and the gap must be measured on
+    # one price basis (INFY and WIPRO differ by 2% and 4%).
+    nse = {
+        s: {d: bars[max(bars)][3] for d, bars in by_day.items() if max(bars) >= "15:20"}
+        for s, by_day in minutes.items()
+    }
     us = load_closes(folder / "adr_us_daily.csv", ADR_LAST)
     rng = random.Random(SEED)
     trades: list[Trade] = []

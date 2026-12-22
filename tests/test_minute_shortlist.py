@@ -79,7 +79,7 @@ def test_reference_uses_the_last_quarter_hour_before_the_auction() -> None:
 def test_nights_drop_ex_dates_and_charge_delivery_costs() -> None:
     d1, d2, d3 = date(2026, 9, 1), date(2026, 9, 2), date(2026, 9, 3)
     minutes = {"A": {d: {"15:00": _bar(100.0), "09:20": _bar(101.0)} for d in (d1, d2, d3)}}
-    closes = {"A": {d1: 98.0, d2: 98.0}}
+    closes = {"A": {d1: 98.0, d2: 98.0, d3: 98.0}}
     found = india.nights(minutes, closes, {("A", d3)})
     assert [(n.day, round(n.away, 4)) for n in found] == [(d1, -0.02)]
     trade = india.auction_trade(found[0])
@@ -105,3 +105,16 @@ def test_holdout_sessions_are_not_loaded(tmp_path: object) -> None:
         "A,2026-12-04,09:20,1,1,1,1,1\nA,2026-12-07,09:20,1,1,1,1,1\n"
     )
     assert list(india.load_minutes(path, india.AUCTION_LAST)["A"]) == [date(2026, 12, 4)]
+
+
+def test_a_missing_minute_day_drops_the_night_instead_of_spanning_it() -> None:
+    d1, d2, d3 = date(2026, 9, 1), date(2026, 9, 2), date(2026, 9, 3)
+    minutes = {"A": {d: {"15:00": _bar(100.0), "09:20": _bar(101.0)} for d in (d1, d3)}}
+    assert india.nights(minutes, {"A": {d1: 98.0, d2: 98.0, d3: 98.0}}, set()) == []
+
+
+def test_bars_on_another_price_basis_are_dropped() -> None:
+    d1, d2 = date(2026, 9, 1), date(2026, 9, 2)
+    minutes = {"A": {d1: {"09:15": _bar(95.0)}, d2: {"09:15": _bar(100.1)}}}
+    assert india.drop_scaled(minutes, {"A": {d1: 100.0, d2: 100.0}}) == [f"A {d1}"]
+    assert list(minutes["A"]) == [d2]
