@@ -24,9 +24,10 @@ configurations:
   - 'Peer: same industry in company_digest.json, gap >= 1.5% the same way, no non-administrative filing (research
     171 list) since the previous 15:30, not itself a reactor. If reactors in one industry disagree in sign, no trade.'
   - Trade against the peer gap; largest gap first.
-  common: Enter at the open of the 09:20 minute, exit at the open of the 15:10 minute (first traded minute within
+  common: 'Enter at the open of the 09:20 minute, exit at the open of the 15:10 minute (first traded minute within
     5 minutes after either, else no trade). Rs 1 lakh a position, 1x, at most ten a day. NSE stocks in series EQ
-    on the day, 09:19 price at least Rs 20.
+    on the day, 09:19 price at least Rs 20. Amended before any run: the price floor is on the raw previous close,
+    because old minute bars are scaled for later splits.'
   universe: Stocks with minute bars in the store.
   costs: Intraday charges by date for a Rs 1 lakh order, plus slippage a side of max(2 bps, half spread by 20-session
     traded value (A-154) + daily volatility x sqrt(order / traded value) (A-155)). Sessions since listing are used
@@ -46,6 +47,7 @@ red_flags:
 - 'Universe is today''s F&O and top-250 lists, not the lists of the time (HISTORY #82).'
 - Today's industry labels.
 - Which stocks a broker let you short intraday on the day is not recorded, so fills are an upper bound.
+- Results filings are nearly missing for July to December 2022 (30 against about 1,900 a quarter).
 holdout:
   starts: '2024-12-01'
   status: unread

@@ -20,9 +20,10 @@ configurations:
   rules:
   - Changes announced at least three sessions ahead, from NSE Indices press releases. Buy an addition, short a deletion.
   - A stock moving between the two indices counts once, for its Nifty 50 change.
-  common: Enter at the open of the 09:20 minute, exit at the open of the 15:10 minute (first traded minute within
+  common: 'Enter at the open of the 09:20 minute, exit at the open of the 15:10 minute (first traded minute within
     5 minutes after either, else no trade). Rs 1 lakh a position, 1x, at most ten a day. NSE stocks in series EQ
-    on the day, 09:19 price at least Rs 20.
+    on the day, 09:19 price at least Rs 20. Amended before any run: the price floor is on the raw previous close,
+    because old minute bars are scaled for later splits.'
   universe: Nifty 50 and Nifty Next 50.
   costs: Intraday charges by date for a Rs 1 lakh order, plus slippage a side of max(2 bps, half spread by 20-session
     traded value (A-154) + daily volatility x sqrt(order / traded value) (A-155)). Sessions since listing are used

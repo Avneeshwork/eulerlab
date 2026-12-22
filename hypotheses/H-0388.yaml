@@ -22,8 +22,9 @@ configurations:
   - 'H-0072''s rule with the side reversed: move over the five minutes after disclosure, from the close of the minute
     before; enter at the next open against it; exit 15:10.'
   - First per stock a day, earliest disclosure first.
-  common: Enter at the open of the minute after the five-minute window, exit at the open of the 15:10 minute. Rs
-    1 lakh a position, 1x, at most ten a day. NSE stocks in series EQ, price at least Rs 100 (as H-0072).
+  common: 'Enter at the open of the minute after the five-minute window, exit at the open of the 15:10 minute. Rs
+    1 lakh a position, 1x, at most ten a day. NSE stocks in series EQ, price at least Rs 100 (as H-0072). Amended
+    before any run: the price floor is on the raw previous close, because old minute bars are scaled for later splits.'
   universe: Stocks with minute bars before Kite starts (angel_minute_history, rescaled).
   costs: Intraday charges by date for a Rs 1 lakh order, plus slippage a side of max(2 bps, half spread by 20-session
     traded value (A-154) + daily volatility x sqrt(order / traded value) (A-155)). Sessions since listing are used
@@ -42,6 +43,8 @@ red_flags:
 - Needs filings from before 2021-07, not yet downloaded.
 - NSE category names may differ in older filings.
 - Which stocks a broker let you short intraday on the day is not recorded, so fills are an upper bound.
+- Filings before about August 2020 have no release time; NSE's received time is used (median 6 seconds apart where
+  both exist).
 holdout:
   starts: '2021-08-19'
   status: unread

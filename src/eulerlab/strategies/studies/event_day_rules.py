@@ -166,6 +166,7 @@ class Market:
     def fill(
         self, e: Event, start: int = 5, end: int = 355, floor: float = MIN_PRICE
     ) -> Fill | None:
+        """`floor` is on the exchange's raw previous close: old minute bars are split-scaled."""
         session = self.bars.get(e.symbol, {}).get(e.day, {})
         bar = self.daily.get(e.symbol, {}).get(e.day)
         index = self.nifty.get(e.day, {})
@@ -174,7 +175,7 @@ class Market:
         slip = self.slippage(e.symbol, e.day)
         if entry is None or leave is None or n0 is None or n1 is None or slip is None:
             return None
-        if bar is None or bar.series != "EQ" or entry < floor:
+        if bar is None or bar.series != "EQ" or bar.prev_close < floor:
             return None
         quantity = max(1, int(RUPEES / entry))
         cost = round_trip_cost(entry, leave, quantity, e.day, e.side, slippage_bps=slip)
@@ -238,7 +239,7 @@ def launch_events(filings: Iterable[Mapping[str, str]], market: Market) -> list[
     timed = sorted(
         (when, r["symbol"])
         for r in filings
-        for text in [f"{r.get('desc', '')} {r.get('attchmntText', '')}"]
+        for text in [f"{r.get('desc', '')} {r.get('attchmntText', '')} {r.get('pdf_text', '')}"]
         if PLACEMENT.search(text) and LAUNCH.search(text)
         for when in [parse_time(r)]
         if when is not None
@@ -387,8 +388,6 @@ def press_fills(
 
 
 def _fade(market: Market, symbol: str, session: ip.Day, minute: int) -> Fill | None:
-    if session.close[minute - 1] < MIN_PRICE_PRESS:
-        return None
     mark = reaction.mark(session, minute)
     if mark is None:
         return None
@@ -615,7 +614,7 @@ def run(folder: Path) -> dict[str, Any]:
     known = {e for e, found in unlocks if found}
     simple: dict[str, list[Event]] = {
         "H-0384": [e for e, _ in unlocks],
-        "H-0385": launch_events(rows(folder / "qip_filings.csv"), market),
+        "H-0385": launch_events(rows(folder / "qip_pdf_text.csv.gz"), market),
         "H-0386": index_events(rows(folder / "index_changes.csv"), market),
     }
     for card, events in simple.items():

@@ -5,3 +5,5 @@
 **Choice.** (b): H-0384 to H-0388, 09:20 to 15:10, spread and impact charged (ADR-194), one shared bar in `strategies/studies/event_day_rules.py`, no gate entry and no ledger trial. Leverage puts 10% of the balance in each trade as margin, so 4x is a 40% position; the paper-rated books get the same run for comparison.
 **Why.** Leverage multiplies a rule's losses as well as its gains and saves only brokerage, so it cannot rescue a rule that fails at 1x.
 **Cost if wrong.** A rule that would pass only at the lower cost of a larger order is missed; the write-up shows gross and cost apart so that can be seen.
+
+**Amended before any run, 2026-12-22:** the price floor uses the raw previous close, because old minute bars are scaled for later splits; a QIP filing's first three PDF pages count as its text.

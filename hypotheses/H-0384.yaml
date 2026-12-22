@@ -24,9 +24,10 @@ configurations:
   - Allotment date from a public IPO record; where none is found, two sessions before listing, counted and reported
     apart.
   - Short.
-  common: Enter at the open of the 09:20 minute, exit at the open of the 15:10 minute (first traded minute within
+  common: 'Enter at the open of the 09:20 minute, exit at the open of the 15:10 minute (first traded minute within
     5 minutes after either, else no trade). Rs 1 lakh a position, 1x, at most ten a day. NSE stocks in series EQ
-    on the day, 09:19 price at least Rs 20.
+    on the day, 09:19 price at least Rs 20. Amended before any run: the price floor is on the raw previous close,
+    because old minute bars are scaled for later splits.'
   universe: Mainboard IPOs of equity shares on NSE; no SME, FPO, REIT or InvIT issues; the issue had an anchor book
     where the record says so.
   costs: Intraday charges by date for a Rs 1 lakh order, plus slippage a side of max(2 bps, half spread by 20-session
