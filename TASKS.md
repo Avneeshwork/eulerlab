@@ -17,6 +17,7 @@ Verify: `uv run pytest -q tests/test_minute_shortlist.py`; `make auction-adr DIR
 | T-4784 | "Buy a 3%+ crash, never short" as one new card on 20 coins not used before (H-0383, research 239). Verify: `make crypto-flush-versions-crash DIR=…` | DONE 2026-12-22 (operator chose it). FAIL: +56.9 bps a trade, but t of daily means 0.50 against 2. The flush idea is closed |
 | T-4785 | Six rules on Delta's low-fee gold, silver and US-stock contracts (H-0384 to H-0389, ADR-233, research 240). Verify: `uv run pytest -q tests/test_low_fee_scalps.py`; `make low-fee-scalps DIR=…` | DONE 2026-12-22. All fail. Closest: hour-open follow on metals, +6.0 bps gross against 6.4 of cost |
 | T-4786 | Record Delta's silver and gold quotes for some weeks, to learn the real spread and whether a limit order fills at the hour open | TODO. Operator decision |
+| T-4787 | The operator's gold rule, opening range with a fair value gap retest, as written (H-0390, ADR-234, research 241). Verify: `uv run pytest -q tests/test_gold_orb_gap.py`; `make gold-orb-gap DIR=…` | DONE 2026-12-22. FAIL: -2.3 bps a trade on the eight months its backtest never saw, +0.3 on its own five years |
 
 ## BTC support and resistance, reversion and fair value gaps (2026-12-17, ADR-230, research 231 to 234)
 

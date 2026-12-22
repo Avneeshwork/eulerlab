@@ -1,6 +1,6 @@
 id: H-0390
 title: 'Gold opening range with fair value gap retest: the operator''s document as written'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: operator
 parent: ''
@@ -40,3 +40,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 241): FAIL. Unseen window 47 trades, gross +1.4 bps (control -0.1), cost 3.7, net -2.3, t -0.41. Document window 390 trades, gross +4.0, net +0.3, t 0.19.'

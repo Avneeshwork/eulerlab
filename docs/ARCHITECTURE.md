@@ -4908,3 +4908,9 @@ runs six rules on gold, silver and US-stock contracts. Every trade becomes a
 against it. `judge` compares the raw move with cost and a random control, then
 takes t from cluster means. `account` stakes 10% of the balance a trade, ten
 open at most, and liquidates on the worst move.
+
+**The operator's gold rule (ADR-234, research 241).** `strategies/studies/gold_orb_gap.py`
+turns each weekday into at most one limit order (`day_order`), then fills and
+exits it on minute bars (`fill`). `gold_hours` drops minutes when spot gold is
+shut. `risk_account` sizes each trade to lose 1% of the balance at its stop:
+position = balance x 1% / stop distance.

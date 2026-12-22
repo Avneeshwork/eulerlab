@@ -147,6 +147,12 @@ def fetch(folder: Path) -> list[str]:
     return missing
 
 
+def fetch_gold(folder: Path) -> list[str]:
+    """Only the two gold series that `gold_orb_gap` reads."""
+    missing = flush.land(folder / "futures", flush.ARCHIVE, _names("XAUUSDT", FUTURES_FROM))
+    return missing + flush.land(folder / "spot", SPOT_ARCHIVE, _names("PAXGUSDT", SPOT_FROM))
+
+
 def load_binance(folder: Path, market: str, symbol: str) -> sr.Bars:
     start = SPOT_FROM if market == "spot" else FUTURES_FROM
     paths = [folder / market / n for n in _names(symbol, start)]
@@ -459,7 +465,9 @@ def _bps(values: Sequence[float]) -> float:
     return round(float(np.mean(values)) * 1e4, 1) if values else 0.0
 
 
-def judge(found: Found, beat_control_t: bool = False) -> dict[str, object]:
+def judge(
+    found: Found, beat_control_t: bool = False, needs_t: float = NEEDS_T
+) -> dict[str, object]:
     rows = sorted(found.rows, key=lambda r: (r.entry_ms, r.symbol))
     if len(rows) < 2:
         return {"trades": len(rows), "pass": False, "why": "too few trades"}
@@ -478,7 +486,7 @@ def judge(found: Found, beat_control_t: bool = False) -> dict[str, object]:
         "net_positive": _bps(nets) > 0,
         "both_halves": min(halves) > 0,
         "net_positive_2x": _bps([r.net_2x for r in rows]) > 0,
-        "t_of_clusters": t >= NEEDS_T,
+        "t_of_clusters": t >= needs_t,
         "beats_control": _bps([r.gross for r in rows]) > control,
     }
     excess = fast._stats(_clusters(rows, float(np.mean(found.control))))["t"]
