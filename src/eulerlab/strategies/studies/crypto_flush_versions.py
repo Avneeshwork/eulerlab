@@ -1,10 +1,11 @@
-"""Three new versions of the flush fade on six coins it has never seen (research 239, H-0380 to H-0382).
+"""New versions of the flush fade on coins it has never seen (research 239, H-0380 to H-0383).
 
 | Card | What changes against H-0376 |
 |---|---|
 | F1 H-0380 | Only when Binance open interest fell 2%+ during the bar; filled one minute later |
 | F2 H-0381 | Only 5-minute moves of 3% or more |
 | F3 H-0382 | A limit order at the signal close, live 3 minutes, instead of a market order |
+| F4 H-0383 | Buy 3%+ falls only, on 20 other coins ranked before the window (`--crash`) |
 
 Prices are Binance USDT-M futures minutes, open interest is Binance's 5-minute
 `metrics` file; both from data.binance.vision. `--fetch` lands the raw zips in
@@ -36,6 +37,32 @@ from eulerlab.strategies.studies import crypto_scalp as scalp
 from eulerlab.strategies.studies import crypto_sr_five as five
 
 COINS = ("DOGEUSDT", "LINKUSDT", "LTCUSDT", "ADAUSDT", "AVAXUSDT", "TRXUSDT")
+# The 20 most traded in November 2021, before the window, less the coins already used.
+CRASH_COINS = tuple(
+    f"{s}USDT"
+    for s in [
+        "SAND",
+        "1000SHIB",
+        "MANA",
+        "GALA",
+        "LRC",
+        "DOT",
+        "FTM",
+        "CHR",
+        "IOTX",
+        "AXS",
+        "LUNA",
+        "OMG",
+        "ALICE",
+        "MATIC",
+        "TLM",
+        "CHZ",
+        "ENJ",
+        "FIL",
+        "ALGO",
+        "EOS",
+    ]
+)
 FIRST, LAST = date(2021, 12, 15), date(2026, 12, 14)
 WARMUP = timedelta(days=14)
 ARCHIVE = "https://data.binance.vision/data/futures/um"
@@ -44,12 +71,16 @@ HOLD_MIN = 14
 OI_DROP = 0.02
 BIG_MOVE = 0.03
 NEEDS_T = 2.4
+CRASH_NEEDS_T = 2.0
 FIVE_MIN_MS = 5 * sr.MINUTE_MS
 
 # Limit in, market out. `fee` is the mean of the two sides; 1 bp slippage falls on
 # the exit only, 2 bps on a stop, so the entry's share is taken off here.
 MAKER_IN = sr.Costs("delta maker in, taker out", (0.000236 + 0.00059) / 2, 0.00005, 0.00015, 0.0003)
 MAKER_IN_OFFER = sr.Costs("maker in, scalper offer out", 0.000236 / 2, 0.00005, 0.00015, 0.0003)
+
+# ASSUMPTION: A-192. 5 bps slippage a side and 10 on a stop, in the minutes after a crash.
+CRASH = sr.Costs("delta taker, crash slippage", 0.00059, 0.0005, 0.0010, 0.0003)
 
 LEVERAGE = (1, 2, 3, 5, 10)
 # ASSUMPTION: A-191. Isolated margin, 1% maintenance margin on every coin.
@@ -72,12 +103,17 @@ def _files(symbol: str) -> list[str]:
     ]
     days = [start + timedelta(days=i) for i in range((LAST - start).days + 1)]
     out += [f"daily/klines/{symbol}/1m/{symbol}-1m-{d}.zip" for d in days if d >= month]
-    out += [f"daily/metrics/{symbol}/{symbol}-metrics-{d}.zip" for d in days if d >= FIRST]
+    if symbol in COINS:  # only F1 reads open interest
+        out += [f"daily/metrics/{symbol}/{symbol}-metrics-{d}.zip" for d in days if d >= FIRST]
     return out
 
 
-def fetch(folder: Path) -> list[str]:
-    """Land every file not yet there; returns the ones the archive does not have."""
+def fetch(folder: Path, coins: Sequence[str] = COINS) -> list[str]:
+    """Land every file not yet there; returns the ones the archive does not have.
+
+    Only a 404 counts as "does not have". Any other failure raises, because a
+    study run on a half-landed folder looks complete.
+    """
 
     def one(name: str) -> str | None:
         path = folder / name
@@ -85,16 +121,16 @@ def fetch(folder: Path) -> list[str]:
             return None
         try:
             payload = crypto._fetch(f"{ARCHIVE}/{name}", user_agent="python-urllib")
-        except (OSError, RuntimeError) as error:
-            return f"{name}: {error}"
+        except FileNotFoundError:
+            return name
         path.parent.mkdir(parents=True, exist_ok=True)
         partial = path.with_suffix(".partial")
         partial.write_bytes(payload)
         partial.replace(path)
         return None
 
-    with ThreadPoolExecutor(24) as pool:
-        return [e for e in pool.map(one, [f for s in COINS for f in _files(s)]) if e]
+    with ThreadPoolExecutor(12) as pool:
+        return [e for e in pool.map(one, [f for s in coins for f in _files(s)]) if e]
 
 
 def _lines(path: Path) -> list[str]:
@@ -159,6 +195,18 @@ def big_only(entries: fast.Entries, m5: sr.Bars) -> fast.Entries:
     return [(t, s) for t, s in entries if abs(m5.c[t.k] / m5.o[t.k] - 1.0) >= BIG_MOVE]
 
 
+def crashes_only(entries: fast.Entries, m5: sr.Bars) -> fast.Entries:
+    """F4. The bar fell 3%+, so the fade is a buy."""
+    return [(t, s) for t, s in big_only(entries, m5) if s.plan.side > 0]
+
+
+def later(entries: fast.Entries) -> fast.Entries:
+    """The same signals decided one minute later."""
+    return [
+        (dataclasses.replace(t, now_ms=t.now_ms + sr.MINUTE_MS), signal) for t, signal in entries
+    ]
+
+
 # --- one coin ----------------------------------------------------------------
 
 
@@ -187,15 +235,21 @@ def worst_price(market: sr.Market, trade: sr.Trade) -> float:
     return max([trade.exit, *market.h[lo:hi]])
 
 
-def run_coin(folder: Path, symbol: str) -> CoinResult:
+def run_coin(folder: Path, symbol: str, crash: bool = False) -> CoinResult:
     coin = fast.Coin.of(symbol, load_minutes(folder, symbol))
     start, end = sr.utc_ms(FIRST), sr.utc_ms(LAST + timedelta(days=1))
     base = fast._within(fast.flush_entries(symbol, coin.minutes), start, end)
-    versions = {
-        "F1": forced_only(base, load_open_interest(folder, symbol)),
-        "F2": big_only(base, rev.Frames.of(coin.minutes).m5),
-        "F3": base,
-    }
+    m5 = rev.Frames.of(coin.minutes).m5
+    versions: dict[str, fast.Entries]
+    if crash:
+        falls = crashes_only(base, m5)
+        versions = {"F4": falls, "F4 one minute late": later(falls)}
+    else:
+        versions = {
+            "F1": forced_only(base, load_open_interest(folder, symbol)),
+            "F2": big_only(base, m5),
+            "F3": base,
+        }
     ticks = coin.closes(start, end)
     moves: dict[str, list[float]] = {}
     trades: dict[str, list[Placed]] = {}
@@ -208,7 +262,7 @@ def run_coin(folder: Path, symbol: str) -> CoinResult:
             fills = five.run_rule(plans.get, list(plans), coin.market, None, scalp.MIN_STOP, 0.0)
         moves[key] = fast._moves(coin, entries, HOLD_MIN)
         trades[key] = [Placed(symbol, f.trade, worst_price(coin.market, f.trade)) for f in fills]
-        seed = SEED + 10 * COINS.index(symbol) + number
+        seed = SEED + 10 * (CRASH_COINS if crash else COINS).index(symbol) + number
         control[key] = five.random_control(fills, ticks, coin.market, seed)
     return CoinResult(symbol, len(coin.minutes), moves, trades, control)
 
@@ -237,8 +291,19 @@ def by_year(trades: Sequence[sr.Trade], costs: sr.Costs) -> dict[str, list[float
     return out
 
 
-def levered(placed: Sequence[Placed], costs: sr.Costs, leverage: int) -> dict[str, float]:
-    """Compounded balance with a sixth of it as isolated margin behind each trade."""
+def without_best_days(trades: Sequence[sr.Trade], costs: sr.Costs, n: int = 3) -> float:
+    """Mean net bps with the n days that earned the most left out."""
+    days: dict[str, list[float]] = {}
+    for t in trades:
+        days.setdefault(five.utc_day(t.entry_ms), []).append(t.net(costs))
+    kept = sorted(days.values(), key=sum)[:-n]
+    return round(float(np.mean([x for v in kept for x in v])) * 1e4, 1) if kept else 0.0
+
+
+def levered(
+    placed: Sequence[Placed], costs: sr.Costs, leverage: int, coins: int = len(COINS)
+) -> dict[str, float]:
+    """Compounded balance with an equal share of it, one per coin, as each trade's isolated margin."""
     room = 1.0 / leverage - MAINTENANCE
     balance = peak = 1.0
     drawdown, liquidated = 0.0, 0
@@ -250,7 +315,7 @@ def levered(placed: Sequence[Placed], costs: sr.Costs, leverage: int) -> dict[st
             liquidated += 1
         else:
             result = max(-1.0, leverage * float(t.net(costs)))
-        balance *= 1.0 + result / len(COINS)
+        balance *= 1.0 + result / coins
         peak = max(peak, balance)
         drawdown = min(drawdown, balance / peak - 1.0)
     return {
@@ -261,7 +326,10 @@ def levered(placed: Sequence[Placed], costs: sr.Costs, leverage: int) -> dict[st
 
 
 def judge(key: str, coins: Sequence[CoinResult]) -> dict[str, object]:
+    crash = key.startswith("F4")
     normal, offer = (MAKER_IN, MAKER_IN_OFFER) if key == "F3" else (sr.DELTA_TAKER, fast.OFFER)
+    if crash:
+        normal, offer = CRASH, sr.DELTA_TAKER
     start, end = sr.utc_ms(FIRST), sr.utc_ms(LAST + timedelta(days=1))
     placed = sorted(
         (p for c in coins for p in c.trades[key]), key=lambda p: (p.trade.entry_ms, p.symbol)
@@ -279,9 +347,11 @@ def judge(key: str, coins: Sequence[CoinResult]) -> dict[str, object]:
         "both_halves": main.first_half_bps > 0 and main.second_half_bps > 0,
         "net_positive_2x": s["normal x2"].mean_bps > 0,
         "three_of_five_years": sum(bps > 0 for _n, bps in years.values()) >= 3,
-        "t_of_days": t >= NEEDS_T,
+        "t_of_days": t >= (CRASH_NEEDS_T if crash else NEEDS_T),
         "beats_random_gross": s["gross"].mean_bps > rand.mean_bps,
     }
+    if crash:
+        checks["net_without_3_best_days"] = without_best_days(trades, normal) > 0
     return {
         "raw_move_at_hold": fast._stats([m for c in coins for m in c.moves[key]]),
         "by_cost": {name: asdict(x) for name, x in s.items()},
@@ -296,20 +366,25 @@ def judge(key: str, coins: Sequence[CoinResult]) -> dict[str, object]:
         "worst_trade_bps": round(min((x.gross for x in trades), default=0.0) * 1e4, 1),
         "checks": checks,
         "pass": all(checks.values()),
-        "leverage": {f"{x}x": levered(placed, normal, x) for x in LEVERAGE}
+        "leverage": {f"{x}x": levered(placed, normal, x, len(coins)) for x in LEVERAGE}
         if checks["net_positive"]
         else "not run: loses money at normal fees",
     }
 
 
-def run(folder: Path, out: Path) -> Mapping[str, object]:
+def run(folder: Path, out: Path, crash: bool = False) -> Mapping[str, object]:
+    symbols = CRASH_COINS if crash else COINS
+    n = len(symbols)
     with ProcessPoolExecutor(3) as pool:
-        coins = list(pool.map(run_coin, [folder] * len(COINS), COINS))
+        coins = list(pool.map(run_coin, [folder] * n, symbols, [crash] * n))
     report: dict[str, object] = {
         "window": [FIRST.isoformat(), LAST.isoformat()],
         "minutes": {c.symbol: c.minutes for c in coins},
     }
-    report |= {key: judge(key, coins) for key in ("F1", "F2", "F3")}
+    report |= {key: judge(key, coins) for key in coins[0].trades}
+    if crash:
+        trades = [p.trade for c in coins for p in c.trades["F4"]]
+        report["F4 without 3 best days, bps"] = without_best_days(trades, CRASH)
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(report, indent=2, default=five.to_json))
     return report
@@ -320,11 +395,12 @@ def main() -> None:
     parser.add_argument("--dir", type=Path, required=True, help="folder of archive files")
     parser.add_argument("--out", type=Path, default=Path("logs/crypto-flush-versions"))
     parser.add_argument("--fetch", action="store_true", help="download missing files first")
+    parser.add_argument("--crash", action="store_true", help="run F4 on its own 20 coins")
     args = parser.parse_args()
     if args.fetch:
-        missing = fetch(args.dir)
+        missing = fetch(args.dir, CRASH_COINS if args.crash else COINS)
         print(f"{len(missing)} files not landed", *missing[:20], sep="\n")
-    print(json.dumps(run(args.dir, args.out), indent=2, default=five.to_json))
+    print(json.dumps(run(args.dir, args.out, args.crash), indent=2, default=five.to_json))
 
 
 if __name__ == "__main__":

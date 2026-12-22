@@ -14,7 +14,7 @@ Verify: `uv run pytest -q tests/test_minute_shortlist.py`; `make auction-adr DIR
 | T-4781 | The auction dip as a new card, forward from 2026-12-07 under the new auction hours, with the fill at the limit checked | TODO. Operator decision: it opens H-0375's holdout |
 | T-4782 | Backfill minute bars for F&O stocks on 2026-11-25 and 2026-12-01, missing from the store; 2026-12-01 is the morning after an MSCI rebalance | TODO |
 | T-4783 | Flush fade, three new versions on DOGE, LINK, LTC, ADA, AVAX and TRX, with leverage (H-0380 to H-0382, ADR-232, research 239). Verify: `uv run pytest -q tests/test_crypto_flush_versions.py`; `make crypto-flush-versions DIR=…` | DONE 2026-12-22. All fail their bar, two narrowly on t; all pay at normal fees. Best: 3%+ moves, +48.1 bps, t 2.33 against 2.4 |
-| T-4784 | "Buy a 3%+ crash, never short" as one new card, on coins not used so far and then forward | TODO. Operator decision: the approved plan said stop if all three fail |
+| T-4784 | "Buy a 3%+ crash, never short" as one new card on 20 coins not used before (H-0383, research 239). Verify: `make crypto-flush-versions-crash DIR=…` | DONE 2026-12-22 (operator chose it). FAIL: +56.9 bps a trade, but t of daily means 0.50 against 2. The flush idea is closed |
 
 ## BTC support and resistance, reversion and fair value gaps (2026-12-17, ADR-230, research 231 to 234)
 

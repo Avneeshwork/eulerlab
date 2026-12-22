@@ -4898,4 +4898,6 @@ entries (`forced_only`, `big_only`) or fills them with a resting order, and
 runs each coin in its own process. `levered` replays the trades on isolated
 margin: a trade is liquidated when the worst price while it was open is
 1/leverage less the maintenance margin away from the entry, otherwise it earns
-leverage x net return on one sixth of the balance.
+leverage x net return on an equal share of the balance, one share a coin.
+`--crash` runs the buy-only card on its own 20 coins. `fetch` raises on any
+error but a 404, so a study cannot run on a half-landed folder.

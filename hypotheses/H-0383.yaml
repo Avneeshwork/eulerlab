@@ -1,6 +1,6 @@
 id: H-0383
 title: 'F4 crash buying: buy after a 5-minute fall of 3% or more on 5x volume, never short'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: operator
 parent: ''
@@ -43,3 +43,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 239): FAIL on t of daily means (0.50, needs 2); every other check passes. 2,137 trades, gross +79.7 bps, net +56.9 at crash slippage, x2 +34.1. Three days made 58% of the profit; one-coin falls lose. The flush idea is closed.'

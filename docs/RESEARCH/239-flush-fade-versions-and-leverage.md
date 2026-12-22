@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-22 · **Confidence:** high that none passes its bar; medium that the bounce after a crash is real; low on its size
 
-**Result first: all three versions fail their pre-registered bar, two of them narrowly.** All three make money on average after Delta's normal fees, which H-0376 did not. Fading only moves of 3% or more made +48.1 bps a trade (647 trades), with a t of daily means of 2.33 against the 2.4 needed. A few crash days carry much of it. Looking inside the results, nearly all the profit comes from buying crashes; shorting spikes loses. That was seen after the fact and needs its own test.
+**Result first: all three versions fail their pre-registered bar, two of them narrowly.** All three make money on average after Delta's normal fees, which H-0376 did not. Fading only moves of 3% or more made +48.1 bps a trade (647 trades), with a t of daily means of 2.33 against the 2.4 needed. A few crash days carry much of it. Looking inside the results, nearly all the profit comes from buying crashes; shorting spikes loses. That was seen after the fact and got its own test.
+
+**The last test fails too, and the idea is closed.** Buying crashes only, on 20 fresh coins, made +56.9 bps a trade over 2,137 trades, but its t of daily means is 0.50 against the 2 needed. It pays on a few market-wide crash days and loses on ordinary ones.
 
 ## Question
 
@@ -79,6 +81,35 @@ F2 peaks near 3x among the levels tried and then collapses. F1's figures look sa
 
 The old four coins show the same split, and there the crash side holds without 2025-10-10 (+80.2). This is not a second independent proof: coins crash on the same days, and the split was found by looking.
 
+## The last test: buy crashes only (H-0383)
+
+Operator, 2026-12-22, chose "Run one last test". The card was committed before any minute price was downloaded. The 20 coins are the most traded Binance futures of November 2021, before the window, less the coins already used. LUNA, MATIC and EOS were later delisted and stay in until their data ends. Slippage is 5 bps a side and 10 on stops (A-192), five times the earlier cards.
+
+| Check | Result | Needed |
+|---|---|---|
+| Net a trade | +56.9 bps (gross +79.7, 60% winners) | above 0 |
+| Halves | +50.2 / +65.7 | both above 0 |
+| 2x costs | +34.1 | above 0 |
+| Years | 5 of 5 positive (+4.7 in the last) | 3 |
+| Random long entries, gross | −1.9 | below the rule |
+| Without its three best days | +25.3 | above 0 |
+| **t of daily means** | **0.50** | **2** |
+
+**Why a good average fails.** Coins crash together, so 2,137 trades are only 425 days. Split by how many of the 20 coins traded that day (looked at after the run):
+
+| Coins trading that day | Days | Trades | Net bps |
+|---|---|---|---|
+| 1 | 249 | 327 | −21.7 |
+| 2 to 4 | 83 | 280 | −15.8 |
+| 5 to 9 | 33 | 226 | +63.8 |
+| 10 or more | 60 | 1,304 | +91.0 |
+
+2025-10-10, 2024-12-09 and 2023-08-17 made 58% of all profit. Weighting days by their total profit instead of their mean gives t 2.15, but that is not the bar the card set. One minute later the average holds (+51.2) and the t falls to −1.34.
+
+Leverage, one twentieth of the balance a coin, Rs 100 becomes (worst fall): 1x 181 (−14%), 2x 320 (−27%), 3x 482 (−37%), 5x 546 (−59%, 13 liquidated), 10x 567 (−88%, 64 liquidated).
+
+The first run used an incomplete download: Binance's site refused 15 files for a moment, and the study ran without them. It gave +56.7 bps and t 0.49. The download now stops on any error but "not found", and the figures above are from the complete files.
+
 ## Limits
 
 - 1 bp slippage is likely too low in a crash. F2 has room for it on average; F3 does not.
@@ -88,10 +119,9 @@ The old four coins show the same split, and there the crash side holds without 2
 
 ## Decision
 
-All three cards are rejected and none is retuned. The approved plan says work on this idea stops here, so continuing is the operator's decision (T-4784). If it continues, the honest next step is one new card, "buy a 3%+ crash, never short", fixed before it runs on coins not used so far and then forward.
+All four cards are rejected and none is retuned. As H-0383 said before it ran, the flush idea is closed. That crashes across many coins at once are what pays was seen after the run. It is recorded here, not proposed: about 90 such days in five years, three of them carrying most of the profit, is too few to test again on the same years.
 
 ## Open questions
 
-- Does the crash bounce hold on fresh coins and on new days?
 - What are Delta India's real spread and depth in a crash?
 - How quickly does Binance's live open interest update?
