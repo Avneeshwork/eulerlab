@@ -1,6 +1,6 @@
 id: H-0381
 title: 'F2 fade bigger flushes only: a 5-minute move of 3% or more'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: operator
 parent: ''
@@ -43,3 +43,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 239): FAIL on t of daily means (2.33, needs 2.4); every other check passes. 647 trades, gross +62.1 bps, normal fees +48.1, x2 +34.0. +15.6 without its three best days.'

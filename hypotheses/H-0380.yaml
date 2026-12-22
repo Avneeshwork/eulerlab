@@ -1,6 +1,6 @@
 id: H-0380
 title: 'F1 flush fade only when positions were force-closed: open interest fell 2% or more in the bar'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: operator
 parent: ''
@@ -44,3 +44,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 239): FAIL on t of daily means (1.72, needs 2.4); every other check passes. 444 trades, gross +43.3 bps, normal fees +29.3, x2 +15.3.'

@@ -1,6 +1,6 @@
 id: H-0382
 title: 'F3 flush fade entered with a limit order at the signal close'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: operator
 parent: ''
@@ -44,3 +44,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 239): FAIL at 2x costs (-5.1 bps); every other check passes. 3,275 trades, gross +13.9 bps, normal fees +4.4, t 3.19.'

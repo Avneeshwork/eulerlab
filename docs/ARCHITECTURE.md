@@ -4891,3 +4891,11 @@ reference price as sum(typical price x volume) / sum(volume) over the last 15
 continuous minutes, and `implied_prices` turns an ADR close into rupees with
 the mean ADR / NSE ratio of the previous 20 shared dates. `judge` takes t from
 daily means, because trades on one day move together.
+
+**Flush-fade versions (ADR-232, research 239).** `strategies/studies/crypto_flush_versions.py`
+lands Binance futures minutes and open interest (`--fetch`), filters H-0376's
+entries (`forced_only`, `big_only`) or fills them with a resting order, and
+runs each coin in its own process. `levered` replays the trades on isolated
+margin: a trade is liquidated when the worst price while it was open is
+1/leverage less the maintenance margin away from the entry, otherwise it earns
+leverage x net return on one sixth of the balance.
