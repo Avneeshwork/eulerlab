@@ -1,0 +1,46 @@
+id: H-0383
+title: 'F4 crash buying: buy after a 5-minute fall of 3% or more on 5x volume, never short'
+status: rejected
+family: crypto_scalp
+source_kind: operator
+parent: ''
+claim: A 5-minute fall of 3% or more on 5 times normal volume rebounds over the next 14 minutes by more than normal
+  fees and crash-sized slippage.
+rationale: Forced selling of leveraged longs pushes price too far. In research 239 the long side made money and the
+  short side lost in all three versions and on the first four coins, but that was seen after the results.
+source:
+  research: '239'
+  paper: ''
+  claim: 'operator 2026-12-22: chose ''Run one last test'' on ''Run one more flush test: only buying crashes, never
+    shorting spikes?'''
+  replicates: false
+  written_by: Claude, research 239
+  day: '2026-12-22'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - 'Entry: 5m close, close/open - 1 <= -3%, volume >= 5 x the mean of the last 288 5m bars. Buy at the next minute''s open.'
+  - 'Stop: the bar''s fall again below its close. No target. Time exit 14 minutes after the fill.'
+  universe: 'The 20 Binance USDT-M coins with the most volume in November 2021, before the window, leaving out BTC and the
+    ten coins used before: SAND, 1000SHIB, MANA, GALA, LRC, DOT, FTM, CHR, IOTX, AXS, LUNA, OMG, ALICE, MATIC, TLM,
+    CHZ, ENJ, FIL, ALGO, EOS. Later delisted coins stay in until their data ends.'
+  costs: 'Delta normal taker 0.059% a side with GST; slippage 5 bps a side and 10 bps on stops (A-192), five times
+    the earlier cards; funding 0.01% per 8 h. About 22 bps a round trip. The same trades at 1 bp slippage are shown
+    beside it. 1x, one position a coin.'
+  window: 'Run once, 2021-12-15 to 2026-12-14, coins pooled. Passes if net positive, positive in both halves, positive
+    at 2x costs, positive in 3 of the 5 years from 15 December, t of daily means >= 2, gross above random long entries,
+    and still net positive without its three best days.'
+  common: Decided at 5-minute closes. Exits walked minute by minute, stop first.
+  leverage: 'Only if net positive. 1x, 2x, 3x, 5x and 10x on isolated margin, one twentieth of the balance a coin, liquidation
+    as A-191.'
+red_flags:
+- Pre-registered before any minute price of these 20 coins was downloaded; parameters fixed.
+- The long-only rule was chosen from results on ten other coins over the same years. Coins crash on the same days, so
+  this is not a test on new days.
+- Whether Delta India lists these coins was not checked.
+- Fills in the first minute after a crash are the weakest assumption; a one-minute delay is shown.
+- If this fails, the flush idea is closed. A pass earns a forward test from 2026-12-15, not live money.
+holdout:
+  starts: '2026-12-15'
+  status: unread
+result: 'Tested 2026-12-22 (research 239): FAIL on t of daily means (0.50, needs 2); every other check passes. 2,137 trades, gross +79.7 bps, net +56.9 at crash slippage, x2 +34.1. Three days made 58% of the profit; one-coin falls lose. The flush idea is closed.'

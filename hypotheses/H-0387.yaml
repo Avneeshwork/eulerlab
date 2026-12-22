@@ -1,0 +1,34 @@
+id: H-0387
+title: 'L4 hour-open follow on gold and silver: H-0374 unchanged'
+status: rejected
+family: crypto_scalp
+source_kind: operator
+parent: ''
+claim: 'H-0374''s hour-open move, which lost to BTC''s fee, pays on gold and silver at a fifth of that fee.'
+rationale: 'On BTC the rule made +8.2 bps gross in research 235 and lost to 14 bps of cost.'
+source:
+  research: '240'
+  paper: ''
+  claim: 'operator 2026-12-22: ''research other scalping strategy''; plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 240
+  day: '2026-12-22'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - 'H-0374 unchanged: the first five minutes of a UTC hour move 2.5 sigma or more; follow until the hour ends; stop at the far side of those five minutes.'
+  universe: 'XAUUSDT and XAGUSDT (Binance USDT-M futures)'
+  costs: 'Gold: Delta 0.01% a side plus 18% GST, 0.5 bp slippage a side, 1 on stops (3.4 bps a round trip). Silver: the same fee, 3 bps slippage a side, 6 on stops (8.4 bps). A-193.'
+  window: 'from each contract''s first minute (2025-12, 2026-01) to 2026-12-14; clusters are days.'
+  common: 'Raw move first: the mean move of every signal must beat cost and the control (H-0374''s own random control). Only then the backtest passes if net positive, positive in both halves, positive at 2x costs, t of cluster means >= 2.6 (six cards at once), and gross above the control.'
+  leverage: 'Only if net positive: 10% of the balance as isolated margin a trade, ten open at most, 1x, 2x, 3x, 5x and 10x, liquidation as A-191.'
+red_flags:
+- 'Pre-registered before any signal or return in these contracts was looked at; parameters fixed.'
+- 'One of six cards run together, after about 31 intraday ideas in this series.'
+- 'Found on BTC, where it failed after costs.'
+- 'Gold moves about half as much as BTC.'
+- 'One year.'
+holdout:
+  starts: '2026-12-15'
+  status: unread
+result: 'Tested 2026-12-22 (research 240): FAIL at the raw move. 966 trades, gross +6.0 bps (random 0.0), cost 6.4, net -0.4. Silver +9.5 gross, gold +2.9.'

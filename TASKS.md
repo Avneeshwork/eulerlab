@@ -3,6 +3,22 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## New minute-level ideas for Indian stocks and crypto (2026-12-22, ADR-231, research 238)
+
+Operator, 2026-12-22: "start researching on new minute level trading strategies on indian stock / crypto"; shortlist and test plan approved with "go".
+Verify: `uv run pytest -q tests/test_minute_shortlist.py`; `make auction-adr DIR=…` and `make crypto-fast-window DIR=…` on the exported files (on the Mac: `data/cache/claude-transfer/research238`).
+
+| ID | Task | Status |
+|---|---|---|
+| T-4780 | Five pre-registered cards (H-0375 to H-0379): closing-auction dip, flush fade on four coins, New York close reversal, ADR gap, lagging altcoins | DONE 2026-12-22. All fail their bar. The auction dip nets +103.8 bps a trade but on 32 days (t 1.41), mostly three index-rebalance days |
+| T-4781 | The auction dip as a new card, forward from 2026-12-07 under the new auction hours, with the fill at the limit checked | TODO. Operator decision: it opens H-0375's holdout |
+| T-4782 | Backfill minute bars for F&O stocks on 2026-11-25 and 2026-12-01, missing from the store; 2026-12-01 is the morning after an MSCI rebalance | TODO |
+| T-4783 | Flush fade, three new versions on DOGE, LINK, LTC, ADA, AVAX and TRX, with leverage (H-0380 to H-0382, ADR-232, research 239). Verify: `uv run pytest -q tests/test_crypto_flush_versions.py`; `make crypto-flush-versions DIR=…` | DONE 2026-12-22. All fail their bar, two narrowly on t; all pay at normal fees. Best: 3%+ moves, +48.1 bps, t 2.33 against 2.4 |
+| T-4784 | "Buy a 3%+ crash, never short" as one new card on 20 coins not used before (H-0383, research 239). Verify: `make crypto-flush-versions-crash DIR=…` | DONE 2026-12-22 (operator chose it). FAIL: +56.9 bps a trade, but t of daily means 0.50 against 2. The flush idea is closed |
+| T-4785 | Six rules on Delta's low-fee gold, silver and US-stock contracts (H-0384 to H-0389, ADR-233, research 240). Verify: `uv run pytest -q tests/test_low_fee_scalps.py`; `make low-fee-scalps DIR=…` | DONE 2026-12-22. All fail. Closest: hour-open follow on metals, +6.0 bps gross against 6.4 of cost |
+| T-4786 | Record Delta's silver and gold quotes for some weeks, to learn the real spread and whether a limit order fills at the hour open | TODO. Operator decision |
+| T-4787 | The operator's gold rule, opening range with a fair value gap retest, as written (H-0390, ADR-234, research 241). Verify: `uv run pytest -q tests/test_gold_orb_gap.py`; `make gold-orb-gap DIR=…` | DONE 2026-12-22. FAIL: -2.3 bps a trade on the eight months its backtest never saw, +0.3 on its own five years |
+
 ## BTC support and resistance, reversion and fair value gaps (2026-12-17, ADR-230, research 231 to 234)
 
 Operator, 2026-12-17: intraday crypto rules on minute bars from support and resistance on 1h, 15m and 5m, TP/SL models from papers, backtest the last year, five strategies; then "let's first do for btc only".

@@ -123,11 +123,13 @@ class Candle:
         return self.open_time + timedelta(minutes=1)
 
 
-def _fetch(url: str, *, timeout: int = 120, retries: int = 3) -> bytes:
+def _fetch(
+    url: str, *, timeout: int = 120, retries: int = 3, user_agent: str = USER_AGENT
+) -> bytes:
     last: Exception | None = None
     for attempt in range(retries):
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            request = urllib.request.Request(url, headers={"User-Agent": user_agent})
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 body: bytes = response.read()
                 return body
