@@ -1,0 +1,42 @@
+id: H-0390
+title: 'Gold opening range with fair value gap retest: the operator''s document as written'
+status: draft
+family: crypto_scalp
+source_kind: operator
+parent: ''
+claim: 'A 5-minute close outside gold''s 11:00-11:30 UTC range, then a strong candle that leaves a gap, then a pullback to the middle of that gap, is worth entering in the breakout''s direction until 16:00 UTC.'
+rationale: 'The operator''s document claims a real imbalance is refilled before the move goes on. Its own five-year backtest made 7.6% in 462 trades, about 0.7 bps of the position a trade.'
+source:
+  research: '241'
+  paper: ''
+  claim: 'operator 2026-12-22: ''for gold use this strategy'', with gold_strategy_documentation.md; test plan approved with ''go'''
+  replicates: true
+  written_by: Claude, research 241
+  day: '2026-12-22'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - 'The document''s Optimized column, unchanged. 5-minute bars; Wilder ATR(14); EMA(300) of closes. Weekdays only, one order a day.'
+  - 'Range: highest and lowest candle body of the six bars from 11:00 to 11:30 UTC. Skip the day if |last close - first open| < 0.05 ATR.'
+  - 'Breakout: a bar closes above the range (long) or below it (short). The two sides are tracked separately.'
+  - 'Gap: three bars in a row, the first being the breakout bar or later; body of bar 3 clear of the body of bar 1; bar 2''s body at least 60% of its range and at least 1 ATR. The document does not say which way bar 2 must point; none is required.'
+  - 'Retest: a later bar whose body reaches the gap''s middle. A close through the far edge of the gap cancels that side for the day, and is checked first. A close on the wrong side of the EMA at the retest also cancels it.'
+  - 'Order: a limit at the gap''s middle from the retest bar''s close. The first order of the day cancels the other side, filled or not; long goes first on a tie. It fills at the next minute''s open if that is already at the limit or better, else when a minute trades through the limit. A 5-minute close through the gap or 16:00 cancels it.'
+  - 'Stop: the larger of 0.8 ATR and 0.4% from the limit. Target: 3.5 ATR from the limit. Out at 16:00 UTC. When one minute touches both, the stop is taken; the target cannot fill in the entry minute.'
+  universe: 'XAUUSDT (Binance USDT-M futures) for the unseen window; PAXGUSDT (Binance spot, a token backed by gold) for the document''s own window. Bars outside spot gold''s hours (17:00-18:00 New York daily, Friday 17:00 to Sunday 18:00) are dropped so ATR and EMA match a gold chart.'
+  costs: 'Delta gold: 0.01% a side plus 18% GST, 0.5 bp slippage a side, 1 on stops, funding 3 bps a day (A-193). Also shown at the document''s $0.42 an ounce.'
+  window: 'Unseen: 2026-04-30 to 2026-12-14, after the document''s backtest ended. Repeat: 2021-04-30 to 2026-04-29.'
+  common: 'Passes only if the unseen window is net positive, positive in both halves, positive at 2x costs, t of daily means >= 2 and gross above the control; and the repeat window is net positive at Delta costs. Control: the same side, clock minute, stop and target distances on 20 random other days.'
+  leverage: 'Balances shown two ways: 10% of the balance a trade (the operator''s rule) and the document''s 1% risk, a position of about 2.5 times the balance.'
+red_flags:
+- 'Pre-registered before any signal or return of this rule was looked at. Only the size of ATR against price had been measured.'
+- 'The document chose its settings on the same five years it reports, so the repeat window is not a fair test.'
+- 'About 60 trades are expected in the unseen window: too few to prove a small edge.'
+- 'The 0.4% floor sets the stop on about 99% of bars, so the target is often nearer than the stop. The document''s example uses an ATR about three times the usual one.'
+- '11:00 UTC is not the London open, as the document calls it.'
+- 'Binance''s 2026 gold minutes were already read for H-0387 and H-0388, with different rules.'
+- 'Fair value gaps carried nothing on BTC (research 234).'
+- 'A failure is final; the ADX and RSI variant in the document is not tested.'
+holdout:
+  starts: '2026-12-15'
+  status: unread
