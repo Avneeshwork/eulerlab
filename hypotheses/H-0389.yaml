@@ -1,0 +1,33 @@
+id: H-0389
+title: 'L6 gold night hold: long 18:00 to 02:00 New York'
+status: draft
+family: seasonality
+source_kind: paper
+parent: ''
+claim: 'Gold rises between 18:00 and 02:00 New York by more than costs and by more than the same hold at other hours.'
+rationale: 'A thesis on 2001-2018 finds gold gained about 12.3% a year in those hours, about 5 bps a night.'
+source:
+  research: '240'
+  paper: ''
+  claim: 'operator 2026-12-22: ''research other scalping strategy''; plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 240
+  day: '2026-12-22'
+configurations:
+- shape: seasonality
+  rules:
+  - 'Sunday to Thursday, buy at the 18:00 New York open, sell at the 02:00 open. No stop.'
+  universe: 'PAXGUSDT (Binance spot)'
+  costs: 'Gold: Delta 0.01% a side plus 18% GST, 0.5 bp slippage a side, 1 on stops (3.4 bps a round trip). Funding 0.01% per 8 h (A-187). A-193.'
+  window: '2020-09-01 to 2026-12-14; clusters are nights.'
+  common: 'Raw move first: the mean move of every signal must beat cost and the control (the same 8-hour long from random weekday hours). Only then the backtest passes if net positive, positive in both halves, positive at 2x costs, t of cluster means >= 2.6 (six cards at once), and gross above the control.'
+  leverage: 'Only if net positive: 10% of the balance as isolated margin a trade, ten open at most, 1x, 2x, 3x, 5x and 10x, liquidation as A-191.'
+red_flags:
+- 'Pre-registered before any signal or return in these contracts was looked at; parameters fixed.'
+- 'One of six cards run together, after about 31 intraday ideas in this series.'
+- 'Gold rose strongly over these years, so any long looks good; it must beat the same hold at random hours, with t >= 2 on the difference.'
+- 'Held eight hours, so not a scalp.'
+- 'A student thesis, read through a summariser.'
+holdout:
+  starts: '2026-12-15'
+  status: unread

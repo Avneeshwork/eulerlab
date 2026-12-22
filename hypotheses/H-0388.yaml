@@ -1,0 +1,34 @@
+id: H-0388
+title: 'L5 flush fade on gold and silver: H-0366''s shape in units of the metal''s own volatility'
+status: draft
+family: crypto_scalp
+source_kind: operator
+parent: ''
+claim: 'A 5-minute move of 6 standard deviations on 5 times normal volume in gold or silver partly reverts within 29 minutes.'
+rationale: 'The flush fade beat random entries on 31 coins (research 234, 238, 239) but was closed there. Metals have a lower fee and were not tested.'
+source:
+  research: '240'
+  paper: ''
+  claim: 'operator 2026-12-22: ''research other scalping strategy''; plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 240
+  day: '2026-12-22'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - '5m close; |ln(close/open)| >= 6 x the standard deviation of the previous 288 5m returns, volume >= 5 x the mean of the last 288 bars; side against the bar.'
+  - 'Stop: 1.0 x the bar''s move beyond the close. No target. Time exit 29 minutes.'
+  universe: 'XAUUSDT and XAGUSDT (Binance USDT-M futures)'
+  costs: 'Gold: Delta 0.01% a side plus 18% GST, 0.5 bp slippage a side, 1 on stops (3.4 bps a round trip). Silver: the same fee, 3 bps slippage a side, 6 on stops (8.4 bps). A-193.'
+  window: 'from each contract''s first minute (2025-12, 2026-01) to 2026-12-14; clusters are days.'
+  common: 'Raw move first: the mean move of every signal must beat cost and the control (the same exits from random minutes). Only then the backtest passes if net positive, positive in both halves, positive at 2x costs, t of cluster means >= 2.6 (six cards at once), and gross above the control.'
+  leverage: 'Only if net positive: 10% of the balance as isolated margin a trade, ten open at most, 1x, 2x, 3x, 5x and 10x, liquidation as A-191.'
+red_flags:
+- 'Pre-registered before any signal or return in these contracts was looked at; parameters fixed.'
+- 'One of six cards run together, after about 31 intraday ideas in this series.'
+- 'The flush idea was closed on coins; this is its last form, on another asset, and is not to be retried.'
+- 'Moves this large in gold are often data releases, which may not revert.'
+- 'One year.'
+holdout:
+  starts: '2026-12-15'
+  status: unread

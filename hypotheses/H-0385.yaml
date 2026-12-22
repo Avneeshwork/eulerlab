@@ -1,0 +1,35 @@
+id: H-0385
+title: 'L2 gold pair: trade the price gap between Delta''s XAUT and PAXG contracts back to its daily mean'
+status: draft
+family: pairs
+source_kind: paper
+parent: ''
+claim: 'When the XAUT-PAXG price gap strays 10 bps or more from its 24-hour mean, it returns by more than the cost of both legs.'
+rationale: 'Both contracts follow one ounce of gold, so a wide gap should close whatever gold does.'
+source:
+  research: '240'
+  paper: ''
+  claim: 'operator 2026-12-22: ''research other scalping strategy''; plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 240
+  day: '2026-12-22'
+configurations:
+- shape: pairs
+  rules:
+  - 'Gap = ln(PAXG close / XAUT close) on minutes where both traded. Mean and standard deviation over the previous 1440 such minutes, the current one excluded.'
+  - 'If the gap is 10 bps or more and 3 standard deviations or more from the mean, buy the cheap contract and short the dear one, equal rupees, at the next minute''s opens.'
+  - 'Close both at the next open after the gap reaches the mean, or after 240 minutes. One position at a time.'
+  universe: 'XAUTUSD and PAXGUSD, Delta Exchange India 1-minute trade candles'
+  costs: 'Both legs: Gold: Delta 0.01% a side plus 18% GST, 0.5 bp slippage a side, 1 on stops (3.4 bps a round trip), so 6.7 bps for the pair, in bps of one leg. A-193.'
+  window: '2026-04-17 to 2026-12-14; clusters are days.'
+  common: 'Raw move first: the mean move of every signal must beat cost and the control (the same sides and hold from random minutes). Only then the backtest passes if net positive, positive in both halves, positive at 2x costs, t of cluster means >= 2.6 (six cards at once), and gross above the control.'
+  leverage: 'Only if net positive: 10% of the balance as isolated margin a trade, ten open at most, 1x, 2x, 3x, 5x and 10x, liquidation as A-191.'
+red_flags:
+- 'Pre-registered before any signal or return in these contracts was looked at; parameters fixed.'
+- 'One of six cards run together, after about 31 intraday ideas in this series.'
+- 'No study found; the case is logic only.'
+- 'Candles show last trades, so part of a gap may be a stale print that cannot be traded.'
+- 'Eight months, one venue.'
+holdout:
+  starts: '2026-12-15'
+  status: unread

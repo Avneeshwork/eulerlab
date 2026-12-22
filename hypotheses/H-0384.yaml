@@ -1,0 +1,37 @@
+id: H-0384
+title: 'L1 stock weekend fade: trade against a 1%+ weekend move in a US-stock contract'
+status: draft
+family: weekend_reversal
+source_kind: paper
+parent: ''
+claim: 'A US-stock contract that moves 1% or more while US venues are closed for the weekend gives part of it back by Monday''s open, by more than costs.'
+rationale: 'A 2026 study reports that about 0.55% of each 1% weekend move is still there at Monday''s open; the rest is local noise.'
+source:
+  research: '240'
+  paper: ''
+  claim: 'operator 2026-12-22: ''research other scalping strategy''; plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 240
+  day: '2026-12-22'
+configurations:
+- shape: weekend_reversal
+  rules:
+  - 'Weekend move = close of the minute before Sunday 19:55 New York / close of the minute before Friday 20:00 New York - 1. If 1% or more either way, enter at the 19:55 open against it.'
+  - 'Exit at the open of Monday 09:35 New York. No stop.'
+  - 'A weekend next to a weekday US market holiday is skipped.'
+  universe: '32 US shares and ETFs that have both a Delta bStocks contract and a Binance USDT-M contract: AAOI AAPL AMD AMZN ARM AVGO BABA BE COHR CRWV DELL DRAM GOOGL HOOD INTC LITE META MRNA MRVL MSFT MU NBIS NVDA ORCL PLTR QQQ RKLB SNDK SPY TSLA TSM WDC. Left out beforehand: leveraged ETFs, Korean underlyings, companies whose listing was not confirmed, and COIN, MSTR, CRCL and BMNR, whose weekend moves follow Bitcoin.'
+  costs: 'Delta 0.02% a side plus GST, 3 bps slippage a side (10.7 bps a round trip). A-193.'
+  window: 'from each contract''s first Binance minute (2026-01 at the earliest) to 2026-12-14; clusters are weekends.'
+  common: 'Raw move first: the mean move of every signal must beat cost and the control (the same side and hours on random other weekends of the same contract). Only then the backtest passes if net positive, positive in both halves, positive at 2x costs, t of cluster means >= 2.6 (six cards at once), and gross above the control.'
+  leverage: 'Only if net positive: 10% of the balance as isolated margin a trade, ten open at most, 1x, 2x, 3x, 5x and 10x, liquidation as A-191.'
+red_flags:
+- 'Pre-registered before any signal or return in these contracts was looked at; parameters fixed.'
+- 'One of six cards run together, after about 31 intraday ideas in this series.'
+- 'Only the study''s abstract was read.'
+- 'Under 50 weekends, one year, and most contracts start after March 2026.'
+- 'Held about 14 hours, so not a scalp.'
+- 'Real news does not revert.'
+- 'Binance prices stand in for Delta''s thinner contracts.'
+holdout:
+  starts: '2026-12-15'
+  status: unread
