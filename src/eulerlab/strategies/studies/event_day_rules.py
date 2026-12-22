@@ -111,8 +111,14 @@ def load_sessions(path: Path, before: date) -> Sessions:
             continue
         minute = (int(r["time"][:2]) - 9) * 60 + int(r["time"][3:5]) - 15
         if 0 <= minute < ip.MINUTES:
-            bar = tuple(float(r[k] or 0) for k in ("open", "high", "low", "close", "volume"))
-            out[r.get("symbol") or "NIFTY 50"][day][minute] = bar  # type: ignore[assignment]
+            volume = float(r.get("volume") or 0)  # the index file has no volume
+            out[r.get("symbol") or "NIFTY 50"][day][minute] = (
+                float(r["open"] or 0),
+                float(r["high"] or 0),
+                float(r["low"] or 0),
+                float(r["close"] or 0),
+                volume,
+            )
     return out
 
 
@@ -547,7 +553,7 @@ def known_books(path: Path) -> dict[str, list[Position]]:
                 float(r["entry"]),
                 float(r["exit"]),
                 2.0,
-                tuple(float(x) for x in r["closes"].split(";") if x),
+                tuple(float(x) for x in r["closes_5m"].split(";") if x),
             )
         )
     return out
@@ -556,10 +562,20 @@ def known_books(path: Path) -> dict[str, list[Position]]:
 # --- run ---------------------------------------------------------------------
 
 
+def read_time(row: Mapping[str, str]) -> datetime | None:
+    """`parse_time`, plus the export's own columns: `time` and ISO `knowledge_time`."""
+    when = parse_time(row)
+    text = row.get("knowledge_time") or row.get("time")
+    if when is None and text:
+        when = datetime.fromisoformat(text)
+        when = when.replace(tzinfo=IST) if when.tzinfo is None else when.astimezone(IST)
+    return when
+
+
 def times(path: Path, *, keep: Callable[[str], bool]) -> dict[str, list[datetime]]:
     out: dict[str, list[datetime]] = defaultdict(list)
     for r in rows(path):
-        when = parse_time(r)
+        when = read_time(r)
         if when is not None and keep(r.get("desc", "").strip()):
             out[r["symbol"]].append(when)
     return {s: sorted(v) for s, v in out.items()}

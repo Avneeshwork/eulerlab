@@ -9,3 +9,4 @@
 **Amended before any run, 2026-12-22:** the price floor uses the raw previous close, because old minute bars are scaled for later splits; a QIP filing's first three PDF pages count as its text.
 
 **Output:** each trade is written to `trades.csv` beside `results.json`, so it can be checked against daily prices.
+**Reading fix, 2026-12-22:** the first run on the Mac crashed on two file layouts and silently skipped every results and old press-release time. Only the file reading was changed, with a test. No rule or threshold moved.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -132,3 +133,21 @@ def test_leverage_multiplies_the_move_and_closes_out_a_run_against_it() -> None:
     lose = ev.Position("A", day, -1, 100.0, 100.0, 2.0, (110.0, 121.0, 100.0))
     assert ev.leverage_run([lose], 4, 1e6, [day])["closed_out"] == 1
     assert ev.leverage_run([lose], 3, 1e6, [day])["closed_out"] == 0
+
+
+def test_the_export_files_are_read_as_they_are_written(tmp_path: Path) -> None:
+    results = tmp_path / "results.csv"
+    results.write_text("symbol,knowledge_time\nAAA,2022-01-13T18:05:00+05:30\n")
+    old = tmp_path / "old.csv"
+    old.write_text("symbol,time\nAAA,2019-01-14 11:02:03\n")
+    assert ev.times(results, keep=lambda _: True) == {
+        "AAA": [datetime(2022, 1, 13, 18, 5, tzinfo=IST)]
+    }
+    assert ev.times(old, keep=lambda _: True) == {
+        "AAA": [datetime(2019, 1, 14, 11, 2, 3, tzinfo=IST)]
+    }
+    index = tmp_path / "nifty.csv"
+    index.write_text("day,time,open,high,low,close\n2022-01-13,09:20,1,2,0.5,1.5\n")
+    assert ev.load_sessions(index, date(2023, 1, 1))["NIFTY 50"][date(2022, 1, 13)] == {
+        5: (1.0, 2.0, 0.5, 1.5, 0.0)
+    }
