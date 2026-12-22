@@ -1,6 +1,6 @@
 id: H-0384
 title: 'L1 stock weekend fade: trade against a 1%+ weekend move in a US-stock contract'
-status: draft
+status: rejected
 family: weekend_reversal
 source_kind: paper
 parent: ''
@@ -35,3 +35,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 240): FAIL. 368 trades on 31 weekends, gross +17.3 bps against +16.1 on random weekends, net +4.8, halves -105.0 / +44.7, t 0.29.'

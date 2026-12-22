@@ -1,6 +1,6 @@
 id: H-0388
 title: 'L5 flush fade on gold and silver: H-0366''s shape in units of the metal''s own volatility'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: operator
 parent: ''
@@ -32,3 +32,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 240): FAIL at the raw move. 620 trades, gross +5.5 bps, cost 6.6, net -1.0. Not to be retried.'

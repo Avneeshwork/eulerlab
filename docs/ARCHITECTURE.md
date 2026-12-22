@@ -4901,3 +4901,10 @@ margin: a trade is liquidated when the worst price while it was open is
 leverage x net return on an equal share of the balance, one share a coin.
 `--crash` runs the buy-only card on its own 20 coins. `fetch` raises on any
 error but a 404, so a study cannot run on a half-landed folder.
+
+**Low-fee contracts (ADR-233, research 240).** `strategies/studies/low_fee_scalps.py`
+runs six rules on gold, silver and US-stock contracts. Every trade becomes a
+`Row` with its own cost, its day or weekend (`cluster`) and the worst move
+against it. `judge` compares the raw move with cost and a random control, then
+takes t from cluster means. `account` stakes 10% of the balance a trade, ten
+open at most, and liquidates on the worst move.

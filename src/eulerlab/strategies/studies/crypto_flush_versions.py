@@ -108,7 +108,7 @@ def _files(symbol: str) -> list[str]:
     return out
 
 
-def fetch(folder: Path, coins: Sequence[str] = COINS) -> list[str]:
+def land(folder: Path, archive: str, names: Sequence[str]) -> list[str]:
     """Land every file not yet there; returns the ones the archive does not have.
 
     Only a 404 counts as "does not have". Any other failure raises, because a
@@ -120,7 +120,7 @@ def fetch(folder: Path, coins: Sequence[str] = COINS) -> list[str]:
         if path.exists():
             return None
         try:
-            payload = crypto._fetch(f"{ARCHIVE}/{name}", user_agent="python-urllib")
+            payload = crypto._fetch(f"{archive}/{name}", user_agent="python-urllib")
         except FileNotFoundError:
             return name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -130,7 +130,11 @@ def fetch(folder: Path, coins: Sequence[str] = COINS) -> list[str]:
         return None
 
     with ThreadPoolExecutor(12) as pool:
-        return [e for e in pool.map(one, [f for s in coins for f in _files(s)]) if e]
+        return [e for e in pool.map(one, names) if e]
+
+
+def fetch(folder: Path, coins: Sequence[str] = COINS) -> list[str]:
+    return land(folder, ARCHIVE, [f for s in coins for f in _files(s)])
 
 
 def _lines(path: Path) -> list[str]:
@@ -140,13 +144,15 @@ def _lines(path: Path) -> list[str]:
     return lines if lines and lines[0][:1].isdigit() else lines[1:]
 
 
-def load_minutes(folder: Path, symbol: str) -> sr.Bars:
-    names = [f for f in _files(symbol) if "/klines/" in f and (folder / f).exists()]
+def read_bars(paths: Sequence[Path]) -> sr.Bars:
+    """Minute bars from archive zips, in order, without repeats."""
     parts = [
-        np.loadtxt(io.StringIO("\n".join(_lines(folder / f))), delimiter=",", usecols=range(6))
-        for f in names
+        np.loadtxt(io.StringIO("\n".join(_lines(p))), delimiter=",", usecols=range(6), ndmin=2)
+        for p in paths
     ]
     rows = np.concatenate(parts)
+    # Binance's spot files carry microseconds from January 2025.
+    rows[:, 0] = np.where(rows[:, 0] > 1e14, rows[:, 0] // 1000, rows[:, 0])
     _, first = np.unique(rows[:, 0], return_index=True)
     rows = rows[first]
     return sr.Bars(
@@ -158,6 +164,11 @@ def load_minutes(folder: Path, symbol: str) -> sr.Bars:
         v=rows[:, 5],
         width_ms=sr.MINUTE_MS,
     )
+
+
+def load_minutes(folder: Path, symbol: str) -> sr.Bars:
+    names = [f for f in _files(symbol) if "/klines/" in f and (folder / f).exists()]
+    return read_bars([folder / f for f in names])
 
 
 def load_open_interest(folder: Path, symbol: str) -> OpenInterest:

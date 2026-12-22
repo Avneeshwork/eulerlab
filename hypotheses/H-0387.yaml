@@ -1,6 +1,6 @@
 id: H-0387
 title: 'L4 hour-open follow on gold and silver: H-0374 unchanged'
-status: draft
+status: rejected
 family: crypto_scalp
 source_kind: operator
 parent: ''
@@ -31,3 +31,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 240): FAIL at the raw move. 966 trades, gross +6.0 bps (random 0.0), cost 6.4, net -0.4. Silver +9.5 gross, gold +2.9.'

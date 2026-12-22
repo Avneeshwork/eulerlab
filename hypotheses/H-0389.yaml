@@ -1,6 +1,6 @@
 id: H-0389
 title: 'L6 gold night hold: long 18:00 to 02:00 New York'
-status: draft
+status: rejected
 family: seasonality
 source_kind: paper
 parent: ''
@@ -31,3 +31,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 240): FAIL at the raw move. 1,638 nights, gross +1.7 bps (random hours +0.9), cost 4.4, net -2.7.'

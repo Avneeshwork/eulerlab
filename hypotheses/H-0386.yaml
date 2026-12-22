@@ -1,6 +1,6 @@
 id: H-0386
 title: 'L3 gold weekend follow: trade gold''s weekend move into the Sunday futures reopening'
-status: draft
+status: rejected
 family: weekend_continuation
 source_kind: paper
 parent: ''
@@ -32,3 +32,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 240): FAIL at the raw move. 124 weekends, gross -15.0 bps: the reopening reversed the weekend move.'

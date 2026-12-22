@@ -1,6 +1,6 @@
 id: H-0385
 title: 'L2 gold pair: trade the price gap between Delta''s XAUT and PAXG contracts back to its daily mean'
-status: draft
+status: rejected
 family: pairs
 source_kind: paper
 parent: ''
@@ -33,3 +33,4 @@ red_flags:
 holdout:
   starts: '2026-12-15'
   status: unread
+result: 'Tested 2026-12-22 (research 240): FAIL at the raw move. 161 trades, gross +4.5 bps, two-leg cost 7.4, net -2.9.'
