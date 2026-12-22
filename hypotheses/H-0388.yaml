@@ -1,0 +1,48 @@
+id: H-0388
+title: 'L5 press-release pop: fade a 1% five-minute move after a press release, to 15:10'
+status: draft
+family: intraday_news
+source_kind: model
+parent: ''
+claim: When a stock moves 1% or more in the five minutes after a press release disclosed 09:20 to 14:30, it reverses
+  by 15:10 by more than costs.
+rationale: 'H-0072 followed these moves and lost 29.8 bps gross a trade over 206 trades (2021-08 to 2024-11): they
+  reversed.'
+source:
+  research: '240'
+  paper: 'None: found in this project (research 160)'
+  claim: 'operator 2026-12-22: ''research separately on more stock trading strategy intraday can be go to 4x leverage'';
+    plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 240
+  day: '2026-12-22'
+configurations:
+- shape: event_intraday
+  rules:
+  - 'H-0072''s rule with the side reversed: move over the five minutes after disclosure, from the close of the minute
+    before; enter at the next open against it; exit 15:10.'
+  - First per stock a day, earliest disclosure first.
+  common: Enter at the open of the minute after the five-minute window, exit at the open of the 15:10 minute. Rs
+    1 lakh a position, 1x, at most ten a day. NSE stocks in series EQ, price at least Rs 100 (as H-0072).
+  universe: Stocks with minute bars before Kite starts (angel_minute_history, rescaled).
+  costs: Intraday charges by date for a Rs 1 lakh order, plus slippage a side of max(2 bps, half spread by 20-session
+    traded value (A-154) + daily volatility x sqrt(order / traded value) (A-155)). Sessions since listing are used
+    when there are fewer than 20.
+  window: 2018-11-01 to 2021-08-18, dates H-0072 never used
+  control: The same fade after a 1% five-minute move at the same clock minute in the same stock on sessions with
+    no filing.
+  bar: 'Judged on net bps: positive overall, in each half of the window by date, and at 2x costs; positive after
+    taking off the Nifty''s move over the same minutes in the same direction; t of daily means >= 2; raw move above
+    the control. All six or it fails.'
+  leverage: 'Only if the card passes at 1x: 1x to 4x, margin of 10% of the balance a trade (operator, 2026-12-22,
+    said for crypto; assumed here).'
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- 'The reverse of a failed rule: its own dates are not evidence and are not run.'
+- Needs filings from before 2021-07, not yet downloaded.
+- NSE category names may differ in older filings.
+- Which stocks a broker let you short intraday on the day is not recorded, so fills are an upper bound.
+holdout:
+  starts: '2021-08-19'
+  status: unread
+result: Not run yet.

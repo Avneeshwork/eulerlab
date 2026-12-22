@@ -1,0 +1,48 @@
+id: H-0385
+title: 'L2 QIP launch: short the session after a share sale to institutions is launched, 09:20 to 15:10'
+status: draft
+family: share_sale
+source_kind: paper
+parent: ''
+claim: A stock falls from 09:20 to 15:10 on the session after its QIP launch is filed, by more than costs.
+rationale: New shares are sold near a floor price, often under the market, so buyers can wait for the cheaper shares.
+source:
+  research: '240'
+  paper: '''QIP'' study of 2007-2013 (Global Business Review 16(5S), abstract) finds a positive reaction for low-promoter
+    firms; the case rests on supply logic and news reports'
+  claim: 'operator 2026-12-22: ''research separately on more stock trading strategy intraday can be go to 4x leverage'';
+    plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 240
+  day: '2026-12-22'
+configurations:
+- shape: event_intraday
+  rules:
+  - 'Launch = an NSE filing disclosed from 15:30 to 09:15 the next session whose text says a qualified institutions
+    placement has opened or that its floor price is set (words: floor price, or opening of the issue, together with
+    QIP or qualified institution).'
+  - First such filing per stock in 90 days; trade the next session (the same morning if filed before 09:15). Short.
+  common: Enter at the open of the 09:20 minute, exit at the open of the 15:10 minute (first traded minute within
+    5 minutes after either, else no trade). Rs 1 lakh a position, 1x, at most ten a day. NSE stocks in series EQ
+    on the day, 09:19 price at least Rs 20.
+  universe: Any NSE stock with a launch filing.
+  costs: Intraday charges by date for a Rs 1 lakh order, plus slippage a side of max(2 bps, half spread by 20-session
+    traded value (A-154) + daily volatility x sqrt(order / traded value) (A-155)). Sessions since listing are used
+    when there are fewer than 20.
+  window: 2021-07-01 to 2024-11-29
+  control: The same short on every other session of the same stock within ten sessions of the launch.
+  bar: 'Judged on net bps: positive overall, in each half of the window by date, and at 2x costs; positive after
+    taking off the Nifty''s move over the same minutes in the same direction; t of daily means >= 2; raw move above
+    the control. All six or it fails.'
+  leverage: 'Only if the card passes at 1x: 1x to 4x, margin of 10% of the balance a trade (operator, 2026-12-22,
+    said for crypto; assumed here).'
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- Much of the fall may come at the open, before 09:20.
+- 'Known before writing: Adani Enterprises -3% on 2024-10-10, inside the window.'
+- Filings found by words may miss or misdate launches.
+- Which stocks a broker let you short intraday on the day is not recorded, so fills are an upper bound.
+holdout:
+  starts: '2024-12-01'
+  status: unread
+result: Not run yet.
