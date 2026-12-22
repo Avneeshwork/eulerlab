@@ -1,4 +1,4 @@
-id: H-0384
+id: H-0391
 title: 'L1 anchor unlock: short a new listing on the first session its anchor investors can sell, 09:20 to 15:10'
 status: rejected
 family: ipo_unlock
@@ -9,12 +9,12 @@ claim: A mainboard IPO stock falls from 09:20 to 15:10 on the first session on o
 rationale: SEBI (August 2026, 242 IPOs) finds prices fall 0.4% to 3.5% from day 29 to day 33 after allotment, more
   where anchors sold more. The date is public weeks ahead.
 source:
-  research: '240'
+  research: '242'
   paper: SEBI study, August 2026; Field and Hanka (2001), J. Finance 56(2), abstract
   claim: 'operator 2026-12-22: ''research separately on more stock trading strategy intraday can be go to 4x leverage'';
     plan approved with ''go'''
   replicates: false
-  written_by: Claude, research 240
+  written_by: Claude, research 242
   day: '2026-12-22'
 configurations:
 - shape: event_intraday
@@ -52,5 +52,5 @@ red_flags:
 holdout:
   starts: '2024-12-01'
   status: unread
-result: 'Screened 2026-12-22 (research 240): FAIL. 252 trades, gross +66.5 bps
+result: 'Screened 2026-12-22 (research 242): FAIL. 252 trades, gross +66.5 bps
   (control +17.1), net +26.4 (t 0.95), -13.8 at 2x costs. Not run with leverage.'

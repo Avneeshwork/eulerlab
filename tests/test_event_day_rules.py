@@ -1,4 +1,4 @@
-"""Event timing, gaps, the bar and the leverage arithmetic of research 240."""
+"""Event timing, gaps, the bar and the leverage arithmetic of research 242."""
 
 from __future__ import annotations
 

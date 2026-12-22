@@ -1557,7 +1557,7 @@ crypto-reversion:
 crypto-scalp:
 	@uv run python -m eulerlab.strategies.studies.crypto_scalp --csv $(CSV) --out logs/crypto-scalp
 
-# Research 240 (H-0384 to H-0388): five event-day stock rules at 1x, then leverage on
+# Research 242 (H-0391 to H-0395): five event-day stock rules at 1x, then leverage on
 # the passes and on the paper-rated books. DIR= the folder of exported files.
 event-day-rules:
 	@uv run python -m eulerlab.strategies.studies.event_day_rules --dir $(DIR)

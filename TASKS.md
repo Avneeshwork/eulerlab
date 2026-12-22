@@ -24,14 +24,14 @@ Verify: `uv run pytest -q tests/test_crypto_sr.py`; `make crypto-sr CSV=data/cac
 | T-4761 | W4's gross drift equals its random-entry control: test daily time-series momentum on BTC directly, without levels, on the full archive and other coins, as a new card | TODO. Operator decision |
 | T-4759 | Futures liquidations, open interest and funding around levels: land them (Binance public data), then test whether stop cascades show there | TODO |
 
-## Event-day stock rules and 4x leverage (2026-12-22, ADR-233, research 240)
+## Event-day stock rules and 4x leverage (2026-12-22, ADR-235, research 242)
 
 Operator, 2026-12-22: "research separately on more stock trading strategy intraday can be go to 4x leverage"; plan approved with "go".
 Verify: `uv run pytest -q tests/test_event_day_rules.py`; on the Mac, `make event-day-rules DIR=data/cache/claude-transfer/research240/full`.
 
 | ID | Task | Status |
 |---|---|---|
-| T-4790 | Five pre-registered event rules at 1x (H-0384 to H-0388), 1x to 4x on the six paper-rated rules | DONE 2026-12-22. All five FAIL at 1x: H-0384 +26 bps net (t 0.95), H-0385 -40 (t -1.55), H-0386 +26 (t 0.39), H-0387 +16 (t 0.34), H-0388 +33 (t 0.84) |
+| T-4790 | Five pre-registered event rules at 1x (H-0391 to H-0395), 1x to 4x on the six paper-rated rules | DONE 2026-12-22. All five FAIL at 1x: H-0391 +26 bps net (t 0.95), H-0392 -40 (t -1.55), H-0393 +26 (t 0.39), H-0394 +16 (t 0.34), H-0395 +33 (t 0.84) |
 | T-4791 | The saved minute snapshots behind H-0115 to H-0146 cannot be loaded by current code: ADR-219 moved the modules they name | TODO |
 | T-4792 | Leverage figures for H-0132 and H-0146 with price impact at the real order size, before anyone relies on them | TODO. Operator decision |
 

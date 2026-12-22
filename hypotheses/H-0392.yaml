@@ -1,4 +1,4 @@
-id: H-0385
+id: H-0392
 title: 'L2 QIP launch: short the session after a share sale to institutions is launched, 09:20 to 15:10'
 status: rejected
 family: share_sale
@@ -7,13 +7,13 @@ parent: ''
 claim: A stock falls from 09:20 to 15:10 on the session after its QIP launch is filed, by more than costs.
 rationale: New shares are sold near a floor price, often under the market, so buyers can wait for the cheaper shares.
 source:
-  research: '240'
+  research: '242'
   paper: '''QIP'' study of 2007-2013 (Global Business Review 16(5S), abstract) finds a positive reaction for low-promoter
     firms; the case rests on supply logic and news reports'
   claim: 'operator 2026-12-22: ''research separately on more stock trading strategy intraday can be go to 4x leverage'';
     plan approved with ''go'''
   replicates: false
-  written_by: Claude, research 240
+  written_by: Claude, research 242
   day: '2026-12-22'
 configurations:
 - shape: event_intraday
@@ -48,5 +48,5 @@ red_flags:
 holdout:
   starts: '2024-12-01'
   status: unread
-result: 'Screened 2026-12-22 (research 240): FAIL on all six checks. 103 trades, gross -5.3 bps (control -1.6),
+result: 'Screened 2026-12-22 (research 242): FAIL on all six checks. 103 trades, gross -5.3 bps (control -1.6),
   net -40.0 (t -1.55). A first run with most minute bars missing had 8 trades. Not run with leverage.'

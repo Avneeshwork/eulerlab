@@ -1,12 +1,12 @@
-"""Five event-day stock rules, 09:20 to 15:10, and leverage on what passes (research 240).
+"""Five event-day stock rules, 09:20 to 15:10, and leverage on what passes (research 242).
 
 | Card | Event | Side |
 |---|---|---|
-| L1 H-0384 | first session anchor investors can sell a new listing | short |
-| L2 H-0385 | session after a QIP launch is filed | short |
-| L3 H-0386 | last session before a Nifty 50 / Next 50 change | buy additions, short deletions |
-| L4 H-0387 | gapped with a rival's results, no news of its own | against the gap |
-| L5 H-0388 | moved 1% in five minutes after a press release | against the move |
+| L1 H-0391 | first session anchor investors can sell a new listing | short |
+| L2 H-0392 | session after a QIP launch is filed | short |
+| L3 H-0393 | last session before a Nifty 50 / Next 50 change | buy additions, short deletions |
+| L4 H-0394 | gapped with a rival's results, no news of its own | against the gap |
+| L5 H-0395 | moved 1% in five minutes after a press release | against the move |
 
 Reads exported files, not the store: `make event-day-rules DIR=folder`.
 Sessions on or after each card's `holdout.starts` are refused by the loaders.
@@ -48,11 +48,11 @@ QIP_QUIET_DAYS = 90
 REACTOR_GAP = 0.05
 PEER_GAP = 0.015
 FIRST = {
-    "H-0384": date(2018, 11, 1),
-    "H-0385": date(2021, 7, 1),
-    "H-0386": date(2018, 11, 1),
-    "H-0387": date(2021, 7, 1),
-    "H-0388": date(2018, 11, 1),
+    "H-0391": date(2018, 11, 1),
+    "H-0392": date(2021, 7, 1),
+    "H-0393": date(2018, 11, 1),
+    "H-0394": date(2021, 7, 1),
+    "H-0395": date(2018, 11, 1),
 }
 PLACEMENT = re.compile(r"\bqip\b|qualified\s+institution", re.IGNORECASE)
 LAUNCH = re.compile(
@@ -209,7 +209,7 @@ class Market:
 def unlock_events(ipos: Iterable[Mapping[str, str]], market: Market) -> list[tuple[Event, bool]]:
     """(event, whether the allotment date was found rather than estimated).
 
-    # ASSUMPTION: A-190. Anchor shares can first be sold on the first session on
+    # ASSUMPTION: A-196. Anchor shares can first be sold on the first session on
     # or after allotment + 30 days; allotment is two sessions before listing
     # where no record gives it.
     """
@@ -486,7 +486,7 @@ class Position:
 
 MARGIN = 0.10
 CLOSE_OUT = 0.80
-"""# ASSUMPTION: A-191. The broker closes a position once its loss reaches 80% of its margin."""
+"""# ASSUMPTION: A-197. The broker closes a position once its loss reaches 80% of its margin."""
 
 
 def leverage_run(
@@ -639,14 +639,14 @@ def run(folder: Path, trades_csv: Path) -> dict[str, Any]:
     unlocks = unlock_events(rows(folder / "ipo_events.csv"), market)
     known = {e for e, found in unlocks if found}
     simple: dict[str, list[Event]] = {
-        "H-0384": [e for e, _ in unlocks],
-        "H-0385": launch_events(rows(folder / "qip_pdf_text.csv.gz"), market),
-        "H-0386": index_events(rows(folder / "index_changes.csv"), market),
+        "H-0391": [e for e, _ in unlocks],
+        "H-0392": launch_events(rows(folder / "qip_pdf_text.csv.gz"), market),
+        "H-0393": index_events(rows(folder / "index_changes.csv"), market),
     }
     for card, events in simple.items():
         report[card], fills = judged(events, market, card)
         write_trades(trades_csv, card, fills)
-        if card == "H-0384":
+        if card == "H-0391":
             split = {(e.symbol, e.day) for e in known}
             for name, want in (("found", True), ("estimated", False)):
                 part = [f.net for f in fills if ((f.symbol, f.day) in split) is want]
@@ -665,29 +665,29 @@ def run(folder: Path, trades_csv: Path) -> dict[str, Any]:
         times(folder / "results_times.csv.gz", keep=lambda _d: True),
         times(folder / "news_times.csv.gz", keep=lambda d: d not in ADMIN),
         closes,
-        FIRST["H-0387"],
+        FIRST["H-0394"],
     )
     fills = [f for f in map(peers.fill, chosen) if f is not None]
     control = [f for f in map(peers.fill, other) if f is not None]
-    report["H-0387"] = {
+    report["H-0394"] = {
         "events": len(chosen),
-        **verdict(fills, control, FIRST["H-0387"], holdout_start("H-0387")),
+        **verdict(fills, control, FIRST["H-0394"], holdout_start("H-0394")),
     }
     big = [f for f in fills if abs(gap(f.symbol, f.day, peers) or 0.0) >= 0.03]
-    report["H-0387"]["also_a_3pct_no_news_gap"] = [len(big), bps([f.net for f in big])]
-    write_trades(trades_csv, "H-0387", fills)
-    if report["H-0387"]["pass"]:
-        passed["H-0387"] = (fills, peers)
+    report["H-0394"]["also_a_3pct_no_news_gap"] = [len(big), bps([f.net for f in big])]
+    write_trades(trades_csv, "H-0394", fills)
+    if report["H-0394"]["pass"]:
+        passed["H-0394"] = (fills, peers)
 
     if (folder / "press_minutes.csv.gz").exists():
-        cut = holdout_start("H-0388")
+        cut = holdout_start("H-0395")
         press = Market(load_sessions(folder / "press_minutes.csv.gz", cut), daily, nifty)
         filings = times(folder / "old_press_releases.csv.gz", keep=lambda _d: True)
-        fills, control = press_fills(press, filings, FIRST["H-0388"])
-        write_trades(trades_csv, "H-0388", fills)
-        report["H-0388"] = verdict(fills, control, FIRST["H-0388"], cut)
-        if report["H-0388"]["pass"]:
-            passed["H-0388"] = (fills, press)
+        fills, control = press_fills(press, filings, FIRST["H-0395"])
+        write_trades(trades_csv, "H-0395", fills)
+        report["H-0395"] = verdict(fills, control, FIRST["H-0395"], cut)
+        if report["H-0395"]["pass"]:
+            passed["H-0395"] = (fills, press)
 
     report["leverage_on_passes"] = {
         card: leverage_table(

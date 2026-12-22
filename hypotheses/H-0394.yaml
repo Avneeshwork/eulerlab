@@ -1,4 +1,4 @@
-id: H-0387
+id: H-0394
 title: 'L4 rival''s results: fade a stock that gapped with a rival''s results and had no news of its own, 09:20
   to 15:10'
 status: rejected
@@ -9,12 +9,12 @@ claim: When a company gaps 5% or more on results, a same-industry stock that gap
   no filing of its own reverses from 09:20 to 15:10 by more than costs.
 rationale: 'Thomas and Zhang (2008): stocks overreact to earlier results of industry peers.'
 source:
-  research: '240'
+  research: '242'
   paper: Thomas and Zhang (2008), J. Accounting Research 46(4), abstract and a summary
   claim: 'operator 2026-12-22: ''research separately on more stock trading strategy intraday can be go to 4x leverage'';
     plan approved with ''go'''
   replicates: false
-  written_by: Claude, research 240
+  written_by: Claude, research 242
   day: '2026-12-22'
 configurations:
 - shape: event_intraday
@@ -51,5 +51,5 @@ red_flags:
 holdout:
   starts: '2024-12-01'
   status: unread
-result: 'Screened 2026-12-22 (research 240): FAIL. 266 trades, gross +43.0 bps
+result: 'Screened 2026-12-22 (research 242): FAIL. 266 trades, gross +43.0 bps
   (control +16.1), net +16.3 (t 0.34), second half -17.8, -10.5 at 2x costs. Not run with leverage.'

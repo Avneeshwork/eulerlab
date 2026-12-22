@@ -1,11 +1,16 @@
-# 240 — Five event-day stock rules, and what 4x leverage does (2026-12-22)
+# 242 — Five event-day stock rules, and what 4x leverage does (2026-12-22)
 
 **Question.** Operator, 2026-12-22: "research separately on more stock trading strategy intraday
 can be go to 4x leverage". Plan approved with "go". Read as NSE stocks, in and out the same day.
 
+**Renumbered at merge, 2026-12-22.** This study was written as research 240, ADR-233, H-0384 to
+H-0388, A-190 and A-191. Another study took the same numbers the same day, so it became research
+242, ADR-235, H-0391 to H-0395 (same order), A-196 and A-197. Older commits, and result files
+already on the Mac, use the old numbers. No rule or result changed.
+
 ## Short answer
 
-1. **FAILED: no rule passed at 1x**, so none was run with leverage (ADR-233). The QIP
+1. **FAILED: no rule passed at 1x**, so none was run with leverage (ADR-235). The QIP
    rule was the worst: it lost 0.40% a trade after costs.
 2. **The other four make a little after costs, and none is told apart from luck.** The bar asked
    for a t of 2; the best reached 0.95.
@@ -19,27 +24,27 @@ Control = the same trade on nearby days with no event, before costs.
 
 | Card | Rule | Trades | Before costs | Control | After costs | t | At 2x costs | First / second half |
 |---|---|---|---|---|---|---|---|---|
-| H-0384 | Short a new listing at the 30-day anchor unlock | 252 | +66.5 | +17.1 | +26.4 | 0.95 | -13.8 | +16.9 / +30.1 |
-| H-0385 | Short after a QIP launch | 103 | -5.3 | -1.6 | -40.0 | -1.55 | -74.7 | -30.5 / -42.0 |
-| H-0386 | Trade Nifty 50 and Next 50 changes | 129 | +46.0 | -5.6 | +25.5 | 0.39 | +5.1 | +72.8 / -19.6 |
-| H-0387 | Fade a gap caused by a rival's results | 266 | +43.0 | +16.1 | +16.3 | 0.34 | -10.5 | +65.3 / -17.8 |
-| H-0388 | Fade a jump after a press release | 80 | +60.2 | +23.6 | +32.5 | 0.84 | +4.8 | +37.7 / +29.1 |
+| H-0391 | Short a new listing at the 30-day anchor unlock | 252 | +66.5 | +17.1 | +26.4 | 0.95 | -13.8 | +16.9 / +30.1 |
+| H-0392 | Short after a QIP launch | 103 | -5.3 | -1.6 | -40.0 | -1.55 | -74.7 | -30.5 / -42.0 |
+| H-0393 | Trade Nifty 50 and Next 50 changes | 129 | +46.0 | -5.6 | +25.5 | 0.39 | +5.1 | +72.8 / -19.6 |
+| H-0394 | Fade a gap caused by a rival's results | 266 | +43.0 | +16.1 | +16.3 | 0.34 | -10.5 | +65.3 / -17.8 |
+| H-0395 | Fade a jump after a press release | 80 | +60.2 | +23.6 | +32.5 | 0.84 | +4.8 | +37.7 / +29.1 |
 
 | Card | Failed checks | Without its best day |
 |---|---|---|
-| H-0384 | t, 2x costs | +19.6 |
-| H-0385 | all six | -46.3 |
-| H-0386 | t, second half | +8.8 |
-| H-0387 | t, second half, 2x costs | -1.5 |
-| H-0388 | t | +21.8 |
+| H-0391 | t, 2x costs | +19.6 |
+| H-0392 | all six | -46.3 |
+| H-0393 | t, second half | +8.8 |
+| H-0394 | t, second half, 2x costs | -1.5 |
+| H-0395 | t | +21.8 |
 
-- **H-0384 is the nearest to something.** Before costs t is 2.73 and the move is four times the
+- **H-0391 is the nearest to something.** Before costs t is 2.73 and the move is four times the
   control's, so the unlock effect looks real. New listings cost 40 bps a round trip, which takes
   most of it. By year: -41.7 (2019), +40.7, -17.9, -29.4, -3.7, +114.2 (2024): one good year carries it.
-- **H-0388**: shorting after an upward jump made +106 bps before costs, buying after a fall lost
+- **H-0395**: shorting after an upward jump made +106 bps before costs, buying after a fall lost
   46. That split was seen after the fact and is not a rule.
 
-### H-0385 was run twice, on different data
+### H-0392 was run twice, on different data
 
 The first run traded 8 of 121 events and showed +35.7 bps. Minute bars had been fetched for only 17
 launches, because the PDF text that found the rest was read later. The missing bars were then
@@ -52,14 +57,14 @@ result. The other 18 events were dropped by the card's own limits: 11 not in ser
   costs. This split was made after the first run, so it describes and does not test. The stocks rose
   about as much as a trade costs, so buying would not have paid either.
 - ZENTEC 2024-08-26 was locked at its upper limit at the exit, so its loss is understated.
-- The fill also gave renamed stocks their daily prices. That moved H-0387 from 266 trades and
+- The fill also gave renamed stocks their daily prices. That moved H-0394 from 266 trades and
   +16.3 bps (t 0.34) to 274 trades and +11.9 bps (t 0.37). It fails the same checks. The tables
   above keep the first run. No other card changed.
 
 ## Leverage on the six paper-rated rules
 
 2021-11-01 to 2024-10-15. Each trade uses 10% of the balance as margin, so 4x is a position of
-40% of the balance. A position is closed when its loss reaches 80% of its margin (A-191).
+40% of the balance. A position is closed when its loss reaches 80% of its margin (A-197).
 
 | Card | Start | Yearly growth 1x / 2x / 3x / 4x | Worst fall 1x / 4x | Worst day at 4x |
 |---|---|---|---|---|
@@ -90,7 +95,7 @@ result. The other 18 events were dropped by the card's own limits: 11 not in ser
 - The five cards were committed before any run. Two changes were made before the first run and
   are marked on the cards: the price floor uses the raw previous close, and a QIP filing's first
   three PDF pages count as its text.
-- Windows end on 2024-11-29 (H-0388: 2021-08-18). Later data was not read.
+- Windows end on 2024-11-29 (H-0395: 2021-08-18). Later data was not read.
 - Code: `make event-day-rules DIR=<folder of exports>`. Two runs gave byte-identical results.
 - The Mac exports are in `data/cache/claude-transfer/research240/` (`full/` is the complete set).
 - The first run crashed on two file layouts and silently read no results or old press-release
@@ -100,14 +105,14 @@ result. The other 18 events were dropped by the card's own limits: 11 not in ser
 ## Limits
 
 - **Shorting is assumed possible.** No history of which stocks a broker allowed was found.
-- **Circuits.** Two H-0384 shorts (PARAS 2021-10-28, DIFFNKG 2024-10-31) had one price all day and
+- **Circuits.** Two H-0391 shorts (PARAS 2021-10-28, DIFFNKG 2024-10-31) had one price all day and
   probably could not have been closed as shown.
-- **H-0384**: six new listings had no minute bars. Six allotment dates are estimated (A-190).
-- **H-0386**: the cap of ten a day left out 13 changes, in alphabetical order. 129 trades fall on
+- **H-0391**: six new listings had no minute bars. Six allotment dates are estimated (A-196).
+- **H-0393**: the cap of ten a day left out 13 changes, in alphabetical order. 129 trades fall on
   only 16 days, so the evidence is thin.
-- **H-0387**: about 7% of stock-days had no usable gap, many because a stock was later renamed.
+- **H-0394**: about 7% of stock-days had no usable gap, many because a stock was later renamed.
   Results filings are nearly missing for July to December 2022.
-- **H-0388**: the control has 130 trades, so that comparison is weak. Before August 2020 the time
+- **H-0395**: the control has 130 trades, so that comparison is weak. Before August 2020 the time
   is when NSE received the filing, not when it published it.
 
 ## Sources (fetched 2026-12-22, some as stored copies; papers mostly as abstracts)

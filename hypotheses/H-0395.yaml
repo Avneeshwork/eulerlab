@@ -1,4 +1,4 @@
-id: H-0388
+id: H-0395
 title: 'L5 press-release pop: fade a 1% five-minute move after a press release, to 15:10'
 status: rejected
 family: intraday_news
@@ -9,12 +9,12 @@ claim: When a stock moves 1% or more in the five minutes after a press release d
 rationale: 'H-0072 followed these moves and lost 29.8 bps gross a trade over 206 trades (2021-08 to 2024-11): they
   reversed.'
 source:
-  research: '240'
+  research: '242'
   paper: 'None: found in this project (research 160)'
   claim: 'operator 2026-12-22: ''research separately on more stock trading strategy intraday can be go to 4x leverage'';
     plan approved with ''go'''
   replicates: false
-  written_by: Claude, research 240
+  written_by: Claude, research 242
   day: '2026-12-22'
 configurations:
 - shape: event_intraday
@@ -48,5 +48,5 @@ red_flags:
 holdout:
   starts: '2021-08-19'
   status: unread
-result: 'Screened 2026-12-22 (research 240): FAIL. 80 trades, gross +60.2 bps
+result: 'Screened 2026-12-22 (research 242): FAIL. 80 trades, gross +60.2 bps
   (control +23.6), net +32.5 (t 0.84), +4.8 at 2x costs. Not run with leverage.'
