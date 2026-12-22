@@ -24,7 +24,7 @@ import math
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import overload
+from typing import Protocol, overload
 
 import numpy as np
 
@@ -99,10 +99,14 @@ def _rolling_mean(x: np.ndarray, n: int, shift: int) -> np.ndarray:
     return out
 
 
+class HasTicks(Protocol):
+    def tick(self, i: int) -> Tick: ...
+
+
 class MinuteTicks(Sequence[Tick]):
     """Every minute close in a window, built on demand (the random control samples from it)."""
 
-    def __init__(self, m: Minutes, lo: int, hi: int) -> None:
+    def __init__(self, m: HasTicks, lo: int, hi: int) -> None:
         self.m, self.lo, self.hi = m, lo, hi
 
     def __len__(self) -> int:

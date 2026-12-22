@@ -4880,3 +4880,37 @@ trigger. The random control samples every minute in the window
 (`MinuteTicks`, built on demand). If no card passes, `run` re-runs every
 entry with 1 h and 4 h holds (`held`: stop 1.5 x the 1h ATR, no target).
 `swing.passes` takes the card's primary cost.
+
+**Minute-level shortlist (ADR-231, research 238).** Two studies read exported
+CSV files and measure a signal's raw move against random entries and cost
+before any backtest. `strategies/studies/crypto_fast_window.py` runs three
+rules on BTC, ETH, SOL, BNB and XRP through the same minute walk, with exits
+inside Delta's fee-free closing window. `strategies/studies/auction_and_adr.py`
+holds two daily-clustered checks: `reference` rebuilds the closing auction's
+reference price as sum(typical price x volume) / sum(volume) over the last 15
+continuous minutes, and `implied_prices` turns an ADR close into rupees with
+the mean ADR / NSE ratio of the previous 20 shared dates. `judge` takes t from
+daily means, because trades on one day move together.
+
+**Flush-fade versions (ADR-232, research 239).** `strategies/studies/crypto_flush_versions.py`
+lands Binance futures minutes and open interest (`--fetch`), filters H-0376's
+entries (`forced_only`, `big_only`) or fills them with a resting order, and
+runs each coin in its own process. `levered` replays the trades on isolated
+margin: a trade is liquidated when the worst price while it was open is
+1/leverage less the maintenance margin away from the entry, otherwise it earns
+leverage x net return on an equal share of the balance, one share a coin.
+`--crash` runs the buy-only card on its own 20 coins. `fetch` raises on any
+error but a 404, so a study cannot run on a half-landed folder.
+
+**Low-fee contracts (ADR-233, research 240).** `strategies/studies/low_fee_scalps.py`
+runs six rules on gold, silver and US-stock contracts. Every trade becomes a
+`Row` with its own cost, its day or weekend (`cluster`) and the worst move
+against it. `judge` compares the raw move with cost and a random control, then
+takes t from cluster means. `account` stakes 10% of the balance a trade, ten
+open at most, and liquidates on the worst move.
+
+**The operator's gold rule (ADR-234, research 241).** `strategies/studies/gold_orb_gap.py`
+turns each weekday into at most one limit order (`day_order`), then fills and
+exits it on minute bars (`fill`). `gold_hours` drops minutes when spot gold is
+shut. `risk_account` sizes each trade to lose 1% of the balance at its stop:
+position = balance x 1% / stop distance.

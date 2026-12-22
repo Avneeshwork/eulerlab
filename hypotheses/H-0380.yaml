@@ -1,0 +1,47 @@
+id: H-0380
+title: 'F1 flush fade only when positions were force-closed: open interest fell 2% or more in the bar'
+status: rejected
+family: crypto_scalp
+source_kind: operator
+parent: ''
+claim: 'A flush that closes futures positions partly reverts within 14 minutes by more than normal taker fees; a move on new positions does not.'
+rationale: H-0376 found a real bounce after a flush, about 10 to 15 bps, too small
+  for the fee. This version changes one thing.
+source:
+  research: '239'
+  paper: ''
+  claim: 'operator 2026-12-22: ''we can take leverage also and test and work more on this concept''; plan approved
+    with ''go'''
+  replicates: false
+  written_by: Claude, research 239
+  day: '2026-12-22'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - 'Entry: H-0376''s bar (5m close, |close/open - 1| >= 1.5%, volume >= 5 x the mean of the last 288 5m bars), and Binance open interest at the bar''s close is 2% or more below its value at the bar''s open.'
+  - 'Filled one minute later than H-0376, at the open of the second minute after the close, because the open interest stamped at the close is published after it (A-190).'
+  - 'Side against the bar. Stop: 1.0 x the bar''s move beyond the close. No target. Time exit 14 minutes after the
+    fill.'
+  universe: DOGEUSDT, LINKUSDT, LTCUSDT, ADAUSDT, AVAXUSDT, TRXUSDT (Binance USDT-M futures prices, standing in for Delta)
+  costs: 'Market in, market out: Delta normal taker (0.059% a side with GST), 1 bp slippage a side, 2 bps on stops (13.8 bps). Funding 0.01% per 8 h (A-187). The normal cost decides; the Scalper Offer cost (A-188) is shown beside it. 1x,
+    one position a coin.'
+  window: 'Run once, 2021-12-15 to 2026-12-14, coins pooled. Passes if net positive at normal fees, positive in both halves,
+    positive at 2x costs, positive in 3 of the 5 years from 15 December, t of daily means >= 2.4 (three cards at once), and gross above
+    random entries.'
+  common: Decided at 5-minute closes. Exits walked minute by minute, stop first.
+  leverage: 'Only if net positive at normal fees. 1x, 2x, 3x, 5x and 10x on isolated margin, each coin using one sixth of
+    the balance. A trade is liquidated, losing its whole margin, when price moves 1/leverage less the maintenance margin
+    against it (A-191).'
+red_flags:
+- Pre-registered before any price of these six coins was downloaded; parameters fixed.
+- One of three versions tested together, after about 27 intraday ideas in this series.
+- The 2% and 3% thresholds were chosen from how many signals they leave on ETH, SOL, BNB and XRP, without looking at returns.
+- The six coins are ones that survived to 2026.
+- Slippage of 1 bp is probably too low for these coins in a flush; the 2x cost test is the allowance.
+- Coins flush together, so trades are not independent; t is taken from daily means.
+- Indian crypto tax (A-006) is not in the costs.
+- If all three fail, work on the flush fade stops, as the operator approved.
+holdout:
+  starts: '2026-12-15'
+  status: unread
+result: 'Tested 2026-12-22 (research 239): FAIL on t of daily means (1.72, needs 2.4); every other check passes. 444 trades, gross +43.3 bps, normal fees +29.3, x2 +15.3.'

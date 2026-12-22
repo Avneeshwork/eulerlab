@@ -1,0 +1,48 @@
+id: H-0376
+title: 'N2 flush fade inside the free-close window: H-0366''s entry on four other coins'
+status: rejected
+family: crypto_scalp
+source_kind: paper
+parent: ''
+claim: On ETH, SOL, BNB and XRP a 5-minute move of 1.5% or more on 5 times normal volume partly reverts within the
+  fee-free closing window.
+rationale: H-0366's entry beat random entries on BTC in both periods. These coins were not used to find it.
+source:
+  research: '238'
+  paper: De Nicola, G. (2021) Ledger 6; Osler, C. L. (2005)
+  claim: 'operator 2026-12-22: ''start researching on new minute level trading strategies on indian stock / crypto'';
+    plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 238
+  day: '2026-12-22'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - 'Entry: H-0366 unchanged. 5m close, |close/open - 1| >= 1.5%, volume >= 5 x the mean of the last 288 5m bars;
+    side against the bar.'
+  - 'Stop: 1.0 x the bar''s move beyond the close, as H-0366. No target.'
+  - 'Time exit: 29 minutes on ETH, 14 minutes on SOL, BNB, XRP.'
+  universe: ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT
+  costs: 'Delta Exchange India futures. Normal: taker 0.059% a side with GST. Offer: opening fee 0.059%, closing
+    fee waived when closed within 30 min (BTC, ETH) or 15 min (others). Both with 1 bp slippage a side, 2 bp on
+    stops, funding 0.01% per 8 h (A-187). Primary: the offer cost; the normal cost is always shown beside it. 1x,
+    one position a coin.'
+  window: 'Check year 2025-12-15 to 2026-12-14. Step 0: the mean raw move of all signals at the card''s hold must
+    exceed the offer round trip (7.9 bps) and random entries. Step 1, only if step 0 passes: backtest the check
+    year. Step 2, only if step 1 is net positive at the offer cost: 2021-10-01 to 2025-12-14, passing if net positive,
+    positive in both halves, positive at 2x costs, positive in 3 of 5 years and gross above random entries. Coins
+    are pooled for the verdict and shown one by one.'
+  common: Decided at 1-minute or 5-minute closes, filled at the next 1-minute open, exits walked minute by minute,
+    stop first.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- About the 23rd to 27th intraday idea of this series; no pass bar here corrects for that search.
+- The Scalper Offer may have ended on 2026-11-19 and may exclude API orders; a pass at the offer cost only is not
+  a pass at normal fees.
+- Indian crypto tax (A-006) is not in the costs.
+- H-0366's drift was measured at 1 h and 4 h with t between 1.1 and 1.8; the shorter hold may miss it.
+- Coins flush together, so trades across coins are not independent.
+holdout:
+  starts: '2025-12-15'
+  status: the check year is run first, as the operator approved on 2026-12-22
+result: 'Tested 2026-12-22 (research 238): FAIL. 2021-2025: 1,804 trades, gross +9.7 bps, Scalper Offer +1.6 (t 0.3), second half -1.3, Delta taker -4.3, x2 -18.3. The raw move beats random entries in both periods but is too small.'

@@ -1,0 +1,42 @@
+id: H-0378
+title: 'N4 ADR gap: trade five Indian stocks toward last night''s US price, 09:20 to 10:15'
+status: rejected
+family: cross_listing
+source_kind: paper
+parent: ''
+claim: When an Indian stock's 09:20 price is 0.5% or more from the price its ADR implies, it moves toward the ADR
+  price by 10:15 by more than costs.
+rationale: The same company trades in New York for hours after NSE closes. A slow open would leave part of that
+  move to come.
+source:
+  research: '238'
+  paper: 'None read: ''Asynchronous ADRs'' and ''ADRs and underlying stock returns: empirical evidence from India''
+    could not be opened'
+  claim: 'operator 2026-12-22: ''start researching on new minute level trading strategies on indian stock / crypto'';
+    plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 238
+  day: '2026-12-22'
+configurations:
+- shape: cross_listing
+  rules:
+  - Ratio R(d) = ADR close / NSE close on the same calendar date, both split-adjusted.
+  - Implied price for the next NSE session = last ADR close / mean of R over the previous 20 dates on which both
+    traded (the last date excluded). The ADR close must be from the calendar date of the last NSE close or later.
+  - Gap = implied / close of the 09:19 minute - 1. If |gap| >= 0.5%, enter at the 09:20 open toward the implied
+    price, exit at the 10:15 open. No stop.
+  universe: INFY (INFY), WIPRO (WIT), HDFCBANK (HDB), ICICIBANK (IBN), DRREDDY (RDY)
+  costs: Intraday rates by date, Rs 5 lakh a trade, Rs 20 brokerage an order, 2 bps slippage a side (about 8.5 bps).
+  window: 2021-10-01 to 2024-11-30. Raw move first; then net positive, both halves, 2x costs, t of daily means >=
+    2, above random days with the same sides.
+  common: Rupee moves are absorbed by the 20-day mean ratio. As fixed before any run, the NSE close is the last traded minute, so ratio and gap share the minute bars price basis.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- No source paper was read; the case is logic only.
+- 'Among India''s most watched stocks: the gap may close in the first minute.'
+- ADR premiums drift for reasons of their own (HDB, IBN), which looks like a gap here.
+- Five stocks that still have ADRs today.
+holdout:
+  starts: '2024-12-01'
+  status: unread
+result: 'Tested 2026-12-22 (research 238): FAIL. 2,383 trades, 2021-10 to 2024-11, gross +2.2 bps, cost 8.5, net -6.2. Holdout from 2024-12-01 not read.'

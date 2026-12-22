@@ -1,0 +1,50 @@
+id: H-0379
+title: 'N5 altcoin laggards: follow a BTC jump in a coin that has not moved with it'
+status: rejected
+family: crypto_scalp
+source_kind: paper
+parent: ''
+claim: When BTC jumps over 3 minutes, a coin that has moved much less than its beta implies catches up within 14
+  minutes.
+rationale: A 2026 study of 1-minute Binance data finds small coins follow BTC with a lag of about a minute.
+source:
+  research: '238'
+  paper: Price Transmission from Bitcoin to Altcoins, Asia-Pacific Financial Markets (2026), doi 10.1007/s10690-026-09589-z
+  claim: 'operator 2026-12-22: ''start researching on new minute level trading strategies on indian stock / crypto'';
+    plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 238
+  day: '2026-12-22'
+configurations:
+- shape: crypto_scalp
+  rules:
+  - 'BTC jump: |3-minute log return| >= 4 x sigma1 x sqrt(3), sigma1 the std of the last 1440 1m returns before
+    the window.'
+  - 'Beta: coin on BTC, 1m returns, the same 1440 minutes.'
+  - 'Lag: beta x BTC move less the coin''s own 3-minute move is at least 15 bps in BTC''s direction, and beta is
+    above zero.'
+  - Enter the coin in BTC's direction; stop 1.5 x the coin's 1h ATR(14); exit after 14 minutes.
+  universe: ETHUSDT, SOLUSDT, BNBUSDT, XRPUSDT, signal from BTCUSDT
+  costs: 'Delta Exchange India futures. Normal: taker 0.059% a side with GST. Offer: opening fee 0.059%, closing
+    fee waived when closed within 30 min (BTC, ETH) or 15 min (others). Both with 1 bp slippage a side, 2 bp on
+    stops, funding 0.01% per 8 h (A-187). Primary: the offer cost; the normal cost is always shown beside it. 1x,
+    one position a coin.'
+  window: 'Check year 2025-12-15 to 2026-12-14. Step 0: the mean raw move of all signals at the card''s hold must
+    exceed the offer round trip (7.9 bps) and random entries. Step 1, only if step 0 passes: backtest the check
+    year. Step 2, only if step 1 is net positive at the offer cost: 2021-10-01 to 2025-12-14, passing if net positive,
+    positive in both halves, positive at 2x costs, positive in 3 of 5 years and gross above random entries. Coins
+    are pooled for the verdict and shown one by one.'
+  common: Decided at 1-minute or 5-minute closes, filled at the next 1-minute open, exits walked minute by minute,
+    stop first.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- About the 23rd to 27th intraday idea of this series; no pass bar here corrects for that search.
+- The Scalper Offer may have ended on 2026-11-19 and may exclude API orders; a pass at the offer cost only is not
+  a pass at normal fees.
+- Indian crypto tax (A-006) is not in the costs.
+- The study finds the lag nearly absent in large coins, which are the ones held here.
+- H-0111, the Indian version, had no gross edge.
+holdout:
+  starts: '2025-12-15'
+  status: the check year is run first, as the operator approved on 2026-12-22
+result: 'Screened 2026-12-22 (research 238): FAIL at the raw move. Check year: 2,471 signals, -0.4 bps at 14 minutes (t -0.2). Not backtested.'

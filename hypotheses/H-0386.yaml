@@ -1,0 +1,35 @@
+id: H-0386
+title: 'L3 gold weekend follow: trade gold''s weekend move into the Sunday futures reopening'
+status: rejected
+family: weekend_continuation
+source_kind: paper
+parent: ''
+claim: 'A gold token that has moved 0.3% or more since Friday''s futures close moves further the same way when futures reopen on Sunday.'
+rationale: 'Binance Research says weekend gold contracts called the direction of the reopening gap 89% of the time and had covered about 57% of it.'
+source:
+  research: '240'
+  paper: ''
+  claim: 'operator 2026-12-22: ''research other scalping strategy''; plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 240
+  day: '2026-12-22'
+configurations:
+- shape: weekend_continuation
+  rules:
+  - 'Weekend move = close of the minute before Sunday 17:55 New York / close of the minute before Friday 17:00 New York - 1. If 0.3% or more either way, enter at the 17:55 open the same way.'
+  - 'Exit at the open of 18:55 New York. No stop.'
+  universe: 'PAXGUSDT (Binance spot, the longest weekend history of a gold token)'
+  costs: 'Gold: Delta 0.01% a side plus 18% GST, 0.5 bp slippage a side, 1 on stops (3.4 bps a round trip). A-193.'
+  window: '2020-09-01 to 2026-12-14; clusters are weekends.'
+  common: 'Raw move first: the mean move of every signal must beat cost and the control (the same side and hour on random other weekends). Only then the backtest passes if net positive, positive in both halves, positive at 2x costs, t of cluster means >= 2.6 (six cards at once), and gross above the control.'
+  leverage: 'Only if net positive: 10% of the balance as isolated margin a trade, ten open at most, 1x, 2x, 3x, 5x and 10x, liquidation as A-191.'
+red_flags:
+- 'Pre-registered before any signal or return in these contracts was looked at; parameters fixed.'
+- 'One of six cards run together, after about 31 intraday ideas in this series.'
+- 'The source is an exchange''s own research, with no sample size.'
+- 'PAXG spot traded thinly in 2020 to 2022; early prices may be stale.'
+- 'The gain may come in the first second of the reopening; entry is five minutes before it.'
+holdout:
+  starts: '2026-12-15'
+  status: unread
+result: 'Tested 2026-12-22 (research 240): FAIL at the raw move. 124 weekends, gross -15.0 bps: the reopening reversed the weekend move.'
