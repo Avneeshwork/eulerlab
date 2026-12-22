@@ -1,0 +1,44 @@
+id: H-0375
+title: 'N1 closing-auction dip: buy a stock the NSE closing auction prints 1% below its reference, sell 09:20 next
+  day'
+status: draft
+family: auction_reversal
+source_kind: paper
+parent: ''
+claim: A stock whose closing-auction price is 1% or more below the auction's reference price rebounds by 09:20 the
+  next session by more than delivery costs.
+rationale: Closing-auction flow is dominated by index and other must-trade orders. In US stocks about 85% of the
+  auction's deviation reverses by the next morning.
+source:
+  research: '238'
+  paper: Closing-auction price deviations (AEA 2021 conference paper H9T4hef7), read through a summariser
+  claim: 'operator 2026-12-22: ''start researching on new minute level trading strategies on indian stock / crypto'';
+    plan approved with ''go'''
+  replicates: false
+  written_by: Claude, research 238
+  day: '2026-12-22'
+configurations:
+- shape: auction_reversal
+  rules:
+  - 'Reference: volume-weighted typical price of the last 15 minutes of continuous trading (15:00-15:14 to 2026-12-04,
+    15:15-15:29 from 2026-12-07).'
+  - A limit buy at 0.99 x reference fills at the official close when the close is at or below the limit.
+  - Sell at the open of the 09:20 minute of the next session. No stop.
+  universe: NSE stocks in the closing auction (F&O stocks) with minute bars held
+  costs: Delivery rates by date (costs/schedule.py), Rs 1 lakh a trade, Rs 15.34 DP charge a sale, 2 bps slippage
+    on the exit only.
+  window: 2026-08-03 to 2026-12-04 (a trade must exit by then). Passes if net positive, positive in both halves, positive at 2x costs, t of
+    daily means >= 2, and above the same nights' average move of all auction stocks. Raw move first; no backtest
+    detail if it does not beat cost.
+  common: Trades whose next session is an ex-date (split, bonus, dividend, rights, demerger) are dropped. Results
+    clustered by day.
+red_flags:
+- Pre-registered before the first run; parameters fixed.
+- About 85 sessions, one market regime, and the auction's hours changed on 2026-12-07.
+- The reference is rebuilt from minute bars, not NSE's published figure; its window before 2026-12-07 is inferred.
+- A 1% auction fall may be real news.
+- The hold is overnight, so this is not a pure day trade. Short side impossible in cash.
+- A limit order filled exactly at the limit may be only partly filled.
+holdout:
+  starts: '2026-12-07'
+  status: unread
