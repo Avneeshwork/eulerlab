@@ -25,7 +25,7 @@ configurations:
   - A limit buy at 0.99 x reference fills at the official close when the close is at or below the limit.
   - Sell at the open of the 09:20 minute of the next session. No stop.
   universe: NSE stocks in the closing auction (F&O stocks) with minute bars held
-  costs: Delivery rates by date (costs/schedule.py), Rs 1 lakh a trade, Rs 15.34 DP charge a sale, 2 bps slippage
+  costs: Delivery rates by date (costs/schedule.py), Rs 1 lakh a trade, Rs 23.60 DP charge (A-156) a sale, 2 bps slippage
     on the exit only.
   window: 2026-08-03 to 2026-12-04 (a trade must exit by then). Passes if net positive, positive in both halves, positive at 2x costs, t of
     daily means >= 2, and above the same nights' average move of all auction stocks. Raw move first; no backtest
