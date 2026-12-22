@@ -1,7 +1,7 @@
 id: H-0387
 title: 'L4 rival''s results: fade a stock that gapped with a rival''s results and had no news of its own, 09:20
   to 15:10'
-status: draft
+status: rejected
 family: results_spillover
 source_kind: paper
 parent: ''
@@ -51,4 +51,5 @@ red_flags:
 holdout:
   starts: '2024-12-01'
   status: unread
-result: Not run yet.
+result: 'Screened 2026-12-22 (research 240): FAIL. 266 trades, gross +43.0 bps
+  (control +16.1), net +16.3 (t 0.34), second half -17.8, -10.5 at 2x costs. Not run with leverage.'

@@ -1,6 +1,6 @@
 id: H-0386
 title: 'L3 index change: buy additions and short deletions on the last session before the change, 09:20 to 15:10'
-status: draft
+status: rejected
 family: index_flow
 source_kind: paper
 parent: ''
@@ -45,4 +45,5 @@ red_flags:
 holdout:
   starts: '2024-12-01'
   status: unread
-result: Not run yet.
+result: 'Screened 2026-12-22 (research 240): FAIL. 129 trades on 16 days, gross
+  +46.0 bps (control -5.6), net +25.5 (t 0.39), second half -19.6. Not run with leverage.'

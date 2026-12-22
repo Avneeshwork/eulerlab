@@ -1,6 +1,6 @@
 id: H-0385
 title: 'L2 QIP launch: short the session after a share sale to institutions is launched, 09:20 to 15:10'
-status: draft
+status: rejected
 family: share_sale
 source_kind: paper
 parent: ''
@@ -48,4 +48,5 @@ red_flags:
 holdout:
   starts: '2024-12-01'
   status: unread
-result: Not run yet.
+result: 'Screened 2026-12-22 (research 240): FAIL on all six checks. 103 trades, gross -5.3 bps (control -1.6),
+  net -40.0 (t -1.55). A first run with most minute bars missing had 8 trades. Not run with leverage.'

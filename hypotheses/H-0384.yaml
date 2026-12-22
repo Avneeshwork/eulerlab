@@ -1,6 +1,6 @@
 id: H-0384
 title: 'L1 anchor unlock: short a new listing on the first session its anchor investors can sell, 09:20 to 15:10'
-status: draft
+status: rejected
 family: ipo_unlock
 source_kind: paper
 parent: ''
@@ -52,4 +52,5 @@ red_flags:
 holdout:
   starts: '2024-12-01'
   status: unread
-result: Not run yet.
+result: 'Screened 2026-12-22 (research 240): FAIL. 252 trades, gross +66.5 bps
+  (control +17.1), net +26.4 (t 0.95), -13.8 at 2x costs. Not run with leverage.'
