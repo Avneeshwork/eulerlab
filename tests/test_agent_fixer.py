@@ -243,3 +243,17 @@ def test_engineering_turns_queued_crashes_into_fixes_waiting_for_the_operator(
     assert kinds == [("proposal", "fix"), ("finding", "could")]
     assert "make agent-fix-apply ID=20261101T120000-abc123" in out.items[0].body
     assert doctor.queued(tmp_path) == []
+
+
+def test_a_fix_carries_a_docs_line_so_the_docs_hook_accepts_it(tmp_path: Path) -> None:
+    git = _Git(_repo(tmp_path))
+    fixer.fix(FILE, "TypeError", lambda s, u: _answer(GOOD), repo=git.repo, run=git, push=False)
+    added = next(c for c in git.calls if c[:2] == ["git", "add"])
+    assert fixer.FIX_LOG in added and fixer.FIX_LOG.startswith("docs/")
+
+
+def test_a_refused_commit_is_reported_and_never_pushed(tmp_path: Path) -> None:
+    git = _Git(_repo(tmp_path), fail=["git commit"])
+    attempt = fixer.fix(FILE, "TypeError", lambda s, u: _answer(GOOD), repo=git.repo, run=git)
+    assert attempt.outcome.startswith("commit failed") and not attempt.green
+    assert not git.ran("git push")

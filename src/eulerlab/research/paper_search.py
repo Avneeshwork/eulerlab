@@ -60,6 +60,7 @@ with recorded responses and never touch the internet (S-040).
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -193,7 +194,7 @@ def fetch(url: str, headers: dict[str, str] | None = None) -> bytes:
         raise SearchFailed(
             f"{urllib.parse.urlsplit(url).hostname} returned HTTP {exc.code}", exc.code
         ) from exc
-    except (urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, http.client.HTTPException) as exc:  # refused, reset or cut off mid-body
         raise SearchFailed(f"could not reach {urllib.parse.urlsplit(url).hostname}: {exc}") from exc
 
 
@@ -208,7 +209,7 @@ def fetch_capped(url: str) -> bytes:
         raise SearchFailed(
             f"{urllib.parse.urlsplit(url).hostname} returned HTTP {exc.code}", exc.code
         ) from exc
-    except (urllib.error.URLError, TimeoutError) as exc:
+    except (OSError, http.client.HTTPException) as exc:  # refused, reset or cut off mid-body
         raise SearchFailed(f"could not reach {urllib.parse.urlsplit(url).hostname}: {exc}") from exc
 
 

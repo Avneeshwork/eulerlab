@@ -39,6 +39,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from eulerlab.paths import data_path
+
 BASE = "https://api.india.delta.exchange"
 USER_AGENT = "eulerlab/1.0"
 
@@ -174,7 +176,7 @@ def candles(
     return out, ""
 
 
-LANDING = __import__("pathlib").data_path("landing/delta")
+LANDING = data_path("landing/delta")
 
 
 def land_candles(

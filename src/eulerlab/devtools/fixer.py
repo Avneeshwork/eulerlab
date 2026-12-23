@@ -58,6 +58,8 @@ from eulerlab.paths import data_path
 REPO = Path(__file__).resolve().parents[3]
 WORKTREES = data_path("agents/engineering/worktrees")
 BRANCH_PREFIX = "agent-fix/"
+FIX_LOG = "docs/AGENT_FIXES.md"
+"""One line per committed fix. The docs hook refuses a `src/` commit with no docs."""
 
 NEVER: tuple[str, ...] = (
     "src/eulerlab/gates.py",
@@ -527,8 +529,12 @@ def fix(
         if not attempt.green:
             attempt.outcome = "checks failed"
             return attempt
-        run(["git", "add", file, *([attempt.test] if attempt.test else [])], tree)
-        run(
+        day = datetime.now(UTC).date().isoformat()
+        why = " ".join(attempt.explanation.split()).replace("|", "/")[:300]
+        with (tree / FIX_LOG).open("a", encoding="utf-8") as log:
+            log.write(f"| {day} | `{file}` | {why} | {attempt.branch} |\n")
+        run(["git", "add", file, *([attempt.test] if attempt.test else []), FIX_LOG], tree)
+        rc, text = run(
             [
                 "git",
                 "commit",
@@ -538,6 +544,10 @@ def fix(
             ],
             tree,
         )
+        if rc != 0:
+            attempt.outcome = f"commit failed: {text[-200:]}"
+            attempt.checks.append(("commit", False, text[-1500:]))
+            return attempt
         if push:
             rc, text = run(["git", "push", "-q", "-u", "origin", attempt.branch], tree)
             attempt.outcome = (

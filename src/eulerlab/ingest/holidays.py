@@ -108,6 +108,24 @@ def save_holidays(cache_dir: Path, payload: bytes) -> Path:
 REFERENCE = data_path("landing/reference")
 
 
+def held_holidays() -> frozenset[date]:
+    """The cached list, read from the bucket when upkeep has removed the local copy.
+
+    `load_holidays` sees only this disk, so after a prune the paper books and
+    the brief had no list (HISTORY 2026-12-23). Never asks NSE. Empty when
+    neither place can be read.
+    """
+    from eulerlab.ingest import landing_reader
+
+    if found := load_holidays(REFERENCE):
+        return found
+    try:
+        payload = json.loads(landing_reader.read(f"reference/{CACHE_NAME}"))
+    except Exception:  # not uploaded, no key, no network: the caller handles an empty list
+        return frozenset()
+    return extract(payload) if isinstance(payload, dict) else frozenset()
+
+
 def is_session(day: date, holidays: frozenset[date]) -> bool:
     """A weekday not on NSE's holiday list. With no list held, weekdays only."""
     return day.weekday() < 5 and day not in holidays
