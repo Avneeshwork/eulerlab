@@ -2366,7 +2366,8 @@ its method (`xbrl` read, `derived` from the same filing), the filing's URL and
 the time NSE disseminated it. Money is in ₹ crore. Ratios are computed from
 the served annual figures. Shareholding percentages come from share counts.
 The build also compares with the Screener snapshots into a private
-`private/mismatches.jsonl`. No Screener value is served (`fill_from_screener:
+`private/mismatches.jsonl` (a company with no consolidated filing in the window is
+compared as standalone, whatever its Screener snapshot is flagged). No Screener value is served (`fill_from_screener:
 false`, and the API drops any `screener` row). `make fundamental-live-api`
 serves `/v1/companies`, `/v1/companies/{symbol}`, `/v1/companies/{symbol}/{table}`
 and `/v1/schema` on port 8010, read-only, with `as_of` limiting each value to

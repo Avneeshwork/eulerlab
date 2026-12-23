@@ -679,6 +679,10 @@ Believed (research 004, 2026-08; research 210, 2026-11-28): the Office of the Ec
 
 Believed (research 211, its "Sources" line): the index file starts in 2015, so the study covered 2015-2025. True: `index_history.jsonl` starts on 2012-02-21; the 3,418 sessions were 2012-2025. The numbers in research 211 stand; only the stated window was wrong.
 
+## 2026-11-29 — H-0146's 1.40 Sharpe does not survive spread and impact, and it has decayed
+
+Believed (research 171, the 2026-11-15 rebacktest, ADR-205): H-0146, the tug of war where today's gap agrees, is a 1.40 Sharpe intraday rule whose fills "are ones an order can get", so it needed no reprice. True: its fills are real, but its costs were 2 bps a side. Repriced with the `fill_price` spread and impact model (research 213), the same 27.6 bps gross becomes 8.8 bps net: Sharpe 0.80 over 2018-11 to 2025-12, flat in 2023-25 (-0.01), losing in 2024 and 2025. Entering five minutes later (09:26) gives 0.30. Invalid: the 1.40 headline for H-0146 (and by the same reasoning H-0145, H-0132, H-0065) as a tradeable figure; minute cards' "gated" realistic Sharpe on the Strategies page carries no spread or impact.
+
 ## 2026-12-17 — two in three research stocks had no training target
 
 **Believed:** the combined books (ADR-192) and the stock research agent (ADR-222) were fitted on every liquid stock, with each target net of its sector. **True:** the sector map is today's ISINs, so only 991 of 2,748 research stocks have a sector, and `lang._neutral` gave every other stock a NaN target. Those stocks were left out of every fit: the IC weights, the scale and the boosters. They were still traded, using weights learned on the others. **Fix:** `combine.neutral_target` keeps such a stock's target, net of the market (research 230). **Now invalid:** research 209's and 229's fitted figures. Research 229's top-down booster went from the worst of three books (0.24 Sharpe) to the best of seven (0.67 since 2007, top 250) once the gap was closed. The agent's stored models in `data/derived/stock_research/` were fitted with the gap; refit with `make stock-research REFIT=1`.

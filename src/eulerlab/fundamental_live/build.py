@@ -16,6 +16,7 @@ Outputs, under ``derived/fundamental_live/``:
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
@@ -254,10 +255,16 @@ def run(config: Config, *, only: Sequence[str] | None = None) -> dict[str, Any]:
         if columns is not None:
             if not results and columns.get("consolidated"):
                 basis = "consolidated" if columns["consolidated"][0] else "standalone"
+            cells = screener_fill.cells(symbol, columns, config.since)
+            if results and basis == "standalone":
+                # The company filed no consolidated results in the window, yet
+                # the Screener snapshot can still be flagged consolidated
+                # (4 of 10 in batch 2): its numbers are the standalone ones.
+                cells = [dataclasses.replace(c, basis="standalone") for c in cells]
             rec = screener_fill.reconcile(
                 symbol,
                 company,
-                screener_fill.cells(symbol, columns, config.since),
+                cells,
                 basis=basis,
                 identity=identity,
                 tol=config.tolerance,
