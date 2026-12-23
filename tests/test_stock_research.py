@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 import random
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -396,3 +396,33 @@ def test_macro_context_is_optional_and_never_fails_the_list(
 
     monkeypatch.setattr(importlib, "import_module", missing)
     assert stock_research.india_macro(date(2026, 11, 27))["available"] is False
+
+
+def test_macro_context_stops_at_the_end_of_the_day_in_india(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The real `snapshot` refuses a moment with no time zone; a plain date crashed the list."""
+    from eulerlab.india_macro import signals
+
+    known = datetime(2026, 11, 27, 18, 0, tzinfo=stock_research.IST)
+    source = signals.SIGNALS[0].sources[0]
+
+    def row(when: datetime, period: str, value: float) -> dict[str, Any]:
+        return {
+            "series": source,
+            "knowledge_time": when.isoformat(),
+            "period": period,
+            "value": value,
+        }
+
+    stored = [
+        row(known, "2026-10", 1.0),
+        row(known + timedelta(hours=7), "2026-11", 2.0),  # 01:00 the next morning
+    ]
+    monkeypatch.setattr(signals, "all_rows", lambda root: stored)
+    monkeypatch.setattr(
+        signals, "SIGNALS", (signals.Signal("one", (source,), about="", label="", group="money"),)
+    )
+    got = stock_research.india_macro(date(2026, 11, 27))
+    assert got["available"] is True
+    assert got["signals"]["one"]["period"] == "2026-10", "the next morning's print is not known yet"

@@ -39,7 +39,7 @@ import argparse
 import json
 import math
 from collections.abc import Callable, Mapping, Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
@@ -367,7 +367,8 @@ def india_macro(day: date) -> dict[str, Any]:
     except ImportError:
         return {"available": False, "why": "the India macro data is not installed here yet"}
     try:
-        got = signals.snapshot(as_of=day)
+        # The end of `day` in India: the list is for the next open, so nothing later may show.
+        got = signals.snapshot(as_of=datetime.combine(day, time.max, tzinfo=IST))
     except (OSError, ValueError, KeyError) as exc:
         return {"available": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}
     return {"available": True, "as_of": day.isoformat(), "signals": got}
