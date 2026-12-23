@@ -84,7 +84,7 @@ Verify: `uv run pytest -q tests/test_topdown_ml.py`; on the Mac, `make topdown-m
 | ID | Task | Status |
 |---|---|---|
 | T-4746 | Market, sector and stock layers; walk-forward booster; three pre-registered 20-session swing books (linear, stock-only ML, top-down ML) screened at official and realistic fills | DONE 2026-12-17, on a cloud copy of the data. FAILED its own bar: top-down ML 0.24 realistic Sharpe vs linear 0.75 (research 229) |
-| T-4747 | Operator: run `make topdown-ml TOP=250` on the Mac (discovery window, 2004-2023). It re-runs the three screens on the full data (with the B2 bulk-deal files the cloud copy lacked) and records them in the experiment store | TODO. Operator |
+| T-4747 | Operator: run `make topdown-ml TOP=250` on the Mac (discovery window, 2004-2023). It re-runs the three screens on the full data (with the B2 bulk-deal files the cloud copy lacked) and records them in the experiment store | TODO. Tried on 2026-12-23: 30 minutes, then nothing stored (HISTORY 2026-12-23). Fixed; run it again |
 | T-4749 | The linear book at 20 sessions makes 0.75 Sharpe at realistic fills (research 229). Pre-register it as the agent's swing book (in place of 5 sessions), with 09:25 fills, and screen once | TODO |
 | T-4750 | The market layer as a position-size dial on the linear book (Daniel-Moskowitz dynamic weighting), one pre-registered screen | TODO |
 | T-4751 | Point-in-time sector map: only 991 of 2,748 research symbols have a sector (today's ISIN map) | TODO |

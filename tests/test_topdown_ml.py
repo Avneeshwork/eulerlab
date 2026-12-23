@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 from datetime import date
+from typing import Any
 
 import numpy as np
 import pytest
@@ -194,3 +195,28 @@ def test_the_net_and_the_classifier_find_the_planted_signal(learner: str) -> Non
     ic = combine.information_coefficient(fit.values, y, 1)
     assert ic["mean_ic"] is not None and ic["mean_ic"] > 0.05
     assert folds and folds[0].importance
+
+
+@pytest.mark.parametrize("variant", ["linear", "linear_pca"])
+def test_a_book_of_named_signals_can_be_recorded(
+    variant: topdown_ml.Variant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its inputs are names. Read as formulas they raised, so no run was ever stored
+    (HISTORY 2026-12-23)."""
+    from eulerlab.research import experiments
+
+    rows: list[dict[str, Any]] = []
+
+    def store_row(**kw: Any) -> str:
+        rows.append(kw)
+        return "id"
+
+    monkeypatch.setattr(experiments, "record", store_row)
+    data = _planted()
+    made = fast_eval.FastEngine(data, fast_eval.Store(engine.Engine(data)))
+    for universe in ("", "top1-250"):
+        found = topdown_ml.run(made, SIGNALS, variant=variant, hold=5, universe=universe)
+        assert combine.record(found, asked_by="test", formulas=SIGNALS) == "id"
+    family = str(rows[0]["family"])
+    assert "day_return" in family and family.endswith("learned") == (variant == "linear_pca")
+    assert rows[0]["fingerprint"] != rows[1]["fingerprint"], "each universe is its own trial"
