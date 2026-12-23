@@ -202,7 +202,7 @@ def plan(root: Path = ROOT, config: Path = CONFIG) -> Path:
     today = (datetime.now(UTC) + IST).date()
     data = rule_engine.LiveData(since=today - timedelta(days=HISTORY_DAYS), through=today)
     last = data.sessions[-1]
-    session = next_session(last, holidays.held_holidays())
+    session = next_session(last, holidays.load_holidays(holidays.REFERENCE))
     lists = fade.surveillance_lists()
     watched = fade.latest_on_or_before(lists, today)
     engine = rule_engine.Engine(data)

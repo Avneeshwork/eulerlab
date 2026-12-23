@@ -16,19 +16,34 @@ sessions, so a book trades nothing for its first 20 sessions after the holdout
 end; H-0132 also needs 20 overnight moves (21 sessions). Only minute files
 that start after the holdout end are opened, for stocks and for the Nifty.
 
-Each run reads every F&O stock's minute files since the holdout end, which is
-slow (the same cost as H-0065's book, T-4481).
+Each run reads every F&O stock's minute files since the holdout end. In December
+2026 that was 13,072 files of mostly one day each, fetched one at a time on
+every run: hours against the feed's 30-minute limit (HISTORY 2026-12-23). Files
+older than `SETTLED_DAYS` are now kept in `KEPT`, and fetches run in parallel.
 """
 
 from __future__ import annotations
 
 import io
-from collections.abc import Callable, Iterator
-from datetime import date
+import os
+import threading
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from itertools import pairwise
+from pathlib import Path
 from typing import Any
 
+from eulerlab.paths import data_path
 from eulerlab.strategies.studies import mft as mft
+
+KEPT = data_path("cache/mis_book_minutes")
+"""Copies of the minute files these books read. Outside `landing`, so the evening
+upload-and-delete leaves them. Safe to delete: the next run fetches them again."""
+SETTLED_DAYS = 3
+"""A file whose last day is more recent than this is fetched again each run, in
+case the feed replaced it."""
+WORKERS = 8
 
 POSITION_SHARE = 0.5
 """A position's notional as a share of the margin: ₹5 lakh on ₹10 lakh (research 168)."""
@@ -136,23 +151,57 @@ def trades_from(
     return out, mk.sessions
 
 
+def stock_days(
+    symbol: str, *, since: date, through: date, kept: Path | None = None
+) -> Sequence[Any]:
+    """`rule_book._days` for one stock, read through the kept copies. Same files, same bars."""
+    from eulerlab.ingest import landing_reader
+    from eulerlab.intraday import india_papers as ip
+    from eulerlab.strategies.studies import research as rs
+
+    root = kept or KEPT
+    folder = root / symbol
+    names = [
+        n
+        for n in ip.archive_files(symbol)
+        if rs._file_start(n) > since and rs._file_end(n) <= through
+    ]
+    if not names:
+        return []
+    folder.mkdir(parents=True, exist_ok=True)
+    wanted = {Path(n).name for n in names}
+    for old in folder.glob("*.parquet"):
+        # Gone from the archive: set aside, not deleted, so it adds no bars.
+        if (
+            old.name not in wanted
+            and rs._file_start(old.name) > since
+            and rs._file_end(old.name) <= through
+        ):
+            old.replace(old.with_suffix(".set_aside"))
+    settled = through - timedelta(days=SETTLED_DAYS)
+    for name in names:
+        copy = folder / Path(name).name
+        if copy.exists() and rs._file_end(name) < settled:
+            continue
+        tmp = copy.with_suffix(f".{os.getpid()}.{threading.get_ident()}.partial")
+        tmp.write_bytes(landing_reader.read(name, cache=False))
+        tmp.replace(copy)
+    return rs.load_days(symbol, root=root, cutoff=through, since=since)
+
+
 def generator(strategy_id: str) -> Callable[..., tuple[list[Trade], list[date]]]:
     def generate(
         *, start: date, through: date, since: date, capital: float
     ) -> tuple[list[Trade], list[date]]:
-        from eulerlab.deploy import rule_book
         from eulerlab.intraday import cross_section as cs
         from eulerlab.strategies.studies import minute_six as six
 
-        snaps: dict[str, dict[date, Any]] = {}
-        for symbol in cs.universe():
-            found = {
-                d.day: s
-                for d in rule_book._days(symbol, since=since, through=through)
-                if (s := six.snap(d)) is not None
-            }
-            if found:
-                snaps[symbol] = found
+        def load(symbol: str) -> dict[date, Any]:
+            return six.extract(symbol, stock_days(symbol, since=since, through=through))
+
+        symbols = cs.universe()
+        with ThreadPoolExecutor(WORKERS) as pool:  # map keeps the symbols' order
+            snaps = {s: f for s, f in zip(symbols, pool.map(load, symbols), strict=True) if f}
         mk = market(snaps, _nifty_minutes(since=since, through=through), mft._official_closes())
         return trades_from(
             rules()[strategy_id], mk, start=start, capital=capital, share=SHARE[strategy_id]

@@ -269,7 +269,7 @@ def h0052(
 ) -> tuple[list[Trade], list[date]]:
     from eulerlab.ingest import holidays
 
-    known = holidays.held_holidays()
+    known = holidays.load_holidays(holidays.REFERENCE)
     if not known:
         msg = "no NSE holiday list cached; run `make holidays`"
         raise ValueError(msg)

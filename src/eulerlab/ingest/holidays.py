@@ -76,19 +76,33 @@ def extract(payload: Mapping[str, object], segment_key: str = "CM") -> frozenset
     return frozenset(found)
 
 
+def _from_bucket() -> bytes:
+    from eulerlab.ingest import landing_reader
+
+    try:
+        return landing_reader.read(f"reference/{CACHE_NAME}")
+    except (Exception, SystemExit) as exc:  # not uploaded, no key or no network
+        raise OSError(f"no holiday list in the bucket: {exc}") from exc
+
+
 def load_holidays(cache_dir: Path) -> frozenset[date]:
     """Read the cached holiday list. Empty set when there is none.
 
     Deliberately does not fetch. Ingest runs are already making thousands of
     requests; refreshing reference data is a separate, explicit action
     (``refresh_holidays``) so a backfill never silently depends on a live API.
+    When the evening's prune has removed the local copy, our own bucket's copy
+    is read instead (HISTORY 2026-12-23).
     """
     cache = cache_dir / CACHE_NAME
-    if not cache.exists():
-        return frozenset()
     try:
-        payload = json.loads(cache.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        if cache.exists():
+            payload = json.loads(cache.read_text(encoding="utf-8"))
+        elif cache_dir == REFERENCE:
+            payload = json.loads(_from_bucket())
+        else:
+            return frozenset()
+    except (OSError, ValueError):
         return frozenset()
     if not isinstance(payload, dict):
         return frozenset()
@@ -106,24 +120,6 @@ def save_holidays(cache_dir: Path, payload: bytes) -> Path:
 
 
 REFERENCE = data_path("landing/reference")
-
-
-def held_holidays() -> frozenset[date]:
-    """The cached list, read from the bucket when upkeep has removed the local copy.
-
-    `load_holidays` sees only this disk, so after a prune the paper books and
-    the brief had no list (HISTORY 2026-12-23). Never asks NSE. Empty when
-    neither place can be read.
-    """
-    from eulerlab.ingest import landing_reader
-
-    if found := load_holidays(REFERENCE):
-        return found
-    try:
-        payload = json.loads(landing_reader.read(f"reference/{CACHE_NAME}"))
-    except Exception:  # not uploaded, no key, no network: the caller handles an empty list
-        return frozenset()
-    return extract(payload) if isinstance(payload, dict) else frozenset()
 
 
 def is_session(day: date, holidays: frozenset[date]) -> bool:

@@ -495,7 +495,7 @@ def run(ctx: Context) -> WorkerResult:
     from eulerlab.quality import contract
 
     force = str(ctx.args.get("force", "")).lower() in ("1", "true", "yes")
-    closed_days = holidays.held_holidays()
+    closed_days = holidays.load_holidays(holidays.REFERENCE)
     closed_why = ""
     if not holidays.is_session(now_ist.date(), closed_days):
         # No session: a closed-market note instead of a brief that would repeat

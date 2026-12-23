@@ -78,10 +78,10 @@ def test_a_pruned_list_is_read_back_from_the_bucket(
 
     monkeypatch.setattr(holidays, "REFERENCE", tmp_path)
     monkeypatch.setattr(landing_reader, "read", read)
-    assert holidays.held_holidays() == frozenset({date(2026, 12, 25)})
+    assert load_holidays(tmp_path) == frozenset({date(2026, 12, 25)})
     assert asked == ["reference/nse_holidays.json"]
     save_holidays(tmp_path, payload)
-    holidays.held_holidays()
+    load_holidays(tmp_path)
     assert len(asked) == 1, "a local list is used as it is"
 
 
@@ -91,4 +91,4 @@ def test_no_list_anywhere_is_empty(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
 
     monkeypatch.setattr(holidays, "REFERENCE", tmp_path)
     monkeypatch.setattr(landing_reader, "read", gone)
-    assert holidays.held_holidays() == frozenset()
+    assert load_holidays(tmp_path) == frozenset()
