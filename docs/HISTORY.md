@@ -718,3 +718,7 @@ The paper books step has passed its 30-minute limit 51 times. Believed: it neede
 ## 2026-12-23 — `make topdown-ml` could never store a result
 
 Believed (ADR-227, T-4747): one run of `make topdown-ml TOP=250` on the Mac records the books of research 229 and 230 in the experiment store. True: `combine.record` read each input as a formula, and these books hold signal names (`momentum_12_1`), so it raised `FormulaError` after 30 minutes, before the first row. The cloud copy was never the store of record (research 229), so nothing there showed it. Fixed: the formulas are passed with the names, and learned layers are marked `learned`. Also fixed: a restricted universe had the same fingerprint as the full one, so its screens would not have counted as trials of their own; the universe is now part of the method (`ml:mlp@top1-250`). The published figures are unchanged.
+
+## 2026-12-23 — tonight's stock ideas crashed on a macro date
+
+Believed (ADR-222): the India macro block beside the ideas is optional and never fails the list. True: `stock_research.india_macro` passed a plain date to `signals.snapshot`, which needs a time with a zone, so `make stock-research` stopped with `AttributeError` before it wrote the ideas. The only test covered the module being missing, not present. Fixed: the cutoff is the end of that day in India, so a figure released the next morning is not shown. Models saved by `REFIT=1` were written before the crash and are good.
