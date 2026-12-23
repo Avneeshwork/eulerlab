@@ -28,8 +28,9 @@ jobs:
         # perfectly fine. Installing the extra is what lets mypy check that file
         # properly rather than what lets it skip it. `db` is there for the same
         # reason: src/eulerlab/db and accounts/store.py import psycopg, and
-        # without it mypy cannot resolve the import (the same set as make install-lite).
-        run: uv sync --extra dev --extra web --extra db
+        # without it mypy cannot resolve the import. `research-ml` brings pandas and
+        # scikit-learn, which tests/test_big_movers.py and tests/test_topdown_ml.py run.
+        run: uv sync --extra dev --extra web --extra db --extra research-ml
 
       - name: Lint
         run: |
