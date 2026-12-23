@@ -620,12 +620,13 @@ def run(
     kind: combine.Kind = "swing",
     hold: int = 20,
     prices: Any = None,
+    universe: str = "",
 ) -> dict[str, Any]:
     """Fit one book (linear baseline, stock-only ML, or top-down ML) and screen it twice:
     at official fills, and with spread and impact when `prices` is given.
 
     Every variant starts forecasting in the same year, so the screens cover the same
-    sessions."""
+    sessions. `universe` names a restricted one, so that its screens count as their own trials."""
     store = engine.store
     horizon = 1 if kind == "intraday" else hold + 1
     first_year = store.days[0].year + MIN_TRAIN_YEARS
@@ -634,7 +635,9 @@ def run(
     if fit.first < 0:
         msg = "not enough history to fit"
         raise ValueError(msg)
-    method = {"linear": "ic", "linear_pca": "ic+pca"}.get(variant, f"ml:{variant}")
+    method = {"linear": "ic", "linear_pca": "ic+pca"}.get(variant, f"ml:{variant}") + (
+        f"@{universe}" if universe else ""
+    )
     rule = combine.Combined(kind, hold, store.days[fit.first], inputs, method, 0.0, warm)
     found = combine.screen_book(engine, fit, rule, kind)
     if prices is not None:
@@ -669,10 +672,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         restrict_to_top(getattr(engine, "store"), args.top, args.skip)  # noqa: B009 - a FastEngine
     formulas = {s.name: s.formula() for s in stock_research.load_settings().signals}
     prices = fill_price.PriceModel(engine.data)
+    universe = f"top{args.skip + 1}-{args.top}" if args.top else ""
     out: dict[str, Any] = {}
     for variant in args.variant or (*VARIANTS, *ROUND_TWO):
-        found = run(engine, formulas, variant=variant, prices=prices)
-        row = None if args.no_record else combine.record(found, asked_by="operator")
+        found = run(engine, formulas, variant=variant, prices=prices, universe=universe)
+        row = (
+            None
+            if args.no_record
+            else combine.record(found, asked_by="operator", formulas=formulas)
+        )
         out[variant] = {
             "experiment": row,
             "official": combine.summary(found),

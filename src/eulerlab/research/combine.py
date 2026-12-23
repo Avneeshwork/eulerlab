@@ -35,7 +35,7 @@ import argparse
 import hashlib
 import json
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Literal
@@ -450,12 +450,26 @@ def summary(found: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def record(found: dict[str, Any], *, asked_by: str, now: Any = None) -> str:
-    """One experiment-store row with the book's daily returns: one trial, in the firewall's bar."""
+def record(
+    found: dict[str, Any],
+    *,
+    asked_by: str,
+    now: Any = None,
+    formulas: Mapping[str, str] | None = None,
+) -> str:
+    """One experiment-store row with the book's daily returns: one trial, in the firewall's bar.
+
+    A machine-learning book's inputs are names, not formulas: `formulas` gives the text
+    of those that have one. The rest are learned layers, marked `learned` in the family."""
     from eulerlab.research import experiments
 
     rule: Combined = found["rule"]
-    fields = sorted(set(lang.complexity([lang.compile_text(t) for t in rule.inputs])["fields"]))
+    texts = list(rule.inputs)
+    if formulas is not None:
+        texts = [formulas[name] for name in rule.inputs if name in formulas]
+    fields = sorted(set(lang.complexity([lang.compile_text(t) for t in texts])["fields"]))
+    if len(texts) < len(rule.inputs):
+        fields.append("learned")
     daily = found["daily"]
     return experiments.record(
         purpose="screen",
