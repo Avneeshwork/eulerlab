@@ -15,6 +15,7 @@ The knowledge keeper redrafted `docs/METRICS/events/block-and-bulk-deals.md` on
 | NSE FAQs on the block deal session, version 4.0, 5 December 2025 | https://nsearchives.nseindia.com//web/mediaattachment/2025-12/FAQs_on_Block_Deal_Session_20251205105730.pdf | 2026-12-23 | exchange |
 | NSE surveillance circular SURV61848, section 8 (cites NSE/SURV/51189, 31 January 2022) | https://nsearchives.nseindia.com/content/circulars/SURV61848.pdf | 2026-12-23 | exchange |
 | NSE circular on the encumbrance measure, 19 May 2026 | https://rhnvrm.github.io/stock-market-circulars/circulars/nse/2026/nse-2026-05-19-7b66c01d624c2f9e-measure-in-respect-of-companies-with-high-promoter-as-well-as-non-promoter-encum/ | 2026-12-23 | third-party copy of an exchange circular |
+| Law firm note on SEBI's block deal circular of 8 October 2025 | https://elplaw.in/wp-content/uploads/2025/10/Review-of-Block-Deal-Framework-SEBI-Circular-8-October-2025.pdf | 2026-12-23 (search result, not opened) | secondary; the date and the raised minimum come from search results |
 
 The pages were read through a summarising reader, not line by line.
 

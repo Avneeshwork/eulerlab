@@ -24,7 +24,7 @@
 
 **Traps:**
 
-- Block deal rules changed in December 2025. An older block deal could be smaller than Rs 25 crore.
+- SEBI raised the block deal minimum to Rs 25 crore in a circular of 8 October 2025; an older block deal could be smaller.
 - NSE's circulars do not state the encumbrance level that puts a stock on the 75% margin list. We do not hold that list.
 
 **Related:**
