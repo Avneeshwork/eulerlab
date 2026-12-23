@@ -1323,6 +1323,9 @@ daily-run:
 	-$(MAKE) --no-print-directory build-panel
 	@echo "== Nifty options (last 30 days, only days not stored) =="
 	-$(MAKE) --no-print-directory nifty-options FROM=$$(date -v-30d +%Y-%m-%d)
+	@# Before the paper books: H-0052 trades the session before a holiday.
+	@echo "== NSE holidays =="
+	-uv run python -m eulerlab.ingest.holidays
 	@echo "== paper deployments (bring each up to the latest close) =="
 	-$(MAKE) --no-print-directory paper-daily
 	@# The builds above have read today's NSE files; the local copies can go.
@@ -1333,8 +1336,7 @@ daily-run:
 	@echo "== economic calendar =="
 	-uv run python -m eulerlab.ingest.forexfactory
 	-@$(MAKE) --no-print-directory upload-tree TREES="calendar" DELETE=1
-	@echo "== NSE holidays, then the after-close note (now the day's closes, flows and calendar are in) =="
-	-uv run python -m eulerlab.ingest.holidays
+	@echo "== board meetings, then the after-close note (now the day's closes, flows and calendar are in) =="
 	-uv run python -m eulerlab.ingest.board_meetings
 	-uv run python -m eulerlab.agents.runtime market_brief --arg mode=after-close
 	@echo "== minute bars (needs a token minted today) =="

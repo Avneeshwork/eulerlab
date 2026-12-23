@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import http.client
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -241,3 +242,17 @@ def test_currents_dates_parse_and_bad_ones_are_dropped() -> None:
     rows = market_news.parse_currents(body, S.searches[0], S, NOW)
     assert len(rows) == 1 and rows[0]["event_time"] == (NOW - timedelta(hours=2)).isoformat()
     assert json.dumps(rows)  # serialisable as landed
+
+
+def test_a_download_cut_off_mid_body_is_recorded_not_raised(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def cut(*_a: Any, **_k: Any) -> list[dict[str, Any]]:
+        raise http.client.IncompleteRead(b"")
+
+    monkeypatch.setattr(market_news, "api_key", lambda: "k")
+    monkeypatch.setattr(market_news, "newsdata_key", lambda: "k")
+    for name in ("search_currents", "search_rss", "search_newsdata"):
+        monkeypatch.setattr(market_news, name, cut)
+    out = market_news.refresh(now=NOW, s=S, scorer=None, root=tmp_path)
+    assert out["found"] == 0 and len(out["failed"]) >= 3 * len(S.searches)

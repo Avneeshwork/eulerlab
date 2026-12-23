@@ -67,3 +67,10 @@ def test_spot_buying_is_free_and_selling_is_not() -> None:
 def test_a_zero_notional_does_not_divide_by_zero() -> None:
     fee = dx.futures_fee(price=Decimal(0), quantity=Decimal(1))
     assert fee.effective_rate == 0
+
+
+def test_the_landing_folder_follows_the_data_setting() -> None:
+    from eulerlab.ingest import delta
+    from eulerlab.paths import data_path
+
+    assert data_path("landing/delta") == delta.LANDING

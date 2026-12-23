@@ -6,6 +6,9 @@ import json
 from datetime import date
 from pathlib import Path
 
+import pytest
+
+from eulerlab.ingest import holidays, landing_reader
 from eulerlab.ingest.holidays import extract, load_holidays, parse_nse_date, save_holidays
 
 # Shape observed from NSE's endpoint on 2026-08-18.
@@ -60,4 +63,32 @@ def test_no_cache_means_no_holidays_not_a_crash(tmp_path: Path) -> None:
 
 def test_a_corrupt_cache_degrades_quietly(tmp_path: Path) -> None:
     (tmp_path / "nse_holidays.json").write_text("{not json", encoding="utf-8")
+    assert load_holidays(tmp_path) == frozenset()
+
+
+def test_a_pruned_list_is_read_back_from_the_bucket(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    payload = json.dumps({"CM": [{"tradingDate": "25-Dec-2026"}]}).encode()
+    asked: list[str] = []
+
+    def read(relative: str) -> bytes:
+        asked.append(relative)
+        return payload
+
+    monkeypatch.setattr(holidays, "REFERENCE", tmp_path)
+    monkeypatch.setattr(landing_reader, "read", read)
+    assert load_holidays(tmp_path) == frozenset({date(2026, 12, 25)})
+    assert asked == ["reference/nse_holidays.json"]
+    save_holidays(tmp_path, payload)
+    load_holidays(tmp_path)
+    assert len(asked) == 1, "a local list is used as it is"
+
+
+def test_no_list_anywhere_is_empty(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def gone(relative: str) -> bytes:
+        raise FileNotFoundError(relative)
+
+    monkeypatch.setattr(holidays, "REFERENCE", tmp_path)
+    monkeypatch.setattr(landing_reader, "read", gone)
     assert load_holidays(tmp_path) == frozenset()

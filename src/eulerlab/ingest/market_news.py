@@ -29,6 +29,7 @@ sessions (that needs GDELT's history, T-4433).
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import re
 import urllib.error
@@ -46,6 +47,11 @@ from pydantic import BaseModel, ConfigDict
 from eulerlab.config import CONFIG_DIR
 from eulerlab.ingest import news
 from eulerlab.paths import data_path
+
+NETWORK_ERRORS = (OSError, http.client.HTTPException, ValueError)
+"""What one failed search may raise. A download cut off mid-body is an
+`IncompleteRead`, an `HTTPException` and not an `OSError`; missing it crashed
+the whole market brief (HISTORY 2026-12-23)."""
 
 CURRENTS = "https://api.currentsapi.services/v1/search"
 KEY_NAMES = ("CURRENT_NEWS_API", "CURRENTS_API_KEY")
@@ -378,7 +384,7 @@ def refresh(
             try:
                 got += search_currents(search, key, s, now, a, b)
                 worked = True
-            except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            except NETWORK_ERRORS as exc:
                 code = getattr(exc, "code", "")
                 failed.append(
                     f"{search.topic}/{search.keywords} {a.date()}: {type(exc).__name__} {code}".strip()
@@ -386,13 +392,13 @@ def refresh(
         if not worked:
             try:
                 got = search_rss(search, s, now)
-            except (urllib.error.URLError, TimeoutError, OSError):
+            except NETWORK_ERRORS:
                 failed.append(f"{search.topic}/{search.keywords}: google news failed too")
         if nd_key:
             nd_requests += 1
             try:
                 got += search_newsdata(search, nd_key, s, now)
-            except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            except NETWORK_ERRORS as exc:
                 code = getattr(exc, "code", "")
                 failed.append(
                     f"newsdata {search.topic}/{search.keywords}: {type(exc).__name__} {code}".strip()

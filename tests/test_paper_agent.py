@@ -8,6 +8,7 @@ function that returns a fixed reply.
 from __future__ import annotations
 
 import ast
+import http.client
 import json
 import urllib.parse
 from dataclasses import dataclass, replace
@@ -916,3 +917,25 @@ def test_the_india_source_is_openalex_limited_to_indian_institutions() -> None:
     assert c.source == "india" and c.oa_url == OA_HTML
     assert "authorships.institutions.country_code%3AIN" in asked[0]
     assert "india" in paper_search.SOURCES
+
+
+@pytest.mark.parametrize(
+    "error", [ConnectionResetError(54, "reset"), http.client.IncompleteRead(b"")]
+)
+def test_a_connection_lost_mid_read_is_a_failed_search(
+    error: Exception, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Response:
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def read(self, *_: int) -> bytes:
+            raise error
+
+    monkeypatch.setattr("urllib.request.urlopen", lambda *_a, **_k: Response())
+    for get in (paper_search.fetch, paper_search.fetch_capped):
+        with pytest.raises(paper_search.SearchFailed):
+            get("https://example.com/paper.pdf")

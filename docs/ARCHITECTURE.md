@@ -4387,6 +4387,8 @@ The runtime keeps the last six traceback frames, so the deepest frame is the one
       -> green: commit, push the branch, a proposal "fix ready" with `make agent-fix-apply ID=<id>`
       -> worktree removed in every case
 
+A green fix also adds one line to `docs/AGENT_FIXES.md`, because the commit hook refuses a `src/` change with no docs. A refused commit is reported as `commit failed` and nothing is pushed.
+
 The fixer runs only fixed commands with fixed arguments; the model's text is written to files in the worktree, never to a shell. `agents/boundaries.fixer_users` holds the fixer to `engineering.py`.
 
 **Which model (ADR-127).** `options.models` in `config/agents/engineering.yaml`, in order: free Groq, then Claude Opus. A model is skipped when it is unreachable, or when one request (characters / 4) would use more than 80% of its `tokens_per_minute` (`engineering.FIT`). A bug fix carries CLAUDE.md and the module, far past Groq's free 8,000 a minute, so fixes run on Opus; a signal fits. The next model is tried only when the first one's code failed a check. The checks do not change with the model.

@@ -200,6 +200,53 @@ def test_h0146_is_a_paper_book_at_one_x() -> None:
     assert mis_book.SHARE["H-0146"] == 0.1 and mis_book.SHARE["H-0132"] == 0.5
 
 
+def test_mis_books_fetch_a_settled_minute_file_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import io
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from eulerlab.deploy import mis_book
+    from eulerlab.ingest import landing_reader
+
+    def blob(day: str, price: float) -> bytes:
+        ts = [f"{day}T{(555 + m) // 60:02d}:{(555 + m) % 60:02d}:00+05:30" for m in range(N)]
+        cols: dict[str, Any] = {k: [price] * N for k in ("open", "high", "low", "close", "volume")}
+        out = io.BytesIO()
+        pq.write_table(pa.table({"ts": ts, **cols}), out)
+        return out.getvalue()
+
+    def name(day: str) -> str:
+        return f"kite_minute/ABC/{day}_{day}.parquet"
+
+    held = {
+        name("2026-11-02"): blob("2026-11-02", 100.0),
+        name("2026-11-13"): blob("2026-11-13", 101.0),
+    }
+    held[name("2026-10-01")] = blob("2026-10-01", 1.0)  # before the holdout's end: never opened
+    asked: list[str] = []
+
+    def read(relative: str, **_: Any) -> bytes:
+        asked.append(relative)
+        return held[relative]
+
+    monkeypatch.setattr(landing_reader, "available", lambda *_a, **_k: list(held))
+    monkeypatch.setattr(landing_reader, "read", read)
+    window = {"since": date(2026, 10, 17), "through": date(2026, 11, 13)}
+    direct = rule_book._days("ABC", **window)
+    asked.clear()
+    first = mis_book.stock_days("ABC", **window, kept=tmp_path)
+    assert first == direct and [d.day.day for d in first] == [2, 13]
+    assert asked == [name("2026-11-02"), name("2026-11-13")]
+    asked.clear()
+    assert mis_book.stock_days("ABC", **window, kept=tmp_path) == direct
+    assert asked == [name("2026-11-13")], "only the recent file is fetched again"
+    del held[name("2026-11-02")]
+    assert [d.day.day for d in mis_book.stock_days("ABC", **window, kept=tmp_path)] == [13]
+
+
 # --- H-0161 delivery fade (ADR-148) --------------------------------------------------------
 
 

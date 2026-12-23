@@ -59,6 +59,8 @@ Verify: `uv run pytest -q tests/test_research_autopilot.py` passes with no B2 ke
 | ID | Task | Status |
 |---|---|---|
 | T-4793 | GitHub's check on main: install `research-ml` (pandas, scikit-learn), and stop three autopilot tests reading minute bars from B2 (HISTORY 2026-12-23) | DONE 2026-12-23 |
+| T-4794 | The real errors behind the agents' 18 blocked engineering tasks: `market_news.py`, `paper_search.py`, `delta.py`, the fixer's lost commits, and H-0052's holiday list. Verify: `uv run pytest -q tests/test_market_news.py tests/test_paper_agent.py tests/test_holidays.py tests/test_agent_fixer.py tests/test_delta_exchange_costs.py` | DONE 2026-12-23 |
+| T-4795 | The paper books step passes its 1,800 s limit most evenings (51 times): the `mis_book` books fetched 13,072 minute files one at a time on every run. Settled files are now kept and fetched in parallel. Verify: `uv run pytest -q tests/test_rule_book.py` | DOING 2026-12-23. Code done; left: after the merge, `make relock DEPLOYMENT=<id> NOTE=...` for the deployed `mis_book` books (their loader changed, so the version lock shows "changed"), then time one evening once the cache is full. Operator |
 
 ## Next-day big movers (2026-12-17, ADR-229, research 236)
 
