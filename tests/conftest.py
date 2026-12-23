@@ -39,6 +39,24 @@ for _name in [n for n in os.environ if n.startswith("GIT_")]:
 
 
 @pytest.fixture(autouse=True)
+def _offline_minute_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test reads minute bars from the real bucket.
+
+    The minute store does not go through `landing_reader`, so `_offline` never
+    covered it: three autopilot tests read B2 on the Mac and failed anywhere
+    without its key (HISTORY 2026-12-23). A test of the store passes its own client.
+    """
+    if os.environ.get(landing_reader.OFFLINE_ENV) == "0":
+        return
+    from eulerlab.intraday import store
+
+    def offline() -> object:
+        raise OSError("tests run offline: minute bars are not read from the bucket")
+
+    monkeypatch.setattr(store, "_client", offline)
+
+
+@pytest.fixture(autouse=True)
 def _private_locks(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

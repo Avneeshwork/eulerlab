@@ -698,3 +698,7 @@ Believed (the first big-movers build, same day): a session that opens on a ratio
 ## 2026-12-17 — "closed at the high" missed stocks locked all day (research 236)
 
 Believed: `close_loc >= 0.999` (close at the day's high) marks a stock that may be locked at its upper band and cannot be bought at the close. True: on a session where high equals low, the range is zero and `close_loc` was filled with 0.5, so the strongest locks passed as buyable. A tomorrow's-return model picked them and showed +56 bps a trade net and a Sharpe of 4.4 over 2017-2023; with `c >= h` on a rise as the test it shows -7 bps. Any screen that tests "closed at the high" through a range ratio has the same hole.
+
+## 2026-12-23 — the test suite was not fully offline, and GitHub's check had been red since 18 December
+
+Believed (`tests/conftest.py`): the suite runs offline. True: the minute store (`intraday/store.py`) opens its own bucket client, so the offline switch never covered it. Three autopilot tests read real minute bars from B2 on the Mac, and failed on any machine without the B2 key. They were reported as "need your storage key"; they never did. GitHub's check hid them, because it stopped earlier: `pandas` was not installed there and `tests/test_big_movers.py` could not load. Fixed: the suite refuses the minute store's real client, and CI installs the `research-ml` extra. No result changes; only tests and CI are touched.

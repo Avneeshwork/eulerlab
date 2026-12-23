@@ -51,6 +51,15 @@ Verify: `uv run pytest -q tests/test_event_day_rules.py`; on the Mac, `make even
 | T-4791 | The saved minute snapshots behind H-0115 to H-0146 cannot be loaded by current code: ADR-219 moved the modules they name | TODO |
 | T-4792 | Leverage figures for H-0132 and H-0146 with price impact at the real order size, before anyone relies on them | TODO. Operator decision |
 
+## Red check on main (2026-12-23)
+
+Operator, 2026-12-23: "check any pending request to be done by eluer agents and resolve them".
+Verify: `uv run pytest -q tests/test_research_autopilot.py` passes with no B2 key set.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4793 | GitHub's check on main: install `research-ml` (pandas, scikit-learn), and stop three autopilot tests reading minute bars from B2 (HISTORY 2026-12-23) | DONE 2026-12-23 |
+
 ## Next-day big movers (2026-12-17, ADR-229, research 236)
 
 Operator, 2026-12-17: "what can be earlier signal ... which all stock potentially move tomorrow ... build some model"; "we will take trade on day before"; "focus only on stock trading and identify feature help us to predict large move next day"; "use current data for now".
