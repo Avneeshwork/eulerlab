@@ -275,7 +275,7 @@ export function build(p: Palette, paint: Paints, rooms: { id: string; title: str
 
   const pools = new Batch();
   for (const [x, y] of desks.values()) pools.add(paint.pool, new THREE.PlaneGeometry(4, 3.4).rotateX(-Math.PI / 2), x + DESK.w / 2, 0.035, y + 0.4);
-  for (const [x, y] of [[20.2, 2.5], [12, 12.4]]) pools.add(paint.pool, new THREE.PlaneGeometry(5.5, 4).rotateX(-Math.PI / 2), x, 0.035, y);
+  for (const [x, y] of [[ROOMS.meeting.x + ROOMS.meeting.w / 2, 2.5], [12, 12.4]]) pools.add(paint.pool, new THREE.PlaneGeometry(5.5, 4).rotateX(-Math.PI / 2), x, 0.035, y);
   group.add(pools.done(false));
 
   // Outer walls. The two the camera looks over sink into the floor.
@@ -310,8 +310,9 @@ export function build(p: Palette, paint: Paints, rooms: { id: string; title: str
 
   const face = canvasTexture(1024, 460, () => undefined);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.9, 1.75), new THREE.MeshBasicMaterial({ map: face, toneMapped: false }));
-  mesh.position.set(20.25, 1.75, 0.075);
-  const frame = new Batch().add(paint.metal, new RoundedBoxGeometry(4.05, 1.9, 0.06, 2, 0.02), 20.25, 1.75, 0.035).done(false);
+  const middle = ROOMS.meeting.x + ROOMS.meeting.w / 2;
+  mesh.position.set(middle, 1.75, 0.075);
+  const frame = new Batch().add(paint.metal, new RoundedBoxGeometry(4.05, 1.9, 0.06, 2, 0.02), middle, 1.75, 0.035).done(false);
   back.add(frame, mesh);
   let shown = '';
   const draw = (big: string, small: string) => {

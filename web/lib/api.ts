@@ -1,6 +1,8 @@
 // Every call the interface makes. Typed here so a change to the Python API
 // surfaces as a compile error rather than as `undefined` in the UI.
 
+import type { DraftState, Form } from './content';
+
 export type Feature = { name: string; description: string };
 
 export type Library = {
@@ -3206,7 +3208,33 @@ export type OfficeControl = {
   daily_requests?: number;
 };
 
+/** The content agent (ADR-248): `/api/agents/content/drafts`. */
+export type ContentDraft = {
+  id: string;
+  at: string;
+  title: string;
+  text: string;
+  edited: boolean;
+  state: DraftState;
+  source: string;
+  form: Form;
+  kind: string;
+  by: string;
+  facts: string;
+  problems: string[];
+};
+export type ContentResponse = {
+  ok: boolean;
+  running: boolean;
+  last: { at: string; status: string; summary: string } | null;
+  drafts: ContentDraft[];
+  week: { day: string; weekday: string; form: Form; kind: string; title: string }[];
+};
+
 export const agentsApi = {
+  content: () => get<ContentResponse>('/api/agents/content/drafts'),
+  saveDraft: (id: string, change: { text?: string; posted?: boolean }) =>
+    post<{ ok: boolean; error?: string }>(`/api/agents/content/drafts/${encodeURIComponent(id)}`, change),
   office: (at = '') => get<OfficeView>(`/api/agents/office${at ? `?at=${encodeURIComponent(at)}` : ''}`),
   desk: (name: string, at = '') =>
     get<DeskDetail>(

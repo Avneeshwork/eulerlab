@@ -17,8 +17,8 @@ export type Area = { x: number; y: number; w: number; d: number };
 /** The rooms of `config/org.yaml`, plus the four that no agent sits in. */
 export const ROOMS: Record<string, Area> = {
   you: { x: 0, y: 0, w: 5.2, d: 4.6 },
-  front: { x: 5.2, y: 0, w: 11.6, d: 4.6 },
-  meeting: { x: 16.8, y: 0, w: 7.2, d: 4.6 },
+  front: { x: 5.2, y: 0, w: 13.6, d: 4.6 },
+  meeting: { x: 18.8, y: 0, w: 5.2, d: 4.6 },
   research: { x: 0, y: 5.5, w: 13.6, d: 4.2 },
   checking: { x: 13.6, y: 5.5, w: 3.6, d: 4.2 },
   gate: { x: 17.2, y: 5.5, w: 3.2, d: 4.2 },
@@ -45,9 +45,9 @@ export const DESK = { w: 1.5, d: 0.75, h: 0.75 };
 /** Standing furniture. A walker goes round every one of these. */
 export const PROPS = {
   safe: { x: 17.5, y: 6, w: 1.8, d: 1.15 },
-  table: { x: 18.5, y: 1.95, w: 3.5, d: 1.1 },
-  chairsBack: { x: 18.75, y: 1.2, w: 3, d: 0.6 },
-  chairsFront: { x: 18.75, y: 3.2, w: 3, d: 0.6 },
+  table: { x: 19.65, y: 1.95, w: 3.5, d: 1.1 },
+  chairsBack: { x: 19.9, y: 1.2, w: 3, d: 0.6 },
+  chairsFront: { x: 19.9, y: 3.2, w: 3, d: 0.6 },
   counter: { x: 10.2, y: 10.95, w: 2.5, d: 0.7 },
   sofa: { x: 13.9, y: 11.4, w: 2.3, d: 1 },
   low: { x: 14.35, y: 13, w: 1.4, d: 0.7 },

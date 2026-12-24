@@ -19,7 +19,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.accounts import carry
-from eulerlab.agents import briefs, controls, inbox, log, office, org, runtime
+from eulerlab.agents import briefs, content_desk, controls, inbox, log, office, org, runtime
 from eulerlab.agents import calendar as agent_calendar
 from eulerlab.agents.spec import all_effective, load_specs, write_setting
 
@@ -64,6 +64,13 @@ class AskRequest(BaseModel):
 
     question: str = Field(min_length=1, max_length=2000)
     history: list[dict[str, str]] = Field(default_factory=list, max_length=8)
+
+
+class DraftEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str | None = Field(default=None, min_length=1, max_length=12_000)
+    posted: bool | None = None
 
 
 class TicketDecision(BaseModel):
@@ -605,6 +612,34 @@ def latest_brief() -> dict[str, Any]:
         "mode": latest.data.get("mode"),
         "at": latest.started,
     }
+
+
+@router.get("/api/agents/content/drafts")
+def content_drafts() -> dict[str, Any]:
+    """The content agent's drafts as they stand, and what it will write this week (ADR-248)."""
+    from eulerlab.agents.workers import content
+
+    spec = all_effective()[content_desk.AGENT]
+    latest = runtime.latest_output(content_desk.AGENT, status=None)
+    return {
+        "ok": True,
+        "running": content_desk.AGENT in _RUNNING,
+        "last": {"at": latest.started, "status": latest.status, "summary": latest.summary}
+        if latest
+        else None,
+        "drafts": content_desk.drafts(),
+        "week": content.plan(spec.spec.options, datetime.now(runtime.IST).date()),
+    }
+
+
+@router.post("/api/agents/content/drafts/{item_id}")
+def content_draft_save(item_id: str, request: DraftEdit) -> dict[str, Any]:
+    """Keep your edit, or that you posted it. Nothing here sends anything anywhere."""
+    try:
+        draft = content_desk.save(item_id, text=request.text, posted=request.posted)
+    except KeyError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "draft": draft}
 
 
 @router.post("/api/agents/{name}/settings")

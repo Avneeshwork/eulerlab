@@ -39,7 +39,7 @@ outside:
 office:
   - id: front
     title: Front office
-    desks: [head_research, head_platform, head_portfolio, market_brief]
+    desks: [head_research, head_platform, head_portfolio, market_brief, content]
     open: [Chief of staff]
   - id: research
     title: Research

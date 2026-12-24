@@ -394,6 +394,7 @@ agents-close:
 	-@uv run python -m eulerlab.deploy.ladder
 	-@uv run python -m eulerlab.agents.runtime knowledge_keeper
 	-@uv run python tools/render_metrics_handbook.py
+	-@uv run python -m eulerlab.agents.runtime content
 	-@uv run python -m eulerlab.agents.runtime engineering --arg mode=quality
 	-@uv run python -m eulerlab.agents.runtime watchdog
 

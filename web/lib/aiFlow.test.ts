@@ -6,6 +6,7 @@ import { ago, filterResults, istDay, openView, todaysRuns } from './aiFlow.ts';
 test('every old AI view name opens the view that holds it now', () => {
   assert.deepEqual(openView('inbox'), { view: 'overview' });
   assert.deepEqual(openView('live'), { view: 'office' });
+  assert.deepEqual(openView('content'), { view: 'content' });
   assert.deepEqual(openView('brief'), { view: 'results', filter: 'brief' });
   assert.deepEqual(openView('research'), { view: 'team', team: 'cards' });
   assert.deepEqual(openView('ask'), { view: 'team', team: 'cards' });

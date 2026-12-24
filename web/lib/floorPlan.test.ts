@@ -5,7 +5,7 @@ import { DESK, FLOOR, PLANTS, PROPS, ROOMS, YOURS, blocks, deskAt, look, night, 
 import type { Point } from './floorPlan.ts';
 import { Walk } from './walk.ts';
 
-const SEATS = { front: 5, research: 6, checking: 1, risk: 1, operations: 4, portfolio: 2 };
+const SEATS = { front: 6, research: 6, checking: 1, risk: 1, operations: 4, portfolio: 2 };
 const DESKS: Point[] = [
   YOURS,
   ...Object.entries(SEATS).flatMap(([id, n]) => Array.from({ length: n }, (_, i) => deskAt(ROOMS[id], i, n))),
@@ -24,7 +24,7 @@ test('the rooms fit on the floor and none stands on another', () => {
 });
 
 test('desks stay in their room and keep a gap', () => {
-  for (const [name, n] of [['research', 6], ['front', 5], ['operations', 4], ['checking', 1]] as const) {
+  for (const [name, n] of [['research', 6], ['front', 6], ['operations', 4], ['checking', 1]] as const) {
     const room = ROOMS[name];
     const at = Array.from({ length: n }, (_, i) => deskAt(room, i, n)[0]);
     assert.ok(at[0] >= room.x && at[n - 1] + DESK.w <= room.x + room.w, name);

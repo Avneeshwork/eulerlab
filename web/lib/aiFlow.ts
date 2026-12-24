@@ -4,7 +4,7 @@
  * `npm test` can pin them.
  */
 
-export type AiView = 'office' | 'overview' | 'results' | 'team';
+export type AiView = 'office' | 'overview' | 'results' | 'content' | 'team';
 export type TeamView = 'cards' | 'org' | 'schedule' | 'health';
 export type ResultFilter = 'research' | 'verdicts' | 'checks' | 'brief' | 'all';
 
@@ -24,6 +24,8 @@ export function openView(name: string): { view: AiView; team?: TeamView; filter?
     case 'results':
     case 'research-results':
       return { view: 'results' };
+    case 'content':
+      return { view: 'content' };
     case 'brief':
       return { view: 'results', filter: 'brief' };
     // Questions moved to the floating assistant; starting a run is on Agents.

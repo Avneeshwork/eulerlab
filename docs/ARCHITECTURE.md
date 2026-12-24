@@ -3103,7 +3103,7 @@ one process (`make scheduler`, ADR-164); the section after the table says how.
 | `com.eulerlab.gapsignal` | 15:20 Monday to Friday | `make gap-signal SCHEDULED=1` |
 | `com.eulerlab.agentspreopen` | 08:45 Monday to Friday | `make agents-preopen` (data, operations, pre-open brief) |
 | `com.eulerlab.briefweekend` | 09:30 Saturday and Sunday | `make agent NAME=market_brief`: the markets-closed note, once per break (ADR-105) |
-| `com.eulerlab.agentsclose` | 16:15 Monday to Friday | `make agents-close` (data, operations, portfolio, knowledge keeper, handbook). The after-close note runs in `make daily` once the day's data is in (ADR-105) |
+| `com.eulerlab.agentsclose` | 16:15 Monday to Friday | `make agents-close` (data, operations, portfolio, knowledge keeper, handbook, content). The after-close note runs in `make daily` once the day's data is in (ADR-105) |
 | `com.eulerlab.factorsweekly` | 06:00 on Sunday | `make factors-weekly` (this year's corporate actions landed again, both factor files rebuilt, swapped in only if no row from 2015 on changes; rows before 2015 kept as they are; new rows printed, T-4615) |
 | `com.eulerlab.agentsweekly` | 07:00 on Sunday | `make agents-weekly` (Quantpedia sync, knowledge keeper weekly pass, knowledge index, code review) |
 | `com.eulerlab.agentsideas` | 17:00 every day | `make agents-ideas` (research, then the idea lab, then engineering, then memory to B2; ADR-128) |
@@ -3953,6 +3953,29 @@ write and pre-registration), and may end early and keep its results when
 `ctx.asked_to_stop()` says so (the lab between cards). Each control is one line in
 `controls.jsonl` and one in the hash-chained log (kind `control`). In a shared
 workspace only the owner may use them.
+
+### The marketing and content agent (ADR-248)
+
+```
+docs/METRICS, HISTORY, RESEARCH, DECISIONS ─► content_desk.stories: cut into points; any sentence
+                                              content_rules refuses is dropped; a story naming a
+                                              promoted hypothesis is not told at all
+                                                        │
+today's slot in `week:` or your topic ─► one story not told before
+                                                        ▼
+        the model writes ─► content_rules.problems ─► clean? ─► draft in the inbox
+              ▲                     │ no, once                        │
+              └──── what was wrong ─┘   no again, or no model:        ▼
+                                        the fixed template       AI ► Content: edit, approve,
+                                                                 copy, "I posted it"
+```
+
+It has no account and no send function. `content_rules` refuses advice, promises, any
+sentence with a performance word and a figure, listed stock names, file names and ids,
+the operator's money, a number that is not in the story, and a draft too long for its
+place. The same check (less the source check) runs on your edit and only warns: the
+last word is yours. Your edits and posted marks are lines in
+`data/agents/content/drafts.jsonl`; the approval is the inbox's.
 
 ### When a model does not answer (ADR-242)
 

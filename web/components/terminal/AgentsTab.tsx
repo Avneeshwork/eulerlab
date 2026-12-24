@@ -51,6 +51,7 @@ import { AGENTS_TAB } from '@/lib/poll';
 import { nowLine } from '@/lib/agentNow';
 import { ago, filterResults, openView, todaysRuns } from '@/lib/aiFlow';
 import type { AiView, ResultFilter, TeamView } from '@/lib/aiFlow';
+import { ContentDesk } from './ContentDesk';
 import { CalendarView, OrgChartView } from './CompanyViews';
 import { OfficeView } from './OfficeView';
 import MarketBriefView from './MarketBriefView';
@@ -73,6 +74,7 @@ const VIEWS: [AiView, string][] = [
   ['office', 'Office'],
   ['overview', 'Overview'],
   ['results', 'Results'],
+  ['content', 'Content'],
   ['team', 'Agents'],
 ];
 
@@ -997,6 +999,16 @@ export function AgentsTab({ open = '' }: { open?: string }) {
             setTeam('org');
           }}
         />
+      </>
+    );
+  }
+  if (view === 'content') {
+    return (
+      <>
+        {tabs}
+        <section className="tsection ai-section">
+          <ContentDesk />
+        </section>
       </>
     );
   }

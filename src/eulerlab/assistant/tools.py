@@ -338,7 +338,7 @@ def _agent_outputs(args: Mapping[str, Any]) -> str:
 
     name = str(args.get("agent") or "").strip()
     if not name:
-        return "Name an agent: data, knowledge, market_brief, research, skeptic, engineering, portfolio, operations."
+        return "Name an agent: data, knowledge, market_brief, research, skeptic, engineering, portfolio, operations, content."
     latest = runtime.latest_output(name, status=None)
     if latest is None:
         return f"{name} has not run yet."
