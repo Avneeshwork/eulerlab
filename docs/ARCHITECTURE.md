@@ -3873,7 +3873,7 @@ change, or a later edit on top of an acked commit, halts as before.
 `data/agents/guardian/escalation.json` so none repeats. A halt written by hand
 is dated by the file's time. `make agents-resume` deletes the record.
 
-### The office, stepping in and talking (ADR-243, ADR-245)
+### The office, stepping in and talking (ADR-243, ADR-245, ADR-246)
 
 ```
 data/agents/<agent>/<run>/  progress.jsonl, pulse, output.json ─┐
@@ -3896,12 +3896,23 @@ cuts every record, so the replay and the live page cannot disagree. A desk is
 | Late | its scheduled time passed and nothing started |
 | Done, Not started, Off | as named |
 
-The first that fits wins, in that order. The office is one isometric floor
-(`OfficeScene.tsx`, plain SVG; `web/lib/iso.ts` turns floor coordinates into screen
-ones). Every built agent is always at its desk; only an open run lights the screen
-and moves the hands. A seat nobody has built is empty. A folder crosses the floor only
-for a recorded hand-off, and only when it appears while you watch. Under 1000 px the
-same staff are a list.
+The first that fits wins, in that order.
+
+**The picture** is one 3D floor drawn with three.js, loaded only when the tab opens.
+
+```
+lib/floorPlan.ts   rooms, desks, doors, furniture (metres) ─┬─► office3d/building.ts, person.ts
+lib/walk.ts        the way round them (A*, pulled straight) ┴─► office3d/stage.ts: camera, light, loop
+office.view(at) ─► OfficeScene.tsx: names and buttons (HTML) ─► stage.update, carry, focus
+```
+
+Every built agent is always at its desk. The pose is the state: typing at a lit screen
+only while a run is open, a raised hand for "needs you", hands on the face at a problem,
+eyes shut while paused. An agent stands up only to carry a folder for a recorded
+hand-off, and only when it appears while you watch. Breathing and blinking mean nothing.
+A seat nobody has built is empty. The walls between you and the office sink out of the
+way. "Walk inside" puts the camera at eye height on the same floor the agents walk on.
+Under 1000 px the same staff are also a list; without WebGL the list is all there is.
 
 **Talking.** Click a person: Talk, Today's work, Tasks, The job.
 

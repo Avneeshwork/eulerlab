@@ -1,10 +1,10 @@
 /**
  * The office (ADR-243): the first view of the AI page.
  *
- * One drawn floor with everyone in it (`OfficeScene.tsx`), from the records the agents
- * already keep; a phone gets the same staff as a list. Folders cross the floor when work
- * really changes hands. Click anyone to talk with them, see their work or step in; the
- * replay walks through a past day the same way.
+ * One 3D office with everyone in it (`OfficeScene.tsx`), from the records the agents
+ * already keep; a phone also gets the same staff as a list. Somebody carries a folder
+ * across the floor when work really changes hands. Click anyone to talk with them, see
+ * their work or step in; the replay walks through a past day the same way.
  *
  * It is drawn from one answer (`/api/agents/office`), live or for a past moment, so the
  * picture and the records cannot disagree.
@@ -12,12 +12,12 @@
 
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Folder, OctagonX, Pause, Play, Radio, RotateCcw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowRight, OctagonX, Pause, Play, Radio, RotateCcw } from 'lucide-react';
 
 import { agentsApi } from '@/lib/api';
-import type { Handoff, OfficeControl, OfficeView as View } from '@/lib/api';
-import { clock, dayBounds, newFolders, nextMark, place, plural, rupees } from '@/lib/office';
+import type { OfficeControl, OfficeView as View } from '@/lib/api';
+import { clock, dayBounds, nextMark, place, plural, rupees } from '@/lib/office';
 import { useOffice } from '@/lib/useOffice';
 import { DeskPanel } from './DeskPanel';
 import { OfficeDesk } from './OfficeDesk';
@@ -28,59 +28,6 @@ import './office.css';
 
 /** How long a replay rests on each event. */
 const STEP_MS = 900;
-/** Folders in the air at once. More than this at one moment is a blur, and the list has them all. */
-const IN_FLIGHT = 6;
-
-/** One folder walking from desk to desk. It removes itself when it lands. */
-function Flight({ folder, floor, onLand }: { folder: Handoff; floor: HTMLElement; onLand: (id: string) => void }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const from = floor.querySelector(`[data-desk="${folder.from}"] .of-art, [data-place="${folder.from}"]`);
-    const to = floor.querySelector(`[data-desk="${folder.to}"] .of-art, [data-place="${folder.to}"]`);
-    // On a phone the floor is not drawn, so there is nowhere to walk.
-    const drawn = floor.getBoundingClientRect().width > 0;
-    const el = ref.current;
-    if (!from || !to || !el || !drawn || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      onLand(folder.id);
-      return undefined;
-    }
-    const base = floor.getBoundingClientRect();
-    const spot = (box: DOMRect) => `translate(${box.left + box.width / 2 - base.left - 12}px, ${box.top + box.height / 2 - base.top - 12}px)`;
-    const walk = el.animate(
-      [
-        { transform: `${spot(from.getBoundingClientRect())} scale(0.6)`, opacity: 0 },
-        { opacity: 1, offset: 0.12 },
-        { opacity: 1, offset: 0.9 },
-        { transform: `${spot(to.getBoundingClientRect())} scale(1)`, opacity: 0 },
-      ],
-      { duration: 1800, easing: 'cubic-bezier(0.45, 0, 0.3, 1)', fill: 'both' },
-    );
-    walk.onfinish = () => onLand(folder.id);
-    return () => walk.cancel();
-  }, [folder, floor, onLand]);
-  return (
-    <span ref={ref} className="of-flight" aria-hidden="true">
-      <Folder size={22} />
-    </span>
-  );
-}
-
-/** The folders that appeared since the last frame of the same day. */
-function useFlights(view: View | null) {
-  const seen = useRef<{ day: string; ids: Set<string>; at: string } | null>(null);
-  const [flying, setFlying] = useState<Handoff[]>([]);
-  useEffect(() => {
-    if (!view) return;
-    const last = seen.current;
-    // A new day, or a jump back, is a new picture: nothing walks.
-    const known = last && last.day === view.day && last.at <= view.at ? last.ids : null;
-    const fresh = newFolders(known, view.handoffs);
-    seen.current = { day: view.day, at: view.at, ids: new Set(view.handoffs.map((h) => h.id)) };
-    if (fresh.length > 0) setFlying((now) => [...now, ...fresh].slice(-IN_FLIGHT));
-  }, [view]);
-  const land = useCallback((id: string) => setFlying((now) => now.filter((f) => f.id !== id)), []);
-  return { flying, land };
-}
 
 function Folders({
   view,
@@ -220,13 +167,12 @@ function Clock({ view, at, setAt }: { view: View; at: string; setAt: (at: string
 export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; onTasks: () => void }) {
   const [at, setAt] = useState('');
   const { view, lineUp, error, read } = useOffice(at);
-  const { flying, land } = useFlights(view);
   const [desk, setDesk] = useState('');
   const [answer, setAnswer] = useState<{ desk: string; text: string } | null>(null);
   const [folder, setFolder] = useState('');
   const [stopping, setStopping] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
-  const [floor, setFloor] = useState<HTMLDivElement | null>(null);
+  const [flat, setFlat] = useState(false);
   const titles = useMemo(
     () => new Map((view?.rooms ?? []).flatMap((r) => r.desks.map((d) => [d.name, d.title] as const))),
     [view],
@@ -268,7 +214,7 @@ export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; 
     );
   }
   return (
-    <section className="tsection of" data-replay={view.replay}>
+    <section className="tsection of" data-replay={view.replay} data-flat={flat}>
       <header className="of-bar">
         <span className="of-now">
           <span className="tdot" data-tone={view.working ? 'brand' : undefined} data-live={view.working > 0 && !view.replay} />
@@ -322,18 +268,16 @@ export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; 
         </p>
       )}
 
-      <div className="of-floor" ref={setFloor}>
-        <OfficeScene view={view} open={desk} said={answer} onOpen={openDesk} />
-        {!view.replay && (
-          <div className="of-hint">
-            <p>Click anyone to talk with them, see their work or step in.</p>
+      {flat && <p className="tnote">This browser cannot draw the 3D office, so here is everyone as a list.</p>}
+      {!flat && (
+        <OfficeScene view={view} open={desk} said={answer} onOpen={openDesk} onFlat={() => setFlat(true)}>
+          {!view.replay && (
             <button type="button" className="tbtn sm" onClick={() => openDesk('ceo')}>
               Tell everyone something
             </button>
-          </div>
-        )}
-        {floor && flying.map((f) => <Flight key={f.id} folder={f} floor={floor} onLand={land} />)}
-      </div>
+          )}
+        </OfficeScene>
+      )}
       <div className="of-list">
         <section className="of-room">
           <h3>Your office</h3>

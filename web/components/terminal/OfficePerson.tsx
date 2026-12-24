@@ -4,7 +4,7 @@
  */
 
 import type { DeskState } from '@/lib/api';
-import { look } from '@/lib/iso';
+import { look } from '@/lib/floorPlan';
 
 const HAIR = [
   <path key="0" d="M-10 -45 q-1 -13 10 -13 t10 13 q-3 -7 -10 -7 t-10 7z" />,

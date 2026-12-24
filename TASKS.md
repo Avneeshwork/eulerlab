@@ -20,6 +20,7 @@ Verify: `uv run pytest -q tests/test_agents_turn_up.py`; then `make agents-tidy`
 | T-4874 | Step 4: the empty seats (chief of staff, risk officer, execution analyst), the morning meeting and the signed close | TODO. Next |
 | T-4875 | Step 5: the fund's own goals and reports (`config/company.yaml`) | TODO. Operator writes the goals |
 | T-4876 | One office with everyone in it, and agents that answer | DONE 2026-12-24 (ADR-245). `uv run pytest -q tests/test_agent_talk.py`; clicked through in a browser, light, dark and phone. An answer from a real model is not yet seen (waits on T-4870) |
+| T-4877 | The office in real 3D: turn, zoom, walk inside, agents who carry folders | DONE 2026-12-24 (ADR-246). `cd web && npm test` (nobody walks through a wall or a desk); used in a browser, light, dark and phone, on a software graphics driver. How smooth it is on the Mac is not measured |
 
 ## Live chart trading (2026-12-24, ADR-241, research 290)
 
