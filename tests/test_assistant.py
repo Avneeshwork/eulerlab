@@ -596,3 +596,23 @@ def test_a_table_of_numbers_counts_for_more_tokens_than_prose() -> None:
     prose = chat.estimate_tokens({"m": "momentum strategies " * 500})
     table = chat.estimate_tokens({"m": "0.0312, 1.8841, " * 625})
     assert table > 2 * prose
+
+
+def test_a_long_tool_loop_stays_inside_the_models_minute(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every round sends the whole thread again; a research run outgrew Groq and died partway."""
+    monkeypatch.setitem(
+        tools.TOOLS, "wordy", tools.Tool("d", {"type": "object"}, lambda _a: "net bps 12.5; " * 900)
+    )
+    small = GROQ.model_copy(update={"tokens_per_minute": 8000})
+    model = FakeModel(_want("wordy"), _want("wordy"), _want("wordy"), _say("done"))
+    chat.ask([{"role": "user", "content": "x"}], post=model, chosen=small)
+    sizes = [chat.estimate_tokens(p) for p in model.sent]
+    assert max(sizes) <= 8000 * chat.FITS
+    results = [m["content"] for m in model.sent[-1]["messages"] if m["role"] == "tool"]
+    assert "shortened to fit" in results[0]
+    assert len(results[-1]) > len(results[0])  # the newest is what it is working from
+    # No limit, no cut.
+    model = FakeModel(_want("wordy"), _say("done"))
+    free = GROQ.model_copy(update={"tokens_per_minute": None})
+    chat.ask([{"role": "user", "content": "x"}], post=model, chosen=free)
+    assert "shortened" not in json.dumps(model.sent)

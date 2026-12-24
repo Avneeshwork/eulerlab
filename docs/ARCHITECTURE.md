@@ -2623,6 +2623,11 @@ Measured on the real panel (5.4 million rows, 746 MB), before and after:
 | Loading 1,088 price factors | 0.6 s | under 10 ms | `BitemporalStore.append` places a record in order instead of re-sorting the list each time |
 | UI JavaScript | 9.7 MB (`make ui`) | 0.67 MB (`make ui-fast`) | A built bundle, not the development server's |
 
+On the operator's 8 GB Mac that first paint still took 17 s just after a start and
+3 s on each visit (2026-12-24). The settled answer is now held per workspace until the
+panel or the saved quotes change, and made again behind the screen after a live look
+(`SETTLED_TTL`); the ten-year panel loads last at startup, after the first screens.
+
 **What the first paint shows (ADR-067).** Not always the settled close. Each
 live answer that priced the universe without an error is saved to
 `data/derived/last_seen_quotes.json`, one file, replaced whole.

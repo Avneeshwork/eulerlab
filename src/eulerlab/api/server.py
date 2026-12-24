@@ -101,7 +101,7 @@ from eulerlab.builder.compile import compile_spec
 from eulerlab.builder.spec import is_builder_id, summarise
 from eulerlab.features import company as company_digest
 from eulerlab.features.library import BY_NAME
-from eulerlab.features.panel import PanelRow, trading_days
+from eulerlab.features.panel import PANEL_PATH, PanelRow, trading_days
 from eulerlab.ingest import fii_dii_cash
 from eulerlab.ingest.cloud import load_storage_config
 from eulerlab.intraday import adopted as adopted_mod
@@ -180,15 +180,6 @@ def _preload() -> None:
     for first in (fleet, partial(snapshot, live=False), risk_routes.book):
         with contextlib.suppress(Exception):
             first()
-    try:
-        PANEL.rows()
-        # The market's line on the Strategies table scans the panel file for
-        # one symbol, 3.3 s, and the first Strategies screen waited for it.
-        from eulerlab import benchmark
-
-        benchmark._nifty_closes()
-    except Exception:  # a missing or broken panel is reported by the routes that need it
-        pass
     # The bucket listings the Options and Instruments screens need. The first
     # listing of a tree cannot be skipped (8 s each, measured), so it is done
     # here and not by whoever opens those screens first.
@@ -203,6 +194,15 @@ def _preload() -> None:
     for warm_route in (market_context_route, cloud_status, company_routes.warm):
         with contextlib.suppress(Exception):
             warm_route()
+    # Ten years of prices last: 5.4 million rows, so everything above waited behind
+    # them. Backtests and charts need them; the first screens do not.
+    with contextlib.suppress(Exception):  # a broken panel is reported by the routes that need it
+        PANEL.rows()
+        # The market's line on the Strategies table scans the panel file for
+        # one symbol, 3.3 s, and the first Strategies screen waited for it.
+        from eulerlab import benchmark
+
+        benchmark._nifty_closes()
 
 
 app = FastAPI(title="EulerLab", version="0.1.0", lifespan=_lifespan)
@@ -4328,8 +4328,65 @@ class _SettledOnly(Exception):
     """The caller asked for held data only; no broker is asked."""
 
 
+SETTLED_TTL = 600.0
+"""Seconds before a held settled snapshot is made again behind the answer. It took 17 s
+on the operator's Mac the first time and 3 s every time after, partly from opening every
+stock's newest minute file (2026-12-24). It is dropped at once when the panel or the
+saved quotes change. The live answer the page asks for next is never held."""
+_SETTLED: dict[str, tuple[float, tuple[object, ...], dict[str, Any]]] = {}
+_RESETTLING: set[str] = set()
+
+
+def _files_as_of() -> tuple[object, ...]:
+    """What the settled snapshot is made from."""
+    return tuple(p.stat().st_mtime_ns if p.exists() else None for p in (PANEL_PATH, last_seen.PATH))
+
+
+def _settle(workspace: str, made_from: tuple[object, ...]) -> dict[str, Any]:
+    made = _snapshot(workspace, live=False)
+    if made.get("ok"):
+        _SETTLED[workspace] = (time.monotonic(), made_from, made)
+    return made
+
+
+def _resettle(workspace: str, made_from: tuple[object, ...]) -> None:
+    try:
+        with contextlib.suppress(Exception):  # the held answer stands
+            _settle(workspace, made_from)
+    finally:
+        _RESETTLING.discard(workspace)
+
+
+def _resettle_behind(workspace: str) -> None:
+    """Make the held answer again without anybody waiting for it; one at a time."""
+    if workspace in _RESETTLING:
+        return
+    _RESETTLING.add(workspace)
+    threading.Thread(target=carry(_resettle), args=(workspace, _files_as_of()), daemon=True).start()
+
+
 @app.get("/api/snapshot")
 def snapshot(workspace: str = "", live: bool = True) -> dict[str, Any]:
+    """Today's first screen. The settled one (`live=false`) is held; see `SETTLED_TTL`."""
+    # By the resolved workspace: an empty name means whoever is signed in.
+    whose = workspace_mod.resolve(workspace or None).id
+    held = _SETTLED.get(whose)
+    if live:
+        made = _snapshot(workspace, live=True)
+        # Fresh quotes were just saved, so the next visit's first paint would be made
+        # from scratch while someone waits. Make it now instead.
+        if held is not None and held[1] != _files_as_of():
+            _resettle_behind(whose)
+        return made
+    made_from = _files_as_of()
+    if held is None or held[1] != made_from:
+        return _settle(whose, made_from)
+    if time.monotonic() - held[0] > SETTLED_TTL:
+        _resettle_behind(whose)
+    return held[2]
+
+
+def _snapshot(workspace: str, *, live: bool) -> dict[str, Any]:
     """The trader's first screen, computed from the panel.
 
     `live=false` skips the two broker calls and answers from held data alone:

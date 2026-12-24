@@ -44,7 +44,7 @@ a repeat or an invalid spec cost (operator, 2026-11-08: up to 5 a day)."""
 FALLBACK_PROVIDER = "groq"
 HOLDOUT_START = "2024-12-01"
 
-TRIED_CHARS = 11_000
+TRIED_CHARS = 9_000
 """How much of the list of tried rules one request carries, newest first. The whole
 list is 49,000 characters; with it cut at 16,000 the prompt was still over Groq's
 8,000 tokens and every night's request was refused (HISTORY, 2026-12-24). A repeat
@@ -91,6 +91,17 @@ Example (research 176, H-0168, already tried): {"kind": "intraday", "side": "aga
  "rank_by": {"signal": "gap", "absolute": true, "order": "desc"}}"""
 
 
+EXPLORE_TRIED_CHARS = 3_500
+EXPLORE_PAPERS = 5
+"""What the research loop starts with. It has tools for the signals, the language and what
+each family of rules has done, so its first request carries a taste of each: with the full
+prompt it was 7,900 tokens before the first tool answered, and Groq takes 8,000 a minute."""
+
+OTHER_MARKETS = ("crypto",)
+"""Families of cards that are not about NSE stocks. They were most of the newest tried
+rules, so the list told the agent about bitcoin and left out the stock rules."""
+
+
 def tried(root: Path = HYPOTHESES, limit: int = 60) -> str:
     """Every engine rule tried, and the latest other cards, with their result lines."""
     lines = []
@@ -99,6 +110,8 @@ def tried(root: Path = HYPOTHESES, limit: int = 60) -> str:
     other = []
     for path in sorted(root.glob("H-*.yaml")):
         raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if str(raw.get("family") or "").startswith(OTHER_MARKETS):
+            continue
         result = str(raw.get("result") or "")[:160].replace("\n", " ")
         if isinstance(raw.get("engine"), dict) or isinstance(raw.get("engine_v2"), dict):
             try:
@@ -135,6 +148,27 @@ def papers(day: date, count: int = 12, root: Path = PAPERS) -> str:
     return "\n".join(found[:count])
 
 
+def _wanted(count: int, half: int) -> str:
+    return (
+        f"Write {count} new rules: {half} intraday and {count - half} swing. Answer with "
+        '{"cards": [{"title": "<under 90 characters>", "claim": "<one sentence a test can '
+        'falsify>", "rationale": "<why it should earn money, naming the paper id or earlier '
+        'card it builds on>", "paper": "<paper id or empty>", "replicates": <true only when '
+        'the rule is the paper\'s own form, untouched>, "engine": {...}, '
+        '"red_flags": ["<specific ways it could be fake>"]}]}'
+    )
+
+
+def explore_prompt(day: date, count: int) -> str:
+    """The research loop's first message: the task, and little that a tool can say."""
+    return (
+        f"{SCOPE}\n\nThe newest rules already tried (`family_record` has the rest):\n"
+        f"{untrusted('tried', tried_lately(EXPLORE_TRIED_CHARS))}\n\n{novelty.REPEAT_RULE}\n\n"
+        f"Some papers in the library:\n{untrusted('papers', papers(day, EXPLORE_PAPERS))}\n\n"
+        f"{_wanted(count, count // 2)}{EXPLORE_ASK}"
+    )
+
+
 def prompt(day: date, count: int, *, intraday: int | None = None, retry: str = "") -> str:
     half = count // 2 if intraday is None else intraday
     again = (
@@ -147,12 +181,7 @@ def prompt(day: date, count: int, *, intraday: int | None = None, retry: str = "
         f"Rules already tried (do not repeat them or vary their numbers):\n"
         f"{untrusted('tried', tried_lately())}\n\n{novelty.REPEAT_RULE}\n\n"
         f"Papers in the library:\n{untrusted('papers', papers(day))}\n\n"
-        f"Write {count} new rules: {half} intraday and {count - half} swing. Answer with "
-        '{"cards": [{"title": "<under 90 characters>", "claim": "<one sentence a test can '
-        'falsify>", "rationale": "<why it should earn money, naming the paper id or earlier '
-        'card it builds on>", "paper": "<paper id or empty>", "replicates": <true only when '
-        'the rule is the paper\'s own form, untouched>, "engine": {...}, '
-        '"red_flags": ["<specific ways it could be fake>"]}]}' + again
+        f"{_wanted(count, half)}{again}"
     )
 
 
@@ -431,7 +460,7 @@ def explore(
         engine=agent_tools.discovery_engine,
         ideas=ideas,
     )
-    user = prompt(day, count) + EXPLORE_ASK
+    user = explore_prompt(day, count)
     answer = ctx.converse(
         EXPLORE_SYSTEM,
         user,
