@@ -2,10 +2,11 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 
-import type { OfficeControl, OfficeView } from '@/lib/api';
+import { agentsApi } from '@/lib/api';
+import type { AgentTask, OfficeControl, OfficeView, OrgChart, TaskAction } from '@/lib/api';
 import { clock, plural } from '@/lib/office';
 import { Portrait } from './OfficePerson';
 import { Reason } from './Reason';
@@ -14,24 +15,131 @@ import { SidePanel } from './SidePanel';
 type Act = (what: OfficeControl) => Promise<boolean>;
 type Said = { ok: boolean; text: string } | null;
 
+/** The tasks that came back to you, each with the ways out of it. */
+function Stuck({ onChanged }: { onChanged: () => void }) {
+  const [tasks, setTasks] = useState<AgentTask[] | null>(null);
+  const [error, setError] = useState('');
+  const read = () =>
+    agentsApi
+      .tasks()
+      .then((r) => setTasks(r.tasks.filter((t) => t.status === 'blocked')))
+      .catch((e: unknown) => setError(String(e)));
+  useEffect(() => {
+    void read();
+  }, []);
+  const act = (id: string, action: TaskAction) =>
+    agentsApi
+      .actOnTask(id, action)
+      .then((r) => {
+        setError(r.ok ? '' : r.error ?? 'not done');
+        onChanged();
+        return read();
+      })
+      .catch((e: unknown) => setError(String(e)));
+  if (error) return <p className="tnote bad">{error}</p>;
+  if (!tasks) return <p className="tfine">Looking…</p>;
+  return (
+    <ul className="of-tasks">
+      {tasks.map((t) => (
+        <li key={t.id} className="of-task" data-status="blocked">
+          <b>{t.title}</b>
+          <p>{t.history[t.history.length - 1]?.note || t.summary || 'No reason was written down.'}</p>
+          <span className="of-row">
+            <button type="button" className="tbtn sm go" onClick={() => void act(t.id, 'retry')}>
+              Try again
+            </button>
+            {!t.owner.startsWith('head_') && (
+              <button type="button" className="tbtn sm" onClick={() => void act(t.id, 'assist')}>
+                Ask AI for help
+              </button>
+            )}
+            <button type="button" className="tbtn sm" onClick={() => void act(t.id, 'cancel')}>
+              Drop it
+            </button>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Work for a whole department: its head splits it among the agents that can do it. */
+function GiveTask({ onChanged }: { onChanged: () => void }) {
+  const [chart, setChart] = useState<OrgChart | null>(null);
+  const [department, setDepartment] = useState('');
+  const [title, setTitle] = useState('');
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    agentsApi
+      .org()
+      .then((c) => {
+        setChart(c);
+        setDepartment(c.departments[0]?.id ?? '');
+      })
+      .catch(() => undefined);
+  }, []);
+  if (!chart?.departments.length) return null;
+  const head = chart.departments.find((d) => d.id === department)?.head;
+  return (
+    <section>
+      <h4>Give a department a task</h4>
+      <form
+        className="of-give"
+        onSubmit={(e) => {
+          e.preventDefault();
+          agentsApi
+            .createTask({ department, title: title.trim() })
+            .then((r) => {
+              setSaid(r.ok ? `Given to ${head?.title ?? 'its head'}, who splits it now.` : r.error ?? 'refused');
+              if (r.ok) setTitle('');
+              onChanged();
+            })
+            .catch((e2: unknown) => setSaid(String(e2)));
+        }}
+      >
+        <select aria-label="Department" className="tinput" value={department} onChange={(e) => setDepartment(e.target.value)}>
+          {chart.departments.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.head.title}
+            </option>
+          ))}
+        </select>
+        <input
+          aria-label="Task"
+          className="tinput"
+          maxLength={200}
+          placeholder="e.g. Find papers on low-volatility stocks in India"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <button type="submit" className="tbtn sm go" disabled={title.trim().length < 3}>
+          Give it
+        </button>
+      </form>
+      {said && <p className="tfine">{said}</p>}
+    </section>
+  );
+}
+
 export function YourPanel({
   view,
   said,
   act,
   onClose,
   onDecisions,
-  onTasks,
+  onChanged,
 }: {
   view: OfficeView;
   said: Said;
   act: Act;
   onClose: () => void;
   onDecisions: () => void;
-  onTasks: () => void;
+  onChanged: () => void;
 }) {
   const { decisions, stuck, yours } = view.you;
   const [asking, setAsking] = useState<{ action: 'finish' | 'hand_back'; task: string } | null>(null);
   const [words, setWords] = useState('');
+  const [showStuck, setShowStuck] = useState(stuck > 0);
   return (
     <SidePanel title="Your desk" portrait={<Portrait name="ceo" state="you" />} onClose={onClose}>
       {said && (
@@ -45,11 +153,13 @@ export function YourPanel({
             <b>{decisions}</b>
             <span>{decisions === 1 ? 'decision waiting' : 'decisions waiting'}</span>
           </button>
-          <button type="button" className="of-pile" data-on={stuck > 0} onClick={onTasks}>
+          <button type="button" className="of-pile" data-on={stuck > 0} aria-expanded={showStuck} onClick={() => setShowStuck((v) => !v)}>
             <b>{stuck}</b>
             <span>{stuck === 1 ? 'stuck task' : 'stuck tasks'}</span>
           </button>
         </div>
+        {showStuck && stuck > 0 && !view.replay && <Stuck onChanged={onChanged} />}
+        {!view.replay && <GiveTask onChanged={onChanged} />}
         {!view.replay && (
           <section>
             <h4>Tell everyone</h4>

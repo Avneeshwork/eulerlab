@@ -1,7 +1,9 @@
 'use client';
 
 /**
- * The assistant: a button that floats over every screen and opens a chat.
+ * The assistant: whoever sits on this page (`lib/rooms.ts`, ADR-251), a click away on
+ * every screen. The desk at the top of a page and this panel share one conversation
+ * (`lib/desk.ts`), so a question asked at the desk is here to carry on.
  *
  * It answers from the operator's own data through read-only tools on the
  * server (ADR-064). Two things are always on show, because the request was
@@ -10,36 +12,15 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Bot } from 'lucide-react';
-import {
-  assistantChat,
-  assistantStatus,
-  type AssistantStatus,
-  type AssistantTurn,
-  type AssistantUse,
-} from '@/lib/api';
+import { X } from 'lucide-react';
+
+import { assistantStatus, type AssistantStatus } from '@/lib/api';
+import { ask, clearChat, openChat, restoreChat, useChat, useHere } from '@/lib/desk';
+import { hostOf } from '@/lib/rooms';
+import { Portrait } from './terminal/OfficePerson';
 import './assistant.css';
 
-type Entry = AssistantTurn & { used?: AssistantUse[]; failed?: boolean };
-
-const STARTERS = [
-  'How are my paper deployments doing?',
-  'Which datasets are behind?',
-  'What did the Nifty gap study find?',
-  'What orders did deployment 1 place last?',
-];
-
-const STORE = 'eulerlab.assistant.thread';
 const PICK = 'eulerlab.assistant.model';
-
-function loadThread(): Entry[] {
-  try {
-    const raw = window.sessionStorage.getItem(STORE);
-    return raw ? (JSON.parse(raw) as Entry[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 function modelChoice(value: string): { provider: string; model: string } {
   const split = value.indexOf('::');
@@ -49,11 +30,11 @@ function modelChoice(value: string): { provider: string; model: string } {
 }
 
 export default function Assistant() {
-  const [open, setOpen] = useState(false);
+  const { open, thread, busy } = useChat();
+  const { page, title } = useHere();
+  const host = hostOf(page);
   const [status, setStatus] = useState<AssistantStatus | null>(null);
-  const [thread, setThread] = useState<Entry[]>([]);
   const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(false);
   const [showTools, setShowTools] = useState(false);
   const [wide, setWide] = useState(false);
   /** The model picked from the list. Empty means the default in config/llm.yaml. */
@@ -62,7 +43,7 @@ export default function Assistant() {
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    setThread(loadThread());
+    restoreChat();
     try {
       setPick(window.localStorage.getItem(PICK) ?? '');
     } catch {
@@ -80,13 +61,8 @@ export default function Assistant() {
   }
 
   useEffect(() => {
-    try {
-      window.sessionStorage.setItem(STORE, JSON.stringify(thread.slice(-40)));
-    } catch {
-      /* private window: the chat still works, it is just not kept */
-    }
-    end.current?.scrollIntoView({ block: 'end' });
-  }, [thread, busy]);
+    if (open) end.current?.scrollIntoView({ block: 'end' });
+  }, [thread, busy, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -107,38 +83,17 @@ export default function Assistant() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') openChat(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  async function send(text: string) {
-    const question = text.trim();
-    if (!question || busy) return;
-    const next: Entry[] = [...thread, { role: 'user', content: question }];
-    setThread(next);
+  function send(text: string) {
+    if (!text.trim() || busy) return;
     setDraft('');
     if (input.current) input.current.style.height = 'auto';
-    setBusy(true);
-    try {
-      const reply = await assistantChat(
-        next.filter((e) => !e.failed).map(({ role, content }) => ({ role, content })),
-        modelChoice(pick).provider,
-        modelChoice(pick).model,
-      );
-      setThread([
-        ...next,
-        reply.ok
-          ? { role: 'assistant', content: reply.text, used: reply.used }
-          : { role: 'assistant', content: reply.error, failed: true },
-      ]);
-    } catch (error) {
-      setThread([...next, { role: 'assistant', content: String(error), failed: true }]);
-    } finally {
-      setBusy(false);
-      input.current?.focus();
-    }
+    void ask(page, title, text, modelChoice(pick)).then(() => input.current?.focus());
   }
 
   const where = !status
@@ -154,30 +109,26 @@ export default function Assistant() {
       <button
         type="button"
         className={`asst-fab${open ? ' is-open' : ''}`}
-        aria-label={open ? 'Close the assistant' : 'Open the assistant'}
+        aria-label={open ? 'Close the chat' : `Talk to ${host.name}`}
+        title={open ? 'Close' : `Talk to ${host.name}, ${host.role}`}
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => openChat(!open)}
       >
-        {open ? (
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        ) : (
-          // The agents' mark (the AI page's icon), so the assistant reads as one of them.
-          <Bot aria-hidden="true" />
-        )}
+        {open ? <X aria-hidden="true" /> : <Portrait name={host.agent} state={busy ? 'working' : 'idle'} />}
       </button>
 
       {open && (
         <section
           className={`asst-panel${wide ? ' is-wide' : ''}`}
           role="dialog"
-          aria-label="Assistant"
+          aria-label={`Chat with ${host.name}`}
         >
           <header className="asst-head">
             <div>
-              <Bot className="asst-mark" aria-hidden="true" />
-              <strong>Assistant</strong>
+              <Portrait name={host.agent} state={busy ? 'working' : 'idle'} />
+              <strong>
+                {host.name} <small>{host.role}</small>
+              </strong>
               <span className={`asst-where${status && !status.ready ? ' is-off' : ''}`}>
                 {where}
               </span>
@@ -193,7 +144,7 @@ export default function Assistant() {
                 {showTools ? 'Chat' : 'What it can read'}
               </button>
               {thread.length > 0 && (
-                <button type="button" onClick={() => setThread([])}>
+                <button type="button" onClick={clearChat}>
                   Clear
                 </button>
               )}
@@ -242,11 +193,15 @@ export default function Assistant() {
             </div>
           ) : (
             <div className="asst-body" aria-live="polite">
-              {status && !status.ready && <p className="asst-off">{status.reason}</p>}
-              {thread.length === 0 && status?.ready && (
+              {status && !status.ready && (
+                <p className="asst-off">
+                  {status.reason} Until then {host.name} answers from the desk&apos;s own records.
+                </p>
+              )}
+              {thread.length === 0 && (
                 <div className="asst-starters">
-                  <p className="asst-note">Ask about your data, strategies, research or trades.</p>
-                  {STARTERS.map((text) => (
+                  <p className="asst-note">Ask about what is on screen, or anything in your data, strategies, research and trades.</p>
+                  {host.asks.map((text) => (
                     <button key={text} type="button" onClick={() => send(text)}>
                       {text}
                     </button>
@@ -258,8 +213,9 @@ export default function Assistant() {
                   key={index}
                   className={`asst-msg is-${entry.role}${entry.failed ? ' is-failed' : ''}`}
                 >
+                  {entry.role === 'assistant' && <em>{hostOf(entry.page).name}</em>}
                   <p>{entry.content}</p>
-                  {entry.role === 'assistant' && !entry.failed && (
+                  {entry.role === 'assistant' && !entry.failed && !entry.records && (
                     <small>
                       {entry.used && entry.used.length > 0
                         ? `Sent: ${entry.used
@@ -287,8 +243,8 @@ export default function Assistant() {
               value={draft}
               rows={1}
               maxLength={2000}
-              placeholder={status?.ready === false ? 'The assistant is off' : 'Ask a question'}
-              disabled={busy || status?.ready === false}
+              placeholder={`Ask ${host.name}`}
+              disabled={busy}
               onChange={(event) => setDraft(event.target.value)}
               onInput={(event) => {
                 // One line until more is typed, then grow with the text.
@@ -303,7 +259,7 @@ export default function Assistant() {
                 }
               }}
             />
-            <button type="submit" disabled={busy || !draft.trim() || status?.ready === false}>
+            <button type="submit" disabled={busy || !draft.trim()}>
               Send
             </button>
           </form>

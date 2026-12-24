@@ -19,6 +19,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { api, assistantStatus, tweezerJob } from '@/lib/api';
 import type { AssistantStatus, Paper, PaperView, ResearchLinkView, TweezerResult } from '@/lib/api';
+import { useSay } from '@/lib/desk';
+import type { Say } from '@/lib/desk';
 import './builder.css';
 import './research.css';
 
@@ -321,6 +323,22 @@ function PaperForm({ initial, onSaved, onCancel }: { initial: Partial<Paper>; on
   );
 }
 
+/** What the librarian says: how far the papers have got, and the best test so far. */
+function sayPapers(papers: PaperView[], counts: Partial<Record<Paper['status'], number>>): Say {
+  const tested = papers
+    .flatMap((v) => v.links.map((l) => ({ paper: v.paper, title: l.title, sharpe: l.result?.sharpe ?? null })))
+    .filter((x): x is { paper: Paper; title: string; sharpe: number } => x.sharpe !== null)
+    .sort((a, b) => b.sharpe - a.sharpe);
+  const best = tested[0];
+  const states = (Object.keys(STATUS_LABEL) as Paper['status'][]).filter((k) => counts[k]);
+  return {
+    line: `${papers.length} papers on the shelf: ${states.map((k) => `${counts[k]} ${STATUS_LABEL[k].toLowerCase()}`).join(', ')}.${best ? ` The best result so far came from "${best.paper.title}".` : ''}`,
+    notes: states.slice(0, 4).map((k) => ({ label: STATUS_LABEL[k], value: String(counts[k]) })),
+    tips: tested.slice(0, 4).map((x) => `${x.title}, from ${x.paper.authors.split(',')[0] || x.paper.title}: Sharpe ${x.sharpe.toFixed(2)}.`),
+    facts: tested.slice(0, 12).map((x) => `${x.title} (${x.paper.title}): Sharpe ${x.sharpe.toFixed(2)}`).join('\n'),
+  };
+}
+
 export function ResearchLibrary({
   selected,
   onSelect,
@@ -369,6 +387,8 @@ export function ResearchLibrary({
     for (const v of papers ?? []) out[v.paper.status] = (out[v.paper.status] ?? 0) + 1;
     return out;
   }, [papers]);
+
+  useSay('research', papers && sayPapers(papers, counts));
 
   // The library is exactly as tall as the window below its own top edge, so
   // the page never scrolls: only the list of papers does, and the paper being
@@ -452,6 +472,22 @@ export function ResearchLibrary({
   const runnable = (current?.links ?? []).filter((l) => l.kind !== 'tweezer' && l.runnable).map((l) => l.id);
 
   return (
+    <>
+    {/* The shelf: every matching paper as a spine, coloured by how far it got. Pull one out to read it. */}
+    <div className="shelf" role="group" aria-label="Papers on the shelf">
+      {shown.slice(0, 90).map((v) => (
+        <button
+          key={v.paper.id}
+          type="button"
+          className={`spine s-${v.paper.status}`}
+          aria-pressed={currentId === v.paper.id}
+          aria-label={v.paper.title}
+          title={`${v.paper.title} (${STATUS_LABEL[v.paper.status].toLowerCase()})`}
+          style={{ height: 34 + (v.paper.title.length % 5) * 5 }}
+          onClick={() => onSelect(v.paper.id)}
+        />
+      ))}
+    </div>
     <div className="rl" ref={frame}>
       <aside className="rl-list">
         <div className="rl-list-head">
@@ -687,5 +723,6 @@ export function ResearchLibrary({
       )}
       {!current && <div className="tempty">No papers yet. Add one.</div>}
     </div>
+    </>
   );
 }

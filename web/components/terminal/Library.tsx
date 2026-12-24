@@ -15,20 +15,23 @@
  * would be a picture of a run that did not happen.
  */
 
-import { Archive, ArchiveRestore, ExternalLink } from 'lucide-react';
+import { Archive, ArchiveRestore, BookOpen } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { ASSET_CLASSES, assetClassLabel, homeMarket } from '@/lib/assetClasses';
 import { EvidenceBadge, SharpeCell, Tag } from '@/components/primitives';
 import { Spark } from '@/components/terminal/Spark';
 import { AdoptedReport } from '@/components/terminal/AdoptedReport';
+import { SourceNote } from '@/components/terminal/SourceNote';
 import { SweepPanel } from '@/components/terminal/SweepPanel';
 import { TuningPanel } from '@/components/terminal/TuningPanel';
 import { WalkPanel } from '@/components/terminal/WalkPanel';
 import { Bar, Info, Move } from '@/components/terminal/ui';
 import { api, headlineSharpe } from '@/lib/api';
 import { currencySymbol, money } from '@/lib/money';
+import { useSay } from '@/lib/desk';
 import { runBatch } from '@/lib/run';
+import { drawersOf, isAway, plainTitle, sayLibrary, verdictOf } from '@/lib/strategyDesk';
 import { belowPaperFloor } from '@/lib/paperFloor';
 import type { Fleet, FleetStrategy, OptimizeRow, Recommended, StrategyVerdict } from '@/lib/api';
 import './strategies.css';
@@ -43,17 +46,9 @@ const VERDICTS: { value: StrategyVerdict; label: string; hint: string }[] = [
   { value: 'loses', label: 'Loses money', hint: 'Lost money over its latest run, after costs.' },
   { value: 'not_run', label: 'Not run', hint: 'Never backtested in this workspace.' },
 ];
+/** Rows drawn at once. All 689 took over a second to draw; more come with one press. */
+const PAGE = 40;
 const VERDICT_ORDER: Record<StrategyVerdict, number> = { beats_bar: 0, positive: 1, loses: 2, not_run: 3 };
-
-function verdictOf(s: FleetStrategy): StrategyVerdict {
-  return s.table?.verdict ?? (headlineSharpe(s) === null ? 'not_run' : s.clears_bar ? 'beats_bar' : 'positive');
-}
-
-/** Put away from the default list: archived by the operator, or killed by the gate
- *  (ADR-205). A KILL card is dead (CLAUDE.md); it stays in the archived view. */
-function isAway(s: FleetStrategy): boolean {
-  return Boolean(s.archived) || (s.gate_verdict ?? '').toUpperCase() === 'KILL';
-}
 
 /** The official-fill Sharpe and its window, shown under a realistic headline. */
 function officialLine(s: FleetStrategy): string {
@@ -81,28 +76,6 @@ function sourceOf(s: FleetStrategy): Exclude<Source, ''> {
   if (s.kind === 'builder') return 'builder';
   if (s.source.startsWith('[paper]') || s.source.startsWith('[adaptation]') || s.published) return 'paper';
   return 'coded';
-}
-
-/**
- * The paper behind a strategy as a link (operator, 2026-11-16: the Source column
- * replaces Verdict). `source` is a citation, not a URL, so the link is built from
- * what it names: an arXiv id, an SSRN id or a GitHub repo go straight there; any
- * other paper opens a Google Scholar search for it; an internal research note has
- * no link.
- */
-function sourceLink(source: string): { label: string; href: string | null } {
-  const tagged = /^\[(paper|github|practitioner|adaptation)\]\s*/i.exec(source);
-  const text = tagged ? source.slice(tagged[0].length) : source;
-  const year = /^(.*?\(\d{4}\))/.exec(text);
-  const label = (year ? year[1] : text).slice(0, 48);
-  const arxiv = /arXiv:?\s*(\d{4}\.\d{4,5})/i.exec(text);
-  if (arxiv) return { label, href: `https://arxiv.org/abs/${arxiv[1]}` };
-  const ssrn = /SSRN\s*(\d{5,8})/i.exec(text);
-  if (ssrn) return { label, href: `https://papers.ssrn.com/sol3/papers.cfm?abstract_id=${ssrn[1]}` };
-  const repo = /([\w.-]+\/[\w.-]+)\s*\(GitHub/i.exec(text);
-  if (repo) return { label, href: `https://github.com/${repo[1]}` };
-  if (tagged || year) return { label, href: `https://scholar.google.com/scholar?q=${encodeURIComponent(text.slice(0, 160))}` };
-  return { label, href: null };
 }
 
 const SOURCE_LABEL: Record<Exclude<Source, ''>, string> = {
@@ -135,12 +108,6 @@ const RUNG_ORDER: Record<string, number> = {
   retired: 4,
 };
 
-/**
- * In the archive: put away by the operator, killed by the gate (`isAway`), or no stored backtest report yet
- * (the report's period is unset). The second comes back to the main list by
- * itself once a backtest writes its report (ADR-208).
- */
-const inArchive = (s: FleetStrategy) => isAway(s) || !s.table?.period?.[0];
 
 export function Library({
   fleet,
@@ -190,6 +157,9 @@ export function Library({
   const [sort, setSort] = useState<Sort>('verdict');
   const [descending, setDescending] = useState(true);
   const [style, setStyle] = useState<Style>('');
+  const [drawer, setDrawer] = useState<StrategyVerdict | ''>('');
+  const [many, setMany] = useState(PAGE);
+  const [sourced, setSourced] = useState<FleetStrategy | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   // What the running job last said, and when it started. A row that only says
@@ -260,11 +230,13 @@ export function Library({
     return ASSET_CLASSES.filter((option) => present.has(option.value));
   }, [fleet]);
 
-  const rows = useMemo(() => {
+  useSay('strategies', fleet && sayLibrary(fleet));
+
+  const matching = useMemo(() => {
     if (!fleet) return [];
     const needle = query.trim().toLowerCase();
-    const filtered = fleet.strategies.filter((s) => {
-      if (inArchive(s) !== showArchived) return false;
+    return fleet.strategies.filter((s) => {
+      if (isAway(s) !== showArchived) return false;
       if (assetClass && homeMarket(s) !== assetClass) return false;
       if (style && styleOf(s) !== style) return false;
       if (!needle) return true;
@@ -272,6 +244,11 @@ export function Library({
         field.toLowerCase().includes(needle)
       );
     });
+  }, [fleet, query, assetClass, style, showArchived]);
+  const count = useMemo(() => drawersOf(matching), [matching]);
+
+  const rows = useMemo(() => {
+    const filtered = drawer ? matching.filter((s) => verdictOf(s) === drawer) : matching;
 
     // Unmeasured always sorts last, never as zero: null means nobody looked.
     const value = (s: FleetStrategy): number | null => {
@@ -310,7 +287,8 @@ export function Library({
       });
     }
     return ordered;
-  }, [fleet, query, assetClass, style, sort, descending, showArchived]);
+  }, [matching, drawer, sort, descending]);
+  useEffect(() => setMany(PAGE), [drawer, matching, sort]);
 
   const sortBy = useCallback(
     (next: Sort) => {
@@ -336,7 +314,7 @@ export function Library({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openStrategy?.id]);
 
-  const archivedCount = useMemo(() => (fleet?.strategies ?? []).filter(inArchive).length, [fleet]);
+  const archivedCount = useMemo(() => (fleet?.strategies ?? []).filter(isAway).length, [fleet]);
   // Leaving the archive view when the last one is restored, so the page does
   // not sit on an empty list.
   useEffect(() => {
@@ -421,6 +399,31 @@ export function Library({
 
   return (
     <>
+      {/* The filing cabinet: what the backtests found, one drawer each. Open one to see only those. */}
+      <div className="cab" role="group" aria-label="Show strategies by result">
+        {VERDICTS.map((v) => (
+          <button
+            key={v.value}
+            type="button"
+            className="cab-drawer"
+            data-kind={v.value}
+            aria-pressed={drawer === v.value}
+            title={v.hint}
+            onClick={() => setDrawer(drawer === v.value ? '' : v.value)}
+          >
+            <span className="cab-files" aria-hidden="true">
+              {Array.from({ length: Math.min(9, Math.ceil(count[v.value] / 5)) }, (_, i) => (
+                <i key={i} />
+              ))}
+            </span>
+            <span className="cab-front">
+              <b>{fleet ? count[v.value] : '…'}</b>
+              <span>{v.label}</span>
+              <i className="cab-handle" aria-hidden="true" />
+            </span>
+          </button>
+        ))}
+      </div>
       <div className="ttools">
         <input
           className="tsearch"
@@ -537,7 +540,7 @@ export function Library({
           </thead>
           <tbody>
             {fleet &&
-              rows.map((strategy) => {
+              rows.slice(0, many).map((strategy) => {
                 const v = verdictOf(strategy);
                 const t = strategy.table;
                 const running = busy.has(strategy.id);
@@ -554,7 +557,7 @@ export function Library({
                   >
                     <td className="st-name">
                       {/* No "H-0162 · " prefix in the list (operator, 2026-11-16); the id stays in the hover title. */}
-                      <b title={strategy.title}>{strategy.title.replace(/^H-\d+\s*·\s*/, '')}</b>
+                      <b title={strategy.title}>{plainTitle(strategy.title)}</b>
                       <span>
                         {assetClassLabel(homeMarket(strategy))} ·{' '}
                         {styleOf(strategy) === 'intraday' ? 'intraday' : 'daily'} · {SOURCE_LABEL[sourceOf(strategy)].toLowerCase()}
@@ -598,32 +601,20 @@ export function Library({
                     <td className="num">{t?.win_rate === null || t?.win_rate === undefined ? '—' : `${(t.win_rate * 100).toFixed(0)}%`}</td>
                     <td className="num">{t?.trades ?? strategy.result.fills ?? '—'}</td>
                     <td className="st-src" onClick={(event) => event.stopPropagation()}>
-                      {(() => {
-                        const src = sourceLink(strategy.source);
-                        // A link button only; an internal research note has no page to open.
-                        return src.href ? (
-                          <a
-                            className="ticon sm st-link"
-                            href={src.href}
-                            target="_blank"
-                            rel="noreferrer"
-                            title={strategy.source}
-                            aria-label={`Open the source: ${src.label}`}
-                          >
-                            <ExternalLink size={14} />
-                          </a>
-                        ) : null;
-                      })()}
+                      <button className="ticon sm" type="button" title="Where it came from" aria-label={`Where ${plainTitle(strategy.title)} came from`} onClick={() => setSourced(strategy)}>
+                        <BookOpen size={14} />
+                      </button>
                     </td>
                     <td className="st-act" onClick={(event) => event.stopPropagation()}>
-                      <button
-                        className="tbtn sm"
-                        type="button"
-                        disabled={running || !strategy.runnable}
-                        onClick={() => onConfigure([strategy])}
-                      >
-                        {running ? '…' : 'Backtest'}
-                      </button>
+                      {strategy.runnable ? (
+                        <button className="tbtn sm" type="button" disabled={running} onClick={() => onConfigure([strategy])}>
+                          {running ? '…' : 'Backtest'}
+                        </button>
+                      ) : (
+                        <span className="tfine" title={strategy.run_blocker}>
+                          {strategy.gate_verdict ? 'Gate tested' : 'Study'}
+                        </span>
+                      )}
                       <button
                         className="tbtn sm ghost-line"
                         type="button"
@@ -668,8 +659,14 @@ export function Library({
             )}
           </div>
         )}
-        {!fleet && !problem && <div className="tempty">Reading the registry…</div>}
+        {!fleet && !problem && <div className="tempty is-wait">Reading the registry…</div>}
       </div>
+      {rows.length > many && (
+        <button className="tbtn st-more" type="button" onClick={() => setMany(many + 3 * PAGE)}>
+          Show more ({rows.length - many} left)
+        </button>
+      )}
+      {sourced && <SourceNote strategy={sourced} onClose={() => setSourced(null)} />}
 
       {openStrategy && fleet && (
         <aside className="st-drawer" aria-label={`${openStrategy.title} details`}>
@@ -709,7 +706,7 @@ export function Library({
             <Fact label="Period" value={openStrategy.table?.period?.[0] ? `${openStrategy.table.period[0]} → ${openStrategy.table.period[1]}` : '—'} />
           </div>
           <div className="st-drawer-actions">
-            <button className="tbtn go" type="button" disabled={!openStrategy.runnable || busy.has(openStrategy.id)} onClick={() => onConfigure([openStrategy])}>
+            <button className="tbtn go" type="button" disabled={!openStrategy.runnable || busy.has(openStrategy.id)} title={openStrategy.run_blocker || undefined} onClick={() => onConfigure([openStrategy])}>
               Backtest
             </button>
             <button className="tbtn" type="button" disabled={openStrategy.sharpe === null} onClick={() => onReport(openStrategy)}>
@@ -952,9 +949,9 @@ function Row({
             {!runnable && (
               <span
                 className="tflag"
-                title="Cannot satisfy the Strategy interface and has no intraday implementation (ADR-037)."
+                title={strategy.run_blocker}
               >
-                not runnable
+                {strategy.gate_verdict ? 'tested by the gate' : 'a study'}
               </span>
             )}
           </div>
@@ -1074,7 +1071,7 @@ function Row({
             title={
               runnable
                 ? 'Choose the instruments and the period, then run.'
-                : 'Cannot run through the daily engine (ADR-037).'
+                : strategy.run_blocker
             }
           >
             {busy ? '…' : 'Backtest'}

@@ -165,7 +165,7 @@ function Clock({ view, at, setAt }: { view: View; at: string; setAt: (at: string
   );
 }
 
-export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; onTasks: () => void }) {
+export function OfficeView({ onDecisions }: { onDecisions: () => void }) {
   const [at, setAt] = useState('');
   const { view, lineUp, error, read } = useOffice(at);
   const [desk, setDesk] = useState('');
@@ -248,7 +248,7 @@ export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; 
           >
             <p className="tfine">
               Every agent stops after its current step and none starts. Open paper books keep their own loss limits. Real
-              money has its own kill switch on the Live &amp; Risk page.
+              money has its own kill switch under Portfolio.
             </p>
           </Reason>
         </div>
@@ -300,7 +300,7 @@ export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; 
       <Folders view={view} titles={titles} open={folder} onRead={setFolder} onDesk={openDesk} />
 
       {desk === 'ceo' && (
-        <YourPanel view={view} said={said} act={act} onClose={closeDesk} onDecisions={onDecisions} onTasks={onTasks} />
+        <YourPanel view={view} said={said} act={act} onClose={closeDesk} onDecisions={onDecisions} onChanged={read} />
       )}
       {desk === 'gate' && <GatePanel view={view} onClose={closeDesk} />}
       {titles.has(desk) && (

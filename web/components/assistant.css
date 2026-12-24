@@ -5,12 +5,14 @@
   right: var(--s5);
   bottom: var(--s5);
   z-index: 900;
-  width: 52px;
-  height: 52px;
+  width: 58px;
+  height: 58px;
   border-radius: var(--r-pill);
-  border: 1px solid var(--rule-strong);
-  background: var(--ink);
-  color: var(--ground);
+  border: 2px solid var(--surface-solid);
+  background: color-mix(in srgb, var(--brand) 26%, var(--surface-solid));
+  color: var(--ink);
+  overflow: hidden;
+  padding: 0;
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -23,15 +25,6 @@
 .asst-fab:focus-visible {
   outline: 2px solid var(--neon-deep);
   outline-offset: 3px;
-}
-.asst-fab svg {
-  width: 22px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .asst-panel {
@@ -323,20 +316,10 @@
 }
 
 /* The agents' mark beside the panel's title. */
-.asst-mark { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; stroke-width: 1.8; }
 
-/* The assistant's mark is a diamond (2026-11-08): a rounded square turned
-   45 degrees, its icon turned back upright. It is also where questions to
-   the agents go, now that the AI tab has no Ask view (ADR-151). */
-.asst-fab,
-.terminal .asst-fab {
-  border-radius: 14px;
-  transform: rotate(45deg);
-}
-.asst-fab:hover,
-.terminal .asst-fab:hover {
-  transform: rotate(45deg) scale(1.06);
-}
-.asst-fab svg {
-  transform: rotate(-45deg);
-}
+/* The page's own person is the button, and the face of the chat (ADR-251). */
+.asst-fab .op-portrait { width: 44px; height: 58px; margin-top: 12px; }
+.terminal .asst-fab.is-open { background: var(--ink); color: var(--ground); }
+.asst-head .op-portrait { width: 34px; height: 44px; margin: -6px 0; }
+.asst-head strong small { color: var(--ink-3); font-weight: 400; }
+.asst-msg em { display: block; color: var(--ink-3); font-size: var(--t-micro); font-style: normal; }
