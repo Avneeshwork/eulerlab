@@ -13,6 +13,7 @@
  * here is a diff to review and commit like any other research.
  */
 
+import { Skeleton } from '@/components/terminal/Skeleton';
 import { Info } from '@/components/terminal/ui';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -431,7 +432,7 @@ export function ResearchLibrary({
       </div>
     );
   }
-  if (!papers) return <div className="tempty">Loading the library…</div>;
+  if (!papers) return <Skeleton label="Loading the library" />;
 
   if (editing) {
     return (

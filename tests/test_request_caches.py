@@ -167,3 +167,19 @@ def test_after_a_429_yahoo_is_not_asked_until_the_backoff_ends(
     monkeypatch.setattr(quotes, "_yahoo_blocked_until", [0.0])
     quotes.from_yahoo(["DDD"])
     assert len(requests) == 2, "asked again once the backoff has passed"
+
+
+def test_yahoo_is_given_up_on_after_two_dead_connections(monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.error
+    import urllib.request
+
+    requests: list[str] = []
+
+    def dead(request: urllib.request.Request, timeout: float) -> None:
+        requests.append(request.full_url)
+        raise urllib.error.URLError("no route")
+
+    monkeypatch.setattr(urllib.request, "urlopen", dead)
+    monkeypatch.setattr(quotes, "_yahoo_blocked_until", [0.0])
+    assert quotes.from_yahoo([f"S{i}" for i in range(20)]) == ({}, "URLError")
+    assert len(requests) == quotes.YAHOO_GIVE_UP

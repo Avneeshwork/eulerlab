@@ -8,6 +8,7 @@ import random
 from datetime import date, timedelta
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from eulerlab.research import strategy_map as sm
@@ -157,3 +158,19 @@ def test_main_writes_the_map(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     result = json.loads(out.read_text(encoding="utf-8"))
     assert [s["strategy_id"] for s in result["strategies"]] == ["a", "b"]
     assert "hedged" not in result
+
+
+def test_the_matrix_is_every_pairs_correlation_to_the_last_bit() -> None:
+    rng = np.random.default_rng(7)
+    start = date(2020, 1, 1)
+    series = []
+    for _ in range(6):
+        days = [start + timedelta(days=int(d)) for d in sorted(rng.choice(900, 500, replace=False))]
+        rng.shuffle(days)  # a report's days need not come in order
+        series.append({d: float(r) for d, r in zip(days, rng.normal(0, 0.01, 500), strict=True)})
+    series.append(dict.fromkeys(series[0], 0.0))
+    got = sm.matrix(series)
+    for i, a in enumerate(series):
+        assert got[i][i] == 1.0
+        for j in range(i + 1, len(series)):
+            assert got[i][j] == got[j][i] == sm.correlation(a, series[j])

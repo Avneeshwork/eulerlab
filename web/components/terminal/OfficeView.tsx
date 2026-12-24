@@ -12,6 +12,7 @@
 
 'use client';
 
+import { Skeleton } from '@/components/terminal/Skeleton';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, OctagonX, Pause, Play, Radio, RotateCcw } from 'lucide-react';
 
@@ -208,7 +209,7 @@ export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; 
         {error ? (
           <p className="tnote bad">The office could not be read: {error}</p>
         ) : (
-          <p className="tempty">Opening the office…</p>
+          <Skeleton label="Opening the office" />
         )}
       </section>
     );

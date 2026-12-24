@@ -257,6 +257,10 @@ YAHOO_BACKOFF = 600.0
 """Seconds Yahoo is not asked after a 429. Short enough that the fallback comes
 back by itself within ten minutes of the block lifting."""
 
+YAHOO_GIVE_UP = 2
+"""Connections in a row that may fail before the rest are not tried. With no
+way out to Yahoo, 20 movers asked one by one held the dashboard for 6 s."""
+
 _yahoo_blocked_until = [0.0]
 """Monotonic time before which a 429 is assumed, without a request."""
 
@@ -275,7 +279,10 @@ def from_yahoo(symbols: list[str], *, suffix: str = ".NS") -> tuple[dict[str, Qu
     stamp = datetime.now(UTC).isoformat()
     out: dict[str, Quote] = {}
     blocked = ""
+    unreachable = 0
     for symbol in symbols:
+        if unreachable >= YAHOO_GIVE_UP:
+            break
         url = YAHOO.format(symbol=urllib.parse.quote(f"{symbol}{suffix}"))
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         try:
@@ -293,8 +300,10 @@ def from_yahoo(symbols: list[str], *, suffix: str = ".NS") -> tuple[dict[str, Qu
             continue
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
             blocked = type(exc).__name__
+            unreachable += 1
             continue
 
+        unreachable = 0
         try:
             meta = payload["chart"]["result"][0]["meta"]
             last = float(meta["regularMarketPrice"])

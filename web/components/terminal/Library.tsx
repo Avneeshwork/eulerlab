@@ -653,7 +653,20 @@ export function Library({
           </tbody>
         </table>
         {fleet && rows.length === 0 && (
-          <div className="tempty">{showArchived ? 'No archived strategy matches those filters.' : 'Nothing matches those filters.'}</div>
+          <div className="tempty">
+            {showArchived ? (
+              'No archived strategy matches those filters.'
+            ) : archivedCount === fleet.strategies.length ? (
+              <>
+                <p>Every strategy is put away: archived by you, or killed by the gate.</p>
+                <button className="tbtn" type="button" onClick={() => setShowArchived(true)}>
+                  Show all {archivedCount}
+                </button>
+              </>
+            ) : (
+              'Nothing matches those filters.'
+            )}
+          </div>
         )}
         {!fleet && !problem && <div className="tempty">Reading the registry…</div>}
       </div>

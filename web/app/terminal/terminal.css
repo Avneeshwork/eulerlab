@@ -1439,12 +1439,13 @@
    already-uploaded files are skipped, nothing local is removed. */
 .tsyncbox {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  max-width: 22rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
   text-align: right;
 }
+.tsyncbox .tsync-log, .tsyncbox .feedsteps { flex: 1 0 100%; box-sizing: border-box; }
 .tsyncbox .tfine[data-state='failed'] { color: var(--down); }
 .tsyncbox .tfine[data-state='done'] { color: var(--ink-2); }
 .tsync-log {
@@ -1571,33 +1572,9 @@
    Above the ribbon, because it changes what the ribbon leads with. Two states
    only: this platform has a full panel for one market and quotes for the
    other, and a third tab would imply a symmetry that does not exist. */
-.mkttoggle {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 0;
-  margin-bottom: 10px;
-}
-.mkttoggle button {
-  appearance: none;
-  border: 1px solid var(--rule);
-  background: var(--surface);
-  color: var(--ink-3);
-  font: inherit;
-  font-size: 12px;
-  padding: 5px 14px;
-  cursor: pointer;
-}
-.mkttoggle button:first-of-type { border-radius: 5px 0 0 5px; }
-.mkttoggle button:last-of-type { border-radius: 0 5px 5px 0; border-left: 0; }
-.mkttoggle button.on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--ground);
-  font-weight: 600;
-}
-.mkttoggle button:focus-visible { outline: 2px solid var(--neon-deep); outline-offset: 1px; }
-.mktnote { margin-left: 12px; }
+/* The control itself is styled in glass.css with every other segmented one. */
+.mktbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mktnote { margin: 0; }
 
 /* The unselected market stays on the ribbon, demoted. An Indian trader reads
    NIFTY against last night's S&P, so hiding the other side would remove the
@@ -1664,27 +1641,6 @@
   white-space: nowrap;
 }
 .stamp.live { color: var(--ink); border-color: var(--neon-deep); }
-
-/* --- glass -----------------------------------------------------------------
-   A slight frost on the surfaces that float above the page — the ribbon, the
-   panels, the toggle. Kept subtle on purpose: this is a screen for reading
-   numbers, and a heavy blur costs contrast that the numbers need. Guarded so
-   browsers without backdrop-filter get the solid surface rather than a
-   washed-out one. */
-@supports (backdrop-filter: blur(8px)) {
-  .ixribbon,
-  .tpanel,
-  .secstrip,
-  .mkttoggle button,
-  .stamp {
-    background: color-mix(in srgb, var(--surface) 72%, transparent);
-    backdrop-filter: blur(10px) saturate(1.15);
-    -webkit-backdrop-filter: blur(10px) saturate(1.15);
-  }
-  .mkttoggle button.on {
-    background: color-mix(in srgb, var(--ink) 90%, transparent);
-  }
-}
 
 /* A hairline highlight along the top edge reads as glass without costing any
    contrast in the body, where the numbers are. */
@@ -2695,9 +2651,6 @@ textarea:focus-visible {
 
 /* --- Paper deployments (deploy/runner.py, ADR-060) -------------------- */
 
-.paper-card { border: 1px solid var(--line); border-radius: var(--r-xs); padding: 0.8rem 0.9rem; margin: 0.6rem 0; }
-.paper-card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.6rem; flex-wrap: wrap; }
-.paper-card header > div { display: flex; flex-direction: column; gap: 0.1rem; }
 .paper-badge { font-size: 0.68rem; padding: 0.1rem 0.5rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
 .paper-badge.s-ok { color: var(--clear); border-color: var(--clear); }
 .paper-badge.s-halted, .paper-badge.s-error { color: var(--fail); border-color: var(--fail); }

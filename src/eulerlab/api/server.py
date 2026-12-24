@@ -176,6 +176,10 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 def _preload() -> None:
+    # Every page asks for the strategy list, so its first build is done here:
+    # under a second, or about 5 when a report changed since the last start.
+    with contextlib.suppress(Exception):
+        fleet()
     try:
         PANEL.rows()
         # The market's line on the Strategies table scans the panel file for

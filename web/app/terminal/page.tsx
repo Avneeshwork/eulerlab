@@ -59,15 +59,26 @@ import { CommandPalette } from '@/components/CommandPalette';
 import AgentStrip from '@/components/terminal/AgentStrip';
 import { ModeBadge } from '@/components/terminal/ModeBadge';
 import { Info as InfoButton, Move, Stat, Stats } from '@/components/terminal/ui';
+import { Skeleton } from '@/components/terminal/Skeleton';
 import { agentsApi, api } from '@/lib/api';
 import type { Fleet, FleetStrategy } from '@/lib/api';
 
 // Each page's code is fetched when the page is first opened, not with the
 // shell. Imported statically, every tab was one 242 KB bundle that each page
 // downloaded and parsed before it could paint (measured 2026-11-08).
-function Loading() {
-  return <div className="muted" style={{ padding: 16 }}>Loading…</div>;
-}
+const Loading = () => <Skeleton />;
+
+// The rest of the main pages' code, fetched once the first page is up and the
+// browser is idle, so a click on the bar opens a page without waiting for it.
+const AHEAD: (() => Promise<unknown>)[] = [
+  () => import('@/components/terminal/SnapshotTab'),
+  () => import('@/components/terminal/Library'),
+  () => import('@/components/terminal/ScreenerTab'),
+  () => import('@/components/terminal/ChartTab'),
+  () => import('@/components/terminal/OptionsTab'),
+  () => import('@/components/terminal/RiskBook'),
+  () => import('@/components/terminal/AgentsTab'),
+];
 const AgentsTab = dynamic(() => import('@/components/terminal/AgentsTab').then((m) => m.AgentsTab), { ssr: false, loading: Loading });
 const ResearchLibrary = dynamic(() => import('@/components/terminal/ResearchLibrary').then((m) => m.ResearchLibrary), { ssr: false, loading: Loading });
 const StrategyBuilder = dynamic(() => import('@/components/terminal/StrategyBuilder').then((m) => m.StrategyBuilder), { ssr: false, loading: Loading });
@@ -296,6 +307,11 @@ export default function TerminalPage() {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => AHEAD.forEach((load) => void load().catch(() => undefined)), 3000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // Null means "follow the OS". Only an explicit choice stamps the attribute.
   useEffect(() => {
     const root = document.querySelector('.terminal');
@@ -389,6 +405,7 @@ export default function TerminalPage() {
       </header>
 
       <div className="tpage">
+        <div className="tpage-top">
         {/* Charts and Options have no title at all (operator, 2026-11-16): the
             nav names the page. */}
         {page !== 'report' && page !== 'charts' && page !== 'options' && (
@@ -414,6 +431,7 @@ export default function TerminalPage() {
         {hashRead && (
           <AgentStrip page={page} onOpenAI={(view) => setPage('agents', view ?? '')} />
         )}
+        </div>
 
         {hashRead && page === 'dashboard' && <SnapshotTab workspace={workspace} />}
 

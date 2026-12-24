@@ -11,9 +11,10 @@
  * of one. A fifth hue anywhere is a bug. Green still never means "performed
  * well" on its own; on a result it means "cleared the noise bar".
  *
- * Surfaces are translucent (--surface is glass, not white): the page has a
- * soft light behind it and every card frosts it (glass.css). --surface-solid
- * is for the few places that must hide what is behind them.
+ * Glass is for what floats: the top bar, dialogs, the assistant (--glass-strong
+ * plus --glass-blur, glass.css). Cards are nearly solid (--surface), so figures
+ * sit on an even ground (ADR-247). --surface-solid is for the few places that
+ * must hide what is behind them.
  * Scoped to .terminal, not :root.
  */
 
@@ -34,12 +35,13 @@
   --caveat-wash: rgb(255 149 0 / 0.16);
 
   /* --- neutrals (slate) ------------------------------------------------- */
-  --ground: #eef1f7;
-  --surface: rgb(255 255 255 / 0.52);
+  --ground: #f3f5f9;
+  --surface: rgb(255 255 255 / 0.88);
   --surface-solid: #fbfbfd;
+  --thumb: #ffffff;
   --surface-2: rgb(118 118 128 / 0.10);
   --surface-3: rgb(118 118 128 / 0.18);
-  --sunken: rgb(255 255 255 / 0.45);
+  --sunken: rgb(118 118 128 / 0.06);
 
   --ink: #1d1d1f;
   --ink-2: #3a3a3c;
@@ -54,9 +56,7 @@
   --glass-blur: blur(24px) saturate(180%);
   --glass-edge: rgb(255 255 255 / 0.75);
   --glass-strong: rgb(255 255 255 / 0.82);
-  --glow-1: rgb(0 122 255 / 0.30);
-  --glow-2: rgb(52 199 89 / 0.20);
-  --glow-3: rgb(255 149 0 / 0.20);
+  --glow: rgb(0 122 255 / 0.045);
 
   /* --- meanings, spelled in the four colours ----------------------------- */
   --clear: var(--up);
@@ -148,9 +148,10 @@
     --caveat: #ff9f0a;
     --caveat-wash: rgb(255 159 10 / 0.16);
 
-    --ground: #07080d;
-    --surface: rgb(36 38 48 / 0.55);
+    --ground: #0b0c12;
+    --surface: rgb(26 28 36 / 0.92);
     --surface-solid: #1c1d24;
+    --thumb: #4a4c57;
     --surface-2: rgb(118 118 128 / 0.20);
     --surface-3: rgb(118 118 128 / 0.30);
     --sunken: rgb(0 0 0 / 0.20);
@@ -166,9 +167,7 @@
 
     --glass-edge: rgb(255 255 255 / 0.10);
     --glass-strong: rgb(30 31 40 / 0.86);
-    --glow-1: rgb(10 132 255 / 0.28);
-    --glow-2: rgb(48 209 88 / 0.14);
-    --glow-3: rgb(255 159 10 / 0.12);
+    --glow: rgb(10 132 255 / 0.09);
 
     --series-5: #3a6fb8;
     --series-6: #a5701f;
@@ -191,9 +190,10 @@
   --caveat: #ff9f0a;
   --caveat-wash: rgb(255 159 10 / 0.16);
 
-  --ground: #07080d;
-  --surface: rgb(36 38 48 / 0.55);
+  --ground: #0b0c12;
+  --surface: rgb(26 28 36 / 0.92);
   --surface-solid: #1c1d24;
+  --thumb: #4a4c57;
   --surface-2: rgb(118 118 128 / 0.20);
   --surface-3: rgb(118 118 128 / 0.30);
   --sunken: rgb(0 0 0 / 0.20);
@@ -209,9 +209,7 @@
 
   --glass-edge: rgb(255 255 255 / 0.10);
   --glass-strong: rgb(30 31 40 / 0.86);
-  --glow-1: rgb(10 132 255 / 0.28);
-  --glow-2: rgb(48 209 88 / 0.14);
-  --glow-3: rgb(255 159 10 / 0.12);
+  --glow: rgb(10 132 255 / 0.09);
 
   --series-5: #3a6fb8;
   --series-6: #a5701f;

@@ -21,6 +21,7 @@ Verify: `uv run pytest -q tests/test_agents_turn_up.py`; then `make agents-tidy`
 | T-4875 | Step 5: the fund's own goals and reports (`config/company.yaml`) | TODO. Operator writes the goals |
 | T-4876 | One office with everyone in it, and agents that answer | DONE 2026-12-24 (ADR-245). `uv run pytest -q tests/test_agent_talk.py`; clicked through in a browser, light, dark and phone. An answer from a real model is not yet seen (waits on T-4870) |
 | T-4877 | The office in real 3D: turn, zoom, walk inside, agents who carry folders | DONE 2026-12-24 (ADR-246). `cd web && npm test` (nobody walks through a wall or a desk); used in a browser, light, dark and phone, on a software graphics driver. How smooth it is on the Mac is not measured |
+| T-4878 | The whole UI calmer and quick to open | DONE 2026-12-24 (ADR-247). `make workbench`, then click through; timed page by page on a copy of the real data. Before and after in `docs/HISTORY.md`. Not yet timed on the Mac itself |
 
 ## Live chart trading (2026-12-24, ADR-241, research 290)
 

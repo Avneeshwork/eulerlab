@@ -11,11 +11,13 @@
  */
 
 import { Info } from '@/components/terminal/ui';
+import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { Spark } from '@/components/terminal/Spark';
 import { api, headlineSharpe } from '@/lib/api';
 import type { Deployment, DeploymentState, FleetStrategy } from '@/lib/api';
+import { plainReason } from '@/lib/plainReason';
 
 /** The feed steps behind the paper books (`ingest/coverage.PAPER_STEPS`). */
 const PAPER_STEPS = ['NSE end-of-day', 'price panel', 'paper books'];
@@ -182,6 +184,8 @@ export function PaperDeployments({
   const [showEnded, setShowEnded] = useState(false);
   const [moneyOpen, setMoneyOpen] = useState('');
   const [limitsOpen, setLimitsOpen] = useState('');
+  // Each book is one line; the one opened shows everything about it (ADR-247).
+  const [shown, setShown] = useState('');
 
   const load = useCallback(() => {
     api
@@ -284,32 +288,62 @@ export function PaperDeployments({
     const drawdown = s.loss_limit?.drawdown ?? 0;
     const reduceAt = d.limits?.reduce_at ?? null;
     const limitHit = reduceAt !== null && drawdown >= reduceAt;
+    const reason = status === 'ok' ? '' : plainReason(d.status_reason || s.reason || '');
     return (
-      <article key={d.id} className="paper-card" data-status={status}>
-        <header>
-          <div>
+      <article key={d.id} className="paper-card" data-status={status} data-open={shown === d.id}>
+        <button
+          type="button"
+          className="paper-row"
+          aria-expanded={shown === d.id}
+          onClick={() => setShown(shown === d.id ? '' : d.id)}
+        >
+          <span className="paper-name">
             <b title={title(d.strategy_id)}>{shortTitle(title(d.strategy_id))}</b>
-            <span className="tfine">
-              {d.mode === 'live' ? 'Live' : 'Paper'} · {rupees(d.capital)} · started {d.start} ·{' '}
-              {backtestLink(d.strategy_id)}
+            <span className={`tfine${reason ? ' paper-why' : ''}`} title={reason || undefined}>
+              {reason || `${d.mode === 'live' ? 'Live' : 'Paper'} since ${d.start}`}
             </span>
-          </div>
-          {d.reducing_now && d.status === 'active' && (
-            <span className="tbadge" data-tone="caveat" title="Sells go through; buys are refused">
-              Reduce-only
-            </span>
-          )}
-          <span className={`paper-badge s-${status}`}>
-            {d.running
-              ? d.running === 'queued'
-                ? 'Queued'
-                : 'Running…'
-              : d.status === 'stopped'
-                ? 'Stopped'
-                : (STATUS_LABEL[status] ?? status)}
           </span>
-        </header>
+          <span className="paper-fig">
+            <b>{rupees(s.equity ?? s.invested ?? d.capital)}</b>
+            <i className={s.total_return === undefined ? '' : s.total_return >= 0 ? 'pos' : 'neg'}>
+              {s.total_return === undefined ? 'not traded yet' : pct(s.total_return)}
+            </i>
+          </span>
+          <span className="paper-spark">
+            {s.curve && s.curve.length > 1 && (
+              <Spark curve={growth(s, d.capital)} clears={false} width={110} height={28} />
+            )}
+          </span>
+          <span className="paper-tags">
+            {limitHit && (
+              <span className="tbadge" data-tone="down">
+                Loss limit hit
+              </span>
+            )}
+            {d.reducing_now && d.status === 'active' && (
+              <span className="tbadge" data-tone="caveat" title="Sells go through; buys are refused">
+                Reduce-only
+              </span>
+            )}
+            <span className={`paper-badge s-${status}`}>
+              {d.running
+                ? d.running === 'queued'
+                  ? 'Queued'
+                  : 'Running…'
+                : d.status === 'stopped'
+                  ? 'Stopped'
+                  : (STATUS_LABEL[status] ?? status)}
+            </span>
+          </span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
 
+        {shown === d.id && (
+        <div className="paper-open">
+        <span className="tfine">
+          {d.mode === 'live' ? 'Live' : 'Paper'} · {rupees(d.capital)} · started {d.start} ·{' '}
+          {backtestLink(d.strategy_id)}
+        </span>
         <div className="paper-stats">
           <div>
             <span>Equity</span>
@@ -349,17 +383,12 @@ export function PaperDeployments({
             <span>Next rebalance</span>
             <b className="small">{s.next_rebalance ?? '—'}</b>
           </div>
-          {s.curve && s.curve.length > 1 && (
-            <div className="paper-spark">
-              <Spark curve={growth(s, d.capital)} clears={false} width={140} height={34} />
-            </div>
-          )}
         </div>
 
         {limitsOpen === d.id && <LossLimits d={d} onAct={act} />}
 
         {(d.status_reason || s.reason) && status !== 'ok' && (
-          <div className="tnote bad">{d.status_reason || s.reason}</div>
+          <div className="tnote bad paper-reason">{d.status_reason || s.reason}</div>
         )}
         {notes.length > 0 && (
           <div className="tnote warn">
@@ -563,6 +592,8 @@ export function PaperDeployments({
             )}
           </div>
         )}
+        </div>
+        )}
       </article>
     );
   };
@@ -586,7 +617,7 @@ export function PaperDeployments({
       {items && trading.length === 0 && (
         <div className="tempty">Nothing is paper-trading. Open a strategy and choose Deploy → Paper.</div>
       )}
-      {trading.map(card)}
+      {trading.length > 0 && <div className="paper-list">{trading.map(card)}</div>}
       {ended.length > 0 && (
         <>
           <button className="tbtn sm ghost-line" type="button" onClick={() => setShowEnded((v) => !v)}>

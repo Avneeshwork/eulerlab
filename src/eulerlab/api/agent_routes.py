@@ -80,7 +80,7 @@ def _ist_day() -> str:
 @router.get("/api/agents")
 def agents() -> dict[str, Any]:
     known = all_effective()
-    day = _ist_day()
+    used = log.requests_by_agent(_ist_day())
     rows = []
     for name, agent in sorted(known.items()):
         latest = runtime.latest_output(name, status=None)
@@ -96,7 +96,7 @@ def agents() -> dict[str, Any]:
                 "uses_model": agent.spec.uses_model,
                 "daily_requests": agent.daily_requests,
                 "ceiling": agent.spec.daily_requests,
-                "used_today": log.requests_on(name, day),
+                "used_today": used.get(name, 0),
                 "never": agent.spec.never,
                 "running": name in _RUNNING,
                 "brief": brief.text if brief else "",

@@ -139,7 +139,10 @@ def correlation(
     a: dict[date, float], b: dict[date, float], *, min_overlap: int = MIN_OVERLAP
 ) -> float | None:
     """Pearson correlation over the days both series have; None if too few or flat."""
-    x, y = _pair(a, b)
+    return _correlated(*_pair(a, b), min_overlap=min_overlap)
+
+
+def _correlated(x: np.ndarray, y: np.ndarray, *, min_overlap: int) -> float | None:
     if len(x) < min_overlap or x.std() < FLAT or y.std() < FLAT:
         return None
     return float(np.corrcoef(x, y)[0, 1])
@@ -163,12 +166,28 @@ def hedged(strategy: dict[date, float], market: dict[date, float]) -> dict[date,
 def matrix(
     series: Sequence[dict[date, float]], *, min_overlap: int = MIN_OVERLAP
 ) -> list[list[float | None]]:
+    """`correlation` for every pair, to the last bit.
+
+    Each series is laid on one calendar first, so a pair's common days are a
+    mask over two arrays, not a set built and sorted from two dictionaries: the
+    same numbers in the same order go into the same `corrcoef` (2026-12-24).
+    """
     n = len(series)
+    calendar = {day: at for at, day in enumerate(sorted({d for s in series for d in s}))}
+    held = np.zeros((n, len(calendar)), dtype=bool)
+    values = np.zeros((n, len(calendar)), dtype=float)
+    for row, one in enumerate(series):
+        at = [calendar[d] for d in one]
+        held[row, at] = True
+        values[row, at] = list(one.values())
     out: list[list[float | None]] = [[None] * n for _ in range(n)]
     for i in range(n):
         out[i][i] = 1.0
         for j in range(i + 1, n):
-            out[i][j] = out[j][i] = correlation(series[i], series[j], min_overlap=min_overlap)
+            both = held[i] & held[j]
+            out[i][j] = out[j][i] = _correlated(
+                values[i][both], values[j][both], min_overlap=min_overlap
+            )
     return out
 
 

@@ -181,6 +181,7 @@ def _private_strategy_reports(
     folder = tmp_path_factory.mktemp("workspaces")
     defaults = {**(search_bar.shown_bar.__kwdefaults__ or {}), "root": folder}
     monkeypatch.setattr(search_bar.shown_bar, "__kwdefaults__", defaults)
+    monkeypatch.setattr(search_bar, "_kept_folder", lambda: folder.parent / "family_bar")
     search_bar._SHOWN.clear()
 
 

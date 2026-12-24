@@ -164,6 +164,25 @@ def test_a_new_report_refreshes_the_cached_bar(tmp_path: Path) -> None:
     assert (first.strategies, second.strategies) == (3, 4)
 
 
+def test_a_restart_reads_the_bar_back_instead_of_working_it_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for k in range(3):
+        _store(tmp_path, f"s{k}", _series(300 + k))
+    first = sb.stored_family_bar(join_at=0.7, root=tmp_path)
+    assert first is not None
+
+    def never(*_: object, **__: object) -> None:
+        raise AssertionError("the bar was worked out again")
+
+    sb._SHOWN.clear()
+    monkeypatch.setattr(sb, "family_bar", never)
+    assert sb.stored_family_bar(join_at=0.7, root=tmp_path) == first
+    _store(tmp_path, "s3", _series(303))
+    with pytest.raises(AssertionError, match="worked out again"):
+        sb.stored_family_bar(join_at=0.7, root=tmp_path)
+
+
 def test_the_forecast_assumes_every_new_configuration_is_a_new_family() -> None:
     bar = sb.FamilyBar(strategies=30, families=10, sigma=0.5, bar=0.0)
     assert sb.bar_if_new(bar, 5) == pytest.approx(expected_max_sharpe(15, variance_of_sharpes=0.25))

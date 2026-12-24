@@ -306,7 +306,10 @@ export function OptionsTab() {
 
       {!busy && chain && !chain.ok && (
         <>
-          <p className="tdesc">{chain.error}</p>
+          <div className="tempty">
+            No option chain to show for this index yet.
+            <Info>{chain.error}. Option prices come with the daily update of NSE files.</Info>
+          </div>
           {chain.available && chain.available.length > 0 && (
             <p className="tfine">Underlyings in this file: {chain.available.join(', ')}</p>
           )}

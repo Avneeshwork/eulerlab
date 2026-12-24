@@ -66,6 +66,8 @@ def test_a_run_writes_its_output_and_one_log_entry(tmp_path: Path) -> None:
     saved = json.loads((tmp_path / "demo" / out.run_id / "output.json").read_text())
     assert saved["summary"] == "done"
     assert log.requests_on("demo", "2026-10-29", tmp_path) == 1
+    assert log.requests_by_agent("2026-10-29", tmp_path) == {"demo": 1}
+    assert log.requests_by_agent("2026-10-30", tmp_path) == {}
     assert log.verify(tmp_path) == (True, "")
 
 

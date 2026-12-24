@@ -740,6 +740,8 @@ Believed since 2026-11-08: a page opens in about 0.4 s, and only the panel load 
 - In the first minute after a start with new data, replaying 20 paper books inside the server held the interpreter, so every page waited: the dashboard took 42 s. `deploy/autoupdate.py` now does that work in its own process, and only when something is behind.
 - The dashboard waited for ten years of prices to use 90 days. It now gets the last 100 days from the columnar copy while the rest loads (`panel.read_recent`): first figures about 4 s after a start.
 - The India macro page scanned every row of every source twice per card: 7.7 s to build. Rows are now kept by series.
+- After a new report, the family luck bar (ADR-108) was worked out again by every open page at once: 118 strategies, 6,903 pairs, each pair's common days sorted from scratch. The correlations are now read off one calendar (the same numbers to the last bit), worked out once, and kept in `data/cache/family_bar` across a restart.
+- The staff list read the agents' whole log once per agent (0.7 s, now 0.1 s). A dashboard with no way out to Yahoo asked it for 20 stocks one by one (6 s); it now stops after two failures.
 - `make workbench` ran the development server: 9 MB of script a page. It now serves the built screens (0.2 MB), built again only when they change. `make workbench-dev` is the old way.
 
 No figure on any page changes; `tests/test_panel_copy.py` and `tests/test_validation_ledger.py` hold the fast reads equal to the slow ones.

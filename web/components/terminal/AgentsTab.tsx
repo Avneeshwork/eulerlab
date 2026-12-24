@@ -27,6 +27,7 @@
 
 'use client';
 
+import { Skeleton } from '@/components/terminal/Skeleton';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -1013,7 +1014,7 @@ export function AgentsTab({ open = '' }: { open?: string }) {
     return (
       <>
         {tabs}
-        <section className="tsection tempty">Reading the agents…</section>
+        <Skeleton label="Reading the agents" />
       </>
     );
   }

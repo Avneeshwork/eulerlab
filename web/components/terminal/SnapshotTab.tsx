@@ -20,6 +20,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { Skeleton } from '@/components/terminal/Skeleton';
 import { Info } from './ui';
 import { FiiDiiFlows } from './FiiDiiFlows';
 import { IndiaEconomy, MacroBackdrop } from './IndiaEconomy';
@@ -406,7 +407,7 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
       </div>
     );
   }
-  if (!snap) return <div className="tempty">Reading the market…</div>;
+  if (!snap) return <Skeleton label="Reading the market" />;
 
   const r = snap.regime;
   const sessionGap =
@@ -429,6 +430,7 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
           them. The page spent its whole existence saying "there is no index
           here", which meant breadth had nothing to diverge from and a mover
           could not be read against its own market. */}
+      <div className="mktbar">
       <div className="mkttoggle" role="tablist" aria-label="Market">
         {MARKETS.map(([key, label]) => (
           <button
@@ -442,6 +444,7 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
             {label}
           </button>
         ))}
+      </div>
         <Stamp snap={snap} market={market} />
         <span className="tfine mktnote">
           {market === 'IN' ? 'NSE' : market === 'US' ? 'US listings' : market === 'CRYPTO' ? 'Majors' : 'Majors'}
@@ -464,12 +467,13 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
           market={market}
         />
       ) : (
-        <div className="ixribbon empty">
-          No index source connected
-          {snap.world?.errors
-            ? ` — ${Object.values(snap.world.errors)[0]}`
-            : ''}
-        </div>
+        <p className="tfine ix-none">
+          World index prices have not been fetched yet.
+          <Info>
+            They are fetched by <code>make world</code>, which the daily update also runs.
+            {snap.world?.errors ? ` The last try said: ${Object.values(snap.world.errors)[0]}.` : ''}
+          </Info>
+        </p>
       )}
 
       {market === 'IN' && (

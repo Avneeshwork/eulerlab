@@ -54,7 +54,7 @@
 .mc-tabs {
   display: flex;
   gap: 4px;
-  margin: 14px 0 6px;
+  margin: 0;
   border-bottom: 1px solid var(--rule);
   overflow-x: auto;
   scrollbar-width: none;
@@ -92,13 +92,9 @@
   gap: 8px;
   padding: 14px 16px;
   border: 1px solid var(--rule);
-  border-top-width: 3px;
   border-radius: var(--r-md);
   background: var(--surface);
 }
-.mc-card.good { border-top-color: var(--clear); }
-.mc-card.bad { border-top-color: var(--fail); }
-.mc-card.neutral { border-top-color: var(--ink-3); }
 .mc-card-head { display: flex; align-items: center; justify-content: space-between; }
 .mc-card-title {
   font-size: var(--t-micro);
