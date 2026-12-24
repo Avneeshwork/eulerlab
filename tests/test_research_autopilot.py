@@ -803,3 +803,21 @@ def test_a_refused_commit_names_the_hook_that_refused_it() -> None:
     assert (
         autopilot.why_not_committed("fatal: not a git repository") == "fatal: not a git repository"
     )
+
+
+def test_the_research_loop_starts_small_enough_for_groq_and_on_its_own_market() -> None:
+    """On the Mac its first request was 7,900 of the 8,000 tokens Groq takes a minute, and
+    most of the rules it listed as tried were about bitcoin (2026-12-24)."""
+    from eulerlab.assistant.chat import estimate_tokens
+    from eulerlab.research import agent_tools
+
+    toolbox = agent_tools.ResearchTools(
+        asked_by="test", discovery_end=date(2023, 12, 31), now=datetime.now(UTC)
+    )
+    first = {
+        "messages": [writer.EXPLORE_SYSTEM, writer.explore_prompt(date(2026, 12, 24), 10)],
+        "tools": toolbox.schemas(None),
+    }
+    assert estimate_tokens(first) < 5_000
+    listed = writer.tried_lately()
+    assert "BTC" not in listed and "H-" in listed

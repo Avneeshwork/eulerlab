@@ -22,8 +22,12 @@ The assistant and the agents often said Groq could not answer. The key is good. 
 4. The agents' own daily budgets add up to 337 model requests, so they alone could use up the day three times over.
 5. **Most refusals on the operator's Mac were not the daily limit.** 43 were HTTP 413: one request larger than the 8,000 tokens a minute. The size was guessed from characters alone and guessed low on code and figures. Counting letters, digits and other marks apart (0.163, 0.612 and 0.532 tokens each) is within 13% of the real tokenizer on 22 texts of this project's kinds.
 
+6. **The size Groq names in a refusal is not a plain token count.** Twelve refusals of one unchanged request named 11,370 to 12,922 tokens. Eight refused idea-writer requests were named 979 to 2,399 above our estimate. (Operator's Mac, `llm_usage.jsonl`, measured 2026-12-24.)
+7. **Our estimate reads high, not low, on requests that were answered:** 1.17 times the real count at the median, 0.97 to 2.0 over 225 requests. So a request aims for 68% of the minute, about 5,400 tokens, which leaves room for the extra in finding 6.
+
 ## Not found
 
+- What Groq adds to the size it names.
 - When Groq changed it, and whether the day is a calendar day or the last 24 hours. The code counts the last 24 hours, the careful reading.
 
 ## Decision

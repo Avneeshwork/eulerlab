@@ -31,8 +31,9 @@ Operator, 2026-12-24: "make ui like office we make 2d elements , interactable ..
 | ID | Task | Status |
 |---|---|---|
 | T-4890 | Six rooms with a host in each; the AI page's Agents view removed; library figures and links corrected; Groq | DONE 2026-12-24. `cd web && npm test`; `uv run pytest -q tests/test_strategy_sources.py tests/test_reports.py tests/test_assistant.py` |
-| T-4891 | Ask the assistant a real question on Groq on the Mac | TODO. No model can be reached where this was built |
+| T-4891 | Ask the assistant a real question on Groq on the Mac | DONE 2026-12-24. Answered in 0.7 s by gpt-oss-120b |
 | T-4892 | H-0020, H-0021 and H-0022 hold 11 liquid funds of 28 names. Keep them, stop the books, or register new cards that leave cash funds out | TODO. Operator |
+| T-4893 | Idea writer's requests fit Groq's minute; Today's first paint is held | DONE 2026-12-24. `uv run pytest -q tests/test_assistant.py tests/test_research_autopilot.py tests/test_dashboard_speed.py`. Watch: the next nightly idea run should show no 413 |
 
 ## Live chart trading (2026-12-24, ADR-241, research 290)
 

@@ -444,6 +444,39 @@ def refuse_oversized(chosen: client.Provider, tokens: int) -> None:
         )
 
 
+FITS = 0.68
+"""The share of a model's minute one request of a tool loop may take. The size Groq names
+in a refusal moved by 1,500 tokens for one unchanged request, and was up to 2,400 over
+`estimate_tokens` (research 295), so a request aims for 5,400 of its 8,000."""
+SHORT_RESULT = 400
+"""Characters kept of a tool result that had to be shortened."""
+
+
+def fit(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
+    """The same request with its oldest tool results shortened until it fits the model.
+
+    A tool loop sends the whole thread again every round, so a research run always
+    outgrew Groq's 8,000 tokens a minute and died partway. The newest results are what
+    the model is working from, so they are cut last."""
+    limit = chosen.tokens_per_minute
+    if not limit or estimate_tokens(payload) <= limit * FITS:
+        return payload
+    thread = [dict(m) for m in payload["messages"]]
+    fitted = {**payload, "messages": thread}
+    results = [m for m in thread if m.get("role") == "tool"]
+    for message in results:
+        whole = str(message.get("content") or "")
+        # The newest is trimmed by a fifth at a time; an old one goes straight to its start.
+        keep = int(len(whole) * 0.8) if message is results[-1] else SHORT_RESULT
+        while estimate_tokens(fitted) > limit * FITS and len(whole) > SHORT_RESULT:
+            keep = max(keep, SHORT_RESULT)
+            message["content"] = f"{whole[:keep]} ... (shortened to fit; ask for less)"
+            if keep == SHORT_RESULT:
+                break
+            keep = int(keep * 0.8)
+    return fitted
+
+
 KEPT_FOR_YOU = 0.3
 """The share of a model's daily requests no agent may use (ADR-250). Groq's free
 allowance fell from 1,000 a day to 100 (research 295); fifteen agents could use it
@@ -910,8 +943,9 @@ def ask(
             # Groq refused the reply (400 tool_use_failed, seen twice
             # 2026-11-03, research 143). So the last round sees the results
             # as plain text, with no tool calls to continue from.
-            payload["messages"] = _last_round(system, turns, thread)
-        body = post(chosen, payload)
+            fitted = fit(chosen, payload)["messages"]
+            payload["messages"] = _last_round(system, turns, fitted)
+        body = post(chosen, fit(chosen, payload))
         choices = body.get("choices")
         if not isinstance(choices, list) or not choices:
             raise ModelUnavailable(f"{chosen.name} sent a reply with no answer in it.")

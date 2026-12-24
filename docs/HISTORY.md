@@ -789,6 +789,12 @@ Believed: the free plan allowed 1,000 requests a day (research 123). True: 100 a
 - **The backup model was never asked.** Code looked for it in a list the page had not sent.
 - **One oversized request closed Groq for half an hour** for everybody. HTTP 413 was read as "this model is down". It now means only that this request is too big, and the model stays open.
 - **Request size was guessed low** on code and figures, so the oversized ones were sent. The new estimate is within 13% of the model's own tokenizer.
+- **The idea writer's requests were still too big after that fix.** Seen on the operator's Mac the same night: its first exploring request was about 7,900 tokens before any tool had answered, mostly a list of tried ideas that was itself mostly crypto rules. The exploring request is now about 4,000, and any tool loop trims its older results to stay near 5,400 (`chat.fit`).
+- **Wrong in passing:** I read the refusals as proof that the size estimate was up to 25% low. It is not: against 225 answered requests it reads 17% high at the median. The size Groq names in a refusal moves by 1,500 tokens for one unchanged request, so it is not a plain count of the prompt.
+
+## 2026-12-24 — Today took 17 seconds to open after a restart
+
+Believed: the first paint took 0.4 s (`docs/ARCHITECTURE.md`, measured 2026-11). True on the operator's Mac: 17 s just after a start and 3 s each time after. At the start the server read ten years of prices first, 1.6 GB on an 8 GB Mac, and the screens waited behind it. After that, each visit opened every stock's newest minute file again. The prices now load last, and the settled answer is held until its files change.
 
 ## 2026-12-24 — three momentum paper books hold cash funds
 
