@@ -6,15 +6,18 @@
 
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pause, Play, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Pause, Play } from 'lucide-react';
 
 import { agentsApi } from '@/lib/api';
 import type { DeskDetail, OfficeControl, OfficeRun, OfficeTask, OfficeView, TaskAction } from '@/lib/api';
 import { ago } from '@/lib/aiFlow';
 import { clock, place, plural, rupees, STATES } from '@/lib/office';
 import { useNow } from '@/lib/useNow';
+import { DeskChat } from './DeskChat';
+import { Portrait } from './OfficePerson';
 import { Reason } from './Reason';
+import { SidePanel } from './SidePanel';
 
 type Act = (what: OfficeControl) => Promise<boolean>;
 
@@ -28,62 +31,6 @@ const TASK_WORD: Record<OfficeTask['status'], string> = {
   closed: 'Closed',
   cancelled: 'Dropped',
 };
-
-function Talk({ desk, act }: { desk: DeskDetail; act: Act }) {
-  const [text, setText] = useState('');
-  const unread = desk.said.filter((n) => !n.read_at);
-  const read = desk.said.filter((n) => n.read_at);
-  const send = (start: boolean) =>
-    void act({ action: 'note', desk: desk.name, reason: text.trim(), start }).then((ok) => ok && setText(''));
-  return (
-    <section>
-      <h4>Talk to this desk</h4>
-      {desk.uses_model ? (
-        <>
-          <textarea
-            aria-label={`A note for ${desk.title}`}
-            rows={2}
-            maxLength={1000}
-            placeholder="It reads your note before its next step"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <span className="of-row">
-            <button type="button" className="tbtn sm go" disabled={!text.trim()} onClick={() => send(false)}>
-              Leave the note
-            </button>
-            {!desk.cli_only && !desk.seated && !desk.paused && (
-              <button type="button" className="tbtn sm" disabled={!text.trim()} onClick={() => send(true)}>
-                Start work with this note
-              </button>
-            )}
-          </span>
-        </>
-      ) : (
-        <p className="tfine">This desk runs on fixed rules and has no model to read a note.</p>
-      )}
-      <ul className="of-said-list">
-        {unread.map((n) => (
-          <li key={n.id}>
-            <p>{n.text}</p>
-            <span>
-              Left at {clock(n.at)}, not read yet{' '}
-              <button type="button" className="of-link" onClick={() => void act({ action: 'unsay', desk: desk.name, note: n.id })}>
-                Take it back
-              </button>
-            </span>
-          </li>
-        ))}
-        {read.map((n) => (
-          <li key={n.id}>
-            <p>{n.text}</p>
-            <span>Read at {clock(n.read_at)}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
 
 function TodayOnly({ desk, act, onDone }: { desk: DeskDetail; act: Act; onDone: () => void }) {
   const [off, setOff] = useState(false);
@@ -127,8 +74,7 @@ function TodayOnly({ desk, act, onDone }: { desk: DeskDetail; act: Act; onDone: 
 function Controls({ desk, stopped, act }: { desk: DeskDetail; stopped: boolean; act: Act }) {
   const [asking, setAsking] = useState<'' | 'pause' | 'today'>('');
   return (
-    <section>
-      <h4>Step in</h4>
+    <div className="of-controls">
       {desk.paused && <p className="tfine">You paused this desk: {desk.paused_for || 'no reason given'}</p>}
       {desk.rule && (
         <p className="tfine">
@@ -177,7 +123,7 @@ function Controls({ desk, stopped, act }: { desk: DeskDetail; stopped: boolean; 
           )}
         </span>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -329,6 +275,8 @@ function RunCard({ desk, run, live, first, act }: { desk: string; run: OfficeRun
   );
 }
 
+type Tab = 'talk' | 'work' | 'tasks' | 'job';
+
 export function DeskPanel({
   name,
   at,
@@ -336,6 +284,7 @@ export function DeskPanel({
   titles,
   said,
   act,
+  onAnswer,
   onClose,
   onDecisions,
   onChanged,
@@ -346,14 +295,18 @@ export function DeskPanel({
   titles: Map<string, string>;
   said: { ok: boolean; text: string } | null;
   act: Act;
+  onAnswer: (text: string) => void;
   onClose: () => void;
   onDecisions: () => void;
   onChanged: () => void;
 }) {
   const now = useNow();
+  const live = !view.replay;
   const [desk, setDesk] = useState<DeskDetail | null>(null);
   const [error, setError] = useState('');
-  const close = useRef<HTMLButtonElement>(null);
+  const [picked, setTab] = useState<Tab>('talk');
+  // The past cannot answer, so a replay opens on the work.
+  const tab = !live && picked === 'talk' ? 'work' : picked;
 
   // The floor's own answer changes when a record does, so the panel reads again with it.
   useEffect(() => {
@@ -371,17 +324,6 @@ export function DeskPanel({
     };
   }, [name, at, view]);
 
-  useEffect(() => {
-    const back = document.activeElement as HTMLElement | null;
-    close.current?.focus();
-    return () => back?.focus();
-  }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const onTask = useCallback(
     (id: string, action: TaskAction) => {
       agentsApi
@@ -395,99 +337,117 @@ export function DeskPanel({
     [onChanged],
   );
 
-  const live = !view.replay;
   const state = desk ? STATES[desk.state] : null;
+  const tabs: [Tab, string][] = [
+    ...(live ? ([['talk', 'Talk']] as [Tab, string][]) : []),
+    ['work', live ? "Today's work" : 'Work that day'],
+    ['tasks', `Tasks${desk?.tasks.length ? ` ${desk.tasks.length}` : ''}`],
+    ['job', 'The job'],
+  ];
   return (
-    <aside className="of-panel" role="dialog" aria-label={titles.get(name) ?? name}>
-      <header>
-        <div>
-          <h3>{titles.get(name) ?? name}</h3>
-          {desk && state && (
-            <span className="tbadge" data-tone={state.tone}>
-              {state.word}
-            </span>
-          )}
-        </div>
-        <button ref={close} type="button" className="tbtn sm" aria-label="Close" onClick={onClose}>
-          <X size={15} />
-        </button>
-      </header>
+    <SidePanel
+      title={titles.get(name) ?? name}
+      portrait={<Portrait name={name} state={desk?.state ?? 'idle'} />}
+      head={
+        state && (
+          <span className="tbadge" data-tone={state.tone}>
+            {state.word}
+          </span>
+        )
+      }
+      onClose={onClose}
+    >
       {error && <p className="tnote bad">{error}</p>}
       {said && (
         <p className={said.ok ? 'tnote of-said' : 'tnote bad'} role="status">
           {said.text}
         </p>
       )}
-      {!desk && !error && <p className="tempty">Opening the desk…</p>}
+      {!desk && !error && <p className="tempty">Walking over…</p>}
       {desk && (
-        <div className="of-panel-body">
+        <>
           <p className="of-doing">
             {desk.line}
             {desk.since && live && <span className="of-dim"> · {ago(desk.since, now)}</span>}
           </p>
+          {live ? (
+            <Controls desk={desk} stopped={Boolean(view.stopped)} act={act} />
+          ) : (
+            <p className="tfine">This is the past, so there is nothing to press. Go back to live to step in.</p>
+          )}
           {desk.asks > 0 && live && (
-            <button type="button" className="tbtn sm" onClick={onDecisions}>
-              Open the decisions waiting for you
+            <button type="button" className="tbtn sm of-asks" onClick={onDecisions}>
+              Open what waits for your decision
             </button>
           )}
-          {!live && <p className="tfine">This is the past, so there is nothing to press. Go back to live to step in.</p>}
-          {live && <Controls desk={desk} stopped={Boolean(view.stopped)} act={act} />}
-          {live && <Talk desk={desk} act={act} />}
-          {desk.tasks.length > 0 && (
-            <section>
-              <h4>Tasks</h4>
+          <div className="tseg" role="tablist" aria-label={titles.get(name) ?? name}>
+            {tabs.map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="of-panel-body" role="tabpanel">
+            {tab === 'talk' && <DeskChat desk={desk} act={act} onAnswer={onAnswer} onChanged={onChanged} />}
+            {tab === 'tasks' && (
               <ul className="of-tasks">
+                {desk.tasks.length === 0 && <li className="tfine">No tasks on this desk.</li>}
                 {desk.tasks.map((t) => (
                   <TaskCard key={t.id} task={t} titles={titles} live={live} act={act} onTask={onTask} />
                 ))}
               </ul>
-            </section>
-          )}
-          <section>
-            <h4>{live ? "Today's work" : 'Work that day'}</h4>
-            <p className="of-dim">
-              {plural(desk.runs_today, 'run')} · {desk.requests} of {desk.daily_requests} model requests · {rupees(desk.inr)}
-            </p>
-            {desk.runs.map((r, i) => (
-              <RunCard key={r.run} desk={desk.name} run={r} live={live} first={i === 0} act={act} />
-            ))}
-          </section>
-          {desk.folders.length > 0 && (
-            <section>
-              <h4>Folders in and out</h4>
-              <ul className="of-moves">
-                {desk.folders.map((f) => (
-                  <li key={f.id}>
-                    <time dateTime={f.at}>{clock(f.at)}</time>
-                    <span>
-                      {f.from === desk.name ? `To ${place(f.to, titles)}` : `From ${place(f.from, titles)}`}, {f.what}:{' '}
-                      {f.title}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          <section>
-            <h4>The job</h4>
-            <p>{desk.job}</p>
-            <p className="of-dim">
-              {desk.schedule}
-              {desk.reports_to && `. Reports to ${place(desk.reports_to, titles)}`}
-            </p>
-            {desk.never.length > 0 && (
+            )}
+            {tab === 'work' && (
               <>
-                <p>It may never:</p>
-                <ul className="of-never">
-                  {desk.never.map((n) => (
-                    <li key={n}>{n}</li>
+                <section>
+                  <p className="of-dim">
+                    {plural(desk.runs_today, 'run')} · {desk.requests} of {desk.daily_requests} model requests ·{' '}
+                    {rupees(desk.inr)}
+                  </p>
+                  {desk.runs.map((r, i) => (
+                    <RunCard key={r.run} desk={desk.name} run={r} live={live} first={i === 0} act={act} />
                   ))}
-                </ul>
+                </section>
+                {desk.folders.length > 0 && (
+                  <section>
+                    <h4>Folders in and out</h4>
+                    <ul className="of-moves">
+                      {desk.folders.map((f) => (
+                        <li key={f.id}>
+                          <time dateTime={f.at}>{clock(f.at)}</time>
+                          <span>
+                            {f.from === desk.name ? `To ${place(f.to, titles)}` : `From ${place(f.from, titles)}`},{' '}
+                            {f.what}: {f.title}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
               </>
             )}
-          </section>
-        </div>
+            {tab === 'job' && (
+              <section>
+                <p>{desk.job}</p>
+                <p className="of-dim">
+                  {desk.schedule}
+                  {desk.reports_to && `. Reports to ${place(desk.reports_to, titles)}`}
+                </p>
+                {desk.never.length > 0 && (
+                  <>
+                    <h4>It may never</h4>
+                    <ul className="of-never">
+                      {desk.never.map((n) => (
+                        <li key={n}>{n}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
+            )}
+          </div>
+        </>
       )}
-    </aside>
+    </SidePanel>
   );
 }

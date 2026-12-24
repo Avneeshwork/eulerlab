@@ -1,9 +1,10 @@
 /**
  * The office (ADR-243): the first view of the AI page.
  *
- * The floor shows every agent at its desk, in the room it works in, from the records the
- * agents already keep. Folders cross the floor when work really changes hands. Click a
- * desk to see its work and step in; the replay walks through a past day the same way.
+ * One drawn floor with everyone in it (`OfficeScene.tsx`), from the records the agents
+ * already keep; a phone gets the same staff as a list. Folders cross the floor when work
+ * really changes hands. Click anyone to talk with them, see their work or step in; the
+ * replay walks through a past day the same way.
  *
  * It is drawn from one answer (`/api/agents/office`), live or for a past moment, so the
  * picture and the records cannot disagree.
@@ -12,14 +13,16 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Folder, Lock, OctagonX, Pause, Play, Radio, RotateCcw } from 'lucide-react';
+import { ArrowRight, Folder, OctagonX, Pause, Play, Radio, RotateCcw } from 'lucide-react';
 
 import { agentsApi } from '@/lib/api';
 import type { Handoff, OfficeControl, OfficeView as View } from '@/lib/api';
 import { clock, dayBounds, newFolders, nextMark, place, plural, rupees } from '@/lib/office';
 import { useOffice } from '@/lib/useOffice';
 import { DeskPanel } from './DeskPanel';
-import { DeskArt, OfficeDesk, OpenSeat } from './OfficeDesk';
+import { OfficeDesk } from './OfficeDesk';
+import { GatePanel, YourPanel } from './OfficePanels';
+import { OfficeScene } from './OfficeScene';
 import { Reason } from './Reason';
 import './office.css';
 
@@ -34,8 +37,10 @@ function Flight({ folder, floor, onLand }: { folder: Handoff; floor: HTMLElement
   useEffect(() => {
     const from = floor.querySelector(`[data-desk="${folder.from}"] .of-art, [data-place="${folder.from}"]`);
     const to = floor.querySelector(`[data-desk="${folder.to}"] .of-art, [data-place="${folder.to}"]`);
+    // On a phone the floor is not drawn, so there is nowhere to walk.
+    const drawn = floor.getBoundingClientRect().width > 0;
     const el = ref.current;
-    if (!from || !to || !el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!from || !to || !el || !drawn || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       onLand(folder.id);
       return undefined;
     }
@@ -75,101 +80,6 @@ function useFlights(view: View | null) {
   }, [view]);
   const land = useCallback((id: string) => setFlying((now) => now.filter((f) => f.id !== id)), []);
   return { flying, land };
-}
-
-function YourOffice({
-  view,
-  act,
-  onDecisions,
-  onTasks,
-}: {
-  view: View;
-  act: (what: OfficeControl) => Promise<boolean>;
-  onDecisions: () => void;
-  onTasks: () => void;
-}) {
-  const { decisions, stuck, yours } = view.you;
-  const [asking, setAsking] = useState<{ action: 'finish' | 'hand_back'; task: string } | null>(null);
-  return (
-    <section className="of-room of-yours" data-place="ceo">
-      <h3>Your office</h3>
-      <div className="of-tray">
-        <button type="button" className="of-pile" data-on={decisions > 0} onClick={onDecisions}>
-          <b>{decisions}</b>
-          <span>{decisions === 1 ? 'decision waiting' : 'decisions waiting'}</span>
-        </button>
-        <button type="button" className="of-pile" data-on={stuck > 0} onClick={onTasks}>
-          <b>{stuck}</b>
-          <span>{stuck === 1 ? 'stuck task' : 'stuck tasks'}</span>
-        </button>
-      </div>
-      {yours.length === 0 && (
-        <span className="of-you">
-          <DeskArt name="ceo" seated papers={decisions + stuck} />
-        </span>
-      )}
-      {yours.length > 0 && (
-        <ul className="of-mine">
-          {yours.map((task) => (
-            <li key={task.id}>
-              <span>{task.title}</span>
-              {asking?.task === task.id ? (
-                <Reason
-                  ask={asking.action === 'finish' ? 'What did you do?' : 'Anything the desk should know?'}
-                  go={asking.action === 'finish' ? 'Finish it' : 'Hand it back'}
-                  optional={asking.action === 'hand_back'}
-                  onCancel={() => setAsking(null)}
-                  onGo={(reason) => void act({ ...asking, reason }).then((ok) => ok && setAsking(null))}
-                />
-              ) : (
-                !view.replay && (
-                  <span className="of-row">
-                    <button type="button" className="tbtn sm go" onClick={() => setAsking({ action: 'finish', task: task.id })}>
-                      Finish
-                    </button>
-                    {task.from && (
-                      <button
-                        type="button"
-                        className="tbtn sm"
-                        onClick={() => setAsking({ action: 'hand_back', task: task.id })}
-                      >
-                        Hand back
-                      </button>
-                    )}
-                  </span>
-                )
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function Gate({ verdicts, onRead }: { verdicts: Handoff[]; onRead: (id: string) => void }) {
-  const last = verdicts[verdicts.length - 1];
-  return (
-    <section className="of-room of-gate" data-place="gate">
-      <h3>
-        <Lock size={13} /> The gate
-      </h3>
-      <svg viewBox="0 0 80 70" className="of-door" aria-hidden="true">
-        <rect x="18" y="4" width="44" height="62" rx="3" />
-        <circle cx="54" cy="37" r="2.6" />
-        <path d="M8 66 h64" />
-      </svg>
-      <p>
-        <b>{verdicts.length ? plural(verdicts.length, 'verdict') : 'No verdict'} today</b>
-        <span>Fixed rules. No agent can change them, and no control here can.</span>
-      </p>
-      {last && (
-        <button type="button" className="of-link" onClick={() => onRead(last.id)}>
-          {last.title}
-        </button>
-      )}
-    </section>
-  );
 }
 
 function Folders({
@@ -312,6 +222,7 @@ export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; 
   const { view, lineUp, error, read } = useOffice(at);
   const { flying, land } = useFlights(view);
   const [desk, setDesk] = useState('');
+  const [answer, setAnswer] = useState<{ desk: string; text: string } | null>(null);
   const [folder, setFolder] = useState('');
   const [stopping, setStopping] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
@@ -337,8 +248,13 @@ export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; 
   );
   const openDesk = (name: string) => {
     setSaid(null);
+    if (name !== desk) setAnswer(null);
     setDesk(name);
   };
+  const closeDesk = useCallback(() => {
+    setDesk('');
+    setAnswer(null);
+  }, []);
 
   if (!view) {
     return (
@@ -351,7 +267,6 @@ export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; 
       </section>
     );
   }
-  const rooms = new Map(view.rooms.map((r) => [r.id, r]));
   return (
     <section className="tsection of" data-replay={view.replay}>
       <header className="of-bar">
@@ -407,29 +322,43 @@ export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; 
         </p>
       )}
 
-      <div className="of-page">
-        <div className="of-floor" ref={setFloor}>
-          <YourOffice view={view} act={act} onDecisions={onDecisions} onTasks={onTasks} />
-          {[...rooms.values()].map((room) => (
-            <section key={room.id} className="of-room" data-room={room.id}>
+      <div className="of-floor" ref={setFloor}>
+        <OfficeScene view={view} open={desk} said={answer} onOpen={openDesk} />
+        {!view.replay && (
+          <div className="of-hint">
+            <p>Click anyone to talk with them, see their work or step in.</p>
+            <button type="button" className="tbtn sm" onClick={() => openDesk('ceo')}>
+              Tell everyone something
+            </button>
+          </div>
+        )}
+        {floor && flying.map((f) => <Flight key={f.id} folder={f} floor={floor} onLand={land} />)}
+      </div>
+      <div className="of-list">
+        <section className="of-room">
+          <h3>Your office</h3>
+          <button type="button" className="tbtn" onClick={() => openDesk('ceo')}>
+            {plural(view.you.decisions, 'decision')} and {plural(view.you.stuck, 'stuck task')} for you
+          </button>
+        </section>
+        {view.rooms
+          .filter((room) => room.desks.length > 0)
+          .map((room) => (
+            <section key={room.id} className="of-room">
               <h3>{room.title}</h3>
-              <div className="of-desks">
-                {room.desks.map((d) => (
-                  <OfficeDesk key={d.name} desk={d} open={desk === d.name} onOpen={openDesk} />
-                ))}
-                {room.open.map((title) => (
-                  <OpenSeat key={title} title={title} />
-                ))}
-              </div>
+              {room.desks.map((d) => (
+                <OfficeDesk key={d.name} desk={d} open={desk === d.name} onOpen={openDesk} />
+              ))}
             </section>
           ))}
-          <Gate verdicts={view.gate} onRead={setFolder} />
-          {floor && flying.map((f) => <Flight key={f.id} folder={f} floor={floor} onLand={land} />)}
-        </div>
-        <Folders view={view} titles={titles} open={folder} onRead={setFolder} onDesk={openDesk} />
       </div>
+      <Folders view={view} titles={titles} open={folder} onRead={setFolder} onDesk={openDesk} />
 
-      {desk && (
+      {desk === 'ceo' && (
+        <YourPanel view={view} said={said} act={act} onClose={closeDesk} onDecisions={onDecisions} onTasks={onTasks} />
+      )}
+      {desk === 'gate' && <GatePanel view={view} onClose={closeDesk} />}
+      {titles.has(desk) && (
         <DeskPanel
           key={desk}
           name={desk}
@@ -438,7 +367,8 @@ export function OfficeView({ onDecisions, onTasks }: { onDecisions: () => void; 
           titles={titles}
           said={said}
           act={act}
-          onClose={() => setDesk('')}
+          onAnswer={(text) => setAnswer({ desk, text })}
+          onClose={closeDesk}
           onDecisions={onDecisions}
           onChanged={read}
         />

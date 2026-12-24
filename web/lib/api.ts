@@ -3155,6 +3155,9 @@ export type OfficeTask = {
   taken_from: string;
   parent: string;
 };
+export type OfficeNote = { id: string; text: string; at: string; run: string; read_at: string };
+/** `how`: 'model', or 'records' when code wrote the answer from the desk's records. */
+export type TalkLine = { id: string; desk: string; at: string; by: string; text: string; how: string };
 export type DeskDetail = Omit<OfficeDesk, 'tasks'> & {
   ok: boolean;
   error?: string;
@@ -3169,7 +3172,9 @@ export type DeskDetail = Omit<OfficeDesk, 'tasks'> & {
   reports_to: string;
   paused_for: string;
   rule: { off: boolean; words: string; daily_requests?: number; reason: string } | null;
-  said: { id: string; text: string; at: string; run: string; read_at: string }[];
+  said: OfficeNote[];
+  /** What you and this desk said to each other (ADR-245), oldest first. */
+  talk: TalkLine[];
   runs: OfficeRun[];
   tasks: OfficeTask[];
   folders: Handoff[];
@@ -3207,6 +3212,8 @@ export const agentsApi = {
     get<DeskDetail>(
       `/api/agents/office/desk/${encodeURIComponent(name)}${at ? `?at=${encodeURIComponent(at)}` : ''}`,
     ),
+  talk: (desk: string, text: string) =>
+    post<{ ok: boolean; error?: string; answer?: TalkLine; why?: string }>('/api/agents/office/ask', { desk, text }),
   control: (what: OfficeControl) =>
     post<{ ok: boolean; error?: string; said?: string }>('/api/agents/office/control', what),
   list: () => get<AgentsResponse>('/api/agents'),

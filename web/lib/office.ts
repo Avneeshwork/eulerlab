@@ -65,3 +65,26 @@ export function rupees(n: number): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+export type Line = {
+  id: string;
+  at: string;
+  mine: boolean;
+  text: string;
+  how: string;
+  /** Left for the desk's work, not asked: it is read by a run, not answered. */
+  instruction: boolean;
+  readAt: string;
+};
+
+/** Questions, answers and instructions as one conversation, in the order they were said. */
+export function conversation(
+  talk: { id: string; at: string; by: string; text: string; how: string }[],
+  notes: { id: string; at: string; text: string; read_at: string }[],
+): Line[] {
+  const lines: Line[] = [
+    ...talk.map((t) => ({ id: t.id, at: t.at, mine: t.by === 'ceo', text: t.text, how: t.how, instruction: false, readAt: '' })),
+    ...notes.map((n) => ({ id: n.id, at: n.at, mine: true, text: n.text, how: '', instruction: true, readAt: n.read_at })),
+  ];
+  return lines.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+}

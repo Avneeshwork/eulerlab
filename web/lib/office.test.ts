@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { clock, dayBounds, newFolders, nextMark, place, rupees, STATES } from './office.ts';
+import { clock, conversation, dayBounds, newFolders, nextMark, place, rupees, STATES } from './office.ts';
 
 test('no two states share a word, so colour is never the only sign', () => {
   const words = Object.values(STATES).map((s) => s.word);
@@ -43,4 +43,22 @@ test('names and money read as words', () => {
   assert.equal(place('gone_agent', titles), 'gone agent');
   assert.equal(rupees(0), '₹0');
   assert.equal(rupees(0.4), 'under ₹1');
+});
+
+test('questions, answers and instructions read as one conversation', () => {
+  const lines = conversation(
+    [
+      { id: 'q', at: '2026-12-24T10:00:00.100+00:00', by: 'ceo', text: 'Well?', how: '' },
+      { id: 'a', at: '2026-12-24T10:00:02.000+00:00', by: 'lab', text: 'One passed.', how: 'model' },
+    ],
+    [{ id: 'n', at: '2026-12-24T10:00:01+00:00', text: 'Only banks', read_at: '' }],
+  );
+  assert.deepEqual(
+    lines.map((l) => [l.id, l.mine, l.instruction]),
+    [
+      ['q', true, false],
+      ['n', true, true],
+      ['a', false, false],
+    ],
+  );
 });

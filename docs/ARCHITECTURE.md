@@ -3873,7 +3873,7 @@ change, or a later edit on top of an acked commit, halts as before.
 `data/agents/guardian/escalation.json` so none repeats. A halt written by hand
 is dated by the file's time. `make agents-resume` deletes the record.
 
-### The office and stepping in (ADR-243)
+### The office, stepping in and talking (ADR-243, ADR-245)
 
 ```
 data/agents/<agent>/<run>/  progress.jsonl, pulse, output.json ─┐
@@ -3896,14 +3896,36 @@ cuts every record, so the replay and the live page cannot disagree. A desk is
 | Late | its scheduled time passed and nothing started |
 | Done, Not started, Off | as named |
 
-The first that fits wins, in that order. Somebody sits at the desk only while a run
-is open. A folder crosses the floor only for a recorded hand-off, and only when it
-appears while you watch.
+The first that fits wins, in that order. The office is one isometric floor
+(`OfficeScene.tsx`, plain SVG; `web/lib/iso.ts` turns floor coordinates into screen
+ones). Every built agent is always at its desk; only an open run lights the screen
+and moves the hands. A seat nobody has built is empty. A folder crosses the floor only
+for a recorded hand-off, and only when it appears while you watch. Under 1000 px the
+same staff are a list.
+
+**Talking.** Click a person: Talk, Today's work, Tasks, The job.
+
+```
+question ─► talk.ask ─► the desk's records (now, last runs, tasks, job, the office)
+                          ▼
+            the desk's model, then the backup (ADR-242); no tools offered
+                          ▼
+            grounding.check: every figure must be in the records
+              │ yes                         │ no, or no model, or 60 asked today (A-225)
+              ▼                             ▼
+            its answer                    an account written by code, and it says so
+                          ▼
+            data/agents/talk.jsonl, and a line in the hash-chained log (kind `talk`)
+```
+
+A chat starts nothing and changes nothing. "Give as instruction" leaves a note, which
+the desk's next model request carries; "Tell everyone" leaves one at every desk that
+has a model.
 
 | Control | What happens |
 |---|---|
 | Pause, Resume | the run waits before its next step or request. After 30 minutes (A-224) it ends as `paused`; Resume starts it again, and it reuses its paid answers from `answers.jsonl` |
-| Talk to this desk | the note joins the rules of the next model request and all later ones in that run. A desk with no model refuses it |
+| Give as instruction | the note joins the rules of the next model request and all later ones in that run. A desk with no model refuses it |
 | Rule for today | a day off, fewer requests (`min`, never more), or words. Ends at midnight IST |
 | Send back | a finished task or run is redone with your reason; it can also become a lasting lesson |
 | Take over, Hand back, Finish | the task's owner becomes you; a run already on it stops at its next step |

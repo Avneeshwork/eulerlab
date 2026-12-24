@@ -3,6 +3,7 @@
     GET  /api/agents/office            the whole office now, or as it stood at ?at=
     GET  /api/agents/office/stream     the same, sent again each time something changes
     GET  /api/agents/office/desk/{n}   one desk in full, for its panel
+    POST /api/agents/office/ask        talk with a desk; it answers from its own records
     POST /api/agents/office/control    pause, resume, talk to, send back, take over, ...
 
 Reading is `agents/office.py`, stepping in is `agents/controls.py`; this file only checks
@@ -24,7 +25,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.accounts import carry
-from eulerlab.agents import controls, lessons, office, runtime, tasks, work
+from eulerlab.agents import controls, lessons, office, runtime, talk, tasks, work
 from eulerlab.agents.spec import Effective, all_effective, home
 from eulerlab.api import agent_routes
 
@@ -54,9 +55,10 @@ def office_view(at: str = "") -> dict[str, Any]:
 @router.get("/desk/{name}")
 def office_desk(name: str, at: str = "") -> dict[str, Any]:
     try:
-        return office.desk(name, at=_at(at))
+        seen = office.desk(name, at=_at(at))
     except KeyError as exc:
         return {"ok": False, "error": str(exc.args[0])}
+    return {**seen, "talk": [] if at else talk.history(name)}
 
 
 async def _views() -> AsyncIterator[str]:
@@ -105,7 +107,8 @@ class Control(BaseModel):
     ]
     desk: str = Field(default="", max_length=32)
     reason: str = Field(default="", max_length=controls.MAX_TEXT)
-    """Your reason, or the words of a note."""
+    """Your reason, or the words of a note. A note to the desk `all` goes to everyone
+    who can read one."""
     task: str = Field(default="", max_length=40)
     run: str = Field(default="", max_length=40)
     note: str = Field(default="", max_length=40)
@@ -202,6 +205,11 @@ def _apply(request: Control) -> str:
         return "Closed, with your note as the result"
     if action == "send_back" and request.task:
         return _send_back(request, agents)
+    if action == "note" and desk == controls.EVERYONE:
+        told = [n for n, a in agents.items() if a.enabled and a.spec.uses_model]
+        for name in told:
+            controls.note(name, reason)
+        return f"{len(told)} desks read this before their next question to the model"
     if desk not in agents:
         raise controls.Refused(f"no desk named {desk!r}")
     if action == "send_back":
@@ -243,6 +251,22 @@ def _apply(request: Control) -> str:
     if request.start:
         return _start(desk, {}, agents)
     return "It reads this before its next question to the model"
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    desk: str = Field(max_length=32)
+    text: str = Field(max_length=talk.MAX_QUESTION)
+
+
+@router.post("/ask")
+def office_ask(question: Question) -> dict[str, Any]:
+    """Ask one desk something. It answers in words and starts nothing (ADR-245)."""
+    try:
+        return talk.ask(question.desk, question.text)
+    except (controls.Refused, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 @router.post("/control")
