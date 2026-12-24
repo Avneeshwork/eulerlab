@@ -58,7 +58,7 @@ const GROUPS: Group[] = [
 ];
 
 const COLORS: [string, string, string][] = [
-  ['Blue', '--accent', '#2563eb'], ['Green', '--up', '#16a34a'], ['Red', '--down', '#dc2626'], ['Amber', '--amber', '#d97706'], ['Grey', '--ink-3', '#64748b'],
+  ['Blue', '--accent', '#2563eb'], ['Green', '--up', '#16a34a'], ['Red', '--down', '#dc2626'], ['Amber', '--caveat', '#d97706'], ['Grey', '--ink-3', '#64748b'],
 ];
 
 /** Hand the keyboard back to the chart, for Escape, Delete and undo. */

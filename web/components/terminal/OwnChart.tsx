@@ -247,7 +247,7 @@ export function OwnChart({
             grid: token('--rule', '#e2e8f0'),
             edge: token('--rule-2', '#cbd5e1'),
             accent: token('--accent', '#2563eb'),
-            amber: token('--amber', '#d97706'),
+            amber: token('--caveat', '#d97706'),
             ink: token('--ink-3', '#64748b'),
             violet: '#8b5cf6',
             teal: '#0d9488',

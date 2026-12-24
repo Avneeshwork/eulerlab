@@ -57,7 +57,7 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 .tlink { width: 12px; height: 12px; padding: 0; border: 2px solid var(--rule-2); border-radius: 50%; background: none; cursor: pointer; }
 .tlink[data-link] { border-color: currentColor; background: currentColor; }
 .tlink[data-link='blue'] { color: var(--accent); }
-.tlink[data-link='amber'] { color: var(--amber); }
+.tlink[data-link='amber'] { color: var(--caveat); }
 .tlink[data-link='green'] { color: var(--up); }
 @container tpanel (max-width: 620px) { .tquote { display: none; } }
 @container tpanel (max-width: 460px) {
@@ -65,7 +65,7 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
   .tfill .tchart-legend > div { flex-wrap: nowrap; max-width: 100%; overflow: hidden; white-space: nowrap; gap: 0 7px; }
   .tlive { flex: none; align-self: center; width: 10px; height: 10px; padding: 0; color: transparent !important; background: currentColor; }
   .tlive[data-tone='live'] { background: var(--up); }
-  .tlive[data-tone='late'] { background: var(--amber); }
+  .tlive[data-tone='late'] { background: var(--caveat); }
   .tlive[data-tone='down'] { background: var(--down); }
   .tlive[data-tone='closed'] { background: var(--ink-4); }
 }

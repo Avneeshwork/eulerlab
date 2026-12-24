@@ -35,6 +35,15 @@ export type EngineOptions = {
   onHover: (index: number | null) => void;
 };
 
+/** The library works out quantity and profit for an account of 1,000 that
+ *  nobody has. Until the order ticket knows the real size, show prices only. */
+const planLabel: import('lightweight-charts-drawing').LabelFormatter = (label) => {
+  if (label.id === 'position-target' || label.id === 'position-stop')
+    return `${label.id === 'position-target' ? 'Target' : 'Stop'} ${label.distance.toFixed(label.digits)} (${label.percent.toFixed(2)}%)`;
+  if (label.id === 'position-middle') return `Reward to risk ${label.ratio.toFixed(2)}`;
+  return undefined;
+};
+
 const at = (bar: LiveBar) => bar.key as UTCTimestamp;
 
 export class ChartEngine {
@@ -88,6 +97,7 @@ export class ChartEngine {
       clampToPane: true,
       // Handled by the chart's own box, so it works in a separate window too.
       keyboard: false,
+      formatLabel: planLabel,
       bars: () => this.bars.slice(this.first).map((bar) => ({ ...bar, time: at(bar) })),
       timeInfo: () => ({ timeZone: 'UTC', intraday: options.intraday }),
     });
