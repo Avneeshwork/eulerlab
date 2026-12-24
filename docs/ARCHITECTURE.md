@@ -1639,7 +1639,7 @@ The selected page or view is a raised white thumb on a grey track, as in iOS.
 `--surface-solid` is for what must hide the page; dialogs use heavier glass.
 Dark mode redefines tokens only, apart from three hover tints.
 
-## 7.0a The Charts and Trade pages (ADR-114, ADR-241, ADR-242)
+## 7.0a The Charts and Trade pages (ADR-114, ADR-241, ADR-244)
 
 NSE symbols are drawn only by `OwnChart` from `/api/history`, the same bars a
 backtest reads; other venues use TradingView's free embed. Drawings are

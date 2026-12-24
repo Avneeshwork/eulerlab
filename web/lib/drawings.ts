@@ -16,7 +16,7 @@ const UNDO = 50;
 
 type Saved = Pick<Drawing, 'id' | 'kind'> & { points: { time: number; price: number }[]; style?: DrawingStyle };
 
-/** Lines saved before the drawing library (ADR-242), as the library stores them. */
+/** Lines saved before the drawing library (ADR-244), as the library stores them. */
 export function convertOld(saved: unknown, now: number): Saved[] {
   if (!Array.isArray(saved)) return [];
   const at = (stamp: unknown) => (typeof stamp === 'number' ? stamp : Date.parse(`${String(stamp)}T00:00:00Z`) / 1000);

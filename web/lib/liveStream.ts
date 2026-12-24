@@ -1,6 +1,6 @@
 /**
  * One stream of live prices for the whole page, shared by every chart and
- * watchlist row (ADR-242).
+ * watchlist row (ADR-244).
  *
  * A browser opens at most six connections to one server, so a stream per chart
  * would leave a six-chart screen unable to load anything else. This keeps one,

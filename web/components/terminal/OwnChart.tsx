@@ -15,7 +15,7 @@
  *
  * On the Charts page it stands alone and remembers its settings in the
  * browser. On the Trade page (`fill`) it fills its panel and the workspace
- * holds the settings (ADR-242).
+ * holds the settings (ADR-244).
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';

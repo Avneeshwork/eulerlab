@@ -3,7 +3,7 @@
  * instance. No React and no fetching; `OwnChart` hands it candles.
  *
  * Two rules keep it quick with prices arriving many times a second (ADR-241,
- * ADR-242). The library redoes every point of a line when its last point moves,
+ * ADR-244). The library redoes every point of a line when its last point moves,
  * so (1) only the newest `WINDOW` candles are on the chart until you scroll
  * back, and (2) the candles move on every frame while the indicators take
  * turns, one a frame.

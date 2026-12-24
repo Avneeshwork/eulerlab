@@ -1,4 +1,4 @@
-# ADR-242 — The Trade page: Dockview for the layout, a drawing library for the tools, one stream for every chart
+# ADR-244 — The Trade page: Dockview for the layout, a drawing library for the tools, one stream for every chart
 
 **Context.** Operator, 2026-12-24: several charts on one screen, made small or big, with the tools TradingView has, and no lag. The Charts page showed one chart, with three hand-written line tools and fixed indicators.
 **Options.** (a) Write the panels and tools ourselves; (b) `dockview-react` 8.11.1 for panels and `lightweight-charts-drawing` 0.12.2 for tools; (c) TradingView's own platform library.

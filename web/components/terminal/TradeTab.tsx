@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The Trade page: live charts arranged however you like (ADR-242).
+ * The Trade page: live charts arranged however you like (ADR-244).
  *
  * Dockview does the arranging. Drag a tab to split, stack or float a chart, or
  * use the buttons on each one; a chart can also open in its own window. The

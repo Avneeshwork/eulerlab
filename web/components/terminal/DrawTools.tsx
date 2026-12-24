@@ -2,7 +2,7 @@
 
 /** The drawing tools beside a chart, the bar for a selected drawing, and the
  *  box for typing text onto the chart. The drawing itself is done by
- *  `lightweight-charts-drawing` (ADR-242). */
+ *  `lightweight-charts-drawing` (ADR-244). */
 
 import { useEffect, useRef, useState } from 'react';
 import {

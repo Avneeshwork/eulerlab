@@ -1,5 +1,5 @@
 /**
- * Charts take turns to draw (ADR-242).
+ * Charts take turns to draw (ADR-244).
  *
  * Redrawing one chart costs a few milliseconds. Eight at once would miss the
  * 16 a smooth screen allows, so at most two draw in any one frame and the rest
