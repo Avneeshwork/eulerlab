@@ -23,6 +23,11 @@ IST = ZoneInfo("Asia/Kolkata")
 """Market time. The intraday window is defined in the market's day, not the
 server's."""
 
+MAX_DAYS = 6000
+"""The longest window a run may ask for. The library's own suggested settings
+run from 2016, which is more than the 3,000 this used to be, so 41 of them were
+refused by the form that offered them."""
+
 ALL_INSTRUMENTS = "all"
 """Every symbol in the panel."""
 
@@ -36,7 +41,7 @@ class BatchRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     strategies: list[str] = Field(default_factory=list)
-    days: int = Field(default=800, ge=60, le=3000)
+    days: int = Field(default=800, ge=60, le=MAX_DAYS)
     """How far back to run, when no explicit dates are given.
 
     Kept because most runs want "the last N days" and computing two dates for

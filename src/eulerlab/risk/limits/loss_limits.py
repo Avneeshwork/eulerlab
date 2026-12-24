@@ -132,7 +132,7 @@ def apply(deployment: Deployment, state: dict[str, Any]) -> tuple[Deployment, di
     if limits.halt_at is not None and now >= limits.halt_at:
         reason = (
             f"loss limit: down {now:.1%} from its high, past the halt level of "
-            f"{limits.halt_at:.0%} (Live & Risk, loss limits)"
+            f"{limits.halt_at:.0%} (Portfolio, loss limits)"
         )
         _trip(deployment, reason)
         deployment = store.set_status(deployment, "halted", reason)
@@ -149,7 +149,7 @@ def apply(deployment: Deployment, state: dict[str, Any]) -> tuple[Deployment, di
         action = "reducing"
         state.setdefault("warnings", []).append(
             f"reduce-only from the next session: {why}. Sells go through; buys are refused "
-            f"until you resume it on Live & Risk."
+            f"until you resume it on Portfolio."
         )
     state = {
         **state,

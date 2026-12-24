@@ -93,6 +93,8 @@ def summarise(batch: Batch) -> dict[str, object]:
             f"the trial ledger. Screening here is free, which is the point — and it is also "
             f"search that the noise bar does not know you performed."
             if batch.computed
+            else f"Nothing was evaluated: {batch.failed} of {len(batch.outcomes)} could not run."
+            if batch.failed
             else "Every configuration was served from cache. Nothing new was evaluated."
         ),
         "results": [

@@ -1617,6 +1617,37 @@ backtest controls when the strategy is opened.
 
 # Part V — The workbench
 
+## 6.9 Six rooms, and someone at a desk in each (ADR-251)
+
+```
+lib/rooms.ts   rooms, their pages, who sits there ──► page.tsx: the bar, keys 1-6, old addresses
+a page's data ─► useSay(page, {line, notes, tips, facts}) ─► lib/desk.ts ─► RoomDesk.tsx (scene, words, cards)
+                                                                │
+your question ──► assistant (page, facts) ◄─────────────────────┘
+      └─ no model answers ──► the page's closest sentences (lib/pageAnswer.ts), then the desk's records
+```
+
+| Room | Pages |
+|---|---|
+| Today | the market, what waits for you |
+| Ideas | Stock picks, Monthly plan |
+| Strategies | Library, Build one, Papers, Data |
+| Trade | Live charts, Options, Study charts |
+| Portfolio | Books, Performance, Risk, Orders |
+| Office | Floor, Results, Content |
+
+A host's words are written by code from what the page has loaded, never by a
+model. A page with no data yet shows the host's greeting. The Trade pages and
+the office floor have no desk, because they need the height.
+
+**What the server gets ready at start** (`server._preload`): the strategy list,
+Today from held prices, the risk page, then the price panel and the company
+list. `panels.PANEL.rows(days)` keeps a short panel (100 or 270 days) apart
+from the full one, so a page that needs a year does not wait for ten.
+
+**A gated card has no Backtest button** (`server._run_blocker`): the gate tests
+it once, and paper trading is how it earns more evidence.
+
 ## 7.0 The look (ADR-090, ADR-093, ADR-247)
 
 Four colours (Apple's system blue, green, red and orange) on plain cards under

@@ -377,7 +377,7 @@ def kite(_: str = "") -> str:
         return f"Kite: logged in. The token lasts until {_clock(str(state['expires_at']))}."
     return (
         f"Kite: {state.get('reason')}.\n"
-        "Log in on the machine: Tools → Instruments → Kite. Live prices and the "
+        "Log in on the machine: Strategies → Data → Broker logins. Live prices and the "
         "pre-close signal need it."
     )
 

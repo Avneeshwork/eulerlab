@@ -23,7 +23,7 @@ from eulerlab.authoring.sandbox import UnsafeStrategy
 from eulerlab.builder import store as builder_store
 from eulerlab.intraday import tweezer_report
 from eulerlab.llm import client
-from eulerlab.research import library
+from eulerlab.research import library, sources
 from eulerlab.strategies import REGISTRY, studies
 
 router = APIRouter(prefix="/api/research")
@@ -153,6 +153,17 @@ def _paper_view(tenant: workspace_mod.Workspace, paper: library.Paper) -> dict[s
 def papers(workspace: str = "") -> dict[str, Any]:
     tenant = workspace_mod.resolve(workspace or None)
     return {"papers": [_paper_view(tenant, p) for p in library.all_papers()]}
+
+
+@router.get("/sources/{strategy_id}")
+def strategy_sources(strategy_id: str) -> dict[str, Any]:
+    """Where a strategy came from: links that open, and its research note."""
+    declaration = REGISTRY.get(strategy_id)
+    if declaration is not None:
+        return sources.of(strategy_id, declaration.source, declaration.paper_url)
+    if sources.card(strategy_id):
+        return sources.of(strategy_id, "")
+    return {"ok": False, "error": f"no strategy called {strategy_id}"}
 
 
 @router.post("/draft")
