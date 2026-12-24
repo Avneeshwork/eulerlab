@@ -32,9 +32,13 @@ import { readStudies, studyName, STUDIES, type Study } from '@/lib/studies';
 import { token } from '@/lib/tokens';
 import { leaveTurns, takeTurn } from '@/lib/turns';
 import { useCandles } from '@/lib/useCandles';
+import { place as placeOrder, lotsOf, paperState, productOf } from '@/lib/paper';
+import { sizeOf } from '@/lib/paperMath';
 import { useLive } from '@/lib/useLive';
+import { useTerms } from '@/lib/usePaper';
 import { DrawingText, DrawRail, SelectedDrawing } from './DrawTools';
 import { StudyMenu } from './StudyMenu';
+import { TradeLayer } from './TradeLayer';
 
 const DAY = 86_400;
 /** Wait after a candle closes before asking the venue for its own version. */
@@ -89,7 +93,13 @@ function showPrice(price: HTMLElement | null, quote: HTMLElement | null, tick: L
     price.textContent = fmt(tick.p, digits) + (change === null ? '' : ` ${fmtMove(change)}`);
     price.dataset.way = change === null ? '' : change >= 0 ? 'up' : 'down';
   }
-  if (quote) quote.textContent = tick.b?.[0] && tick.a?.[0] ? `Bid ${fmt(tick.b[0][0], digits)} · Ask ${fmt(tick.a[0][0], digits)}` : '';
+  if (!quote) return;
+  const [bid, ask] = [tick.b?.[0]?.[0], tick.a?.[0]?.[0]].map((p) => (p === undefined ? '' : fmt(p, digits)));
+  const parts = quote.querySelectorAll('b');
+  if (parts.length === 2) {
+    parts[0].textContent = bid;
+    parts[1].textContent = ask;
+  } else quote.textContent = bid && ask ? `Bid ${bid} · Ask ${ask}` : '';
 }
 
 /** Changes when the page turns light or dark: the chart is drawn, not styled. */
@@ -169,6 +179,7 @@ export function OwnChart({
 
   // --- what is on the chart, outside React ----------------------------------------
   const chartId = `${assetClass}|${symbol}|${live}|${frame}`;
+  const box = useRef<HTMLDivElement | null>(null);
   const holder = useRef<HTMLDivElement | null>(null);
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   const engine = useRef<ChartEngine | null>(null);
@@ -378,7 +389,9 @@ export function OwnChart({
   useEffect(() => {
     lastTick.current = null;
     received.current = null;
-    for (const node of [priceNode.current, quoteNode.current]) if (node) node.textContent = '';
+    if (priceNode.current) priceNode.current.textContent = '';
+    const quote = quoteNode.current;
+    if (quote) for (const node of quote.childElementCount ? quote.querySelectorAll('b') : [quote]) node.textContent = '';
   }, [live]);
 
   const [now, setNow] = useState(0);
@@ -387,6 +400,7 @@ export function OwnChart({
     const timer = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(timer);
   }, [live]);
+  const terms = useTerms(fill ? live : null); // orders are on the Trade page only
   const fresh = freshness(status, received.current?.at ?? null, now, lineUp);
 
   // --- the readout: the bar under the cursor, or the last one ---
@@ -444,7 +458,7 @@ export function OwnChart({
         {title ?? <b>{symbol}</b>}
         {live && <b className="tlast" ref={priceNode} />}
         {badge}
-        {live && <span className="tquote" ref={quoteNode} />}
+        {live && !terms?.ok && <span className="tquote" ref={quoteNode} />}
         {fill ? (
           <span className="tfillset">
             <select className="tframe" aria-label="Candle timeframe" value={frame} onChange={(event) => change({ frame: event.target.value as Frame })}>
@@ -495,7 +509,7 @@ export function OwnChart({
         }}
       >
         {drawn && <DrawRail manager={drawn.manager} book={drawn.book} state={book} />}
-        <div className="tchart-body" data-tone={live ? fresh.tone : undefined}>
+        <div className="tchart-body" ref={box} data-tone={live ? fresh.tone : undefined}>
           <div className="tchart-holder" ref={holder} />
           {bar && (
             <div className="tchart-legend">
@@ -520,7 +534,39 @@ export function OwnChart({
                   </div>
                 ),
               )}
+              {live && terms?.ok && (
+                <span className="tnow" ref={quoteNode}>
+                  {(['sell', 'buy'] as const).map((side) => {
+                    const draft = paperState().draft;
+                    const mine = draft?.key === live ? draft : null;
+                    const quantity = (mine?.lots || lotsOf(live)) * terms.lot;
+                    return (
+                      <button
+                        key={side}
+                        type="button"
+                        data-side={side}
+                        disabled={fresh.tone !== 'live'}
+                        title={`Paper ${side} ${sizeOf(live, quantity, terms.lot)} now`}
+                        onClick={() => void placeOrder({ key: live, side, quantity, kind: 'now', product: mine?.product ?? productOf(terms) })}
+                      >
+                        {side === 'buy' ? 'Buy' : 'Sell'} <b />
+                      </button>
+                    );
+                  })}
+                </span>
+              )}
             </div>
+          )}
+          {drawn && live && terms?.ok && (
+            <TradeLayer
+              engine={drawn.engine}
+              manager={drawn.manager}
+              symbol={live}
+              terms={terms}
+              lastTick={lastTick}
+              body={box}
+              live={fresh.tone === 'live'}
+            />
           )}
           {drawn && <SelectedDrawing manager={drawn.manager} />}
           {drawn && <DrawingText manager={drawn.manager} book={drawn.book} />}

@@ -9,7 +9,7 @@
  * turns, one a frame.
  */
 
-import type { HistogramData, IChartApi, ISeriesApi, LineData, MouseEventParams, SeriesType, Time, UTCTimestamp } from 'lightweight-charts';
+import type { AutoscaleInfo, HistogramData, IChartApi, ISeriesApi, LineData, MouseEventParams, SeriesType, Time, UTCTimestamp } from 'lightweight-charts';
 import type { DrawingManager } from 'lightweight-charts-drawing';
 import { indexAt, stampLabel } from './chartBars.ts';
 import type { LiveBar } from './live.ts';
@@ -22,6 +22,9 @@ const WINDOW = 1500;
 const MORE = 2000;
 /** Candles left of the view at which more are put on the chart. */
 const NEAR = 60;
+/** The price scale widens this far, as a share of the candles' range, to keep
+ *  an order in view. Past that the candles would be squashed flat. */
+const STRETCH = 0.75;
 
 type Drawn = { study: Study; series: ISeriesApi<SeriesType>[]; plots: Plot[]; painted: number };
 export type EngineOptions = {
@@ -36,7 +39,7 @@ export type EngineOptions = {
 };
 
 /** The library works out quantity and profit for an account of 1,000 that
- *  nobody has. Until the order ticket knows the real size, show prices only. */
+ *  nobody has. Real sizes are on the order lines; show prices only here. */
 const planLabel: import('lightweight-charts-drawing').LabelFormatter = (label) => {
   if (label.id === 'position-target' || label.id === 'position-stop')
     return `${label.id === 'position-target' ? 'Target' : 'Stop'} ${label.distance.toFixed(label.digits)} (${label.percent.toFixed(2)}%)`;
@@ -60,6 +63,7 @@ export class ChartEngine {
   /** This chart's own mouse is on it. */
   private pointed = false;
   private gone = false;
+  private wanted: number[] = [];
 
   constructor(
     private node: HTMLElement,
@@ -91,6 +95,14 @@ export class ChartEngine {
       wickUpColor: colors.up,
       wickDownColor: colors.down,
       priceFormat: { type: 'price', precision: digits, minMove: 10 ** -digits },
+      autoscaleInfoProvider: (own: () => AutoscaleInfo | null) => {
+        const info = own();
+        if (!info?.priceRange || !this.wanted.length) return info;
+        const { minValue, maxValue } = info.priceRange;
+        const room = (maxValue - minValue) * STRETCH;
+        const near = this.wanted.filter((price) => price > minValue - room && price < maxValue + room);
+        return { ...info, priceRange: { minValue: Math.min(minValue, ...near), maxValue: Math.max(maxValue, ...near) } };
+      },
     });
     this.drawings = new draw.DrawingManager(this.chart, this.candles, {
       magnet: 'off',
@@ -234,6 +246,30 @@ export class ChartEngine {
     }
     this.chart.setCrosshairPosition(this.bars[i].close, at(this.bars[i]), this.candles);
     return i;
+  }
+
+  // --- prices and heights, for the order lines (ADR-249) ---
+
+  /** Runs each time the price pane is redrawn. */
+  onRender(run: () => void): () => void {
+    const primitive = { updateAllViews: run };
+    this.candles.attachPrimitive(primitive);
+    return () => {
+      if (!this.gone) this.candles.detachPrimitive(primitive);
+    };
+  }
+  yOf = (price: number): number | null => (this.gone ? null : this.candles.priceToCoordinate(price));
+  priceAt = (y: number): number | null => (this.gone ? null : this.candles.coordinateToPrice(y));
+  /** The price pane without its axis; null once the chart is gone. */
+  pane = () =>
+    this.gone
+      ? null
+      : { height: this.chart.panes()[0].getHeight(), width: this.chart.timeScale().width(), axis: this.chart.priceScale('right').width() };
+  /** Keep these prices on the chart, where they are near enough. */
+  wantInView(prices: number[]) {
+    if (this.gone) return;
+    this.wanted = prices;
+    this.candles.applyOptions({}); // the scale is worked out again on the next draw
   }
 
   // --- inside -------------------------------------------------------------------

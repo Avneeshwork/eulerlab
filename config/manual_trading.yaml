@@ -1,0 +1,21 @@
+# Paper orders placed by hand from the Trade page (ADR-249). Separate from every
+# strategy's limits. Chosen by hand, not measured: docs/ASSUMPTIONS.md (A-227).
+
+# Rupees, today, after costs, counting open positions. Once reached, no new
+# position can be opened until the next day; closing always works.
+daily_loss_limit: 10000.0
+
+# Rupees in any one symbol, so a slip of the finger cannot buy crores.
+max_position_value: 500000.0
+
+# A price older than this is late, and new orders wait. The chart greys at the
+# same age (LATE_MS in web/lib/live.ts).
+late_after_s: 10.0
+
+# Indian time. Intraday share positions are closed then, and so are options that
+# expire that day. Zerodha does it at 3:25 pm (research 294).
+square_off: "15:25"
+
+# Delta Exchange India's own fixed rate, not the market's (research 294).
+# ASSUMPTION: A-228
+usd_inr: 85.0

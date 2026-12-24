@@ -176,6 +176,18 @@ def candles(
     return out, ""
 
 
+def product(symbol: str) -> dict[str, object] | None:
+    """The contract's terms as Delta lists them, or None when it lists no such
+    contract. Network errors are raised."""
+    try:
+        result = _get(f"/v2/products/{urllib.parse.quote(symbol)}", timeout=10)
+    except urllib.error.HTTPError as exc:
+        if 400 <= exc.code < 429:
+            return None
+        raise
+    return result if isinstance(result, dict) else None
+
+
 def last_trade(symbol: str) -> tuple[float, float] | None:
     """(price, epoch seconds) of the newest trade, or None when Delta lists no such
     contract or it has never traded. Network errors are raised."""
