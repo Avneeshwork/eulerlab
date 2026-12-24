@@ -156,9 +156,10 @@ class SocketFeed:
 
     def _session(self, stop: threading.Event) -> str:
         """One connection, from opening to closing. Returns why it ended."""
+        url, headers = self.connect()
+
         import websocket
 
-        url, headers = self.connect()
         ended: list[str] = []
         refused: list[FeedError] = []
 

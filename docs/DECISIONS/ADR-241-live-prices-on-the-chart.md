@@ -7,3 +7,5 @@
 **Cost if wrong.** Reloading the API drops the prices for a few seconds; the page reconnects and refills the gap. If a feed ever slows the API, `Hub` can move to its own process behind the same route.
 
 **Rules that follow.** A late or broken feed greys the chart and says why; it never looks like a quiet market. A refused login is retried after 30 s, 2 min and 10 min, because repeated wrong logins can lock an account. The Dhan token is never renewed here, because renewing cancels the one the options download uses.
+
+**Without the `angel` extra** (as in CI), the socket package is missing. Logins are checked before it is loaded, so a wrong or missing login is still named, and the chart then says the package is missing.
