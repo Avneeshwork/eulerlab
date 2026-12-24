@@ -208,6 +208,7 @@ function NeedsYou({ items, onDone }: { items: AgentItem[]; onDone: () => void })
                   <Badge tone={SEVERITY_TONE[item.severity]}>{item.kind}</Badge>
                   <span>
                     from {item.agent} · {when(item.at)}
+                    {(item.repeats ?? 1) > 1 && ` · said ${item.repeats} times since ${when(item.first_at ?? item.at)}`}
                   </span>
                 </span>
                 <b>{item.title}</b>

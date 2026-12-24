@@ -2733,6 +2733,9 @@ export type AgentItem = {
   needs_approval: boolean;
   ref: string;
   data: Record<string, unknown>;
+  /** How many of the agent's recent runs said the same thing, and since when (ADR-242). */
+  repeats?: number;
+  first_at?: string;
 };
 
 /** The research pipeline and its results (`agents/flow.py`, ADR-151). */
