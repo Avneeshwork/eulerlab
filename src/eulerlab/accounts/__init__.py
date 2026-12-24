@@ -53,7 +53,7 @@ OWNER_ONLY = (
     "/api/accounts",
 )
 """Real money, broker sessions and membership: an owner's decisions alone."""
-PLATFORM_ONLY = ("/api/live-money", "/api/kite", "/api/fyers")
+PLATFORM_ONLY = ("/api/live-money", "/api/live/", "/api/kite", "/api/fyers")
 """The default workspace alone, read or write: there is one live clock, one
 broker session and one real-money book on the server, and they are the
 operator's (S-061). An owner of another workspace must not see or act on them."""

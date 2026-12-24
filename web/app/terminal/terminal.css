@@ -1851,6 +1851,27 @@
 .tchart-body[data-tool='trend'] .tchart-holder { cursor: crosshair; }
 .tchart-body[data-tool='erase'] .tchart-holder { cursor: not-allowed; }
 .tchart-holder { width: 100%; }
+/* A late or broken live feed must not look like a quiet market. */
+.tchart-body[data-tone='late'] .tchart-holder,
+.tchart-body[data-tone='down'] .tchart-holder { opacity: 0.45; }
+.tlive { padding: 1px 8px; border: 1px solid var(--rule-2); border-radius: 999px; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tlive[data-tone='live'] { color: var(--up); border-color: var(--up); }
+.tlive[data-tone='late'] { color: var(--amber); border-color: var(--amber); }
+.tlive[data-tone='down'] { color: var(--down); border-color: var(--down); }
+.ownhead .tlast { font-size: 18px; font-variant-numeric: tabular-nums; }
+.tlast[data-way='up'] { color: var(--up); }
+.tlast[data-way='down'] { color: var(--down); }
+.tquote { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* The controls sit close together so the chart gets the height. */
+.chartpage { display: grid; gap: 10px; min-width: 0; }
+.chartpage > * { margin-top: 0; margin-bottom: 0; min-width: 0; }
+.tchart-tools .mkttoggle, .optpick .mkttoggle { margin: 0; }
+.tchart-menu .tbtn { min-height: 0; height: 30px; padding: 0 14px; font-size: 12px; }
+.tchart-wait { display: grid; place-items: center; }
+.optpick .tsearch { flex: 0 0 auto; min-width: 0; width: 130px; height: 38px; padding: 0 14px; box-sizing: border-box; }
+.optpick form { margin: 0; }
+.ownhead:has(.tlive) { justify-content: flex-start; gap: 12px; }
+.ownhead:has(.tlive) .tfine { margin-left: auto; }
 /* The readout sits over the chart's top-left corner, as on a trading terminal,
    so the overlay and the chart share one origin. */
 .tchart-legend {

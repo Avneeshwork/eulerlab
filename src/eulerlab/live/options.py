@@ -1,0 +1,162 @@
+"""Which options exist, and how to log in to Dhan to read them.
+
+A chart names a contract the way a person does, `OPT:NIFTY:2026-12-29:26000:CE`.
+Dhan's own number for it stays inside this file: it is looked up in Dhan's
+public instrument list, re-read once a day because contracts come and go.
+"""
+
+from __future__ import annotations
+
+import base64
+import csv
+import io
+import json
+import os
+import threading
+import urllib.request
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from typing import Any
+
+from eulerlab.live.ticks import IST, utc_now
+from eulerlab.paths import data_path
+
+INSTRUMENTS = "https://images.dhan.co/api-data/api-scrip-master-detailed.csv"
+"""Dhan's public list, no login. The address is the one its own package uses."""
+CACHE = data_path("cache/dhan_options.json")
+TOKEN_CACHE = data_path("cache/dhan_token.json")
+"""Where the options download on the Mac keeps the token it renewed."""
+TOKEN_NAMES = ("Dhan_token", "DHAN_ACCESS_TOKEN")
+KINDS = ("OPTIDX", "OPTSTK")
+
+
+class DhanError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class Contract:
+    security_id: int
+    segment: str
+    """`NSE_FNO` or `BSE_FNO`."""
+    kind: str
+    lot: int
+
+
+# --- login ------------------------------------------------------------------------------
+
+
+def _claims(token: str) -> dict[str, Any]:
+    body = token.split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    return claims if isinstance(claims, dict) else {}
+
+
+def client_id(token: str) -> str:
+    return str(_claims(token).get("dhanClientId") or os.environ.get("DHAN_CLIENT_ID", ""))
+
+
+def token(now: datetime | None = None) -> str:
+    """The longest-lived token held. Never renews one: Dhan drops the old token
+    when it gives a new one, which would cut off the options download."""
+    from dotenv import dotenv_values
+
+    from eulerlab.env import ENV_FILENAME, find_repo_root
+
+    root = find_repo_root()
+    env = {**os.environ, **(dotenv_values(root / ENV_FILENAME) if root else {})}
+    held = [str(env[name]).strip() for name in TOKEN_NAMES if env.get(name)]
+    if TOKEN_CACHE.exists():
+        held.append(str(json.loads(TOKEN_CACHE.read_text(encoding="utf-8"))["token"]))
+    if not held:
+        msg = "Dhan_token is not set in .env"
+        raise DhanError(msg)
+    try:
+        best = max(held, key=lambda t: float(_claims(t)["exp"]))
+        ends = datetime.fromtimestamp(float(_claims(best)["exp"]), UTC)
+    except (KeyError, IndexError, ValueError) as exc:
+        msg = "Dhan_token in .env is not a Dhan access token"
+        raise DhanError(msg) from exc
+    if ends <= (now or utc_now()):
+        msg = "the Dhan token has expired; paste a new Dhan_token into .env"
+        raise DhanError(msg)
+    return best
+
+
+# --- the contracts --------------------------------------------------------------------------
+
+
+def parse(rows: Iterable[Mapping[str, str]]) -> dict[str, Contract]:
+    """Chart key -> contract, for every listed option. Refuses a list without the
+    columns it reads, rather than returning none."""
+    out: dict[str, Contract] = {}
+    for row in rows:
+        try:
+            if row["INSTRUMENT"] not in KINDS or row["OPTION_TYPE"] not in ("CE", "PE"):
+                continue
+            if row["EXCH_ID"] not in ("NSE", "BSE"):  # commodity index options
+                continue
+            strike = float(row["STRIKE_PRICE"])
+            expiry = row["SM_EXPIRY_DATE"][:10]
+            key = f"OPT:{row['UNDERLYING_SYMBOL']}:{expiry}:{strike:g}:{row['OPTION_TYPE']}"
+            out[key] = Contract(
+                security_id=int(row["SECURITY_ID"]),
+                segment=f"{row['EXCH_ID']}_FNO",
+                kind=row["INSTRUMENT"],
+                lot=int(float(row["LOT_SIZE"])),
+            )
+        except KeyError as exc:
+            msg = f"Dhan's instrument list has no {exc} column; its layout has changed"
+            raise DhanError(msg) from exc
+    return out
+
+
+def _download() -> dict[str, Contract]:
+    request = urllib.request.Request(INSTRUMENTS, headers={"User-Agent": "eulerlab"})
+    with urllib.request.urlopen(request, timeout=90) as response:
+        return parse(csv.DictReader(io.TextIOWrapper(response, encoding="utf-8")))
+
+
+_LOCK = threading.Lock()
+_HELD: tuple[date, dict[str, Contract]] | None = None
+
+
+def contracts() -> dict[str, Contract]:
+    """Today's list: from memory, then the day's file, then Dhan."""
+    global _HELD
+    today = utc_now().astimezone(IST).date()
+    with _LOCK:
+        if _HELD and _HELD[0] == today:
+            return _HELD[1]
+        found: dict[str, Contract] = {}
+        if CACHE.exists():
+            saved = json.loads(CACHE.read_text(encoding="utf-8"))
+            if saved.get("day") == today.isoformat():
+                found = {k: Contract(*v) for k, v in saved["contracts"].items()}
+        if not found:
+            try:
+                found = _download()
+            except OSError as exc:
+                msg = f"Dhan's instrument list did not download: {str(exc)[:120]}"
+                raise DhanError(msg) from exc
+            CACHE.parent.mkdir(parents=True, exist_ok=True)
+            rows = {k: [c.security_id, c.segment, c.kind, c.lot] for k, c in found.items()}
+            CACHE.write_text(json.dumps({"day": today.isoformat(), "contracts": rows}))
+        _HELD = (today, found)
+        return found
+
+
+def contract(key: str) -> Contract | None:
+    return contracts().get(key)
+
+
+def chain(underlying: str) -> dict[str, list[float]]:
+    """Expiry -> strikes, soonest first, leaving out expiries already past."""
+    today = utc_now().astimezone(IST).date().isoformat()
+    out: dict[str, set[float]] = {}
+    for key in contracts():
+        _, name, expiry, strike, _right = key.split(":")
+        if name == underlying and expiry >= today:
+            out.setdefault(expiry, set()).add(float(strike))
+    return {expiry: sorted(out[expiry]) for expiry in sorted(out)}

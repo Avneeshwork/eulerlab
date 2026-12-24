@@ -10,6 +10,10 @@
  * free TradingView embed refused `NSE:NIFTYBEES` on the operator's Mac, and a
  * chart from the same rows as a result cannot disagree with it.
  *
+ * **Live prices (ADR-241).** NSE symbols and indices move with Angel One,
+ * "Crypto live" with Delta Exchange, "Options" with Dhan. These are the venues
+ * an order would go to, so their price is the one to trade against.
+ *
  * **Every other venue: TradingView's.** Their Advanced Chart widget is a
  * window onto a third party's feed, so a close there can differ from ours:
  * vendors adjust for corporate actions differently and continuous contracts
@@ -24,19 +28,22 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { MacroReading } from '@/lib/api';
 import { MacroBand } from '@/components/terminal/MacroBand';
+import { OptionPicker } from '@/components/terminal/OptionPicker';
 import { OwnChart } from '@/components/terminal/OwnChart';
 
-type Market = 'NSE' | 'US' | 'CRYPTO' | 'FX' | 'MACRO';
+type Market = 'NSE' | 'OPTIONS' | 'DELTA' | 'US' | 'CRYPTO' | 'FX' | 'MACRO';
 
 const PRESETS: Record<Market, { label: string; symbols: [string, string][] }> = {
   NSE: {
     label: 'NSE',
     symbols: [
-      // ETFs, not the indices themselves. `NSE:NIFTY` is a real symbol and the
-      // free embed refuses it — index data is licensed separately from equity
-      // data, so the widget answers "only available on TradingView". NIFTYBEES
-      // is an ordinary security tracking the same index and embeds fine.
+      // The indices are drawn from Angel One's candles; we store no bars for
+      // them under these names.
       ['NSE:NIFTYBEES', 'NIFTYBEES'],
+      ['NSE:NIFTY 50', 'NIFTY 50'],
+      ['NSE:NIFTY BANK', 'BANK NIFTY'],
+      ['NSE:SENSEX', 'SENSEX'],
+      ['NSE:INDIA VIX', 'INDIA VIX'],
       ['NSE:BANKBEES', 'BANKBEES'],
       ['NSE:JUNIORBEES', 'JUNIORBEES'],
       ['NSE:RELIANCE', 'RELIANCE'],
@@ -51,6 +58,18 @@ const PRESETS: Record<Market, { label: string; symbols: [string, string][] }> = 
       ['NSE:TATAMOTORS', 'TATA MOTORS'],
       ['NSE:AXISBANK', 'AXIS BANK'],
       ['NSE:MARUTI', 'MARUTI'],
+    ],
+  },
+  OPTIONS: { label: 'Options', symbols: [] },
+  DELTA: {
+    label: 'Crypto live',
+    symbols: [
+      ['DELTA:BTCUSD', 'BTC'],
+      ['DELTA:ETHUSD', 'ETH'],
+      ['DELTA:SOLUSD', 'SOL'],
+      ['DELTA:XRPUSD', 'XRP'],
+      ['DELTA:BNBUSD', 'BNB'],
+      ['DELTA:DOGEUSD', 'DOGE'],
     ],
   },
   US: {
@@ -111,6 +130,9 @@ const PRESETS: Record<Market, { label: string; symbols: [string, string][] }> = 
   },
 };
 
+/** Drawn from the live venue alone; we store no bars for these names. */
+const INDICES = ['NSE:NIFTY 50', 'NSE:NIFTY BANK', 'NSE:SENSEX', 'NSE:INDIA VIX'];
+
 const INTERVALS: [string, string][] = [
   ['1', '1m'],
   ['5', '5m'],
@@ -131,9 +153,11 @@ const INTERVALS: [string, string][] = [
  *  dollar index — so those show the embed alone rather than an empty panel
  *  claiming we hold data we do not.
  */
-function ownOf(charted: string): { symbol: string; assetClass: string } | null {
+function ownOf(charted: string): { symbol: string; assetClass: string; live?: string } | null {
   const [venue, rest] = charted.includes(':') ? charted.split(':') : ['', charted];
-  if (venue === 'NSE') return { symbol: rest, assetClass: 'equity' };
+  if (venue === 'OPT') return { symbol: charted.split(':').slice(1).join(' '), assetClass: 'live', live: charted };
+  if (venue === 'DELTA' || INDICES.includes(charted)) return { symbol: rest, assetClass: 'live', live: charted };
+  if (venue === 'NSE') return { symbol: rest, assetClass: 'equity', live: charted };
   if (venue === 'BINANCE') return { symbol: rest, assetClass: 'crypto' };
   if (venue === 'FX' || venue === 'FX_IDC') return { symbol: rest, assetClass: 'fx' };
   return null;
@@ -172,8 +196,9 @@ export function ChartTab() {
   // NSE symbols are drawn from our own bars, not the embed. The free embed
   // answers "only available on TradingView" for NSE listings, NIFTYBEES
   // included (seen on the operator's Mac, 2026-11-01, HISTORY #52).
-  const ours = symbol.startsWith('NSE:');
+  const ours = /^(NSE|DELTA|OPT):/.test(symbol) || market === 'OPTIONS';
   const isMacro = market === 'MACRO';
+  const own = ownOf(symbol);
 
   useEffect(() => {
     const node = holder.current;
@@ -219,8 +244,7 @@ export function ChartTab() {
   }
 
   return (
-    <>
-
+    <div className="chartpage">
       <div className="ttools chart-tools" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div className="mkttoggle">
           {(Object.keys(PRESETS) as Market[]).map((key) => (
@@ -232,6 +256,7 @@ export function ChartTab() {
                 setMarket(key);
                 const first = PRESETS[key].symbols[0];
                 if (first) setSymbol(first[0]);
+                else setSymbol(''); // Options: nothing until a contract is picked
               }}
             >
               {PRESETS[key].label}
@@ -279,7 +304,9 @@ export function ChartTab() {
         )}
       </div>
 
-      {!isMacro && (
+      {market === 'OPTIONS' && <OptionPicker onPick={setSymbol} />}
+
+      {!isMacro && market !== 'OPTIONS' && (
         <div className="chipbar">
           {PRESETS[market].symbols.map(([value, label]) => (
             <button
@@ -303,10 +330,10 @@ export function ChartTab() {
           is the chart; elsewhere it sits under the embed, which has the
           drawing tools, so a reader can see where a vendor's adjusted close
           differs from the panel's. */}
-      {!isMacro && ownOf(symbol) && <OwnChart symbol={ownOf(symbol)!.symbol} assetClass={ownOf(symbol)!.assetClass} />}
+      {!isMacro && own && <OwnChart symbol={own.symbol} assetClass={own.assetClass} live={own.live} />}
 
       {/* The Macro tab is our own sweeps and nothing else. */}
       {isMacro && <MacroBand rows={macro} spread={spread} stale={stale} sweptAt={sweptAt} />}
-    </>
+    </div>
   );
 }

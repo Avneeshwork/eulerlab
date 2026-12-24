@@ -176,6 +176,20 @@ def candles(
     return out, ""
 
 
+def last_trade(symbol: str) -> tuple[float, float] | None:
+    """(price, epoch seconds) of the newest trade, or None when Delta lists no such
+    contract or it has never traded. Network errors are raised."""
+    try:
+        result = _get(f"/v2/trades/{urllib.parse.quote(symbol)}", timeout=10)
+    except urllib.error.HTTPError as exc:
+        if 400 <= exc.code < 429:
+            return None
+        raise
+    if not isinstance(result, list) or not result:
+        return None
+    return _num(result[0]["price"]), _num(result[0]["timestamp"]) / 1e6
+
+
 LANDING = data_path("landing/delta")
 
 
