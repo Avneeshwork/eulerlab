@@ -15,7 +15,7 @@ import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -100,6 +100,12 @@ def rows(since: datetime | None = None, path: Path | None = None) -> list[dict[s
                 continue
         out.append(row)
     return out
+
+
+def day_requests(provider: str, model: str, *, now: datetime | None = None) -> int:
+    """How many requests this model answered in the last 24 hours, every process counted."""
+    since = (now or datetime.now(UTC)) - timedelta(hours=24)
+    return sum(1 for r in rows(since) if r.get("provider") == provider and r.get("model") == model)
 
 
 def run_tokens(agent: str, run: str, path: Path | None = None) -> int:

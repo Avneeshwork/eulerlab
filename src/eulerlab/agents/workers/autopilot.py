@@ -44,6 +44,12 @@ a repeat or an invalid spec cost (operator, 2026-11-08: up to 5 a day)."""
 FALLBACK_PROVIDER = "groq"
 HOLDOUT_START = "2024-12-01"
 
+TRIED_CHARS = 11_000
+"""How much of the list of tried rules one request carries, newest first. The whole
+list is 49,000 characters; with it cut at 16,000 the prompt was still over Groq's
+8,000 tokens and every night's request was refused (HISTORY, 2026-12-24). A repeat
+the model could not see is still dropped by `accept`, which knows them all."""
+
 SCOPE = (
     "Scope (operator, 2026-11-07): Indian cash stocks only, NSE. Trade only stocks, never "
     "options or futures; other data (F&O, OI, deals, results dates) may be signals. 1x capital, "
@@ -105,6 +111,18 @@ def tried(root: Path = HYPOTHESES, limit: int = 60) -> str:
     return "\n".join(lines + other[-limit:])
 
 
+def tried_lately(limit: int = TRIED_CHARS) -> str:
+    """The newest tried rules that fit in one request."""
+    kept: list[str] = []
+    room = limit
+    for line in sorted(tried().splitlines(), reverse=True):
+        room -= len(line) + 1
+        if room < 0:
+            break
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def papers(day: date, count: int = 12, root: Path = PAPERS) -> str:
     """A different dozen papers with a trade idea each day, seeded by the day."""
     found = []
@@ -127,7 +145,7 @@ def prompt(day: date, count: int, *, intraday: int | None = None, retry: str = "
     return (
         f"{SCOPE}\n\nSignals you may use:\n{vocabulary()}\n\n{SPEC_HELP}\n\n"
         f"Rules already tried (do not repeat them or vary their numbers):\n"
-        f"{untrusted('tried', tried())}\n\n{novelty.REPEAT_RULE}\n\n"
+        f"{untrusted('tried', tried_lately())}\n\n{novelty.REPEAT_RULE}\n\n"
         f"Papers in the library:\n{untrusted('papers', papers(day))}\n\n"
         f"Write {count} new rules: {half} intraday and {count - half} swing. Answer with "
         '{"cards": [{"title": "<under 90 characters>", "claim": "<one sentence a test can '

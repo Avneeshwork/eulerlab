@@ -92,6 +92,10 @@ class Provider(BaseModel):
     assistant waits before a request that would go over it, instead of being
     refused (`assistant/chat.pace`, research 143). Unset: no pacing."""
 
+    requests_per_day: int | None = Field(default=None, gt=0)
+    """The host's requests-a-day limit for this model, if it has one. Agents stop
+    short of it, so your own questions still get an answer (ADR-250)."""
+
 
 class LLMConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
