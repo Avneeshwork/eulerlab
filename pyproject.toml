@@ -148,7 +148,7 @@ plugins = ["pydantic.mypy"]
 # that has not installed the `crypto` extra. Ignored here rather than silenced
 # at each import, so the exemption is visible in one place.
 [[tool.mypy.overrides]]
-module = ["transformers", "transformers.*", "torch", "torch.*", "ccxt.*", "ccxt", "kiteconnect.*", "kiteconnect", "sklearn.*", "sklearn", "logzero", "logzero.*", "pyotp", "pyotp.*", "SmartApi", "SmartApi.*"]
+module = ["transformers", "transformers.*", "torch", "torch.*", "ccxt.*", "ccxt", "kiteconnect.*", "kiteconnect", "sklearn.*", "sklearn", "logzero", "logzero.*", "pyotp", "pyotp.*", "SmartApi", "SmartApi.*", "websocket"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

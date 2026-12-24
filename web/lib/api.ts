@@ -2166,6 +2166,19 @@ export const api = {
       source?: string;
       last?: string;
     }>(`/api/history/intraday?symbol=${encodeURIComponent(symbol)}&minutes=${minutes}&days=${days}`),
+  /** The venue's own candles up to now, for a live chart (ADR-241). `time` is
+   *  a display key as in `historyIntraday`, or a date for daily candles. */
+  liveRecent: (key: string, minutes: number, since = 0) =>
+    get<{
+      ok: boolean;
+      error?: string;
+      bars: { time: number | string; open: number; high: number; low: number; close: number; volume: number }[];
+    }>(`/api/live/recent?key=${encodeURIComponent(key)}&minutes=${minutes}&since=${since}`),
+  /** Expiry date to strikes, soonest first. */
+  liveOptions: (underlying: string) =>
+    get<{ ok: boolean; error?: string; expiries: Record<string, number[]> }>(
+      `/api/live/options?underlying=${encodeURIComponent(underlying)}`,
+    ),
   /** `adjusted` back-adjusts equity bars for splits and bonuses (the SIP needs it). */
   history: (symbol: string, assetClass = 'equity', days = 400, adjusted = false) =>
     get<History>(

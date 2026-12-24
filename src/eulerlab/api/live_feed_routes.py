@@ -1,0 +1,96 @@
+"""Live prices to the browser (ADR-241).
+
+`GET /api/live/stream` stays open and sends each price as it arrives. It is
+server-sent events over plain HTTP, not a WebSocket, because the traffic is one
+way and because the login check (`accounts.middleware`) guards HTTP requests only.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
+
+from eulerlab.live import history, options
+from eulerlab.live.feeds import FeedError
+from eulerlab.live.hub import ANGEL, HUB, Watcher
+
+router = APIRouter(prefix="/api/live")
+
+MAX_KEYS = 50
+BATCH_S = 0.01
+"""Prices that arrive together are sent together. Shorter than one screen refresh
+(17 ms), so the wait is never the reason a price is drawn a frame late."""
+STATUS_S = 5.0
+"""A status line at least this often, which also shows the browser the line is up."""
+
+
+def _event(name: str, body: Any) -> str:
+    return f"event: {name}\ndata: {json.dumps(body, separators=(',', ':'))}\n\n"
+
+
+async def _events(watcher: Watcher) -> AsyncIterator[str]:
+    try:
+        said: dict[str, Any] = {}
+        at = 0.0
+        while True:
+            status = HUB.status(watcher.keys)
+            if status != said or time.monotonic() - at >= STATUS_S:
+                said, at = status, time.monotonic()
+                yield _event("status", status)
+            ticks = watcher.take()
+            if ticks:
+                yield _event("ticks", [t.wire() for t in ticks])
+                await asyncio.sleep(BATCH_S)
+            watcher.ready.clear()
+            if not watcher.ticks:
+                try:
+                    await asyncio.wait_for(watcher.ready.wait(), STATUS_S)
+                except TimeoutError:
+                    continue
+    finally:
+        HUB.close(watcher)
+
+
+@router.get("/stream")
+async def stream(keys: str) -> StreamingResponse:
+    wanted = {k.strip() for k in keys.split(",") if k.strip()}
+    if not wanted or len(wanted) > MAX_KEYS:
+        raise HTTPException(400, f"give 1 to {MAX_KEYS} symbols")
+    try:
+        watcher = await asyncio.to_thread(HUB.open, wanted, asyncio.get_running_loop())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return StreamingResponse(
+        _events(watcher),
+        media_type="text/event-stream",
+        # no-transform: the UI's proxy would otherwise hold prices back to compress them.
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/recent")
+def recent(key: str, minutes: int = 1, since: int = 0) -> dict[str, Any]:
+    """The venue's own candles up to now. `since` is epoch seconds."""
+    start = datetime.fromtimestamp(since, UTC) if since else None
+    try:
+        return {"ok": True, "bars": history.recent(key, minutes, ANGEL, since=start)}
+    except FeedError as exc:
+        return {"ok": False, "error": str(exc), "bars": []}
+    except Exception as exc:  # the broker's library and network raise many kinds
+        return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}", "bars": []}
+
+
+@router.get("/options")
+def option_chain(underlying: str) -> dict[str, Any]:
+    """Expiry -> strikes on Dhan's list."""
+    try:
+        return {"ok": True, "expiries": options.chain(underlying.strip().upper())}
+    except options.DhanError as exc:
+        return {"ok": False, "error": str(exc), "expiries": {}}

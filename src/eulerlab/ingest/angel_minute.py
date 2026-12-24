@@ -68,6 +68,12 @@ INDICES = {"NIFTY 50": "Nifty 50", "NIFTY BANK": "Nifty Bank", "INDIA VIX": "Ind
 instrumenttype AMXIDX). Read from the master on 2026-11-09: tokens 99926000,
 99926009 and 99926017. A renamed index is reported as not in the master."""
 
+INDEX_LINES = {
+    **{name: ("NSE", line) for name, line in INDICES.items()},
+    "SENSEX": ("BSE", "SENSEX"),
+}
+"""Index name on a live chart -> (exch_seg, `symbol`) in the scrip master."""
+
 KITE_FOLDERS = {"NIFTY 50": "NIFTY50", "NIFTY BANK": "NIFTYBANK", "INDIA VIX": "INDIAVIX"}
 """Our index name -> the folder `kite_index_minute` stores it under."""
 
@@ -118,6 +124,26 @@ def nse_tokens(rows: Sequence[Mapping[str, Any]]) -> dict[str, str]:
             if symbol == name and token:
                 out[folder] = token  # e.g. "Nifty 50" -> 99926000
     return out
+
+
+def index_lines(path: Path | None = None) -> dict[str, tuple[str, str]]:
+    """Index name -> (exchange, token) for `INDEX_LINES`, from the scrip master.
+    Kept in a file, because index tokens do not change and the master is 38 MB."""
+    path = path or data_path("master/angel_index_tokens.json")
+    if path.exists():
+        held: dict[str, list[str]] = json.loads(path.read_text(encoding="utf-8"))
+        if set(held) >= set(INDEX_LINES):
+            return {name: (line[0], line[1]) for name, line in held.items()}
+    names = {line: name for name, line in INDEX_LINES.items()}
+    found = {
+        names[line]: (line[0], str(row["token"]))
+        for row in download_master()
+        if row.get("instrumenttype") == "AMXIDX"
+        and (line := (str(row.get("exch_seg")), str(row.get("symbol")))) in names
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(found, indent=1), encoding="utf-8")
+    return found
 
 
 def _candles(client: Any, symbol: str, token: str, start: date, end: date) -> list[list[Any]]:

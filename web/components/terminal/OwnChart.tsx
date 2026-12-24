@@ -21,7 +21,10 @@
  *   one, kept per symbol in this browser;
  * - indicators computed from the same bars (`lib/indicators.ts`, tested):
  *   volume, SMA 20/50/200, EMA 20, Bollinger 20/2, RSI 14 and MACD 12/26/9
- *   in panes below.
+ *   in panes below;
+ * - with `live` set, the last candle moves with the venue's live price
+ *   (ADR-241). Prices are drawn straight onto the chart once a frame; React
+ *   sees them four times a second, for the readout and the drawings.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -29,6 +32,7 @@ import type {
   IChartApi,
   ISeriesApi,
   Logical,
+  LogicalRange,
   MouseEventParams,
   SeriesType,
   Time,
@@ -38,6 +42,8 @@ import { api } from '@/lib/api';
 import type { Bar } from '@/lib/api';
 import { rollUp } from '@/lib/bars';
 import { bollinger, ema, macd, rsi, sma, type Series } from '@/lib/indicators';
+import { applyTick, candleKey, freshness, mergeOfficial, tradedSince, type LiveBar, type LiveTick } from '@/lib/live';
+import { useLive } from '@/lib/useLive';
 import { token } from '@/lib/tokens';
 
 type Tool = 'cursor' | 'hline' | 'vline' | 'trend' | 'erase';
@@ -72,6 +78,22 @@ type ChartBar = {
   close: number;
   volume: number;
 };
+
+const isoDay = (key: number) => new Date(key * 1000).toISOString().slice(0, 10);
+
+/** A candle from the live feed or the venue, in the chart's own shape. */
+const toChartBar = (bar: LiveBar, daily: boolean): ChartBar => ({
+  ...bar,
+  time: (daily ? isoDay(bar.key) : bar.key) as Time,
+  label: daily ? isoDay(bar.key) : stampLabel(bar.key),
+});
+
+/** Candles an indicator's newest value is worked out from on each live price.
+ *  Enough for SMA 200, and for the averages that never quite forget. */
+const TAIL = 1500;
+const DAILY = 1440;
+/** Wait after a candle closes before asking the venue for its own version. */
+const OFFICIAL_AFTER_MS = 5000;
 
 type Frame = '1' | '5' | '15' | '30' | '60' | '240' | 'D' | 'W' | 'M';
 
@@ -168,8 +190,21 @@ function loadIndicators(): Indicator[] {
   }
 }
 
-const fmt = (value: number) =>
-  value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (value: number, digits = 2) =>
+  value.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+/** Cheap coins move in the fourth decimal; two would draw them flat. */
+const digitsFor = (price: number, venue: string) => (venue !== 'DELTA' || price >= 100 ? 2 : price >= 1 ? 4 : 5);
+/** The header's price, written straight to the page on every redraw, so it is
+ *  never behind the candle. Up or down is against the day's previous close. */
+function showPrice(price: HTMLElement | null, quote: HTMLElement | null, tick: LiveTick, venue: string) {
+  const digits = digitsFor(tick.p, venue);
+  if (price) {
+    const change = tick.c ? tick.p / tick.c - 1 : null;
+    price.textContent = fmt(tick.p, digits) + (change === null ? '' : ` ${change >= 0 ? '+' : '−'}${Math.abs(change * 100).toFixed(2)}%`);
+    price.dataset.way = change === null ? '' : change >= 0 ? 'up' : 'down';
+  }
+  if (quote) quote.textContent = tick.b?.[0] && tick.a?.[0] ? `Bid ${fmt(tick.b[0][0], digits)} · Ask ${fmt(tick.a[0][0], digits)}` : '';
+}
 const fmtVolume = (value: number) =>
   value >= 1e7 ? `${(value / 1e7).toFixed(2)} Cr` : value >= 1e5 ? `${(value / 1e5).toFixed(2)} L` : value.toFixed(0);
 
@@ -177,11 +212,16 @@ export function OwnChart({
   symbol,
   assetClass = 'equity',
   days = 2600,
+  live = null,
 }: {
   symbol: string;
+  /** `live`: nothing stored here, every candle comes from the live venue. */
   assetClass?: string;
   days?: number;
+  /** The live feed's name for this symbol, `NSE:RELIANCE`. */
+  live?: string | null;
 }) {
+  const venue = live ? live.split(':')[0] : '';
   const holder = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
@@ -211,8 +251,11 @@ export function OwnChart({
     setShown(loadIndicators());
     setFrame(loadFrame());
   }, []);
-  // Minute bars exist only for NSE stocks.
-  const frameUsed: Frame = isIntraday(frame) && assetClass !== 'equity' ? 'D' : frame;
+  // Minute bars exist only for NSE stocks, and where a live venue serves them.
+  // Options have no daily candles: Dhan's minute endpoint is what we read.
+  const hasMinutes = assetClass === 'equity' || Boolean(live);
+  const hasDaily = venue !== 'OPT';
+  const frameUsed: Frame = isIntraday(frame) ? (hasMinutes ? frame : 'D') : hasDaily ? frame : '5';
   const minutes = isIntraday(frameUsed) ? Number(frameUsed) : null;
   const intradayFrame = minutes !== null;
   const frameDaily = frameUsed === 'D';
@@ -234,14 +277,18 @@ export function OwnChart({
   // Daily bars: fetched once per symbol; day, week and month all come from them.
   const [dailyNote, setDailyNote] = useState('');
   useEffect(() => {
-    let live = true;
+    let current = true;
     setDailyNote('');
+    if (assetClass === 'live') {
+      setDaily([]);
+      return undefined;
+    }
     api
       // Split-adjusted, as a backtest reads them. Raw NIFTYBEES fell 90% on
       // its 2019 unit split (A-043) and the monthly chart showed it as a crash.
       .history(symbol, assetClass, days, assetClass === 'equity')
       .then((result) => {
-        if (!live) return;
+        if (!current) return;
         if (!result.ok) {
           setDaily([]);
           // Named, not blank. "We hold nothing for this symbol" and "the
@@ -252,47 +299,216 @@ export function OwnChart({
         setDaily(result.bars);
         setDailyNote(`${result.source}${result.adjusted ? ', split-adjusted' : ''} · to ${result.last}`);
       })
-      .catch((problem) => live && setDailyNote(String(problem)));
+      .catch((problem) => current && setDailyNote(String(problem)));
     return () => {
-      live = false;
+      current = false;
     };
   }, [symbol, assetClass, days]);
 
-  // Intraday bars: fetched per symbol and candle size.
+  // Days our archive does not have yet, from the live venue. Asked for once a
+  // symbol, and again when the stream reconnects.
+  const [opened, setOpened] = useState(0);
+  const answered = assetClass === 'live' || dailyNote !== ''; // our archive has replied
+  const dailyLast = daily.length ? daily[daily.length - 1].time : '';
   useEffect(() => {
-    if (minutes === null) return;
-    let live = true;
-    setIntraday([]);
-    setNote('loading minute bars…');
+    if (!live || !hasDaily || intradayFrame || !answered) return undefined;
+    let current = true;
     api
-      .historyIntraday(symbol, minutes, INTRADAY_DAYS[String(minutes)] ?? 30)
+      .liveRecent(live, DAILY, dailyLast ? toKey(dailyLast) : 0)
       .then((result) => {
-        if (!live) return;
+        if (!current) return;
         if (!result.ok) {
-          setNote(result.error ?? 'no minute bars');
+          setDailyNote((note) => note || (result.error ?? 'no daily candles'));
           return;
         }
-        setIntraday(
-          result.bars.map((bar) => ({
-            ...bar,
-            key: bar.time,
-            time: bar.time as UTCTimestamp,
-            label: new Date(bar.time * 1000).toISOString().slice(0, 16).replace('T', ' '),
-          })),
-        );
-        setNote(`${result.source} · to ${result.last} IST`);
+        const fresh = (result.bars as Bar[]).filter((bar) => bar.time > dailyLast);
+        if (fresh.length) setDaily((held) => [...held.filter((bar) => bar.time < fresh[0].time), ...fresh]);
+        if (!dailyLast) setDailyNote('from the live venue');
       })
-      .catch((problem) => live && setNote(String(problem)));
+      .catch(() => undefined); // the live badge already says when the server is away
     return () => {
-      live = false;
+      current = false;
     };
-  }, [symbol, minutes]);
+    // `opened` asks again after a reconnect.
+  }, [live, hasDaily, intradayFrame, answered, dailyLast, opened]);
 
-  const bars: ChartBar[] = useMemo(() => {
+  // Intraday bars: our archive first, then the live venue for what is missing
+  // up to now. Fetched per symbol and candle size.
+  const official = useCallback(
+    async (since: number): Promise<ChartBar[]> => {
+      if (!live || minutes === null) return [];
+      // `since` is a display key; the server takes real seconds.
+      const result = await api.liveRecent(live, minutes, since ? since - 19_800 : 0);
+      if (!result.ok) throw new Error(result.error ?? 'no recent candles');
+      return result.bars.map((bar) => toChartBar({ ...bar, key: Number(bar.time) }, false));
+    },
+    [live, minutes],
+  );
+  useEffect(() => {
+    if (minutes === null) return undefined;
+    let current = true;
+    setIntraday([]);
+    setNote('loading minute bars…');
+    const load = async () => {
+      let held: ChartBar[] = [];
+      let said = '';
+      if (assetClass === 'equity') {
+        // An archive that cannot be read must not stop the live chart.
+        const result = await api
+          .historyIntraday(symbol, minutes, INTRADAY_DAYS[String(minutes)] ?? 30)
+          .catch((problem: unknown) => ({ ok: false as const, error: String(problem), bars: [], source: '', last: '' }));
+        if (!current) return;
+        if (result.ok) {
+          held = result.bars.map((bar) => toChartBar({ ...bar, key: bar.time }, false));
+          said = `${result.source} · to ${result.last} IST`;
+          setIntraday(held);
+          setNote(said);
+        } else said = result.error ?? 'no minute bars';
+      }
+      if (live) {
+        // From the start of the archive's last day: that day may be half there.
+        const last = held.length ? Math.floor(held[held.length - 1].key / DAY) * DAY : 0;
+        const fresh = await official(last);
+        if (!current) return;
+        held = mergeOfficial(held, fresh);
+        if (fresh.length) said = held.length > fresh.length ? `${said}, then the live venue` : 'from the live venue';
+        setIntraday(held);
+      }
+      setNote(said || 'no minute bars');
+    };
+    load().catch((problem) => current && setNote(problem instanceof Error ? problem.message : String(problem)));
+    return () => {
+      current = false;
+    };
+  }, [symbol, minutes, assetClass, live, official]);
+
+  const base: ChartBar[] = useMemo(() => {
     if (minutes !== null) return intraday;
     const rows = frameUsed === 'W' || frameUsed === 'M' ? rollUp(daily, frameUsed) : daily;
     return rows.map((bar) => ({ ...bar, key: toKey(bar.time), time: bar.time as Time, label: bar.time }));
   }, [minutes, intraday, daily, frameUsed]);
+
+  // --- live prices -------------------------------------------------------------
+  // `drawn` is what the chart shows: `base`, then every price since. It lives
+  // outside React; `view` is the copy React works from.
+  const drawn = useRef<ChartBar[]>([]);
+  const drawnBase = useRef<ChartBar[] | null>(null);
+  const priceNode = useRef<HTMLElement | null>(null);
+  const quoteNode = useRef<HTMLElement | null>(null);
+  // What was on screen before a rebuild for an indicator or the log scale.
+  const kept = useRef<{ base: ChartBar[]; range: LogicalRange } | null>(null);
+  const hasDrawings = useRef(false);
+  hasDrawings.current = drawings.length > 0;
+  // Draws the candles, and returns how many frames the indicators still need.
+  const paint = useRef<((bars: ChartBar[], whole: boolean) => number) | null>(null);
+  const owed = useRef(0);
+  const [view, setView] = useState<{ base: ChartBar[]; bars: ChartBar[] } | null>(null);
+  const bars = view && view.base === base ? view.bars : base;
+  const lastTick = useRef<LiveTick | null>(null);
+  const received = useRef<{ at: number; delay: number } | null>(null);
+  const frameAsked = useRef(0);
+  const viewTimer = useRef(0);
+  const officialTimer = useRef(0);
+
+  const redraw = useCallback((whole: boolean) => {
+    const frame = () => {
+      frameAsked.current = 0;
+      const round = paint.current?.(drawn.current, false) ?? 0;
+      owed.current = Math.min(owed.current, round) - 1;
+      if (owed.current > 0) frameAsked.current = window.requestAnimationFrame(frame);
+      const tick = lastTick.current;
+      if (tick) showPrice(priceNode.current, quoteNode.current, tick, venue);
+    };
+    if (whole) paint.current?.(drawn.current, true);
+    else {
+      owed.current = Infinity; // a new price: every indicator is behind again
+      if (!frameAsked.current) frameAsked.current = window.requestAnimationFrame(frame);
+    }
+    if (!viewTimer.current)
+      viewTimer.current = window.setTimeout(() => {
+        viewTimer.current = 0;
+        if (drawnBase.current) setView({ base: drawnBase.current, bars: drawn.current });
+      }, 250);
+  }, [venue]);
+
+  /** Take the venue's own candles for the last few periods. */
+  const correct = useCallback(async () => {
+    const at = drawnBase.current;
+    const from = drawn.current[Math.max(0, drawn.current.length - 5)];
+    if (!from || minutes === null) return;
+    const fresh = await official(from.key);
+    if (drawnBase.current !== at || !fresh.length) return; // the chart moved on meanwhile
+    drawn.current = mergeOfficial(drawn.current, fresh);
+    redraw(true);
+  }, [official, minutes, redraw]);
+
+  const onTicks = (ticks: LiveTick[]) => {
+    const now = Date.now();
+    for (const tick of ticks) {
+      const traded = tradedSince(lastTick.current, tick);
+      // A price remembered from before this page opened says nothing about delay.
+      if (lastTick.current) received.current = { at: now, delay: now - tick.r };
+      else received.current = { at: tick.r, delay: received.current?.delay ?? 0 };
+      lastTick.current = tick;
+      if (drawnBase.current !== base) continue; // the chart is not built yet
+      const period = candleKey(tick.t, minutes, venue);
+      if (period === null) continue;
+      const bars = drawn.current;
+      const last = bars[bars.length - 1];
+      if (frameUsed === 'W' || frameUsed === 'M') {
+        const day = applyTick(undefined, tick, period, 0, true);
+        const rolled = day && rollUp([...daily.slice(-31).filter((d) => d.time < isoDay(period)), { ...day, time: isoDay(period) }], frameUsed);
+        const bar = rolled?.[rolled.length - 1];
+        // Delta sends no day figures, so keep the range already on the candle.
+        if (bar && last?.key === toKey(bar.time)) {
+          bar.high = Math.max(bar.high, last.high);
+          bar.low = Math.min(bar.low, last.low);
+          bar.open = last.open;
+          bar.volume = Math.max(bar.volume, last.volume);
+        }
+        if (bar) drawn.current = [...bars.filter((b) => b.key < toKey(bar.time)), { ...bar, key: toKey(bar.time), time: bar.time as Time, label: bar.time }];
+        continue;
+      }
+      const next = applyTick(last, tick, period, traded, frameDaily);
+      if (!next) continue;
+      const bar = toChartBar(next, frameDaily);
+      const opens = !last || bar.key > last.key;
+      drawn.current = opens ? [...bars, bar] : [...bars.slice(0, -1), bar];
+      if (opens && !frameDaily) {
+        window.clearTimeout(officialTimer.current);
+        officialTimer.current = window.setTimeout(() => void correct().catch(() => undefined), OFFICIAL_AFTER_MS);
+      }
+    }
+    redraw(false);
+  };
+  const onOpen = () => {
+    setOpened((n) => n + 1);
+    if (drawn.current.length) void correct().catch(() => undefined);
+  };
+  const { status, lineUp } = useLive(live, onTicks, onOpen);
+  useEffect(() => {
+    lastTick.current = null;
+    received.current = null;
+    for (const node of [priceNode.current, quoteNode.current]) if (node) node.textContent = '';
+  }, [live]);
+  useEffect(
+    () => () => {
+      window.cancelAnimationFrame(frameAsked.current);
+      window.clearTimeout(viewTimer.current);
+      window.clearTimeout(officialTimer.current);
+      frameAsked.current = 0;
+      viewTimer.current = 0;
+    },
+    [base],
+  );
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (!live) return undefined;
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [live]);
+  const fresh = freshness(status, received.current?.at ?? null, now, lineUp);
+
   const shownNote = minutes === null ? dailyNote && `${bars.length} bars · ${dailyNote}` : note;
 
   /** The candle a time falls in: the last bar at or before it. Null when the
@@ -317,7 +533,6 @@ export function OwnChart({
     },
     [keys],
   );
-  const closes = useMemo(() => bars.map((bar) => bar.close), [bars]);
 
   const setIndicators = (next: Indicator[]) => {
     setShown(next);
@@ -331,8 +546,11 @@ export function OwnChart({
   // --- the chart itself: rebuilt when the bars or the indicator set change ---
   useEffect(() => {
     const node = holder.current;
-    if (!node || !bars.length) return;
+    if (!node || !base.length) return;
     let disposed = false;
+    // A new set of candles starts afresh. A changed indicator does not: the
+    // live prices already drawn are kept.
+    if (drawnBase.current !== base) drawn.current = base;
 
     import('lightweight-charts')
       .then(
@@ -378,6 +596,15 @@ export function OwnChart({
             autoSize: true,
           });
           chartRef.current = chart;
+          const first = drawn.current;
+          const digits = digitsFor(first[first.length - 1].close, venue);
+
+          // Each line on the chart, with how to work out its points from the
+          // candles, so a live price can move them all without a rebuild.
+          type Point = { time: Time; value?: number } | null;
+          type Plot = { series: ISeriesApi<SeriesType>; points: (rows: ChartBar[]) => Point[] };
+          const plots: Plot[] = [];
+          const closesOf = (rows: ChartBar[]) => rows.map((bar) => bar.close);
 
           const candles = chart.addSeries(CandlestickSeries, {
             upColor: up,
@@ -386,19 +613,16 @@ export function OwnChart({
             borderDownColor: down,
             wickUpColor: up,
             wickDownColor: down,
+            priceFormat: { type: 'price', precision: digits, minMove: 10 ** -digits },
           });
-          candles.setData(
-            bars.map((bar) => ({
-              time: bar.time,
-              open: bar.open,
-              high: bar.high,
-              low: bar.low,
-              close: bar.close,
-            })),
-          );
+          plots.push({
+            series: candles,
+            points: (rows) =>
+              rows.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })),
+          });
           mainRef.current = candles;
 
-          const line = (values: Series, color: string, pane = 0, width: 1 | 2 = 2) => {
+          const line = (values: (closes: number[]) => Series, color: string, pane = 0, width: 1 | 2 = 2) => {
             const series = chart.addSeries(
               LineSeries,
               {
@@ -410,11 +634,11 @@ export function OwnChart({
               },
               pane,
             );
-            series.setData(
-              values.flatMap((value, i) =>
-                value === null ? [] : [{ time: bars[i].time, value }],
-              ),
-            );
+            plots.push({
+              series,
+              points: (rows) =>
+                values(closesOf(rows)).map((value, i) => (value === null ? null : { time: rows[i].time, value })),
+            });
             return series;
           };
 
@@ -426,48 +650,83 @@ export function OwnChart({
               priceLineVisible: false,
             });
             volume.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-            volume.setData(
-              bars.map((bar, i) => ({
-                time: bar.time,
-                value: bar.volume,
-                color: (i === 0 || bar.close >= bars[i - 1].close ? up : down) + '66',
-              })),
-            );
+            plots.push({
+              series: volume,
+              points: (rows) =>
+                rows.map((bar, i) => ({
+                  time: bar.time,
+                  value: bar.volume,
+                  color: (i === 0 || bar.close >= rows[i - 1].close ? up : down) + '66',
+                })),
+            });
           }
-          if (shown.includes('sma20')) line(sma(closes, 20), accent, 0, 1);
-          if (shown.includes('sma50')) line(sma(closes, 50), amber, 0, 1);
-          if (shown.includes('sma200')) line(sma(closes, 200), ink, 0, 1);
-          if (shown.includes('ema20')) line(ema(closes, 20), up, 0, 1);
+          if (shown.includes('sma20')) line((c) => sma(c, 20), accent, 0, 1);
+          if (shown.includes('sma50')) line((c) => sma(c, 50), amber, 0, 1);
+          if (shown.includes('sma200')) line((c) => sma(c, 200), ink, 0, 1);
+          if (shown.includes('ema20')) line((c) => ema(c, 20), up, 0, 1);
           if (shown.includes('bollinger')) {
-            const bands = bollinger(closes, 20, 2);
-            line(bands.upper, ink, 0, 1);
-            line(bands.middle, ink, 0, 1);
-            line(bands.lower, ink, 0, 1);
+            line((c) => bollinger(c, 20, 2).upper, ink, 0, 1);
+            line((c) => bollinger(c, 20, 2).middle, ink, 0, 1);
+            line((c) => bollinger(c, 20, 2).lower, ink, 0, 1);
           }
           let pane = 1;
           if (shown.includes('rsi')) {
-            const series = line(rsi(closes, 14), accent, pane);
+            const series = line((c) => rsi(c, 14), accent, pane);
             series.createPriceLine({ price: 70, color: down, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '' });
             series.createPriceLine({ price: 30, color: up, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '' });
             pane += 1;
           }
           if (shown.includes('macd')) {
-            const m = macd(closes);
             const histogram = chart.addSeries(
               HistogramSeries,
               { priceLineVisible: false, lastValueVisible: false },
               pane,
             );
-            histogram.setData(
-              m.histogram.flatMap((value, i) =>
-                value === null
-                  ? []
-                  : [{ time: bars[i].time, value, color: (value >= 0 ? up : down) + '99' }],
-              ),
-            );
-            line(m.macd, accent, pane, 1);
-            line(m.signal, amber, pane, 1);
+            plots.push({
+              series: histogram,
+              points: (rows) =>
+                macd(closesOf(rows)).histogram.map((value, i) =>
+                  value === null ? null : { time: rows[i].time, value, color: (value >= 0 ? up : down) + '99' },
+                ),
+            });
+            line((c) => macd(c).macd, accent, pane, 1);
+            line((c) => macd(c).signal, amber, pane, 1);
           }
+          let scaleAt: number | null = null;
+          const painted = plots.map(() => 0); // the newest candle each one shows
+          let turn = 0;
+          // The library redoes a line's every point when its last one moves. On
+          // a one-minute chart with eight indicators that took the whole
+          // processor (ADR-241), so the candles move on every frame and the
+          // other lines take turns, one a frame.
+          const extend = (i: number, rows: ChartBar[]) => {
+            const { series, points } = plots[i];
+            let from = rows.length - 1; // the first candle this one has not shown in full
+            while (from > 0 && rows[from - 1].key >= painted[i]) from -= 1;
+            const start = i ? Math.max(0, from - TAIL) : from;
+            for (const point of points(rows.slice(start)).slice(from - start)) if (point) series.update(point);
+            painted[i] = rows[rows.length - 1].key;
+          };
+          paint.current = (rows, whole) => {
+            if (whole)
+              plots.forEach(({ series, points }, i) => {
+                series.setData(points(rows).filter((p) => p !== null));
+                painted[i] = rows[rows.length - 1].key;
+              });
+            else {
+              extend(0, rows);
+              if (plots.length > 1) extend(1 + (turn++ % (plots.length - 1)), rows);
+            }
+            // A new high can rescale the axis; the drawings must move with it.
+            const at = candles.priceToCoordinate(first[0].close);
+            if (hasDrawings.current && at !== scaleAt) setTick((t) => t + 1);
+            scaleAt = at;
+            return plots.length - 1;
+          };
+          paint.current(first, true);
+          drawnBase.current = base;
+          if (lastTick.current) showPrice(priceNode.current, quoteNode.current, lastTick.current, venue);
+
           // The price pane keeps most of the height; each indicator pane gets a strip.
           chart.panes().forEach((p, i) => p.setStretchFactor(i === 0 ? 380 : 120));
 
@@ -476,8 +735,12 @@ export function OwnChart({
             const at = param.logical;
             setHover(at === undefined || at === null ? null : Math.round(at));
           });
-          const visible = Math.min(bars.length, intradayFrame ? 200 : frameDaily ? 252 : 150);
-          chart.timeScale().setVisibleLogicalRange({ from: bars.length - visible, to: bars.length + 4 });
+          const visible = Math.min(first.length, intradayFrame ? 200 : frameDaily ? 252 : 150);
+          chart
+            .timeScale()
+            .setVisibleLogicalRange(
+              kept.current?.base === base ? kept.current.range : { from: first.length - visible, to: first.length + 4 },
+            );
           setTick((t) => t + 1);
         },
       )
@@ -485,11 +748,14 @@ export function OwnChart({
 
     return () => {
       disposed = true;
+      paint.current = null;
+      const range = chartRef.current?.timeScale().getVisibleLogicalRange();
+      if (range) kept.current = { base, range };
       chartRef.current?.remove();
       chartRef.current = null;
       mainRef.current = null;
     };
-  }, [bars, closes, shown, log, intradayFrame, frameDaily]);
+  }, [base, shown, log, intradayFrame, frameDaily, venue]);
 
   // --- clicks: what a drawing tool does with them ---
   // Read from the DOM, not `chart.subscribeClick`: the library swallows a
@@ -599,6 +865,10 @@ export function OwnChart({
   const shownIndex = hover !== null && hover >= 0 && hover < bars.length ? hover : bars.length - 1;
   const bar = bars[shownIndex];
   const prev = shownIndex > 0 ? bars[shownIndex - 1] : undefined;
+  // Fills the window; the same while loading, so the page does not jump.
+  const strips = Number(shown.includes('rsi')) + Number(shown.includes('macd'));
+  const height = `max(${380 + 120 * strips}px, 100vh - 330px)`;
+  const digits = digitsFor(bars[bars.length - 1]?.close ?? 100, venue);
   const change = bar && prev ? bar.close / prev.close - 1 : null;
 
   const zoom = (span: number | null) => {
@@ -623,20 +893,41 @@ export function OwnChart({
     <div className="ownchart tchart">
       <div className="ownhead">
         <b>{symbol}</b>
+        {live && <b className="tlast" ref={priceNode} />}
+        {live && (
+          <span
+            className="tlive"
+            data-tone={fresh.tone}
+            title={
+              fresh.tone === 'live' && received.current
+                ? `The newest price took ${Math.max(0, received.current.delay)} ms from the workbench server to this page`
+                : undefined
+            }
+          >
+            {fresh.text}
+          </span>
+        )}
+        {live && <span className="tquote" ref={quoteNode} />}
         <span className="tfine">{shownNote || 'loading…'}</span>
       </div>
 
       <div className="tchart-tools">
         <div className="mkttoggle" role="group" aria-label="Candle timeframe">
           {FRAMES.map(([value, label]) => {
-            const blocked = isIntraday(value) && assetClass !== 'equity';
+            const blocked = isIntraday(value) ? !hasMinutes : !hasDaily;
             return (
               <button
                 key={value}
                 type="button"
                 className={frameUsed === value ? 'on' : ''}
                 disabled={blocked}
-                title={blocked ? 'Minute bars are held for NSE stocks only' : `${label} candles`}
+                title={
+                  !blocked
+                    ? `${label} candles`
+                    : hasMinutes
+                      ? 'Options are charted up to 4 hours a candle'
+                      : 'Minute bars are held for NSE stocks only'
+                }
                 onClick={() => chooseFrame(value)}
               >
                 {label}
@@ -705,14 +996,14 @@ export function OwnChart({
       </div>
 
       {bars.length > 0 ? (
-        <div className="tchart-body" data-tool={tool}>
+        <div className="tchart-body" data-tool={tool} data-tone={live ? fresh.tone : undefined}>
           {bar && (
             <div className="tchart-legend">
               <span>{bar.label}</span>
-              <span>O <b>{fmt(bar.open)}</b></span>
-              <span>H <b>{fmt(bar.high)}</b></span>
-              <span>L <b>{fmt(bar.low)}</b></span>
-              <span>C <b>{fmt(bar.close)}</b></span>
+              <span>O <b>{fmt(bar.open, digits)}</b></span>
+              <span>H <b>{fmt(bar.high, digits)}</b></span>
+              <span>L <b>{fmt(bar.low, digits)}</b></span>
+              <span>C <b>{fmt(bar.close, digits)}</b></span>
               {change !== null && (
                 <span className={change >= 0 ? 'tup' : 'tdn'}>
                   {change >= 0 ? '+' : '−'}
@@ -725,7 +1016,7 @@ export function OwnChart({
           <div
             className="tchart-holder"
             ref={holder}
-            style={{ height: 380 + 120 * ((shown.includes('rsi') ? 1 : 0) + (shown.includes('macd') ? 1 : 0)) }}
+            style={{ height }}
           />
           <svg className="tchart-overlay" width={width} height={paneHeight} data-tick={tick}>
             {shapes.map((drawing, i) => {
@@ -736,7 +1027,7 @@ export function OwnChart({
                   <g key={i}>
                     <line x1={0} x2={width} y1={at} y2={at} stroke={lineColor} strokeWidth={1.5} />
                     <text x={6} y={at - 4} className="tchart-label">
-                      {fmt(drawing.price)}
+                      {fmt(drawing.price, digits)}
                     </text>
                   </g>
                 );
@@ -764,7 +1055,9 @@ export function OwnChart({
           {tool === 'trend' && anchor && <div className="tchart-hint">Click the second point</div>}
         </div>
       ) : (
-        <div className="tempty">{shownNote || 'loading…'}</div>
+        <div className="tempty tchart-wait" style={{ height }}>
+          {shownNote || 'loading…'}
+        </div>
       )}
     </div>
   );

@@ -1639,7 +1639,7 @@ The selected page or view is a raised white thumb on a grey track, as in iOS.
 `--surface-solid` is for what must hide the page; dialogs use heavier glass.
 Dark mode redefines tokens only, apart from three hover tints.
 
-## 7.0a The Charts page (ADR-114)
+## 7.0a The Charts page (ADR-114, ADR-241)
 
 NSE symbols are drawn only by `OwnChart` from `/api/history`, the same bars a
 backtest reads; other venues use TradingView's free embed. The chart's
@@ -1665,6 +1665,22 @@ and a candle is dated by its first trading day (`web/lib/bars.ts`). Drawings
 store times as seconds and land on the candle that holds them in any
 timeframe; a line outside the loaded window is not drawn. Ranges (1D to All)
 are spans of time, not counts of bars.
+
+**Live prices.** NSE stocks and four indices come from Angel One, "Crypto live"
+from Delta Exchange and "Options" from Dhan. `live/feeds.py` holds one socket a
+venue, `live/hub.py` hands each price to the open pages that asked for it, and
+`/api/live/stream` sends them on as server-sent events, batched every 10 ms. A
+socket stays up 60 seconds after its last chart closes. Every price carries the
+venue's time and ours; the candle it joins is chosen by the venue's
+(`web/lib/live.ts`). Candle volume is the change in the day's total where the
+venue sends one. A live candle is built from samples and can miss a brief high
+or low, so five seconds after each closes the page asks `/api/live/recent` for
+the venue's own candles and uses those. After a dropped line the same call fills
+the gap. Candles are drawn once per screen refresh, outside React; the
+indicator lines take turns, one a frame, because the library redoes a whole line
+when its last point moves. The readout follows four times a second. The badge shows the age of the last price; after 10
+seconds without one in market hours, or with the feed down, the chart turns
+grey. Nothing in `live/` can send an order.
 Equity daily bars are drawn split-adjusted (`/api/history?adjusted=true`), the
 prices a backtest reads; minute bars are raw. Intraday answers are kept in the
 API's memory for the day (24 at most), because a 4-hour chart reads 400 days
