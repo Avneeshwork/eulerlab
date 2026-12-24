@@ -19,23 +19,27 @@
  */
 
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { agentsApi, api } from '@/lib/api';
+import { useSay } from '@/lib/desk';
+import type { Say } from '@/lib/desk';
 import { Skeleton } from '@/components/terminal/Skeleton';
 import { Info } from './ui';
 import { FiiDiiFlows } from './FiiDiiFlows';
-import { IndiaEconomy, MacroBackdrop } from './IndiaEconomy';
+import { IndiaEconomy } from './IndiaEconomy';
 import { DealsFilings } from './DealsFilings';
-import type { IndexLevel, Snapshot, Story, Tile, WorldMover } from '@/lib/api';
+import type { IndexLevel, MarketBrief, MarketContext, Snapshot, Story, Tile, WorldMover } from '@/lib/api';
 import {
   IndexContext,
+  PLAIN_NAME,
   PositioningContext,
   PulseCards,
-  HighsLows,
   SectorContext,
   SectorRotation,
+  ValuationContext,
   WatchContext,
   useMarketContext,
 } from './MarketContext';
+import { TodayTray } from './TodayTray';
 
 /** A sign only when the rounded number has one: -0.0004 read "−0.0%". */
 const signed = (shown: string, value: number) =>
@@ -186,8 +190,8 @@ type Market = 'IN' | 'US' | 'CRYPTO' | 'FX';
 /** The India view's tabs (research 121): the verdict first, detail a click away. */
 type View = 'overview' | 'sectors' | 'money' | 'economy' | 'deals' | 'watch';
 const VIEWS: [View, string, string][] = [
-  ['overview', 'Overview', 'Market pulse, what happened today, the indices'],
-  ['sectors', 'Sectors', 'Which sectors lead and lag Nifty, and the map'],
+  ['overview', 'Overview', 'What is on your desk, the market pulse, the indices'],
+  ['sectors', 'Sectors', 'Which sectors lead and lag Nifty, their rotation, the map, and how dear the market is'],
   ['money', 'Big money', 'FII/DII cash flows, who holds index futures, and what options price'],
   ['economy', 'Economy', 'CPI, WPI, IIP, GDP, RBI rates, reserves and credit, fuel demand, and the releases due'],
   ['deals', 'Deals & filings', 'Bulk and block deals, F&O ban, margin funding, shorts, promoter filings, pledges, IPOs'],
@@ -346,6 +350,40 @@ function Cell({ tile, rank }: { tile: Tile; rank: number }) {
   );
 }
 
+/** What the market desk says: the day in a sentence, and the figures behind it. */
+function sayMarket(snap: Snapshot, ctx: MarketContext | null, brief: MarketBrief | null): Say {
+  const r = snap.regime;
+  const all = r.advancers + r.decliners + r.unchanged;
+  const strip = ctx?.strip.available ? ctx.strip : null;
+  const nifty = strip?.indices.find((i) => i.name === 'Nifty 50') ?? strip?.indices[0];
+  const day = nifty?.change['1d'] ?? null;
+  const cards = ctx?.pulse.available ? ctx.pulse.cards : [];
+  const moved =
+    nifty && day !== null
+      ? `${PLAIN_NAME[nifty.name] ?? nifty.name} ${Math.abs(day) < 0.0005 ? 'was flat' : `${day > 0 ? 'rose' : 'fell'} ${Math.abs(day * 100).toFixed(1)}%`} to ${nifty.close.toLocaleString('en-IN')} on ${nifty.as_of}. `
+      : '';
+  const wide = `${r.advancers.toLocaleString('en-IN')} stocks rose and ${r.decliners.toLocaleString('en-IN')} fell.`;
+  return {
+    line: `${moved}${wide}${brief && brief.as_of === snap.as_of ? ` ${brief.headline}` : ''}`,
+    tips: [
+      ...cards.map((c) => `${c.title}: ${c.word.toLowerCase()}. ${c.info}`),
+      ...(brief?.as_of === snap.as_of ? brief.matters : []).map((m) => `${m.title}. ${m.meaning}`),
+    ],
+    spark: nifty?.spark,
+    notes: [
+      ...(nifty ? [{ label: PLAIN_NAME[nifty.name] ?? nifty.name, value: nifty.close.toLocaleString('en-IN'), tone: day === null ? undefined : day >= 0 ? ('up' as const) : ('down' as const) }] : []),
+      ...(day !== null ? [{ label: 'On the day', value: pct(day), tone: day >= 0 ? ('up' as const) : ('down' as const) }] : []),
+      { label: 'Stocks up', value: all ? `${Math.round((r.advancers / all) * 100)}%` : '—', title: wide },
+      ...(strip?.vix ? [{ label: 'Fear (VIX)', value: strip.vix.level.toFixed(1), title: strip.vix.note }] : []),
+    ],
+    facts: [
+      `As of ${snap.as_of}${snap.freshness?.live ? ', prices live' : ', end of day'}. Average stock over 20 sessions ${pct(r.proxy_return_20d)}, volatility ${(r.volatility * 100).toFixed(1)}%.`,
+      ...(strip?.indices ?? []).map((i) => `${i.name} ${i.close} (1 day ${i.change['1d'] === null ? 'n/a' : pct(i.change['1d'] ?? 0)}, 1 month ${i.change['1m'] === null ? 'n/a' : pct(i.change['1m'] ?? 0)}, 1 year ${i.change['1y'] === null ? 'n/a' : pct(i.change['1y'] ?? 0)})`),
+      ...cards.map((c) => `${c.title}: ${c.word}`),
+    ].join('\n'),
+  };
+}
+
 export function SnapshotTab({ workspace }: { workspace: string }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState('');
@@ -399,6 +437,15 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
     };
   }, [workspace]);
 
+  const [brief, setBrief] = useState<MarketBrief | null>(null);
+  useEffect(() => {
+    agentsApi
+      .marketBrief()
+      .then((b) => setBrief(b.ok && b.brief ? b.brief : null))
+      .catch(() => undefined);
+  }, []);
+  useSay('dashboard', snap && sayMarket(snap, ctx, brief));
+
   if (error) {
     return (
       <div className="tnote bad">
@@ -420,9 +467,6 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
         : market === 'FX'
           ? 'No session line for FX: a currency pair has no advancers and decliners. The 1-minute archive underneath covers 10 pairs with bid and ask.'
           : '';
-  const total = r.advancers + r.decliners + r.unchanged || 1;
-  const negative = r.breadth_ratio !== null && r.breadth_ratio < 1;
-
   return (
     <>
       {/* --- band 0: the ribbon --------------------------------------------
@@ -431,28 +475,29 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
           here", which meant breadth had nothing to diverge from and a mover
           could not be read against its own market. */}
       <div className="mktbar">
-      <div className="mkttoggle" role="tablist" aria-label="Market">
-        {MARKETS.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={market === key}
-            className={market === key ? 'on' : ''}
-            onClick={() => setMarket(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-        <Stamp snap={snap} market={market} />
-        <span className="tfine mktnote">
-          {market === 'IN' ? 'NSE' : market === 'US' ? 'US listings' : market === 'CRYPTO' ? 'Majors' : 'Majors'}
+        {market === 'IN' && (
+          <nav className="mc-tabs" role="tablist" aria-label="India view">
+            {VIEWS.map(([key, label, hint]) => (
+              <button key={key} type="button" role="tab" aria-selected={view === key} className={view === key ? 'on' : ''} title={hint} onClick={() => setView(key)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
+        <span className="mktend">
+          <Stamp snap={snap} market={market} />
           <Info>
             {MARKETS.find(([key]) => key === market)?.[2]}
             {market !== 'IN' && sessionGap ? ` ${sessionGap}` : ''}
             {market === 'IN' && snap.gaps.length > 0 ? ` Not shown yet: ${snap.gaps.join('; ')}.` : ''}
           </Info>
+          <select className="tinput" aria-label="Market" value={market} onChange={(e) => setMarket(e.target.value as Market)}>
+            {MARKETS.map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
         </span>
       </div>
 
@@ -466,141 +511,27 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
           }}
           market={market}
         />
-      ) : (
-        <p className="tfine ix-none">
-          World index prices have not been fetched yet.
-          <Info>
-            They are fetched by <code>make world</code>, which the daily update also runs.
-            {snap.world?.errors ? ` The last try said: ${Object.values(snap.world.errors)[0]}.` : ''}
-          </Info>
-        </p>
-      )}
-
-      {market === 'IN' && (
-        <nav className="mc-tabs" role="tablist" aria-label="India view">
-          {VIEWS.map(([key, label, hint]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={view === key}
-              className={view === key ? 'on' : ''}
-              title={hint}
-              onClick={() => setView(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-      )}
-
-      {/* --- band 1: regime — India only -------------------------------------
-          Every number here is computed from the NSE panel: the proxy return,
-          the advance/decline count, the volatility. Leaving it on screen under
-          a "United States" toggle would present Indian breadth as American,
-          which is worse than showing nothing — the reader has no way to tell
-          from the numbers themselves. */}
-      {market === 'IN' ? (
-      view !== 'overview' ? null : (
-      <section className="regime tight">
-        <div className="regime-lead">
-          {/* Not "the session": this is a 20-day number, and on 2026-10-29 it
-              read −5.26% in red under that label on a day the indices rose. */}
-          <div className="theyebrow">Average stock, last 20 sessions</div>
-          <div className="thnum">
-            <b className={r.proxy_return_20d >= 0 ? 'up' : 'dn'}>
-              {pct(r.proxy_return_20d)}
-            </b>
-            {/* The caveat is a tooltip, not a paragraph. It has to stay
-                reachable — the number is an equal-weighted proxy, not an
-                index — but three lines of it in the largest type on the page
-                pushed everything that matters below the fold. */}
-            <span className="unit">
-              20D · {snap.as_of}
-              <Info>
-                The average stock&apos;s return over 20 sessions, every stock weighted equally.{' '}
-                {r.proxy_note} Computed from the panel&apos;s daily history, so it ends at the{' '}
-                {snap.as_of} close even when breadth beside it is live.
-              </Info>
-            </span>
-          </div>
-        </div>
-
-        <div className="regime-stats">
-          <div className="rstat">
-            <span>
-              Breadth
-              {snap.freshness?.live && <span className="tdot" style={{ marginLeft: 5 }} />}
-            </span>
-            <b className={negative ? 'dn' : 'up'}>
-              {r.advancers.toLocaleString('en-IN')} / {r.decliners.toLocaleString('en-IN')}
-            </b>
-            <i>{r.unchanged.toLocaleString('en-IN')} unchanged</i>
-          </div>
-          <div className="rstat">
-            <span>Volatility</span>
-            <b>{(r.volatility * 100).toFixed(1)}%</b>
-            <i>
-              {r.volatility_before === null
-                ? 'annualised, 20 days'
-                : r.volatility_rising
-                  ? `rising from ${(r.volatility_before * 100).toFixed(1)}%`
-                  : `easing from ${(r.volatility_before * 100).toFixed(1)}%`}
-            </i>
-          </div>
-          <div className="rstat">
-            <span>As of</span>
-            <b>
-              {snap.freshness?.live
-                ? 'live'
-                : snap.freshness?.last_seen
-                  ? 'last seen'
-                  : snap.as_of}
-            </b>
-            {/* Per stat, not per band. Breadth is counted from live quotes
-                while the 20-day proxy and the volatility figure are computed
-                from the panel's history — they are genuinely end-of-day and
-                cannot be otherwise. One blanket "as of" over both was wrong
-                whichever date it showed. */}
-            <i>
-              {snap.freshness?.live
-                ? `breadth live · 20d from ${snap.as_of} close`
-                : snap.freshness?.last_seen
-                  ? `breadth as last seen · live loading`
-                  : 'end of day, not live'}
-            </i>
-          </div>
-        </div>
-
-        <div className="breadth-bar" title={`${r.advancers} advancing, ${r.decliners} declining`}>
-          <i className="up" style={{ width: `${(r.advancers / total) * 100}%` }} />
-          <i className="flat" style={{ width: `${(r.unchanged / total) * 100}%` }} />
-          <i className="dn" style={{ width: `${(r.decliners / total) * 100}%` }} />
-        </div>
-      </section>
-      )
       ) : null}
 
-      {/* --- Overview: market pulse, today in words, the indices ------------
-          Research 121: a verdict first, each from a printed rule, then the
-          sentences, then the numbers they came from. */}
-      {india('overview') && <MacroBackdrop onOpen={() => setView('economy')} />}
+      {/* Overview: what is on your desk, the pulse, the indices. The rest is a tab away
+          (ADR-251): valuation and rotation under Sectors, highs and lows under Stocks. */}
+      {india('overview') && <TodayTray />}
       {india('overview') &&
         (ctx ? (
           <>
             <PulseCards ctx={ctx} />
             <IndexContext ctx={ctx} />
-            {/* Below valuation, the sectors' rotation (operator, 2026-11-04). */}
-            <SectorRotation ctx={ctx} />
           </>
         ) : (
-          <div className="tempty">Reading the market context…</div>
+          <Skeleton label="Reading the market context" />
         ))}
+      {india('sectors') && ctx && <SectorRotation ctx={ctx} />}
 
       {/* --- band 2: the map — India only ------------------------------------
           Gated rather than emptied. There is no US price panel here, so a US
           map would be a blank grid claiming the data exists. */}
       {india('sectors') && ctx && <SectorContext ctx={ctx} />}
+      {india('sectors') && ctx && <ValuationContext ctx={ctx} />}
       {india('sectors') && (
       <section>
         <h3 className="report-h">
@@ -849,8 +780,6 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
           Street closes and while Asia trades, so what happened there is
           already priced into the first minute here. In the US view it is the
           subject, so the heading says which it is. */}
-      {/* India: new 52-week highs and lows in place of the US movers (operator, 2026-11-04). */}
-      {market === 'IN' && ctx && <HighsLows ctx={ctx} />}
       {snap.world?.movers?.length && market === 'US' ? (
         <section>
           <h3 className="report-h">
@@ -905,6 +834,7 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
       )}
 
       {/* --- band 3b: the calendar ------------------------------------------ */}
+      {snap.catalysts.available && snap.catalysts.events?.length ? (
       <section>
         <h3 className="report-h">
           The calendar
@@ -916,12 +846,8 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
           <Info>
             Scheduled economic releases, with their expected impact as the calendar rates it. The
             figure is high-impact events of all listed.
-            {!snap.catalysts.available || !snap.catalysts.events?.length
-              ? ` Not shown: ${snap.catalysts.reason}`
-              : ''}
           </Info>
         </h3>
-        {snap.catalysts.available && snap.catalysts.events?.length ? (
           <div className="tpanel tscroll">
             <table className="ttable">
               <tbody>
@@ -958,16 +884,8 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
               </tbody>
             </table>
           </div>
-        ) : (
-          // A bare dash gave no hint why; the reason was only in the (i).
-          <div className="tpanel mc-missing">
-            No releases to show{snap.catalysts.reason ? `: ${snap.catalysts.reason}` : '.'}
-          </div>
-        )}
-
       </section>
-
-
+      ) : null}
       </>
       )}
     </>

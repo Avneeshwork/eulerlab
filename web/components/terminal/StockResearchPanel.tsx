@@ -7,11 +7,9 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
-import { stockResearch } from '@/lib/api';
+import { useState } from 'react';
 import type { StockResearch, StockResearchBook } from '@/lib/api';
 import { Chip, Heading, Seg, Stat, Stats } from '@/components/terminal/ui';
-import { MacroBackdrop } from '@/components/terminal/IndiaEconomy';
 
 type Book = 'swing' | 'intraday';
 
@@ -22,30 +20,6 @@ function Ideas({ book }: { book: StockResearchBook }) {
   const bt = book.model.backtest;
   return (
     <>
-      <Stats>
-        <Stat
-          label="Backtest net Sharpe"
-          value={num(bt.net_sharpe)}
-          sub={`${bt.years_positive ?? '—'} years positive · from ${bt.out_of_sample_from ?? '—'}`}
-          info="The combined book screened once on 2005-2023 only, walk-forward, after Indian costs. A screen, not a gate verdict; the holdout is never read."
-        />
-        <Stat label="Sharpe at 2x costs" value={num(bt.sharpe_at_2x_costs)} />
-        {book.realistic && (
-          <Stat
-            label="At 09:25 fills"
-            value={num(book.realistic.sharpe_executable)}
-            tone={(book.realistic.sharpe_executable ?? 0) < 0 ? 'down' : ''}
-            sub={`${book.realistic.window}, official ${num(book.realistic.sharpe_official)}`}
-            info="The same trades entered at the 09:25 bar and closed at the 15:10 bar, with the gate's costs plus the spread and impact model (uncalibrated). This is the figure to believe."
-          />
-        )}
-        <Stat label="Net per trade" value={`${bps(bt.net_bps_each)} bps`} sub={`${bt.count ?? 0} trades`} />
-        <Stat
-          label="Cost band"
-          value={`${book.cost_band_bps.toFixed(1)} bps`}
-          info="A stock is listed only when its forecast beats the round trip's own cost."
-        />
-      </Stats>
       <div className="tscroll">
         <table className="ttable scr-table">
           <thead>
@@ -91,6 +65,33 @@ function Ideas({ book }: { book: StockResearchBook }) {
           </tbody>
         </table>
       </div>
+      <details>
+        <summary>How good is this list? Its backtest, after costs</summary>
+      <Stats>
+        <Stat
+          label="Backtest net Sharpe"
+          value={num(bt.net_sharpe)}
+          sub={`${bt.years_positive ?? '—'} years positive · from ${bt.out_of_sample_from ?? '—'}`}
+          info="The combined book screened once on 2005-2023 only, walk-forward, after Indian costs. A screen, not a gate verdict; the holdout is never read."
+        />
+        <Stat label="Sharpe at 2x costs" value={num(bt.sharpe_at_2x_costs)} />
+        {book.realistic && (
+          <Stat
+            label="At 09:25 fills"
+            value={num(book.realistic.sharpe_executable)}
+            tone={(book.realistic.sharpe_executable ?? 0) < 0 ? 'down' : ''}
+            sub={`${book.realistic.window}, official ${num(book.realistic.sharpe_official)}`}
+            info="The same trades entered at the 09:25 bar and closed at the 15:10 bar, with the gate's costs plus the spread and impact model (uncalibrated). This is the figure to believe."
+          />
+        )}
+        <Stat label="Net per trade" value={`${bps(bt.net_bps_each)} bps`} sub={`${bt.count ?? 0} trades`} />
+        <Stat
+          label="Cost band"
+          value={`${book.cost_band_bps.toFixed(1)} bps`}
+          info="A stock is listed only when its forecast beats the round trip's own cost."
+        />
+      </Stats>
+      </details>
       {book.ideas.some((i) => i.note) && (
         <details>
           <summary>Notes on the first ideas (model-written, checked against the evidence)</summary>
@@ -109,16 +110,8 @@ function Ideas({ book }: { book: StockResearchBook }) {
   );
 }
 
-export function StockResearchPanel() {
-  const [data, setData] = useState<StockResearch | null>(null);
-  const [error, setError] = useState('');
+export function StockResearchPanel({ data, error }: { data: StockResearch | null; error: string }) {
   const [book, setBook] = useState<Book>('swing');
-
-  useEffect(() => {
-    stockResearch()
-      .then((got) => (got.ok ? setData(got) : setError(got.error)))
-      .catch((e: unknown) => setError(String(e)));
-  }, []);
 
   if (error) return <p className="ui-sub">Research agent: {error}</p>;
   if (!data) return null;
@@ -146,8 +139,6 @@ export function StockResearchPanel() {
           ? `Forward record: ${forward.ideas} ideas over ${forward.nights} nights, ${bps(forward.mean_net_bps)} bps net each, ${(forward.hit_rate * 100).toFixed(0)}% beat the market.`
           : 'Forward record: none scored yet. Each list is scored once its holding period has passed.'}
       </p>
-      {/* The economy these ideas sit in (ADR-225): context beside the list, not an input to it. */}
-      <MacroBackdrop />
       {shown ? <Ideas book={shown} /> : <p className="ui-sub">No {book} book fitted yet.</p>}
     </div>
   );

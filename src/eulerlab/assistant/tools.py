@@ -326,7 +326,7 @@ def _market_read(_args: Mapping[str, Any]) -> str:
     if latest is None or not text:
         return (
             "No Trader's read held yet. It is written by the market brief: "
-            "`make agent NAME=market_brief` or the AI tab's run button."
+            "`make agent NAME=market_brief` or its Run button in the office."
         )
     return (
         f"Source: data/agents/market_brief/{latest.run_id}/output.json ({latest.started})\n{text}"

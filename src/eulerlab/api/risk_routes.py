@@ -28,12 +28,12 @@ from eulerlab import workspace as workspace_mod
 from eulerlab.api.panels import PANEL
 from eulerlab.deploy import deployments as store
 from eulerlab.deploy import overnight
+from eulerlab.deploy.signals import title_of
 from eulerlab.features import company as company_digest
 from eulerlab.oms import killswitch
 from eulerlab.research import gap_forecast as gf
 from eulerlab.risk import book as rb
 from eulerlab.risk import report, watch
-from eulerlab.strategies import REGISTRY
 
 router = APIRouter(prefix="/api/risk")
 
@@ -42,11 +42,6 @@ HISTORY = rb.WINDOW + 10
 
 LOT_LOOKBACK = 10
 """Sessions searched backwards for a lot size when the latest F&O file is missing."""
-
-
-def _title(strategy_id: str) -> str:
-    declared = REGISTRY.get(strategy_id)
-    return declared.title if declared else strategy_id
 
 
 # --- the overnight future ----------------------------------------------------------
@@ -141,7 +136,7 @@ def _book(deployment: store.Deployment) -> rb.Book:
     found = rb.book_from_state(
         deployment.id,
         deployment.strategy_id,
-        _title(deployment.strategy_id),
+        title_of(deployment.strategy_id),
         deployment.capital,
         deployment.status,
         state,
@@ -276,7 +271,7 @@ def _candidate(strategy_id: str, capital: float) -> rb.Book | str:
     from eulerlab.deploy.runner import GROSS, _intended, _strategy
     from eulerlab.features.panel import trading_days
 
-    title = _title(strategy_id)
+    title = title_of(strategy_id)
     if strategy_id in overnight.STRATEGIES:
         rule = _gap_rule(capital, 0.0)
         if rule is None:

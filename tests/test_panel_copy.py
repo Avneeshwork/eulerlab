@@ -160,4 +160,4 @@ def test_a_page_opened_while_the_panel_loads_gets_its_last_days(
     assert not held.loaded(), "a day was enough"
     assert held.rows() == whole
     assert held.rows(1) == whole[-2:]
-    assert held._recent is None, "one copy is kept, not two"
+    assert held._recent == {}, "one copy is kept, not two"

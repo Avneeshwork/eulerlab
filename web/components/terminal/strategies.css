@@ -1,9 +1,5 @@
 /* The Strategies table. Shell tokens only, so it follows light and dark. */
 
-.st-filters { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); margin: var(--s3) 0; }
-.st-chips { display: inline-flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
-.st-chips-label { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-right: 2px; }
-
 .st-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--surface); }
 .st-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .st-table th {
@@ -28,7 +24,6 @@
 .st-row { cursor: pointer; }
 .st-row:hover { background: var(--ground); }
 .st-row[data-open='true'] { background: var(--ground); box-shadow: inset 3px 0 0 var(--ink); }
-.st-sel { width: 28px; }
 .st-name { min-width: 220px; }
 .st-name b { display: block; font-weight: 600; color: var(--ink); }
 .st-name span { font-size: 12px; color: var(--ink-3); }
@@ -70,7 +65,6 @@
 }
 .st-drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); }
 .st-drawer-head h2 { margin: 0 0 6px; font-size: 20px; }
-.st-summary { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
 .st-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2) var(--s4); }
 .st-drawer-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .st-rules h3 { margin: 0 0 6px; font-size: 13px; color: var(--ink-3); }
@@ -81,9 +75,6 @@
    inside their cell instead of running into the next one. */
 .st-detail .tfacts { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }
 .st-detail .tfact b { overflow-wrap: anywhere; }
-
-.st-headline { margin: 0 0 var(--s4); font-size: 15px; color: var(--ink-2); }
-.st-headline b { color: var(--ink); }
 .st-detail .tdesc { display: none; }
 
 /* The line that confirms an archive or a restore, with its Undo. */
@@ -91,13 +82,6 @@
 .st-undo span { flex: 1; }
 
 /* --- UI revamp (ADR-102) --------------------------------------------------- */
-.st-headline {
-  margin: 0 0 var(--s4);
-  padding: 12px 16px;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-md);
-  background: var(--surface);
-}
 .st-sharpe {
   min-width: 84px;
 }
@@ -121,7 +105,6 @@
   align-items: center;
   flex-wrap: wrap;
 }
-.st-filters .info { align-self: center; }
 .st-src { max-width: 15rem; font-size: 12px; }
 .st-src a { color: var(--brand); text-decoration: none; }
 .st-src a:hover { text-decoration: underline; }
@@ -130,7 +113,6 @@
 .st-name b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
 .st-name span { font-size: 11px; }
 .st-src, .st-src-h { width: 56px; text-align: center; }
-.st-link { display: inline-flex; align-items: center; justify-content: center; color: var(--brand); }
 .st-act { width: 1%; }
 .st-act .tbtn, .st-act .ticon { vertical-align: middle; }
 .st-divider { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--rule-2, var(--line)); }
@@ -143,3 +125,193 @@
 .st-act-h { text-align: center !important; }
 .st-act { text-align: center; }
 .st-act .tbtn + .tbtn, .st-act .tbtn + .ticon { margin-left: 10px; }
+
+/* The filing cabinet over the library (ADR-251): four drawers, one per result. */
+.cab {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px;
+  margin-bottom: var(--s4);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 9%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.cab-drawer {
+  --tab: var(--ink-3);
+  position: relative;
+  border: 0;
+  padding: 16px 0 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.cab-drawer[data-kind='beats_bar'] { --tab: var(--good); }
+.cab-drawer[data-kind='positive'] { --tab: var(--brand); }
+.cab-drawer[data-kind='loses'] { --tab: var(--bad); }
+.cab-files { position: absolute; inset: 0 14px auto; height: 26px; display: flex; gap: 3px; align-items: flex-end; }
+.cab-files i {
+  flex: 0 1 26px;
+  height: 14px;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--tab) 34%, var(--surface-solid));
+  transform: translateY(12px);
+  transition: transform 0.18s ease;
+}
+.cab-files i:nth-child(3n + 2) { height: 17px; }
+.cab-front {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--surface-solid);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+  transition: transform 0.18s ease;
+}
+.cab-front b { font-size: 20px; color: var(--tab); font-variant-numeric: tabular-nums; }
+.cab-front span { font-size: 13px; color: var(--ink-2); }
+.cab-handle {
+  margin-left: auto;
+  align-self: center;
+  width: 34px;
+  height: 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 26%, var(--surface-solid));
+}
+.cab-drawer:hover .cab-files i,
+.cab-drawer[aria-pressed='true'] .cab-files i { transform: none; }
+.cab-drawer:hover .cab-front { transform: translateY(2px); }
+.cab-drawer[aria-pressed='true'] .cab-front { transform: translateY(5px); box-shadow: inset 0 0 0 2px var(--tab); }
+.cab-drawer:focus-visible .cab-front { outline: 2px solid var(--brand); outline-offset: -2px; }
+.st-more { display: block; margin: var(--s4) auto 0; }
+
+/* Where a strategy came from. */
+.src-links { display: flex; flex-wrap: wrap; gap: 8px; margin: var(--s3) 0; }
+.src-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--brand);
+  text-decoration: none;
+  font-size: 13px;
+}
+.src-links a:hover { border-color: var(--brand); }
+.src-note { margin-top: var(--s3); font-size: 13.5px; line-height: 1.55; color: var(--ink-2); overflow-wrap: anywhere; }
+.src-note h4 { margin: var(--s4) 0 4px; color: var(--ink); }
+.src-note pre { margin: 0; font-size: 11.5px; white-space: pre-wrap; }
+
+@media (max-width: 760px) {
+  .cab { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cab-handle { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cab-files i, .cab-front { transition: none; }
+}
+
+/* Paper books on the shelf: one deposit box each (ADR-251). An opened box takes the whole row. */
+.paper-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.paper-boxes .paper-card {
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--surface-solid);
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--ink) 4%, transparent);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.paper-boxes .paper-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+.paper-boxes .paper-card[data-open='true'] { grid-column: 1 / -1; transform: none; padding: 0 12px 12px; }
+.paper-boxes .paper-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px; }
+.paper-boxes .paper-row:hover { background: none; }
+.paper-boxes .paper-name { grid-column: 1 / -1; }
+.paper-boxes .paper-name b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; min-height: 2.6em; }
+.paper-boxes .paper-fig { justify-items: start; }
+.paper-boxes .paper-fig b { font-size: 18px; }
+.paper-boxes .paper-spark { display: block !important; justify-self: end; }
+.paper-boxes .paper-row > svg { display: none; }
+.paper-boxes .paper-tags { grid-column: 1 / -1; grid-row: auto; justify-content: flex-start; }
+.paper-boxes .paper-badge.s-ok { display: none; }
+.paper-boxes .paper-tags:has(> .s-ok:only-child) { display: none; }
+.paper-aside { display: flex; flex-wrap: wrap; gap: 8px; margin: var(--s4) 0 var(--s2); }
+.paper-aside .tchip[data-tone='bad'] { color: var(--bad); }
+.book-next summary { cursor: pointer; font-size: 14.5px; }
+.book-next[open] summary { margin-bottom: var(--s3); }
+
+/* The paper shelf (ADR-251). */
+.shelf {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 66px;
+  padding: 0 12px;
+  margin-bottom: var(--s4);
+  overflow: hidden;
+  border-radius: 12px 12px 6px 6px;
+  background: color-mix(in srgb, var(--caveat) 9%, var(--surface-solid));
+  border-bottom: 9px solid color-mix(in srgb, #8a5a2b 72%, var(--surface-solid));
+}
+.spine {
+  flex: 1 1 10px;
+  min-width: 5px;
+  max-width: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--ink) 26%, var(--surface-solid));
+  box-shadow: inset 0 -7px 0 rgb(0 0 0 / 10%), inset 0 5px 0 rgb(255 255 255 / 22%);
+  cursor: pointer;
+  transition: transform 0.14s ease;
+}
+.spine.s-specified { background: var(--brand); }
+.spine.s-backtested, .spine.s-tested { background: var(--good); }
+.spine.s-rejected { background: color-mix(in srgb, var(--bad) 62%, var(--surface-solid)); }
+.spine:hover, .spine:focus-visible { transform: translateY(-5px); outline: 0; }
+.spine[aria-pressed='true'] { transform: translateY(-9px); box-shadow: 0 0 0 2px var(--ink); }
+
+/* The data room: one rack per source, one light per dataset (ADR-251). */
+.data-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--s4); }
+.data-head h3 { margin: 0; font-size: 16px; }
+.racks { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; margin-bottom: var(--s5); }
+.rack {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  text-align: left;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--surface-solid);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.rack:hover { transform: translateY(-2px); }
+.rack[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--brand); }
+.rack b { margin-top: 8px; font-size: 13px; }
+.rack-unit {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 5px;
+  min-height: 46px;
+  padding: 9px;
+  border-radius: 8px;
+  background: #1c2430;
+  box-shadow: inset 0 0 0 2px #2c3848, inset 0 -8px 0 -4px #2c3848;
+}
+.rack-unit i { width: 9px; height: 9px; border-radius: 50%; background: #6b7789; }
+.rack-unit i[data-status='ok'] { background: #37d07a; box-shadow: 0 0 5px #37d07a; }
+.rack-unit i[data-status='behind'], .rack-unit i[data-status='stale'] { background: #ffb547; box-shadow: 0 0 5px #ffb547; }
+.rack-unit i[data-status='missing'] { background: #ff6257; }
+@media (prefers-reduced-motion: reduce) {
+  .spine, .rack, .paper-boxes .paper-card { transition: none; }
+}
+
+.cab-drawer, .rack, .spine { font-family: inherit; }
+.st-act .tfine { margin-right: 10px; white-space: nowrap; }

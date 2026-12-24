@@ -1,68 +1,43 @@
 'use client';
 
 /**
- * The terminal shell: one navigation bar, one page at a time.
+ * The terminal shell: six rooms, one page at a time (ADR-251).
  *
- * Laid out after OpenAlgo's interface: a sticky top bar of icon-and-label
- * links, a page title with one line under it, and everything secondary behind
- * a Tools page of cards rather than in the main bar.
+ * The top bar names the rooms (`lib/rooms.ts`); the room you are in shows its own pages
+ * beside it. Every feature has exactly one home, and every page has somebody at a desk
+ * (`RoomDesk`) who says what is on it and answers questions about it:
  *
- * The rule the layout enforces is that every feature has exactly one home:
+ *   Today       the market, and what waits for you
+ *   Ideas       stock picks, and the monthly plan calculator
+ *   Strategies  the library and its reports, the builder, the papers, the data
+ *   Trade       live charts, options, study charts
+ *   Portfolio   the books being forward tested, performance, risk, orders
+ *   Office      the agents: their floor, their results, the drafts they wrote
  *
- *   Dashboard   the market today (was Snapshot)
- *   Strategies  every strategy and the one way to backtest it; each strategy's
- *               report opens as its own page (#report/<id>)
- *               (was Library, plus the Run tab, which was a second way)
- *   Charts      the charting surface and the macro band
- *   Options     the option chain, its analytics and the payoff builder
- *   Live        deployment readiness and the risk limits that stop trading
- *               (was two tabs, Live and Risk, describing one question)
- *   AI          the agent network: inbox, agents and briefs, ask, market brief,
- *               data quality, the agents' log (ADR-085)
- *   Tools       the strategy builder, the instrument catalog, the SIP
- *               backtester, data status
- *
- * Backtest settings — period, tier, instruments, capital — are asked in the
- * Backtest dialog. They used to be editable from the Library toolbar, the Run
- * tab and the dialog, and a run's real settings could only be known by checking
- * all three. The Strategy Builder is the one exception: it saves what it builds
- * and backtests it through the same batch endpoint, with its own window and tier
- * beside the rules being tested.
+ * Backtest settings (period, tier, instruments, capital) are asked in the Backtest
+ * dialog. They used to be editable from the Library toolbar, the Run tab and the
+ * dialog, and a run's real settings could only be known by checking all three. The
+ * Strategy Builder is the one exception: it saves what it builds and backtests it
+ * through the same batch endpoint, with its own window and tier beside the rules.
  *
  * The page is kept in the URL hash so a page can be bookmarked and the back
- * button works.
+ * button works. Keys 1 to 6 open a room; Cmd or Ctrl K searches everything.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import {
-  Boxes,
-  CandlestickChart,
-  ChevronRight,
-  LayoutDashboard,
-  LayoutGrid,
-  ListTree,
-  Moon,
-  Search,
-  ShieldCheck,
-  Sigma,
-  Sun,
-  SunMoon,
-  Wrench,
-  Hammer,
-  PiggyBank,
-  BookOpen,
-  Bot,
-  Filter,
-  type LucideIcon,
-} from 'lucide-react';
+import { Boxes, BriefcaseBusiness, Building2, CandlestickChart, Lightbulb, Moon, Search, Sun, SunMoon, Sunrise, type LucideIcon } from 'lucide-react';
 import { CommandPalette } from '@/components/CommandPalette';
 import AgentStrip from '@/components/terminal/AgentStrip';
 import { ModeBadge } from '@/components/terminal/ModeBadge';
-import { Info as InfoButton, Move, Stat, Stats } from '@/components/terminal/ui';
+import { RoomDesk } from '@/components/terminal/RoomDesk';
 import { Skeleton } from '@/components/terminal/Skeleton';
 import { agentsApi, api } from '@/lib/api';
-import type { Fleet, FleetStrategy } from '@/lib/api';
+import type { AgentActivity, Fleet, FleetStrategy } from '@/lib/api';
+import { openView } from '@/lib/aiFlow';
+import { setHere } from '@/lib/desk';
+import { HOSTS, MOVED, ROOMS_NAV, hostOf, whereIs } from '@/lib/rooms';
+import type { RoomId } from '@/lib/rooms';
 
 // Each page's code is fetched when the page is first opened, not with the
 // shell. Imported statically, every tab was one 242 KB bundle that each page
@@ -106,7 +81,6 @@ type PageId =
   | 'trade'
   | 'options'
   | 'live'
-  | 'tools'
   | 'builder'
   | 'instruments'
   | 'sip'
@@ -116,101 +90,39 @@ type PageId =
   | 'agents'
   | 'screener';
 
-type NavItem = { id: PageId; label: string; icon: LucideIcon };
-
-const NAV: NavItem[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'strategies', label: 'Strategies', icon: Boxes },
-  { id: 'screener', label: 'Screener', icon: Filter },
-  { id: 'charts', label: 'Charts', icon: CandlestickChart },
-  { id: 'trade', label: 'Trade', icon: LayoutGrid },
-  { id: 'options', label: 'Options', icon: Sigma },
-  { id: 'live', label: 'Live & Risk', icon: ShieldCheck },
-  { id: 'agents', label: 'AI', icon: Bot },
-  { id: 'tools', label: 'Tools', icon: Wrench },
-];
-
-type Tool = { id: PageId; title: string; description: string; icon: LucideIcon };
-
-const TOOLS: Tool[] = [
-  {
-    id: 'research',
-    title: 'Research Library',
-    description:
-      'Papers and reports, each with its summary, trade idea, implementation logic and red flags, and the strategies that test it.',
-    icon: BookOpen,
-  },
-  {
-    id: 'builder',
-    title: 'Strategy Builder',
-    description:
-      'Build a strategy from rules: what to trade, when to buy and sell, how much, and where to stop.',
-    icon: Hammer,
-  },
-  {
-    id: 'instruments',
-    title: 'Instruments',
-    description:
-      'Every instrument that has data, across NSE, US equities, crypto, FX and mutual funds. Search, filter and refresh feeds.',
-    icon: ListTree,
-  },
-  {
-    id: 'sip',
-    title: 'SIP Backtester',
-    description:
-      'Invest a fixed amount every month in one instrument and see the value, XIRR and how it compares with investing once.',
-    icon: PiggyBank,
-  },
-];
-
-const TITLES: Record<PageId, { title: string; sub: string; parent?: PageId }> = {
-  dashboard: { title: 'Dashboard', sub: 'The market today: the pulse, sectors, who holds the index, and stocks to watch.' },
-  strategies: {
-    title: 'Strategies',
-    sub: 'Every strategy with its full backtest report. Select one or several and press Backtest to run them.',
-  },
-  screener: {
-    title: 'Screener',
-    sub: 'Which liquid stocks each model would hold today, long term (monthly) and swing (weekly), with each model\'s backtest and how its past picks did. Not advice; nothing here has passed the gate.',
-  },
-  charts: { title: 'Charts', sub: 'Charting, drawing and the macro picture.' },
-  trade: { title: 'Trade', sub: 'Several live charts on one screen, arranged your way, with a watchlist.' },
-  options: {
-    title: 'Options',
-    sub: 'Option chain, OI tracker, straddle and IV history, vol surface, payoff and the analytics behind them.',
-  },
-  live: { title: 'Live & Risk', sub: 'What is ready to deploy, and the limits that stop trading.' },
-  tools: { title: 'Tools', sub: 'Building strategies, browsing instruments and checking data.' },
-  builder: { title: 'Strategy Builder', sub: 'Pick what to trade, write the rules, size it, set the stops, then backtest.', parent: 'tools' },
-  instruments: { title: 'Instruments', sub: 'Every instrument that has data.', parent: 'tools' },
-  sip: {
-    title: 'SIP Backtester',
-    sub: 'A monthly investment plan over landed closes. A calculator, not an engine run.',
-    parent: 'tools',
-  },
-  research: { title: 'Research Library', sub: 'Every paper behind a strategy, and how its strategies did.', parent: 'tools' },
-  report: { title: 'Backtest Report', sub: '', parent: 'strategies' },
-  deployment: { title: 'Deployment Report', sub: '', parent: 'live' },
-  agents: {
-    title: 'AI',
-    sub: 'The control room: what waits on your decision, every agent at work, and a box to ask. Each agent also shows on the page it works for. Nothing here trades.',
-  },
+const ICONS: Record<RoomId, LucideIcon> = {
+  today: Sunrise,
+  ideas: Lightbulb,
+  strategies: Boxes,
+  trade: CandlestickChart,
+  portfolio: BriefcaseBusiness,
+  office: Building2,
 };
+
+/** Charts need every pixel, a report has its own heading, and the office floor is itself the room. */
+const NO_DESK = new Set<PageId>(['trade', 'charts', 'options', 'report', 'deployment']);
 
 /** The strategy in a deployment id, `{mode}-{strategy}-{YYYY-MM-DD}-{hash}` (deploy/deployments.py). */
 function strategyOfDeployment(id: string): string {
   return id.match(/^(?:paper|live)-(.+)-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}$/)?.[1] ?? '';
 }
 
-const PAGE_IDS = Object.keys(TITLES) as PageId[];
+const PAGE_IDS = Object.keys(HOSTS) as PageId[];
 
-const LIVE_VIEWS = ['overview', 'performance', 'stress', 'deploy', 'desk', 'risk'] as const;
-type LiveView = (typeof LIVE_VIEWS)[number];
+/** The Portfolio pages, by the end of their address; the names before ADR-251 still open them. */
+const LIVE: Record<string, 'books' | 'performance' | 'risk' | 'desk'> = {
+  performance: 'performance',
+  risk: 'risk',
+  overview: 'risk',
+  stress: 'risk',
+  desk: 'desk',
+};
 
 /** `#strategies`, or `#report/<strategy id>` for one strategy's report. */
 function readHash(): { page: PageId; strategy: string } {
   if (typeof window === 'undefined') return { page: 'dashboard', strategy: '' };
-  const [id, strategy = ''] = window.location.hash.replace(/^#\/?/, '').split('/');
+  const [address, strategy = ''] = window.location.hash.replace(/^#\/?/, '').split('/');
+  const id = MOVED[address] ?? address;
   const page = PAGE_IDS.includes(id as PageId) ? (id as PageId) : 'dashboard';
   return { page, strategy: decodeURIComponent(strategy) };
 }
@@ -221,7 +133,6 @@ export default function TerminalPage() {
   // dashboard whatever the URL said, so every page also fetched the dashboard's
   // snapshot and market context before switching (2026-11-08).
   const [hashRead, setHashRead] = useState(false);
-  const [liveView, setLiveView] = useState<LiveView>('overview');
   const [fleet, setFleet] = useState<Fleet | null>(null);
   const [problem, setProblem] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -242,8 +153,11 @@ export default function TerminalPage() {
   const [reportId, setReportId] = useState('');
   const [configuring, setConfiguring] = useState<FleetStrategy[] | null>(null);
   const [pendingRun, setPendingRun] = useState<string[]>([]);
-  // How many agents are working, for the dot on the AI link (ADR-091).
-  const [agentsBusy, setAgentsBusy] = useState(0);
+  // The staff: who is working (the dot on Office), and the state of this page's own person.
+  const [staff, setStaff] = useState<AgentActivity[]>([]);
+  const agentsBusy = staff.filter((a) => a.state === 'running').length;
+  // Where an agent's full card opens: under the desk, the width of the page.
+  const [card, setCard] = useState<HTMLDivElement | null>(null);
 
   const workspace = '';
 
@@ -267,6 +181,15 @@ export default function TerminalPage() {
     window.scrollTo({ top: 0 });
   }, [closeDialogs]);
 
+  /** Open an address from the bar, `live/performance`. */
+  const go = useCallback(
+    (hash: string) => {
+      const [id, rest = ''] = hash.split('/');
+      setPage(id as PageId, rest);
+    },
+    [setPage],
+  );
+
   useEffect(() => {
     const apply = () => {
       closeDialogs();
@@ -274,10 +197,6 @@ export default function TerminalPage() {
       setPageState(next);
       setReportId(strategy);
       setHashRead(true);
-      // `#live/performance` opens that view of Live & Risk, so a view can be linked to.
-      if (next === 'live' && (LIVE_VIEWS as readonly string[]).includes(strategy)) {
-        setLiveView(strategy as LiveView);
-      }
     };
     apply();
     const onHash = apply;
@@ -305,8 +224,8 @@ export default function TerminalPage() {
     const read = () =>
       agentsApi
         .activity(1)
-        .then((r) => setAgentsBusy(r.running))
-        .catch(() => setAgentsBusy(0));
+        .then((r) => setStaff(r.agents ?? []))
+        .catch(() => setStaff([]));
     read();
     const timer = window.setInterval(read, 20000);
     return () => window.clearInterval(timer);
@@ -330,28 +249,32 @@ export default function TerminalPage() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setPaletteOpen((open) => !open);
+        return;
+      }
+      const on = event.target as HTMLElement;
+      const typing = on.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName);
+      const room = ROOMS_NAV[Number(event.key) - 1];
+      if (room && !typing && !event.metaKey && !event.ctrlKey && !event.altKey && !document.querySelector('[role="dialog"]')) {
+        go(room.pages[0].hash);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  const measured = fleet?.strategies.filter((s) => s.sharpe !== null).length ?? 0;
-  const clearing = fleet?.strategies.filter((s) => s.clears_bar).length ?? 0;
+  }, [go]);
 
   const paletteTargets = useMemo(
-    () => [
-      ...NAV.map((item) => ({ id: item.id, label: item.label, meta: 'page' })),
-      ...TOOLS.map((tool) => ({ id: tool.id, label: tool.title, meta: 'tool' })),
-    ],
-    []
+    () => ROOMS_NAV.flatMap((room) => room.pages.map((p) => ({ id: p.hash, label: p.label, meta: room.pages.length > 1 ? room.label : 'page' }))),
+    [],
   );
 
   const reporting = fleet?.strategies.find((s) => s.id === reportId) ?? null;
   const deployedStrategy =
     page === 'deployment' ? (fleet?.strategies.find((s) => s.id === strategyOfDeployment(reportId)) ?? null) : null;
-  const heading = TITLES[page];
-  const activeNav: PageId = heading.parent ?? page;
+  const at = whereIs(page, page === 'live' ? (LIVE[reportId] ?? '') : reportId);
+  const office = page === 'agents' ? openView(reportId).view : null;
+  const heading = page === 'agents' ? at.page.label : at.page.label === 'Library' ? 'Strategies' : at.page.label;
+  useEffect(() => setHere(page, heading), [page, heading]);
+  const isDark = dark ?? (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 
   return (
     <>
@@ -360,26 +283,35 @@ export default function TerminalPage() {
           <span className="tbrand-mark" aria-hidden="true">E</span>
           <span className="tbrand-name">EulerLab</span>
         </button>
-        <nav className="tnav" aria-label="Sections">
-          {NAV.map((item) => {
-            const Icon = item.icon;
+        <nav className="tnav" aria-label="Rooms">
+          {ROOMS_NAV.map((room, i) => {
+            const Icon = ICONS[room.id];
             return (
               <button
-                key={item.id}
+                key={room.id}
                 type="button"
-                title={item.label}
-                aria-current={item.id === activeNav ? 'page' : undefined}
-                onClick={() => setPage(item.id)}
+                title={`${room.label} (${i + 1})`}
+                aria-current={room.id === at.room.id ? 'page' : undefined}
+                onClick={() => go(room.pages[0].hash)}
               >
                 <Icon size={16} strokeWidth={2} aria-hidden="true" />
-                <span className="tnav-label">{item.label}</span>
-                {item.id === 'agents' && agentsBusy > 0 && (
+                <span className="tnav-label">{room.label}</span>
+                {room.id === 'office' && agentsBusy > 0 && (
                   <span className="tnav-dot" title={`${agentsBusy} agent${agentsBusy === 1 ? '' : 's'} working`} />
                 )}
               </button>
             );
           })}
         </nav>
+        {at.room.pages.length > 1 && (
+          <nav className="tsub" aria-label={`Pages of ${at.room.label}`}>
+            {at.room.pages.map((p) => (
+              <button key={p.hash} type="button" aria-current={p.hash === at.page.hash ? 'page' : undefined} onClick={() => go(p.hash)}>
+                {p.label}
+              </button>
+            ))}
+          </nav>
+        )}
         <div className="tright">
           {/* Mode first: no live broker adapter exists, so PAPER is a fact
               about the build rather than a setting someone can flip. */}
@@ -410,64 +342,25 @@ export default function TerminalPage() {
       </header>
 
       <div className={page === 'trade' ? 'tpage twide' : 'tpage'}>
-        <div className="tpage-top">
-        {/* Charts, Trade and Options have no title at all (operator, 2026-11-16): the
-            nav names the page. */}
-        {page !== 'report' && page !== 'charts' && page !== 'trade' && page !== 'options' && (
-          <div className="tpage-head">
-            {heading.parent && (
-              <nav className="tcrumb" aria-label="Breadcrumb">
-                <button type="button" onClick={() => setPage(heading.parent as PageId)}>
-                  {TITLES[heading.parent].title}
-                </button>
-                <ChevronRight size={14} aria-hidden="true" />
-                <span>{heading.title}</span>
-              </nav>
-            )}
-            {/* The title alone; what the page is for opens from its info
-                button (ADR-102). */}
-            <h1 className="tpage-title">
-              {heading.title}
-              <InfoButton label={`About ${heading.title}`}>{heading.sub}</InfoButton>
-            </h1>
-          </div>
+        {hashRead && !NO_DESK.has(page) && office !== 'office' && (
+          <>
+            <RoomDesk
+              page={page}
+              title={heading}
+              agent={staff.find((a) => a.name === hostOf(page).agent)}
+              dark={isDark}
+              onLamp={() => setDark(!isDark)}
+            >
+              <AgentStrip page={page} into={card} onOpenAI={(view) => setPage('agents', view ?? 'results')} />
+            </RoomDesk>
+            <div ref={setCard} className="rd-card" />
+          </>
         )}
-
-        {hashRead && page !== 'trade' && (
-          <AgentStrip page={page} onOpenAI={(view) => setPage('agents', view ?? '')} />
-        )}
-        </div>
 
         {hashRead && page === 'dashboard' && <SnapshotTab workspace={workspace} />}
 
         {page === 'strategies' && (
           <>
-            <div className="st-headline">
-              <Stats>
-                <Stat label="Strategies" value={fleet?.strategies.length ?? '—'} />
-                <Stat
-                  label={fleet?.bar_label ? `Beat the ${fleet.bar_label}` : 'Beat the noise bar'}
-                  value={fleet ? clearing : '—'}
-                  tone={fleet && clearing > 0 ? 'up' : ''}
-                  sub={
-                    fleet
-                      ? fleet.bar_families != null
-                        ? `${fleet.bar_label ?? 'Sharpe'} ${fleet.bar.toFixed(2)} · ${fleet.bar_families} idea families`
-                        : `Sharpe ${fleet.bar.toFixed(2)} · ${fleet.bar_trials ?? 0} trials`
-                      : undefined
-                  }
-                  info={fleet?.bar_note}
-                />
-                <Stat label="Backtested" value={fleet ? measured : '—'} />
-                {fleet?.market?.total_return !== null && fleet?.market?.total_return !== undefined && (
-                  <Stat
-                    label={`Nifty held since ${fleet.market.since.slice(0, 4)}`}
-                    value={<Move value={fleet.market.total_return} digits={0} />}
-                  />
-                )}
-              </Stats>
-            </div>
-
             <Library
               fleet={fleet}
               problem={problem}
@@ -520,7 +413,7 @@ export default function TerminalPage() {
               deployment={reportId}
               bar={fleet?.bar ?? null}
               workspace={workspace}
-              backLabel="Live & Risk"
+              backLabel="Books"
               onBack={() => setPage('live')}
             />
           ) : (
@@ -529,82 +422,30 @@ export default function TerminalPage() {
             </div>
           ))}
 
-        {page === 'agents' && <AgentsTab open={reportId} />}
+        {page === 'agents' && <AgentsTab open={reportId} onView={(view) => setPage('agents', view)} />}
         {page === 'screener' && <ScreenerTab />}
         {page === 'charts' && <ChartTab />}
         {page === 'trade' && <TradeTab />}
         {page === 'options' && <OptionsTab />}
 
-        {page === 'live' && (
-          <>
-            <div className="tseg" role="tablist" aria-label="Live and risk">
-              <button type="button" role="tab" aria-selected={liveView === 'overview'} onClick={() => setLiveView('overview')}>
-                Risk overview
-              </button>
-              <button type="button" role="tab" aria-selected={liveView === 'performance'} onClick={() => setLiveView('performance')}>
-                Performance
-              </button>
-              <button type="button" role="tab" aria-selected={liveView === 'stress'} onClick={() => setLiveView('stress')}>
-                Stress &amp; exposure
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={liveView === 'deploy'}
-                onClick={() => setLiveView('deploy')}
-              >
-                Deployment
-              </button>
-              <button type="button" role="tab" aria-selected={liveView === 'desk'} onClick={() => setLiveView('desk')}>
-                Trade desk
-              </button>
-            </div>
-            {/* No kill switch line on any tab (operator, 2026-11-16); the
-                header chip still says when it is tripped. An old `#live/risk`
-                link lands on Risk overview. */}
-            {liveView === 'overview' || liveView === 'risk' ? (
+        {page === 'live' &&
+          (LIVE[reportId] === 'desk' ? (
+            <DeskTab titles={Object.fromEntries((fleet?.strategies ?? []).map((s) => [s.id, s.title]))} />
+          ) : LIVE[reportId] === 'performance' ? (
+            <RiskBookView view="performance" onReport={(id) => setPage('deployment', id)} />
+          ) : LIVE[reportId] === 'risk' ? (
+            <>
               <RiskBookView view="overview" onReport={(id) => setPage('deployment', id)} />
-            ) : liveView === 'performance' || liveView === 'stress' ? (
-              <RiskBookView view={liveView} onReport={(id) => setPage('deployment', id)} />
-            ) : liveView === 'deploy' ? (
-              <LiveTab
-                fleet={fleet?.strategies ?? []}
-                workspace={workspace}
-                onDeploy={setDeploying}
-                onReport={(id) => setPage('deployment', id)}
-                onStrategyReport={(id) => setPage('report', id)}
-              />
-            ) : liveView === 'desk' ? (
-              <DeskTab titles={Object.fromEntries((fleet?.strategies ?? []).map((s) => [s.id, s.title]))} />
-            ) : null}
-          </>
-        )}
-
-        {page === 'tools' && (
-          <div className="ttool-grid">
-            {TOOLS.map((tool) => {
-              const Icon = tool.icon;
-              return (
-                <div key={tool.id} className="ttool-card">
-                  <button type="button" className="ttool-open" onClick={() => setPage(tool.id)}>
-                    <span className="ttool-icon" aria-hidden="true">
-                      <Icon size={20} />
-                    </span>
-                    <b>
-                      {tool.title}
-                      <ChevronRight size={16} aria-hidden="true" />
-                    </b>
-                  </button>
-                  <span className="ttool-info">
-                    <InfoButton align="right" label={`About ${tool.title}`}>
-                      {tool.description}
-                    </InfoButton>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
+              <RiskBookView view="stress" onReport={(id) => setPage('deployment', id)} />
+            </>
+          ) : (
+            <LiveTab
+              fleet={fleet?.strategies ?? []}
+              onDeploy={setDeploying}
+              onReport={(id) => setPage('deployment', id)}
+              onStrategyReport={(id) => setPage('report', id)}
+            />
+          ))}
 
         {page === 'builder' && <StrategyBuilder onRefresh={refresh} />}
         {page === 'research' && (
@@ -627,7 +468,7 @@ export default function TerminalPage() {
         <CommandPalette
           pages={paletteTargets}
           strategies={fleet?.strategies ?? []}
-          onPage={(id) => setPage(id as PageId)}
+          onPage={go}
           onStrategy={(id) => {
             setPage('strategies');
             setExplaining(id);
@@ -642,7 +483,6 @@ export default function TerminalPage() {
           onClose={() => setDeploying(null)}
           onDeployed={() => {
             setDeploying(null);
-            setLiveView('deploy');
             setPage('live');
           }}
         />

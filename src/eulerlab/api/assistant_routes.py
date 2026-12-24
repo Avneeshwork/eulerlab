@@ -13,6 +13,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.assistant import chat
+from eulerlab.llm import client
 from eulerlab.llm.client import LLMUnavailable
 
 router = APIRouter(prefix="/api/assistant")
@@ -32,6 +33,9 @@ class ChatRequest(BaseModel):
     provider: str = Field(default="", max_length=80)
     model: str = Field(default="", max_length=160)
     """A name from the status route's `choices`. Empty uses the default."""
+    page: str = Field(default="", max_length=60)
+    facts: str = Field(default="", max_length=2_000)
+    """What is on the operator's screen, so a question about it needs no lookup."""
 
 
 @router.get("/status")
@@ -41,8 +45,14 @@ def assistant_status(provider: str = "", model: str = "") -> dict[str, Any]:
 
 @router.get("/models")
 def assistant_models() -> dict[str, Any]:
-    """Fetch the current free OpenRouter models with ZDR endpoints."""
+    """Fetch the current free OpenRouter models with ZDR endpoints.
+
+    None when `offered` in config/llm.yaml leaves OpenRouter out: the operator chose
+    that, so it is an empty list and not an error (ADR-250)."""
     try:
+        offered = client.load_config().offered
+        if offered is not None and "openrouter-private" not in offered:
+            return {"ok": True, "models": []}
         return {"ok": True, "models": chat.openrouter_zdr_models()}
     except (chat.Refused, LLMUnavailable) as exc:
         return {"ok": False, "models": [], "error": str(exc)}
@@ -51,8 +61,12 @@ def assistant_models() -> dict[str, Any]:
 @router.post("/chat")
 def assistant_chat(request: ChatRequest) -> dict[str, Any]:
     try:
-        chosen = chat.selected_provider(name=request.provider, model=request.model)
-        answer = chat.ask([turn.model_dump() for turn in request.messages], chosen=chosen)
+        turns = [turn.model_dump() for turn in request.messages]
+        if request.provider or request.model:
+            chosen = chat.selected_provider(name=request.provider, model=request.model)
+            answer = chat.ask(turns, chosen=chosen)
+        else:
+            answer = chat.ask_any(turns, page=request.page, facts=request.facts)
     except (chat.Refused, LLMUnavailable) as exc:
         return {"ok": False, "error": str(exc)}
     return {

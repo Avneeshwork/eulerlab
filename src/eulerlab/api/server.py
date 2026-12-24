@@ -43,6 +43,7 @@ from concurrent.futures import TimeoutError as FuturesTimeout
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
@@ -86,6 +87,7 @@ from eulerlab.api import (
     risk_routes,
     screener_routes,
 )
+from eulerlab.api.requests import MAX_DAYS
 from eulerlab.authoring import translate
 from eulerlab.authoring.sandbox import EXAMPLE, UnsafeStrategy
 from eulerlab.backtest import event_driven, vector
@@ -111,7 +113,7 @@ from eulerlab.market_history import INDEX_UNIVERSE, index_panel_rows
 from eulerlab.paths import data_path
 from eulerlab.research import realistic_sharpe
 from eulerlab.research.budget import price_search, searches_run
-from eulerlab.strategies import REGISTRY, AssetClass, Timeframe, catalog, paper_url
+from eulerlab.strategies import REGISTRY, AssetClass, Declaration, Timeframe, catalog, paper_url
 from eulerlab.strategies import archive as strategy_archive
 from eulerlab.strategies import fleet as strategy_fleet
 from eulerlab.strategies import studies as strategy_studies
@@ -173,8 +175,11 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
 def _preload() -> None:
     # Every page asks for the strategy list, so its first build is done here:
     # under a second, or about 5 when a report changed since the last start.
-    with contextlib.suppress(Exception):
-        fleet()
+    # Then Today from held prices (14 s on the operator's first visit) and the
+    # risk page; both need only the last year of prices.
+    for first in (fleet, partial(snapshot, live=False), risk_routes.book):
+        with contextlib.suppress(Exception):
+            first()
     try:
         PANEL.rows()
         # The market's line on the Strategies table scans the panel file for
@@ -193,7 +198,9 @@ def _preload() -> None:
     # The two first-visit waits measured on 2026-11-08: the dashboard's market
     # context (3.2 s cold, then held for MARKET_CONTEXT_TTL) and Data Status's
     # bucket listing (3.2 s cold, held for CLOUD_LISTING_TTL).
-    for warm_route in (market_context_route, cloud_status):
+    # The company pages' shared name list and digest: 9.5 s on the first company
+    # opened on the operator's Mac (2026-12-24).
+    for warm_route in (market_context_route, cloud_status, company_routes.warm):
         with contextlib.suppress(Exception):
             warm_route()
 
@@ -321,7 +328,7 @@ class ValidateRequest(BaseModel):
 
 
 class BacktestRequest(ValidateRequest):
-    days: int = Field(default=800, ge=60, le=3000)
+    days: int = Field(default=800, ge=60, le=MAX_DAYS)
     starting_cash: float = Field(default=1_000_000.0, gt=0)
     tier: Literal["A", "B"] = "B"
     """Tier A is the fast vectorised screen; Tier B is the event-driven engine
@@ -801,12 +808,8 @@ def _fleet_payload(
                 # cannot be expressed as target weights (ADR-037) and still run
                 # perfectly well through the minute-bar scanner. Conflating the
                 # two left eleven coded strategies greyed out.
-                "runnable": (
-                    row.declaration.is_strategy_subclass
-                    or row.declaration.id in INTRADAY_RUNNABLE
-                    or row.declaration.id in STUDY_RUNNABLE
-                    or rule_book.is_rule(row.declaration.id)
-                ),
+                "runnable": not (blocked := _run_blocker(row.declaration)),
+                "run_blocker": blocked,
                 # The latest gate verdict for a hypothesis (PROMOTE, PAPER or
                 # KILL), empty for everything else (ADR-141).
                 "gate_verdict": (gate.get(row.declaration.id) or ("", None))[0],
@@ -865,6 +868,32 @@ def _fleet_payload(
         ]
         + [_builder_row(tenant, spec, bar) for spec in builder_store.all_specs(tenant)],
     }
+
+
+GATE_TESTED = (
+    "Tested once by the gate, on data that ends before the holdout. It is not run again "
+    "here: paper trading is how it earns more evidence."
+)
+
+
+def _run_blocker(declaration: Declaration) -> str:
+    """Why the Strategies page cannot backtest this one; empty when it can.
+
+    A gated card was offered a Backtest button that always failed with "unknown
+    strategy" (59 rows, found 2026-12-24). It is refused rather than wired up: a
+    fresh run over all held prices would read the card's holdout.
+    """
+    from eulerlab import forward
+
+    if forward.is_hypothesis(declaration.id):
+        return GATE_TESTED
+    if (
+        declaration.is_strategy_subclass
+        or declaration.id in INTRADAY_RUNNABLE
+        or declaration.id in STUDY_RUNNABLE
+    ):
+        return ""
+    return "A study with its own command; the library shows its stored results."
 
 
 def _table_figures(
@@ -958,6 +987,7 @@ def _builder_row(tenant: workspace_mod.Workspace, spec: Any, bar: float) -> dict
         "trade_manager": "",
         "is_strategy_subclass": True,
         "runnable": True,
+        "run_blocker": "",
         "engine": "daily",
         "source": "",
         "published": "",

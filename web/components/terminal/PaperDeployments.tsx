@@ -15,6 +15,9 @@ import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { Spark } from '@/components/terminal/Spark';
+import { bookTotals, groupOf, sayBooks } from '@/lib/books';
+import { useSay } from '@/lib/desk';
+import { plainTitle } from '@/lib/strategyDesk';
 import { api, headlineSharpe } from '@/lib/api';
 import type { Deployment, DeploymentState, FleetStrategy } from '@/lib/api';
 import { plainReason } from '@/lib/plainReason';
@@ -182,6 +185,7 @@ export function PaperDeployments({
   const [open, setOpen] = useState<string>('');
   const [flowAmounts, setFlowAmounts] = useState<Record<string, string>>({});
   const [showEnded, setShowEnded] = useState(false);
+  const [aside, setAside] = useState<'waiting' | 'stuck' | ''>('');
   const [moneyOpen, setMoneyOpen] = useState('');
   const [limitsOpen, setLimitsOpen] = useState('');
   // Each book is one line; the one opened shows everything about it (ADR-247).
@@ -206,7 +210,7 @@ export function PaperDeployments({
     return () => window.clearInterval(timer);
   }, [busy, load]);
 
-  const title = (id: string) => fleet.find((s) => s.id === id)?.title ?? id;
+  const title = (id: string) => items?.find((d) => d.strategy_id === id)?.title ?? fleet.find((s) => s.id === id)?.title ?? id;
   // The backtest beside the paper book: its Sharpe (realistic fills where the
   // server has it, ADR-205) and annual return, linked to the full report.
   const backtestLink = (id: string) => {
@@ -269,10 +273,16 @@ export function PaperDeployments({
     }, 2000);
   };
 
-  // Only books that are trading get a full card. Stopped and halted books trade
-  // nothing, so they fold into one line each under a toggle (2026-11-16).
-  const trading = (items ?? []).filter((d) => d.status === 'active');
-  const ended = (items ?? []).filter((d) => d.status !== 'active');
+  // Only books that are trading are on the shelf. The rest fold into a line each:
+  // waiting for a first trade, stuck on an error, or stopped and halted.
+  const books = items ?? [];
+  const trading = books
+    .filter((d) => groupOf(d) === 'trading')
+    .sort((a, b) => (b.state.total_return ?? 0) - (a.state.total_return ?? 0));
+  const waiting = books.filter((d) => groupOf(d) === 'waiting');
+  const stuck = books.filter((d) => groupOf(d) === 'stuck');
+  const ended = books.filter((d) => groupOf(d) === 'ended');
+  useSay('live', items && sayBooks(items, (id) => plainTitle(title(id))));
 
   const card = (d: Deployment) => {
     const s = d.state ?? {};
@@ -298,7 +308,7 @@ export function PaperDeployments({
           onClick={() => setShown(shown === d.id ? '' : d.id)}
         >
           <span className="paper-name">
-            <b title={title(d.strategy_id)}>{shortTitle(title(d.strategy_id))}</b>
+            <b title={title(d.strategy_id)}>{shortTitle(plainTitle(title(d.strategy_id)))}</b>
             <span className={`tfine${reason ? ' paper-why' : ''}`} title={reason || undefined}>
               {reason || `${d.mode === 'live' ? 'Live' : 'Paper'} since ${d.start}`}
             </span>
@@ -601,7 +611,10 @@ export function PaperDeployments({
   return (
     <div className="tpanel paper">
       <h3>
-        Paper trading <span className="tfine">{trading.length} trading</span>
+        Paper books{' '}
+        <span className="tfine">
+          {trading.length} trading{trading.length > 0 && `, ${rupees(Math.abs(bookTotals(books).made))} ${bookTotals(books).made < 0 ? 'lost' : 'made'} on ${rupees(bookTotals(books).put)}`}
+        </span>
         <button
           className="tbtn sm ghost-line"
           type="button"
@@ -613,23 +626,36 @@ export function PaperDeployments({
         </button>
       </h3>
       {problem && <div className="tnote bad">{problem}</div>}
-      {items === null && !problem && <div className="tempty">Reading deployments…</div>}
-      {items && trading.length === 0 && (
-        <div className="tempty">Nothing is paper-trading. Open a strategy and choose Deploy → Paper.</div>
+      {items === null && !problem && <div className="tempty is-wait">Reading deployments…</div>}
+      {items && books.length === ended.length && (
+        <div className="tempty">Nothing is paper-trading. Open a strategy and press Deploy.</div>
       )}
-      {trading.length > 0 && <div className="paper-list">{trading.map(card)}</div>}
-      {ended.length > 0 && (
-        <>
-          <button className="tbtn sm ghost-line" type="button" onClick={() => setShowEnded((v) => !v)}>
-            {showEnded ? 'Hide' : 'Show'} {ended.length} stopped or halted
+      {trading.length > 0 && <div className="paper-list paper-boxes">{trading.map(card)}</div>}
+      <div className="paper-aside">
+        {waiting.length > 0 && (
+          <button className="tchip" type="button" aria-pressed={aside === 'waiting'} onClick={() => setAside(aside === 'waiting' ? '' : 'waiting')}>
+            {waiting.length} waiting for a first trade
           </button>
-          {showEnded && (
+        )}
+        {stuck.length > 0 && (
+          <button className="tchip" data-tone="bad" type="button" aria-pressed={aside === 'stuck'} onClick={() => setAside(aside === 'stuck' ? '' : 'stuck')}>
+            {stuck.length} stuck
+          </button>
+        )}
+        {ended.length > 0 && (
+          <button className="tchip" type="button" aria-pressed={showEnded} onClick={() => setShowEnded((v) => !v)}>
+            {ended.length} stopped or halted
+          </button>
+        )}
+      </div>
+      {aside && <div className="paper-list">{(aside === 'waiting' ? waiting : stuck).map(card)}</div>}
+      {ended.length > 0 && showEnded && (
             <table className="ttable paper-ended">
               <tbody>
                 {ended.map((d) => (
                   <tr key={d.id}>
                     <td title={title(d.strategy_id)}>
-                      <b>{shortTitle(title(d.strategy_id))}</b>
+                      <b>{shortTitle(plainTitle(title(d.strategy_id)))}</b>
                       <div className="tfine">
                         {rupees(d.capital)} · started {d.start} · {backtestLink(d.strategy_id)}
                       </div>
@@ -658,8 +684,6 @@ export function PaperDeployments({
                 ))}
               </tbody>
             </table>
-          )}
-        </>
       )}
     </div>
   );

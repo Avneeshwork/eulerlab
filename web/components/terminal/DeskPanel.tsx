@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 
 import { agentsApi } from '@/lib/api';
-import type { DeskDetail, OfficeControl, OfficeRun, OfficeTask, OfficeView, TaskAction } from '@/lib/api';
+import type { AgentRow, DeskDetail, OfficeControl, OfficeRun, OfficeTask, OfficeView, TaskAction } from '@/lib/api';
 import { ago } from '@/lib/aiFlow';
 import { clock, place, plural, rupees, STATES } from '@/lib/office';
 import { useNow } from '@/lib/useNow';
@@ -20,6 +20,64 @@ import { Reason } from './Reason';
 import { SidePanel } from './SidePanel';
 
 type Act = (what: OfficeControl) => Promise<boolean>;
+
+/** The command that runs an agent too heavy for the web server. */
+const CLI_RUN: Record<string, string> = { autopilot: 'make agents-autopilot' };
+
+/** Its standing instructions and its switch, which last until you change them. */
+function Standing({ name }: { name: string }) {
+  const [row, setRow] = useState<AgentRow | null>(null);
+  const [text, setText] = useState('');
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    agentsApi
+      .list()
+      .then((r) => {
+        const mine = r.agents.find((a) => a.name === name) ?? null;
+        setRow(mine);
+        setText(mine?.brief ?? '');
+      })
+      .catch((e: unknown) => setSaid(String(e)));
+  }, [name]);
+  if (!row) return said ? <p className="tnote bad">{said}</p> : null;
+  const keep = (done: Promise<{ ok: boolean; error?: string }>, change: Partial<AgentRow>) =>
+    done
+      .then((r) => {
+        setSaid(r.ok ? 'Saved.' : r.error ?? 'not saved');
+        if (r.ok) setRow({ ...row, ...change });
+      })
+      .catch((e: unknown) => setSaid(String(e)));
+  return (
+    <section>
+      <h4>Standing instructions</h4>
+      <textarea
+        aria-label="Standing instructions"
+        rows={3}
+        maxLength={2000}
+        placeholder="What should it focus on? It cannot change its rules, tools or limits."
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setSaid('');
+        }}
+      />
+      <span className="of-row">
+        <button type="button" className="tbtn sm go" disabled={text === row.brief} onClick={() => void keep(agentsApi.brief(name, text), { brief: text })}>
+          Save
+        </button>
+        <label className="of-check">
+          <input
+            type="checkbox"
+            checked={row.enabled}
+            onChange={(e) => void keep(agentsApi.setting(name, { enabled: e.target.checked }), { enabled: e.target.checked })}
+          />{' '}
+          {row.enabled ? 'On: runs on its schedule' : 'Off: will not run'}
+        </label>
+      </span>
+      {said && <p className="tfine">{said}</p>}
+    </section>
+  );
+}
 
 const TASK_WORD: Record<OfficeTask['status'], string> = {
   open: 'Not given out yet',
@@ -71,7 +129,16 @@ function TodayOnly({ desk, act, onDone }: { desk: DeskDetail; act: Act; onDone: 
   );
 }
 
-function Controls({ desk, stopped, act }: { desk: DeskDetail; stopped: boolean; act: Act }) {
+function Controls({ desk, stopped, act, onChanged }: { desk: DeskDetail; stopped: boolean; act: Act; onChanged: () => void }) {
+  const [ran, setRan] = useState('');
+  const run = () =>
+    agentsApi
+      .run(desk.name)
+      .then((r) => {
+        setRan(r.ok ? 'Started.' : r.error ?? 'It did not start.');
+        onChanged();
+      })
+      .catch((e: unknown) => setRan(String(e)));
   const [asking, setAsking] = useState<'' | 'pause' | 'today'>('');
   return (
     <div className="of-controls">
@@ -103,6 +170,11 @@ function Controls({ desk, stopped, act }: { desk: DeskDetail; stopped: boolean; 
       {asking === 'today' && <TodayOnly desk={desk} act={act} onDone={() => setAsking('')} />}
       {!asking && (
         <span className="of-row">
+          {!desk.paused && !desk.cli_only && !stopped && (
+            <button type="button" className="tbtn sm go" disabled={desk.state === 'working' || !desk.enabled} onClick={() => void run()}>
+              <Play size={14} /> {desk.state === 'working' ? 'Working' : 'Run now'}
+            </button>
+          )}
           {desk.paused ? (
             <button type="button" className="tbtn sm go" onClick={() => void act({ action: 'resume', desk: desk.name })}>
               <Play size={14} /> {stopped ? 'End its pause' : 'Resume'}
@@ -122,6 +194,12 @@ function Controls({ desk, stopped, act }: { desk: DeskDetail; stopped: boolean; 
             </button>
           )}
         </span>
+      )}
+      {ran && <p className="tfine">{ran}</p>}
+      {desk.cli_only && (
+        <p className="tfine">
+          Too heavy for this page. It runs on its schedule, or from a terminal: <code>{CLI_RUN[desk.name] ?? `make agent NAME=${desk.name}`}</code>
+        </p>
       )}
     </div>
   );
@@ -371,7 +449,7 @@ export function DeskPanel({
             {desk.since && live && <span className="of-dim"> · {ago(desk.since, now)}</span>}
           </p>
           {live ? (
-            <Controls desk={desk} stopped={Boolean(view.stopped)} act={act} />
+            <Controls desk={desk} stopped={Boolean(view.stopped)} act={act} onChanged={onChanged} />
           ) : (
             <p className="tfine">This is the past, so there is nothing to press. Go back to live to step in.</p>
           )}
@@ -443,6 +521,7 @@ export function DeskPanel({
                     </ul>
                   </>
                 )}
+                {live && <Standing name={desk.name} />}
               </section>
             )}
           </div>

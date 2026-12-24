@@ -46,11 +46,24 @@ def enabled() -> bool:
 
 
 def title_of(strategy_id: str) -> str:
-    """The strategy's library title, or its id when it has none."""
+    """The strategy's library title, its card's title for a gated idea, or its id.
+
+    A paper book on a card was listed as "H-0220" on the risk pages: three
+    screens of numbers with nothing to say which idea each one was."""
+    from eulerlab import forward
+    from eulerlab.filecache import read_yaml
     from eulerlab.strategies import REGISTRY
 
     found = REGISTRY.get(strategy_id)
-    return found.title if found else strategy_id
+    if found:
+        return found.title
+    if forward.is_hypothesis(strategy_id):
+        try:
+            card = read_yaml(forward.HYPOTHESES / f"{strategy_id}.yaml") or {}
+        except (OSError, ValueError):
+            card = {}
+        return str(card.get("title") or strategy_id)
+    return strategy_id
 
 
 def new_fills(previous: Mapping[str, Any], state: Mapping[str, Any]) -> list[dict[str, Any]]:

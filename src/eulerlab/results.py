@@ -409,6 +409,20 @@ def latest(workspace: Workspace, strategy_id: str, runs: list[Run] | None = None
     return max(traded, key=lambda r: r.at)
 
 
+def _total_return(run: Run) -> float:
+    """The total return, from the money the run started with.
+
+    Studies stored theirs from the first day's close, which is after the first
+    day's gain or loss, so the library and the report disagreed: 103.09% beside
+    108.85% on H-0202 (HISTORY, 2026-12-24). A run that says what it started
+    with is measured from that.
+    """
+    capital = run.params.get("capital")
+    if isinstance(capital, (int, float)) and capital > 0 and run.curve:
+        return round(run.curve[-1] / float(capital) - 1.0, 6)
+    return run.total_return
+
+
 def summary(workspace: Workspace, strategy_id: str) -> dict[str, Any]:
     """What the library shows for one strategy.
 
@@ -464,7 +478,7 @@ def summary(workspace: Workspace, strategy_id: str) -> dict[str, Any]:
         caveat = f"{caveat} {missing}".strip()
     return {
         "sharpe": round(recent.sharpe, 4),
-        "total_return": round(recent.total_return, 6),
+        "total_return": round(_total_return(recent), 6),
         "max_drawdown": round(recent.max_drawdown, 6),
         "fills": recent.fills,
         "tier": recent.tier,

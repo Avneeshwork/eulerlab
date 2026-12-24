@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from eulerlab import reports
+from eulerlab import attribution, reports
 from eulerlab import workspace as ws
 from eulerlab.costs.schedule import Side
 
@@ -354,3 +354,36 @@ def test_the_latest_report_is_a_link_to_its_run_not_a_second_copy(space: ws.Work
     assert latest.stat().st_ino == second.stat().st_ino
     assert json.loads(first.read_text())["n"] == 1
     assert not list(latest.parent.glob("*.partial"))
+
+
+# --- a curve that starts before its first day ------------------------------
+
+
+def test_the_minute_engines_extra_starting_value_is_not_given_a_day(space: ws.Workspace) -> None:
+    """25 stored reports would not open: 84 days, 85 values, the first the starting capital."""
+    payload = reports.build(
+        strategy_id="demo",
+        configuration="cfg",
+        universe="all",
+        instruments=[],
+        tier="B",
+        window_days=3,
+        equity=[1000.0, 1100.0, 990.0, 1200.0],
+        days=_days(3),
+        fills=[],
+        rejections=[],
+        marks={},
+        starting_cash=1000.0,
+    )
+    assert payload["equity"]["values"] == [1100.0, 990.0, 1200.0]
+    drawdown = payload["metrics"]["drawdown"]
+    assert (drawdown["peak_day"], drawdown["trough_day"]) == ("2026-01-01", "2026-01-02")
+    assert drawdown["recovered_day"] == "2026-01-03"
+    assert payload["metrics"]["first_move_day"] == "2026-01-01"
+
+    # One stored before the fix is put right as it is read, and its years can be worked out.
+    old = {**payload, "equity": {**payload["equity"], "values": [1000.0, 1100.0, 990.0, 1200.0]}}
+    reports.save(space, old)
+    loaded = reports.load(space, "demo", "cfg")
+    assert loaded is not None and loaded["equity"]["values"] == [1100.0, 990.0, 1200.0]
+    assert attribution.analyse(loaded)["years"][0]["return"] == pytest.approx(0.2)

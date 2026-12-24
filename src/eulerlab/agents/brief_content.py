@@ -983,7 +983,7 @@ def telegram(brief: Mapping[str, Any]) -> str:
     if needs:
         lines.append(f"Needs you: {needs[0]['book']} {needs[0]['why']}")
     lines = lines[:7]
-    lines.append("Full brief: workbench → AI → Market brief")
+    lines.append("Full brief: workbench → Office → Market brief")
     return "\n".join(lines)
 
 

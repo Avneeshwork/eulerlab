@@ -13,8 +13,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { agentsApi } from '@/lib/api';
-import type { DeskTicket } from '@/lib/api';
+import { agentsApi, api } from '@/lib/api';
+import type { Deployment, DeskTicket } from '@/lib/api';
+import { useSay } from '@/lib/desk';
+import { plainTitle } from '@/lib/strategyDesk';
 
 function rupees(value: number): string {
   return `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -141,6 +143,93 @@ function TicketRow({
   );
 }
 
+/** What every paper book has bought and sold lately, newest first, and when each trades next. */
+function PaperTape({ titles }: { titles: Record<string, string> }) {
+  const [books, setBooks] = useState<Deployment[] | null>(null);
+  const [many, setMany] = useState(25);
+  useEffect(() => {
+    let live = true;
+    api
+      .deployments()
+      .then((r) => live && setBooks(r.deployments.filter((d) => d.status === 'active')))
+      .catch(() => live && setBooks([]));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const name = (id: string) => plainTitle(books?.find((d) => d.strategy_id === id)?.title ?? titles[id] ?? id);
+  const fills = (books ?? [])
+    .flatMap((d) => (d.state?.fills ?? []).map((f) => ({ ...f, book: d.strategy_id })))
+    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+  const last = fills.filter((f) => f.day === fills[0]?.day);
+  const bought = last.filter((f) => f.side === 'buy');
+  useSay(
+    'live',
+    books === null
+      ? null
+      : {
+          line: last.length
+            ? `On ${last[0].day} the paper books bought ${bought.length} and sold ${last.length - bought.length} times, across ${new Set(last.map((f) => f.book)).size} books. No real order has been sent.`
+            : 'No paper book has traded yet. A book trades at the first close after it starts.',
+          notes: last.length
+            ? [
+                { label: 'Bought', value: rupees(sum(bought.map((f) => f.quantity * f.price))) },
+                { label: 'Sold', value: rupees(sum(last.filter((f) => f.side !== 'buy').map((f) => f.quantity * f.price))) },
+                { label: 'Orders so far', value: fills.length.toLocaleString('en-IN') },
+              ]
+            : [],
+          facts: fills.slice(0, 30).map((f) => `${f.day} ${f.side} ${f.quantity} ${f.symbol} at ${f.price.toFixed(2)} (${name(f.book)})`).join('\n'),
+        }
+  );
+  return (
+    <div className="tpanel desk">
+      <h3>
+        What the paper books traded <span className="tfine">newest first</span>
+      </h3>
+      {books === null ? (
+        <div className="tempty">Reading the books…</div>
+      ) : fills.length === 0 ? (
+        <div className="tempty">No paper book has traded yet.</div>
+      ) : (
+        <>
+          <table className="ttable">
+            <thead>
+              <tr>
+                <th>Day</th>
+                <th>Order</th>
+                <th className="r">Shares</th>
+                <th className="r">Price</th>
+                <th>Book</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fills.slice(0, many).map((f, i) => (
+                <tr key={`${f.book}-${f.day}-${f.symbol}-${i}`}>
+                  <td className="tfine">{f.day}</td>
+                  <td>
+                    <span className={f.side === 'buy' ? 'pos' : 'neg'}>{f.side === 'buy' ? 'Bought' : 'Sold'}</span>{' '}
+                    <a className="tsym" href={`/terminal/company/${encodeURIComponent(f.symbol)}`}>
+                      {f.symbol}
+                    </a>
+                  </td>
+                  <td className="r">{f.quantity.toLocaleString('en-IN')}</td>
+                  <td className="r">{f.price.toFixed(2)}</td>
+                  <td className="tfine" title={name(f.book)}>{name(f.book).slice(0, 60)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {fills.length > many && (
+            <button className="tbtn sm st-more" type="button" onClick={() => setMany(many + 50)}>
+              Show more ({(fills.length - many).toLocaleString('en-IN')} left)
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function DeskTab({ titles = {} }: { titles?: Record<string, string> }) {
   const [tickets, setTickets] = useState<DeskTicket[] | null>(null);
   const [error, setError] = useState('');
@@ -160,17 +249,16 @@ export function DeskTab({ titles = {} }: { titles?: Record<string, string> }) {
     read();
   }, [read]);
   return (
+    <>
+    <PaperTape titles={titles} />
+    {(error || (tickets?.length ?? 0) > 0) && (
     <div className="tpanel desk">
       <h3>
         Live books: next rebalance{' '}
         <span className="tfine">a live book sends nothing until its ticket is approved</span>
       </h3>
       {error && <div className="tnote bad">{error}</div>}
-      {tickets === null ? (
-        <div className="tempty">Reading tickets…</div>
-      ) : tickets.length === 0 ? (
-        <div className="tempty">No live book is running, so nothing waits for approval. Paper books trade on their own.</div>
-      ) : (
+      {tickets && tickets.length > 0 && (
         <table className="ttable desk-table">
           <thead>
             <tr>
@@ -197,5 +285,7 @@ export function DeskTab({ titles = {} }: { titles?: Record<string, string> }) {
         </table>
       )}
     </div>
+    )}
+    </>
   );
 }

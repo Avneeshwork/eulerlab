@@ -12,6 +12,8 @@
 import { Info } from '@/components/terminal/ui';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { useSay } from '@/lib/desk';
+import { DataQuality } from './DataQuality';
 import { ASSET_CLASSES, assetClassLabel } from '@/lib/assetClasses';
 import type { DataCoverage, InstrumentList } from '@/lib/api';
 import { KiteLogin } from './KiteLogin';
@@ -81,6 +83,30 @@ export function InstrumentsTab() {
   // Paper books are updated from the Paper trading page (operator, 2026-11-28),
   // so their rows and their Update button are not shown here.
   const dataRows = (coverage?.rows ?? []).filter((r) => r.group !== PAPER_GROUP);
+  const groups = Array.from(new Set(dataRows.map((r) => r.group)));
+  const [rack, setRack] = useState('');
+  const [grades, setGrades] = useState(false);
+  const late = dataRows.filter((r) => r.status === 'behind' || r.status === 'stale');
+  const gone = dataRows.filter((r) => r.status === 'missing');
+  const fresh = dataRows.filter((r) => r.status === 'ok');
+  useSay(
+    'instruments',
+    coverage?.ok
+      ? {
+          line: `${fresh.length} of ${dataRows.length} datasets are up to date. ${
+            late.length + gone.length === 0 ? 'Nothing needs you.' : `${[late.length && `${late.length} behind`, gone.length && `${gone.length} not on this machine`].filter(Boolean).join(', ')}. "Update all data" fetches what is missing.`
+          }`,
+          tone: late.length ? 'warn' : undefined,
+          notes: [
+            { label: 'Up to date', value: String(fresh.length), tone: 'up' as const },
+            { label: 'Behind', value: String(late.length), tone: late.length ? ('warn' as const) : undefined },
+            { label: 'Not held', value: String(gone.length) },
+          ],
+          tips: [...late, ...gone].slice(0, 6).map((r) => `${r.name}: ${r.status === 'missing' ? 'not on this machine' : `last day ${r.last || 'unknown'}, should reach ${r.expected || 'today'}`}.${r.detail ? ` It feeds ${r.detail}.`.replace('It feeds no ', 'Without it: no ') : ''}`),
+          facts: dataRows.map((r) => `${r.name}: ${r.status}, last ${r.last || 'none'}, expected ${r.expected || 'none'}`).join('\n'),
+        }
+      : null
+  );
 
   /**
    * Fetch every source, then mirror.
@@ -241,27 +267,14 @@ export function InstrumentsTab() {
 
   return (
     <>
-      <section className="thero">
-        <div>
-          <div className="thnum">
-            <b>{list ? list.instruments.length : '—'}</b>
-            <span className="unit">shown</span>
-          </div>
-          {/* Named from the shared list rather than written out, because this
-              sentence said "equities, crypto and mutual funds" for as long as
-              US and FX were landed, panelled and invisible. Prose that
-              enumerates a list is a fourth copy of that list. */}
-          <p className="thsub">
-            {ASSET_CLASSES.length} asset classes
-            <Info>
-              Search across {ASSET_CLASSES.map((c) => c.label).join(', ')}. NSE batches are
-              liquidity-ranked from our own turnover history rather than index membership, because a
-              published constituent list only exists as it stands today. Mirror to cloud uploads to B2
-              every landed file the cloud does not hold yet and fetches nothing. Delete local copies
-              removes files B2 holds at the same size, and asks first.
-            </Info>
-          </p>
-        </div>
+      <section className="data-head">
+        <h3>
+          The data room
+          <Info>
+            Each light is one dataset: green is up to date, amber is behind, red is not on this machine.
+            Press a rack to see its datasets and update them.
+          </Info>
+        </h3>
         <div className="tsyncbox">
           {/* Two buttons, because they do different things and the difference
               matters. "Update" fetches from every source and then mirrors;
@@ -353,39 +366,28 @@ export function InstrumentsTab() {
         </div>
       </section>
 
-      <KiteLogin onLogin={() => setReloadAt(Date.now())} />
-      <FyersLogin />
 
-      {coverage?.ok && (
-        <section className="tpanel coverage">
-          <div className="coverage-head">
-            <div>
-              <b>
-                Data coverage
-                <Info>
-                  Each dataset&apos;s last day against the day it should reach. Update one row, one group,
-                  or everything above.
-                </Info>
-              </b>
-            </div>
-            <div className="cov-badges">
-              {(['ok', 'behind', 'stale', 'missing'] as const)
-                .filter((k) => coverage.summary[k])
-                .map((k) => (
-                  <span key={k} className="cov-status" data-status={k}>
-                    {coverage.summary[k]} {k === 'ok' ? 'up to date' : k}
-                  </span>
+      <div className="racks" role="group" aria-label="Datasets by source">
+        {groups.map((name) => {
+          const rows = dataRows.filter((r) => r.group === name);
+          const bad = rows.filter((r) => r.status !== 'ok' && r.status !== 'info').length;
+          return (
+            <button key={name} type="button" className="rack" aria-pressed={rack === name} onClick={() => setRack(rack === name ? '' : name)}>
+              <span className="rack-unit" aria-hidden="true">
+                {rows.map((r) => (
+                  <i key={r.name} data-status={r.status} title={`${r.name}: ${r.status}`} />
                 ))}
-            </div>
-            <button
-              className="tbtn ghost-line"
-              type="button"
-              onClick={() => setReloadAt(Date.now())}
-              title={`checked ${coverage.checked_at.slice(11, 16)} UTC`}
-            >
-              Re-check
+              </span>
+              <b>{name}</b>
+              <span className="tfine">{bad ? `${rows.length - bad} of ${rows.length} ready` : 'all up to date'}</span>
             </button>
-          </div>
+          );
+        })}
+        {!coverage && <div className="tempty is-wait">Counting what is held…</div>}
+      </div>
+
+      {coverage?.ok && rack && (
+        <section className="tpanel coverage">
           <div className="tscroll">
             <table className="ttable cov-table">
               <thead>
@@ -398,8 +400,8 @@ export function InstrumentsTab() {
                 </tr>
               </thead>
               <tbody>
-                {dataRows.map((row, i) => {
-                  const first = i === 0 || dataRows[i - 1].group !== row.group;
+                {dataRows.filter((r) => r.group === rack).map((row, i) => {
+                  const first = i === 0;
                   const groupRows = dataRows.filter((r) => r.group === row.group);
                   const groupSteps = Array.from(new Set(groupRows.flatMap((r) => r.steps)));
                   const working =
@@ -588,6 +590,20 @@ export function InstrumentsTab() {
           <div className="tempty">Nothing matches that search.</div>
         )}
       </div>
+
+      <details className="tpanel book-next">
+        <summary>
+          <b>Broker logins</b> <span className="tfine">Kite and FYERS, for live prices</span>
+        </summary>
+        <KiteLogin onLogin={() => setReloadAt(Date.now())} />
+        <FyersLogin />
+      </details>
+      <details className="tpanel book-next" onToggle={(event) => event.currentTarget.open && setGrades(true)}>
+        <summary>
+          <b>Data quality</b> <span className="tfine">every dataset graded; a backtest refuses one below its grade</span>
+        </summary>
+        {grades && <DataQuality />}
+      </details>
     </>
   );
 }

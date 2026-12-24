@@ -107,7 +107,6 @@
 .sb-result .rpt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sb-result .rpt-grid .tstat-card b { font-size: 18px; }
 .sb-report { text-align: center; text-decoration: none; }
-.sb-caveats { margin: 0; padding-left: 16px; }
 
 @media (max-width: 980px) {
   .sb-body { grid-template-columns: minmax(0, 1fr); }

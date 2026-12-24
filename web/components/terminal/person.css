@@ -1,0 +1,34 @@
+/* The staff (ADR-245, ADR-251): the same people in the office, on every page and in the chat. */
+.op { --skin: color-mix(in srgb, var(--caveat) 24%, #ffeedd); --shirt: color-mix(in srgb, var(--brand) 62%, #39424f); --hair: color-mix(in srgb, #2a2320 84%, var(--ink-3)); }
+.op[data-skin='1'] { --skin: color-mix(in srgb, var(--caveat) 38%, #f0cfae); }
+.op[data-skin='2'] { --skin: color-mix(in srgb, var(--caveat) 45%, #a8734a); }
+.op[data-skin='3'] { --skin: color-mix(in srgb, var(--caveat) 30%, #6b4630); }
+.op[data-shirt='1'] { --shirt: color-mix(in srgb, var(--up) 60%, #39424f); }
+.op[data-shirt='2'] { --shirt: color-mix(in srgb, var(--caveat) 62%, #4f4639); }
+.op[data-shirt='3'] { --shirt: #4a5160; }
+.op[data-shirt='4'] { --shirt: color-mix(in srgb, var(--brand) 30%, #dfe5ee); }
+.op-body { fill: var(--shirt); }
+.op-collar { fill: none; stroke: color-mix(in srgb, var(--shirt) 60%, #ffffff); stroke-width: 2; }
+.op-head, .op-hand { fill: var(--skin); }
+.op-hair { fill: var(--hair); }
+.op-eyes { fill: #1d1d1f; }
+.op-line { fill: none; stroke: #1d1d1f; stroke-width: 1.3; stroke-linecap: round; }
+.op-arm { fill: none; stroke: color-mix(in srgb, var(--shirt) 84%, #000000); stroke-width: 6; stroke-linecap: round; }
+.op[data-state='off'] { opacity: 0.55; }
+.op-typing path { animation: op-type 0.5s ease-in-out infinite alternate; }
+.op-typing path:last-child { animation-delay: 0.25s; }
+@keyframes op-type { to { transform: translateY(1.8px); } }
+.op-portrait { flex: none; width: 46px; height: 62px; }
+
+
+/* Alive, but only a little: a blink, a breath, eyes that follow the pointer. Typing is
+   kept for real work, so a still desk means nothing is running. */
+.op-eyes { transform: translate(var(--look-x, 0), var(--look-y, 0)); transition: transform 0.12s ease-out; }
+.op-eyes circle { transform-box: fill-box; transform-origin: center; animation: op-blink 5.2s infinite; }
+@keyframes op-blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(0.1); } }
+.op-mouth { transform-box: fill-box; transform-origin: center; }
+.op[data-talking='true'] .op-mouth { animation: op-talk 0.22s ease-in-out infinite alternate; }
+@keyframes op-talk { from { transform: scaleY(0.5); } to { transform: scaleY(1.7); } }
+@media (prefers-reduced-motion: reduce) {
+  .op-typing path, .op-eyes circle, .op[data-talking='true'] .op-mouth { animation: none; }
+}

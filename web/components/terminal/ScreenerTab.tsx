@@ -12,8 +12,10 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { screener } from '@/lib/api';
-import type { Screener, ScreenerList, ScreenerStock } from '@/lib/api';
+import { screener, stockResearch } from '@/lib/api';
+import type { Screener, ScreenerList, ScreenerStock, StockResearch } from '@/lib/api';
+import { useSay } from '@/lib/desk';
+import type { Say } from '@/lib/desk';
 import { Chip, Empty, Heading, Info, Seg, Stat, Stats } from '@/components/terminal/ui';
 import { StockResearchPanel } from '@/components/terminal/StockResearchPanel';
 import './screener.css';
@@ -284,6 +286,36 @@ function Summary({ list, kind, top, caveats, why }: { list: ScreenerList; kind: 
   );
 }
 
+/** What the stock desk says: the top of today's list, what is on both lists, and how far to trust them. */
+function sayPicks(data: Screener, list: ScreenerList, order: string[], kind: Kind, ideas: StockResearch | null): Say {
+  const bt = list.backtest;
+  const first = order.slice(0, 3);
+  const agent = (ideas?.books.swing?.ideas ?? []).filter((i) => i.side === 'long').map((i) => i.symbol);
+  const both = order.filter((s) => agent.includes(s));
+  const parts = list.part_picks ? Object.keys(list.part_picks).length : 0;
+  const one = (s: string) => {
+    const x = data.stocks[s];
+    return `${s}: ₹${x?.close.toLocaleString('en-IN') ?? '—'}, ${pct(x?.change_1m ?? null)} in a month${parts ? `, ${list.votes?.[s] ?? 0} of ${parts} models` : ''}`;
+  };
+  return {
+    line: `${first.join(', ')} lead the ${kind === 'long' ? 'long-term' : 'swing'} list, from prices of ${data.as_of}. ${
+      both.length ? `${both.slice(0, 3).join(', ')} ${both.length === 1 ? 'is' : 'are'} on the agent's list too.` : 'None of these is on the agent\'s own list tonight.'
+    }`,
+    notes: [
+      { label: 'On the list', value: String(order.length) },
+      { label: 'Backtest Sharpe', value: num(bt.sharpe, 2), title: '2016 to 2026, after costs' },
+      { label: 'Worst fall', value: pct(bt.max_drawdown, 0), tone: 'down' },
+      { label: 'On both lists', value: String(both.length) },
+    ],
+    tips: [
+      ...first.map((s) => `${one(s)}.`),
+      'This list has not passed the gate, so it is for study and paper trading, not for real money.',
+      ...(ideas?.books.swing ? [`The agent's swing ideas made ${ideas.books.swing.model.backtest.net_bps_each?.toFixed(1) ?? '—'} bps a trade after costs in their backtest. ${(ideas.books.swing.model.backtest.net_bps_each ?? 0) < 0 ? 'That is a loss, so read them as leads, not orders.' : ''}`] : []),
+    ],
+    facts: [`The ${kind} list, best first:`, ...order.slice(0, 15).map(one), `The research agent's swing ideas: ${agent.slice(0, 15).join(', ') || 'none'}`].join('\n'),
+  };
+}
+
 export function ScreenerTab() {
   const [data, setData] = useState<Screener | null>(null);
   const [error, setError] = useState('');
@@ -310,6 +342,15 @@ export function ScreenerTab() {
   const picked = (data?.lists ?? []).find((l) => l.id === other);
   const order = useMemo(() => (main && data ? ranked(main, data.stocks) : []), [main, data]);
   const shown = top === 'all' ? order : order.slice(0, Number(top));
+
+  const [ideas, setIdeas] = useState<StockResearch | null>(null);
+  const [ideasError, setIdeasError] = useState('');
+  useEffect(() => {
+    stockResearch()
+      .then((got) => (got.ok ? setIdeas(got) : setIdeasError(got.error)))
+      .catch((e: unknown) => setIdeasError(String(e)));
+  }, []);
+  useSay('screener', data && main ? sayPicks(data, main, order, kind, ideas) : null);
 
   if (error) return <p className="scr-warn">{error}</p>;
   if (!data) return <p className="ui-sub">Loading the screener…</p>;
@@ -346,7 +387,6 @@ export function ScreenerTab() {
         <span className="ui-sub">Prices of {data.as_of}</span>
       </div>
 
-      <StockResearchPanel />
 
       {main ? (
         <div className="tpanel">
@@ -356,6 +396,8 @@ export function ScreenerTab() {
       ) : (
         <p className="scr-warn">No list is chosen for this tab yet: {data.choice?.why ?? 'the screener has not run'}.</p>
       )}
+
+      <StockResearchPanel data={ideas} error={ideasError} />
 
       {main && (
         <details className="tpanel">

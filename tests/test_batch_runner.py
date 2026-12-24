@@ -161,3 +161,11 @@ def test_a_new_outcome_field_retires_old_cache_entries(monkeypatch: pytest.Monke
     before = batch.cache_key("s", {"days": 800})
     monkeypatch.setattr(batch, "OUTCOME_SCHEMA", batch.OUTCOME_SCHEMA + 1)
     assert batch.cache_key("s", {"days": 800}) != before
+
+
+def test_the_librarys_own_suggested_windows_are_accepted() -> None:
+    """41 suggested settings ran from 2016, longer than the 3,000 days the form allowed."""
+    from eulerlab.api.requests import BatchRunRequest
+
+    asked = BatchRunRequest(strategies=["H-0001"], days=3942, start="2016-01-01", end="2026-10-17")
+    assert asked.days == 3942

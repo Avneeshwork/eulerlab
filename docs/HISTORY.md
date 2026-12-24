@@ -769,3 +769,27 @@ Believed (ADR-162, 2026-11-09): the H-0194 book was ready for real orders once f
 4. The kill switch's automatic limits (daily loss, rejections, position size) were called by tests and nothing else.
 5. Stop, or a new Deploy, while positions were open made the book forget them: nothing would have closed them at 15:10. Kill did the same if one exit failed.
 6. The order journal ignored a half-written last line but then wrote the next event onto it, which lost that event and made the journal unreadable one event later. Found while moving the book onto it; it affected paper books too, though none is known to have hit it.
+
+## 2026-12-24 — numbers and buttons on the strategy pages that were wrong
+
+Found while rebuilding every screen (ADR-251).
+
+- **25 strategy reports would not open.** Reports written by the minute engine keep the starting money as an extra first value, so they had one more value than days. They are lined up when read (`reports.on_its_days`).
+- **Total return left out the first day.** It was measured from the first close, not from the money put in. Total and yearly return are now worked out from the starting money when a report is read. Stored files are unchanged. Any total return copied from a report before this date can be off by the first day's move.
+- **59 Backtest buttons always failed** with "unknown strategy". They were on cards the gate had passed. The button is gone from those rows, with the reason in its place. A batch where every run failed also said "served from cache"; it now says how many could not run.
+- **A suggested setting could not be run.** Ten-year settings were refused by a 3,000-day limit. It is 6,000 now.
+- **Source links opened a search page, or a deleted repository.** The library now opens the card's own link or research note, and says when the source is gone (Trend-Radar, 404 on 2026-12-24).
+- **The risk page read ten years of prices to use one** (18.5 s; 4.6 s now), and every paper book's analysis worked out the same market factors again (10 s; under 1 s after the first).
+- **Caught before release:** the new Portfolio page first counted deposits and withdrawals as profit, which turned a small loss into a gain. `lib/books.ts` uses the money put in, and a test holds it.
+
+## 2026-12-24 — "Groq is not working" had three causes, and none was the key
+
+Believed: the free plan allowed 1,000 requests a day (research 123). True: 100 a model (research 295).
+
+- **The backup model was never asked.** Code looked for it in a list the page had not sent.
+- **One oversized request closed Groq for half an hour** for everybody. HTTP 413 was read as "this model is down". It now means only that this request is too big, and the model stays open.
+- **Request size was guessed low** on code and figures, so the oversized ones were sent. The new estimate is within 13% of the model's own tokenizer.
+
+## 2026-12-24 — three momentum paper books hold cash funds
+
+Found by reading what H-0020, H-0021 and H-0022 hold. 11 of 28 names in each are liquid or overnight funds (such as HDFCLIQUID and CASHIETF). Those cards rank by return over volatility, and a cash fund has almost no volatility, so it ranks first. Their backtests were run on the same list, so their Sharpe ratios include it. Nothing was changed: a gated rule is not edited. T-4892 asks the operator what to do.

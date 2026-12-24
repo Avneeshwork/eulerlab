@@ -24,6 +24,16 @@ Verify: `uv run pytest -q tests/test_agents_turn_up.py`; then `make agents-tidy`
 | T-4878 | The whole UI calmer and quick to open | DONE 2026-12-24 (ADR-247). `make workbench`, then click through; timed page by page on a copy of the real data. Before and after in `docs/HISTORY.md`. Not yet timed on the Mac itself |
 | T-4879 | A marketing and content agent that drafts and never posts | DONE 2026-12-24 (ADR-248). `uv run pytest -q tests/test_content_agent.py`; drafted, edited and checked in a browser. No real model has written for it yet (no keys here): the drafts seen are the fixed template's |
 
+## Every screen like the office (2026-12-24, ADR-250, ADR-251, research 295)
+
+Operator, 2026-12-24: "make ui like office we make 2d elements , interactable ... remove things no needed reduce complexity and correct data and link in strategy library and make whole ui very fast ... and fix groq api issue and finally merge once done".
+
+| ID | Task | Status |
+|---|---|---|
+| T-4890 | Six rooms with a host in each; the AI page's Agents view removed; library figures and links corrected; Groq | DONE 2026-12-24. `cd web && npm test`; `uv run pytest -q tests/test_strategy_sources.py tests/test_reports.py tests/test_assistant.py` |
+| T-4891 | Ask the assistant a real question on Groq on the Mac | TODO. No model can be reached where this was built |
+| T-4892 | H-0020, H-0021 and H-0022 hold 11 liquid funds of 28 names. Keep them, stop the books, or register new cards that leave cash funds out | TODO. Operator |
+
 ## Live chart trading (2026-12-24, ADR-241, research 290)
 
 Operator, 2026-12-24: "build real manual trading infrastructure ... live price chart without lag and option to take trade directly from chart"; then "use angle one live feed and then delta exchange crypto and options live feed from dhan".

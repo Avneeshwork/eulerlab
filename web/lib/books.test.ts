@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { bookTotals, groupOf, sayBooks } from './books.ts';
+
+const book = (status: string, state: object) => ({ status, capital: 100, state });
+
+test('only books that have traded count towards the total', () => {
+  const books = [
+    book('active', { status: 'ok', equity: 110, traded_through: '2026-12-24' }),
+    book('active', { status: 'ok', equity: 95, capital: 100, traded_through: '2026-12-24' }),
+    book('active', { status: 'waiting' }),
+    book('active', { status: 'error', equity: 50, traded_through: '2026-12-01' }),
+    book('halted', { equity: 10, traded_through: '2026-12-01' }),
+  ];
+  assert.deepEqual(books.map(groupOf), ['trading', 'trading', 'waiting', 'stuck', 'ended']);
+  assert.deepEqual(bookTotals(books), { trading: 2, waiting: 1, stuck: 1, ended: 1, put: 200, made: 5, back: 0.025 });
+});
+
+test('money added or taken out is not profit', () => {
+  const added = book('active', { equity: 148, invested: 150, traded_through: '2026-12-24' });
+  const taken = book('active', { equity: 83, invested: 80, traded_through: '2026-12-24' });
+  const { put, made } = bookTotals([added, taken]);
+  assert.deepEqual([put, made], [230, 1]);
+});
+
+test('no book is not a division by zero', () => {
+  assert.equal(bookTotals([]).back, 0);
+});
+
+test('the desk names the best and the weakest book, and points at what is stuck', () => {
+  const said = sayBooks(
+    [
+      { ...book('active', { status: 'ok', equity: 110, total_return: 0.1, traded_through: 'x' }), strategy_id: 'good' },
+      { ...book('active', { status: 'ok', equity: 95, total_return: -0.05, traded_through: 'x' }), strategy_id: 'poor' },
+      { ...book('active', { status: 'error' }), strategy_id: 'broken' },
+    ],
+    (id) => `The ${id} one`
+  );
+  assert.equal(said.line, 'Your 2 paper books are up ₹5 (+2.5%) together. The best is The good one at +10.0%.');
+  assert.equal(said.tips?.[0], 'The weakest is The poor one at −5.0%.');
+  assert.match(said.tips?.[1] ?? '', /^1 stopped on an error/);
+});

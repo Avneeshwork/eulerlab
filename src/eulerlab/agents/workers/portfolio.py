@@ -187,7 +187,7 @@ def run(ctx: Context) -> WorkerResult:
                     body=(
                         f"Deployment {d.id} after {len(book.curve)} sessions is under the band its own backtest "
                         "drew. Approving records that you want it stopped; stopping it is the Stop button on "
-                        "Live & Risk."
+                        "Portfolio."
                     ),
                     severity="warn",
                     needs_approval=True,
