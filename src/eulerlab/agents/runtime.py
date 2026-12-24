@@ -58,6 +58,7 @@ from eulerlab.agents.grounding import prompt_version
 from eulerlab.agents.spec import ROOT, Effective, all_effective, home
 from eulerlab.llm import trace, usage
 from eulerlab.llm.spend import BudgetSpent as BudgetSpent
+from eulerlab.paths import data_dir
 
 IST = ZoneInfo("Asia/Kolkata")
 PROGRESS = "progress.jsonl"
@@ -260,6 +261,19 @@ def with_backup[T](
         if say is not None:
             say(f"{provider} did not answer ({str(exc)[:120]}); asking {name}")
         return attempt(chat.selected_provider(name=name))
+
+
+def _missing_data(exc: Exception) -> str:
+    """The data file a run stopped for, named from the data folder, or "".
+
+    A file nobody has fetched yet is not a bug. As a failure it was queued for
+    the engineering agent to fix; as data refused it goes to the data agent."""
+    if not isinstance(exc, FileNotFoundError) or not exc.filename:
+        return ""
+    try:
+        return Path(str(exc.filename)).resolve().relative_to(data_dir().resolve()).as_posix()
+    except ValueError:
+        return ""
 
 
 def _is_outage(exc: Exception) -> bool:
@@ -715,10 +729,20 @@ def run(
             result = WorkerResult(f"SystemExit: {str(exc.code)[:300]}", status="failed")
         except Exception as exc:
             ctx.notes.append(traceback.format_exc(limit=-6)[-2500:])
-            result = WorkerResult(
-                f"{type(exc).__name__}: {str(exc)[:300]}",
-                status="failed",
-                data={MODEL_DOWN: True} if _is_outage(exc) else {},
+            missing = _missing_data(exc)
+            result = (
+                WorkerResult(
+                    f"Waiting for data: {missing} is not here yet. The data agent fetches it "
+                    "(`make daily`).",
+                    status="refused",
+                    data={"missing_data": missing},
+                )
+                if missing
+                else WorkerResult(
+                    f"{type(exc).__name__}: {str(exc)[:300]}",
+                    status="failed",
+                    data={MODEL_DOWN: True} if _is_outage(exc) else {},
+                )
             )
     finished = datetime.now(UTC) if now is None else started
     output = Output(

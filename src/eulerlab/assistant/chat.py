@@ -405,6 +405,25 @@ def pace(
         return wait
 
 
+OVERSIZE = 1.25
+"""How far over the limit an estimate must be before a request is not sent.
+`estimate_tokens` counts characters, so a near miss is still worth trying."""
+
+
+def refuse_oversized(chosen: client.Provider, tokens: int) -> None:
+    """Say a request cannot fit this model at all, instead of waiting a minute to be told.
+
+    On 14 December an engineering request of 23,667 tokens went to Groq, whose
+    limit is 8,000 a minute: it waited for a full allowance and got HTTP 413.
+    As `ModelUnavailable` it moves on to the next model at once."""
+    limit = chosen.tokens_per_minute
+    if limit and tokens > limit * OVERSIZE:
+        raise ModelUnavailable(
+            f"The request is about {tokens:,} tokens and {chosen.name} takes {limit:,} a minute.",
+            served=False,
+        )
+
+
 def settle(
     chosen: client.Provider,
     remaining: str | None,
@@ -470,6 +489,7 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
             if exc.retryable:
                 raise ModelUnavailable(str(exc)) from exc
             raise Refused(str(exc)) from exc
+    refuse_oversized(chosen, estimate_tokens(payload))
     key = client._api_key(chosen)
     # Groq sits behind Cloudflare, which answers Python's default user agent
     # with HTTP 403 "error code: 1010" (seen 2026-10-12). Any named agent passes.

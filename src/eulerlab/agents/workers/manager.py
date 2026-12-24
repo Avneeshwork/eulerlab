@@ -670,17 +670,25 @@ def run(ctx: Context) -> WorkerResult:
     ctx.write("plans.json", day)
 
     items: list[Item] = []
+    stuck: dict[str, list[tasks.Task]] = {}
     for t in tasks.owned_by(known, ctx.name):
         if t.status == "blocked":
-            items.append(
-                Item(
-                    kind="alert",
-                    severity="warn",
-                    title=f"Needs you: {t.title}"[:200],
-                    body=tasks.last_word(t)[:600],
-                    ref=t.id,
-                )
+            stuck.setdefault(t.title.replace("Needs you: ", ""), []).append(t)
+    for title, same in stuck.items():
+        # One line for one problem, however many tasks it left behind: on 14
+        # December ten of sixteen alerts were the same Kite download.
+        times = f" ({len(same)} times)" if len(same) > 1 else ""
+        items.append(
+            Item(
+                kind="alert",
+                severity="warn",
+                title=f"Needs you: {title[:180]}{times}",
+                body=tasks.last_word(same[-1])[:600],
+                key=f"stuck: {title}",
+                ref=same[-1].id,
+                data={"tasks": [t.id for t in same]},
             )
+        )
     for t in rolled:
         if t.status == "done":
             items.append(

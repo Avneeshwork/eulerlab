@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from eulerlab.agents import knowledge_index, runtime
@@ -122,6 +123,27 @@ def test_inverse_vol_weights_respect_the_cap_and_sum_to_one() -> None:
     w = portfolio.weights({"a": 0.05, "b": 0.20, "c": 0.20}, cap=0.4)
     assert max(w.values()) <= 0.4 + 1e-9
     assert sum(w.values()) == pytest.approx(1.0, abs=1e-3)
+
+
+def test_a_card_that_names_no_strategy_is_sized_under_its_own_id(tmp_path: Path) -> None:
+    (tmp_path / "H-1.yaml").write_text("title: x\n", encoding="utf-8")
+    (tmp_path / "H-2.yaml").write_text("strategies: [momentum]\n", encoding="utf-8")
+    found = portfolio.strategies_of(["H-1", "H-2", "H-3"], tmp_path)
+    assert found == {"H-1": "H-1", "momentum": "H-2"}
+
+
+def test_versions_of_one_idea_share_one_share() -> None:
+    rng = np.random.default_rng(3)
+    days = [date(2020, 1, 1) + timedelta(days=i) for i in range(600)]
+    idea, other = rng.normal(0, 0.01, (2, 600))
+    returns = {
+        "a1": dict(zip(days, idea.tolist(), strict=True)),
+        "a2": dict(zip(days, (idea + rng.normal(0, 0.001, 600)).tolist(), strict=True)),
+        "b": dict(zip(days, other.tolist(), strict=True)),
+    }
+    w = portfolio.weights(portfolio.by_family(dict.fromkeys(returns, 0.16), returns), cap=0.6)
+    assert w["a1"] == w["a2"] == pytest.approx(0.25, abs=1e-3)
+    assert w["b"] == pytest.approx(0.5, abs=1e-3)
 
 
 def test_step_report_warns_near_a_deadline_and_on_a_miss() -> None:

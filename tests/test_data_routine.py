@@ -220,9 +220,9 @@ def test_in_the_evening_todays_missing_files_are_downloaded_and_the_card_says_so
     items, reran, report = data_worker._fetch(ctx, [], [cash, poi])
     assert ran == [["NSE end-of-day", "participant OI"]] and reran == ran[0]
     assert report["caught"] == ["Cash bhavcopy"] and report["still_behind"] == ["Participant OI"]
-    assert report["line"].startswith("Downloaded with NSE end-of-day, participant OI.")
+    assert "Ran NSE end-of-day, participant OI." in report["line"]
     assert (
-        "Now up to date: Cash bhavcopy" in report["line"]
+        report["line"].startswith("Now up to date: Cash bhavcopy")
         and "Still not in: Participant OI" in report["line"]
     )
     assert items[0].title == "Updated 1 dataset(s)"

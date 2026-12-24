@@ -745,3 +745,16 @@ Believed since 2026-11-08: a page opens in about 0.4 s, and only the panel load 
 - `make workbench` ran the development server: 9 MB of script a page. It now serves the built screens (0.2 MB), built again only when they change. `make workbench-dev` is the old way.
 
 No figure on any page changes; `tests/test_panel_copy.py` and `tests/test_validation_ledger.py` hold the fast reads equal to the slow ones.
+
+## 2026-12-24 — every agent run once on a bare machine, and seven faults
+
+Believed: the sixteen agents work, because their unit tests pass. Run one by one on a copy of the real records, then with no data, no internet, no model and no keys, they showed:
+- **The portfolio agent had never sized anything.** 45 hypotheses hold a PROMOTE verdict, and it said "promoted hypotheses name no strategy with a stored backtest". It looked only at the strategies a card names, and rule and engine cards run under their own id. It now proposes weights for the 23 with a long enough stored backtest, and versions of one idea share one share. A weight is still only a proposal.
+- **One missing key ended the data agent.** `env.require` ends the program, and the feed caught only ordinary errors, so every step after it was lost. The step now fails with its reason and the rest run.
+- **The data agent said "Downloaded with NSE end-of-day, ..." when nothing had come.** It named the steps it ran. It now says what landed, or "Downloaded nothing new".
+- **A data file nobody had fetched was queued as a bug** for the engineering agent. It is now "Waiting for data", which goes to the data agent.
+- **Ten of a manager's sixteen alerts were one Kite problem.** One problem is one line now, with a count.
+- **The autopilot's failed commit on 14 December has no recorded reason:** only the first 200 characters were kept, which came before the hook that refused. The failing hook is now named, and a commit a hook only tidied is tried once more.
+- **A request too big for Groq waited a minute to be refused** (23,667 tokens against 8,000 a minute). It now moves to the next model at once.
+
+`tests/test_every_agent_survives.py` runs every agent in `config/agents/` this way, so a new one is covered the day it is added. Not shown by any of this: how good a real model's answers are, since no model was reachable here.

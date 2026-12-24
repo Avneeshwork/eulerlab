@@ -184,3 +184,25 @@ def test_the_latest_run_ignores_folders_that_are_not_runs(tmp_path: Path) -> Non
         (tmp_path / "engineering" / name).mkdir(parents=True)
     latest = runtime.latest_run_dir("engineering", tmp_path)
     assert latest is not None and latest.name == "20261105T060505Z-2a18c7"
+
+
+def test_a_file_nobody_fetched_is_waiting_for_data_not_a_bug(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runtime, "data_dir", lambda: tmp_path / "data")
+
+    def reads(where: Path) -> Any:
+        def worker(ctx: Context) -> WorkerResult:
+            where.read_text(encoding="utf-8")
+            raise AssertionError("unreachable")
+
+        return worker
+
+    def go(where: Path) -> Any:
+        return runtime.run(
+            "demo", root=tmp_path, agents=_agents(), asker=_asker, now=NOW, worker=reads(where)
+        )
+
+    out = go(tmp_path / "data" / "derived" / "panel.jsonl")
+    assert out.status == "refused" and "Waiting for data: derived/panel.jsonl" in out.summary
+    assert go(tmp_path / "elsewhere.txt").status == "failed", "a lost code file is still a bug"

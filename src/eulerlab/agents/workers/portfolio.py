@@ -1,11 +1,13 @@
 """The portfolio agent: sizes only what passed the gate, and watches books drift from their backtests.
 
 **Sizing.** A strategy gets a proposed weight only if its hypothesis's latest
-gate verdict is PROMOTE (`validation/verdicts.py`) and its card names the
-strategy (`strategies:`). Weights are inverse to each strategy's backtest
-volatility, capped at `max_weight`, and summed to one. They are proposals in
-the operator's inbox; the Deploy dialog is still where capital is set. Today
-nothing has passed the gate, and the agent says so rather than sizing anything.
+gate verdict is PROMOTE (`validation/verdicts.py`) and a backtest is stored for
+it: under the strategies its card names (`strategies:`), else under its own id,
+which is how rule and engine cards run. Weights are inverse to each strategy's
+backtest volatility, shared out between idea families (`strategy_map.families`)
+so ten versions of one idea do not get ten shares, capped at `max_weight`, and
+summed to one. They are proposals in the operator's inbox; the Deploy dialog is
+still where capital is set. With nothing promoted the agent says so.
 
 **Drift.** Every active paper or live book is placed against its own
 backtest's band (`risk/book.against_backtest`): where the backtest says equity
@@ -19,6 +21,7 @@ from __future__ import annotations
 import json
 import math
 import statistics
+from datetime import date
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -27,6 +30,7 @@ import yaml
 
 from eulerlab.agents.runtime import Context, Item, WorkerResult
 from eulerlab.paths import data_path
+from eulerlab.research import strategy_map
 
 WORKSPACES = data_path("workspaces")
 HYPOTHESES = Path("hypotheses")
@@ -49,10 +53,18 @@ def longest_backtest(strategy_id: str) -> list[float]:
 
 
 def volatility(values: list[float]) -> float | None:
-    rets = [b / a - 1 for a, b in pairwise(values) if a > 0]
-    if len(rets) < 60:
-        return None
-    return statistics.pstdev(rets) * math.sqrt(252)
+    return _yearly([b / a - 1 for a, b in pairwise(values) if a > 0])
+
+
+def _yearly(rets: list[float]) -> float | None:
+    return statistics.pstdev(rets) * math.sqrt(252) if len(rets) >= 60 else None
+
+
+def by_family(vols: dict[str, float], returns: dict[str, dict[date, float]]) -> dict[str, float]:
+    """Each volatility times the size of its idea family, which splits one share among them."""
+    ids = sorted(vols)
+    groups = strategy_map.families(strategy_map.matrix([returns[i] for i in ids]))
+    return {ids[i]: vols[ids[i]] * len(group) for group in groups for i in group}
 
 
 def weights(vols: dict[str, float], cap: float) -> dict[str, float]:
@@ -79,13 +91,14 @@ def weights(vols: dict[str, float], cap: float) -> dict[str, float]:
 
 
 def strategies_of(hypotheses: list[str], directory: Path = HYPOTHESES) -> dict[str, str]:
+    """Strategy id to hypothesis. A card that names none runs under its own id."""
     out: dict[str, str] = {}
     for hid in hypotheses:
         path = directory / f"{hid}.yaml"
         if not path.exists():
             continue
         spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        for sid in spec.get("strategies") or []:
+        for sid in spec.get("strategies") or [hid]:
             out[str(sid)] = hid
     return out
 
@@ -109,16 +122,33 @@ def run(ctx: Context) -> WorkerResult:
         )
     else:
         linked = strategies_of(promoted)
-        vols = {sid: v for sid in linked if (v := volatility(longest_backtest(sid))) is not None}
-        sized = weights(vols, float(ctx.options.get("max_weight", 0.4)))
+        stored = {s.strategy_id: s.returns for s in strategy_map.collect(WORKSPACES)}
+        vols = {
+            sid: v
+            for sid in linked
+            if sid in stored and (v := _yearly(list(stored[sid].values()))) is not None
+        }
+        shares = by_family(vols, stored)
+        sized = weights(shares, float(ctx.options.get("max_weight", 0.4)))
+        unsized = sorted(set(promoted) - {linked[sid] for sid in sized})
         if sized:
             items.append(
                 Item(
                     kind="proposal",
                     title=f"weights for {len(sized)} promoted strateg{'y' if len(sized) == 1 else 'ies'}",
                     body="\n".join(
-                        f"{sid} ({linked[sid]}): {w:.0%} (backtest vol {vols[sid]:.1%})"
-                        for sid, w in sized.items()
+                        [
+                            *(
+                                f"{sid if sid == linked[sid] else f'{sid} ({linked[sid]})'}: "
+                                f"{w:.1%} (backtest vol {vols[sid]:.1%})"
+                                for sid, w in sorted(sized.items(), key=lambda x: (-x[1], x[0]))
+                            ),
+                            *(
+                                [f"Not sized, no long enough backtest stored: {', '.join(unsized)}"]
+                                if unsized
+                                else []
+                            ),
+                        ]
                     ),
                     needs_approval=True,
                     data={"weights": sized},

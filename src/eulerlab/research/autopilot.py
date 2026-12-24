@@ -74,7 +74,29 @@ def commit(paths: Sequence[str], message: str, run_git: Git = git) -> tuple[bool
     if code:
         return False, out
     code, out = run_git(["commit", "--only", "-m", message, "--", *paths])
+    if code and TIDIED in out:
+        # A hook tidied the card (a missing last newline, say) and stopped the
+        # commit so the change could be added. The same commit then goes through.
+        run_git(["add", "--", *paths])
+        code, out = run_git(["commit", "--only", "-m", message, "--", *paths])
     return code == 0, out
+
+
+TIDIED = "files were modified by this hook"
+"""What `pre-commit` prints when a hook fixed a file instead of refusing it."""
+
+
+def why_not_committed(out: str) -> str:
+    """The hooks that failed and what they said, not the lines before them.
+
+    The first 200 characters were kept until 2026-12-24: on 14 December that was
+    "Unstaged files detected ... ruff check: Skipped", and the reason was lost."""
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    failed = next((i for i, line in enumerate(lines) if line.endswith("Failed")), None)
+    if failed is None:
+        return " ".join(lines[-4:])[-400:]
+    said = [line for line in lines[failed:] if not line.endswith(("Passed", "Skipped"))]
+    return " ".join(said)[:400]
 
 
 # --- the allowance -----------------------------------------------------------------------
@@ -492,7 +514,7 @@ def pipeline(
         if not ok:
             return WorkerResult(
                 f"{len(ids)} card(s) written but the pre-registration commit failed; nothing "
-                f"screened: {out[:200]}",
+                f"screened: {why_not_committed(out)}",
                 status="failed",
                 data={"cards": cards},
             )

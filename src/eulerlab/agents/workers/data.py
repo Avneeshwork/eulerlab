@@ -371,9 +371,14 @@ def _fetch(
     if "already running" in result.detail:
         line = "Downloaded nothing: the nightly feed is running right now and will land the data."
     else:
-        line = f"Downloaded with {', '.join(result.steps)}."
-        if caught_names:
-            line += f" Now up to date: {', '.join(caught_names)}."
+        # What landed first: "Downloaded with <every step>" was said even when not
+        # one file had come (2026-12-24, the drill with no internet).
+        line = (
+            f"Now up to date: {', '.join(caught_names)}."
+            if caught_names
+            else "Downloaded nothing new."
+        )
+        line += f" Ran {', '.join(result.steps)}."
         if left:
             why = "NSE has probably not published it yet" if result.ok else "a step failed"
             line += f" Still not in: {', '.join(left)} ({why}; I try again next run)."
