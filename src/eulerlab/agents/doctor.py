@@ -6,6 +6,7 @@
              stalled run      : close it with a failed output, so the card stops saying "running"
              too good to be true : flag it; it never reaches the inbox as a win
              model unavailable : note it; the next run tries again (the runtime already falls back)
+             site unreachable  : note it; a dropped connection is not a bug to fix (ADR-242)
              data refused     : log it; the work runner makes it a task for the data agent (ADR-124)
              code error       : queue it for the engineering agent, which fixes one file on a branch
         -> data/agents/doctor/log.jsonl   one line per problem and what was done
@@ -40,13 +41,14 @@ SUSPECT_SHARPE = 3.0
 SUSPECT_T = 10.0
 """An IC t-statistic above this on overlapping monthly windows is more likely a bug than a signal."""
 
-Kind = Literal["stalled", "suspicious", "model_down", "data_refused", "code_error"]
+Kind = Literal["stalled", "suspicious", "model_down", "offline", "data_refused", "code_error"]
 Remedy = Literal["closed_run", "flagged", "noted", "data_request", "queued_for_engineering"]
 
 REMEDIES: dict[str, Remedy] = {
     "stalled": "closed_run",
     "suspicious": "flagged",
     "model_down": "noted",
+    "offline": "noted",
     "data_refused": "data_request",
     "code_error": "queued_for_engineering",
 }
@@ -54,6 +56,12 @@ REMEDIES: dict[str, Remedy] = {
 
 MODEL_ERRORS = ("ModelUnavailable", "Refused", "BudgetSpent")
 """How a run's summary starts when the model, not the code, failed (`runtime.run`)."""
+
+OFFLINE = re.compile(
+    r"^(ConnectionResetError|ConnectionAbortedError|ConnectionRefusedError|ConnectionError|"
+    r"RemoteDisconnected|IncompleteRead|URLError|gaierror|EndpointConnectionError|SSLError)\b"
+)
+"""How a run's summary starts when a site could not be reached or hung up."""
 
 _RUN = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{6}")
 """A run folder's name (`runtime._run_id`); anything else under an agent's folder is not a run."""
@@ -92,6 +100,8 @@ def examine(output: Any) -> list[Problem]:
         # A spent quota or a missing key is not a bug: the engineering agent
         # must not be sent to "fix" it (HISTORY #64).
         out.append(Problem("model_down", output.agent, output.run_id, output.summary[:300]))
+    elif output.status == "failed" and OFFLINE.match(output.summary):
+        out.append(Problem("offline", output.agent, output.run_id, output.summary[:300]))
     elif output.status == "failed":
         path, line = suspect_file(notes)
         if path:

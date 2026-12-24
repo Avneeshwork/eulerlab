@@ -109,6 +109,11 @@ class LLMConfig(BaseModel):
     approved host. Kept apart from `assistant` so the strongest free model can
     serve the long, structured drafting task without changing the chat panel."""
 
+    agent_backup: str | None = None
+    """The provider an agent asks when its own cannot answer (ADR-242). It may be
+    paid: `agents.runtime.backup_for` checks the month's budget first. The
+    assistant panel never uses it."""
+
     offered: list[str] | None = None
     """The providers the assistant panel and Research Library list, in order.
     Unset lists every provider. Set 2026-10-29 at the operator's request, so

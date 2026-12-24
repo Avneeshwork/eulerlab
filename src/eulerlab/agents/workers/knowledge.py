@@ -25,7 +25,14 @@ from __future__ import annotations
 from typing import Any
 
 from eulerlab.agents import grounding, knowledge_index
-from eulerlab.agents.runtime import BudgetSpent, Context, Item, WorkerResult, resolve_provider
+from eulerlab.agents.runtime import (
+    BudgetSpent,
+    Context,
+    Item,
+    WorkerResult,
+    resolve_provider,
+    with_backup,
+)
 
 SYSTEM = """You are the knowledge agent of Euler Lab, one person's quant research and trading platform for Indian markets.
 You answer questions about what the platform holds: its research papers, idea cards (hypotheses), backtest results, datasets and their quality grades, decisions, runbooks and history.
@@ -108,8 +115,7 @@ def run(ctx: Context) -> WorkerResult:
     from eulerlab.assistant import chat
     from eulerlab.llm import client
 
-    chosen = chat.selected_provider(name=resolve_provider(ctx.agent.spec.provider))
-    ctx.model = f"{chosen.name}:{chosen.model}"
+    wanted = resolve_provider(ctx.agent.spec.provider)
 
     def counted(provider: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
         if ctx.requests >= ctx.budget_left:
@@ -124,9 +130,17 @@ def run(ctx: Context) -> WorkerResult:
     system = SYSTEM + (f"\n\nThe operator's brief:\n{ctx.brief}" if ctx.brief else "")
     ctx.prompts.append(grounding.prompt_version(system))
     asked = [*turns, {"role": "user", "content": question}]
-    answer = chat.ask(
-        asked, post=counted, chosen=chosen, system=system, tool_names=TOOLS, rounds=ROUNDS
-    )
+    used_provider: list[client.Provider] = []
+
+    def first_try(chosen: client.Provider) -> chat.Answer:
+        used_provider[:] = [chosen]
+        ctx.model = f"{chosen.name}:{chosen.model}"
+        return chat.ask(
+            asked, post=counted, chosen=chosen, system=system, tool_names=TOOLS, rounds=ROUNDS
+        )
+
+    answer = with_backup(wanted, first_try, ctx.notes.append)
+    chosen = used_provider[0]
     evidence = list(answer.evidence)
     used = list(answer.used)
     ctx.step(f"Checking every figure in the answer against what {len(used)} tool calls returned")

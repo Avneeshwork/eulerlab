@@ -4,6 +4,7 @@
     head splits it ─▶ subtasks, owner = an agent ─▶ assigned
     work runner starts the agent ─▶ doing ─▶ finished ─▶ review
     head checks it against the checklist ─▶ done │ sent back (at most twice) │ blocked
+    no model answered ─▶ waiting ─▶ assigned again, not before a set time (ADR-242)
     blocked ─▶ the head asks the model for help, once ─▶ assisted (fixed, back to assigned)
                                                       └▶ a diagnosis for you (stays blocked)
     every subtask done ─▶ the parent is passed up to you ─▶ done ─▶ you close it
@@ -44,6 +45,12 @@ MAX_ASSISTS = 1
 """A head asks the model to unstick a blocked task this many times on its own; asking
 for help on the page allows one more each time."""
 
+# ASSUMPTION: A-223 — chosen by hand, like the guardian's thresholds.
+WAIT_HOURS = (1, 4, 12, 24)
+"""Hours a task waits after each run in a row that found no model; the last repeats."""
+MAX_WAITS = 8
+"""Runs in a row that found no model before the task is blocked for you, about five days."""
+
 Status = Literal["open", "assigned", "doing", "review", "done", "blocked", "closed", "cancelled"]
 Event = Literal[
     "created",
@@ -59,6 +66,7 @@ Event = Literal[
     "cancelled",
     "assisted",
     "help_asked",
+    "waiting",
     "note",
 ]
 ACTIVE: frozenset[str] = frozenset({"open", "assigned", "doing", "review", "blocked"})
@@ -77,6 +85,7 @@ ALLOWED: dict[str, frozenset[str]] = {
     "cancelled": frozenset({"open", "assigned", "review", "blocked", "done"}),
     "assisted": frozenset({"blocked"}),
     "help_asked": frozenset({"blocked"}),
+    "waiting": frozenset({"review"}),
     "note": frozenset(get_args(Status)),
 }
 """Which states each event may follow. `created` has no state before it."""
@@ -92,6 +101,7 @@ NEXT: dict[str, Status] = {
     "closed": "closed",
     "cancelled": "cancelled",
     "assisted": "assigned",
+    "waiting": "assigned",
 }
 
 
@@ -127,6 +137,10 @@ class Task:
     """Times the head asked the model to unstick it (a fix or a diagnosis)."""
     help_wanted: bool = False
     """You asked for AI help on the page and the head has not tried yet."""
+    waits: int = 0
+    """Runs in a row that found no model to answer (ADR-242)."""
+    not_before: str = ""
+    """UTC time before which the work runner leaves it alone; you can still run it."""
     updated: str = ""
     history: list[dict[str, Any]] = field(default_factory=list)
 
@@ -199,6 +213,11 @@ def _fold(events: list[dict[str, Any]]) -> dict[str, Task]:
             task.help_wanted = False
         if event == "assisted":
             task.returns = 0
+        if event == "waiting":
+            task.waits += 1
+            task.not_before = str(data.get("not_before", ""))
+        elif event in ("accepted", "sent_back", "reopened", "assisted"):
+            task.waits, task.not_before = 0, ""
         for key in ("owner", "kind", "run_id", "run_status", "summary", "planned_by"):
             if key in data:
                 setattr(task, key, str(data[key]))
@@ -316,6 +335,60 @@ def record(
     note = str(payload.get("note") or payload.get("summary") or "")[:200]
     log.append("task", by, {"task": tid, "event": event, "note": note}, root=root, at=now)
     return load(root)[tid]
+
+
+def raise_once(
+    *,
+    title: str,
+    owner: str,
+    department: str,
+    created_by: str,
+    key: str,
+    detail: str = "",
+    kind: str = "",
+    args: dict[str, str] | None = None,
+    root: Path | None = None,
+    now: datetime | None = None,
+) -> Task:
+    """`create`, unless the same problem already has an open task (ADR-242).
+
+    The same problem is the same title, owner and author. Its open task gets a
+    note that it came up again, once per `key`, so a fault that lasts a week is
+    one task that says so, not seven copies."""
+    root = home(root)
+    known = load(root)
+    tid = task_id(key)
+    if tid in known:
+        return known[tid]
+    wanted = " ".join(title.split())[:200]
+    for task in known.values():
+        if (task.title, task.owner, task.created_by) != (wanted, owner, created_by):
+            continue
+        if task.status not in ACTIVE:
+            continue
+        if any(e.get("again") == tid for e in task.history):
+            return task
+        note = f"came up again: {' '.join(detail.split())[:200]}".rstrip(": ")
+        return record(task.id, "note", created_by, {"again": tid, "note": note}, root=root, now=now)
+    return create(
+        title=title,
+        owner=owner,
+        department=department,
+        created_by=created_by,
+        detail=detail,
+        kind=kind,
+        args=args,
+        key=key,
+        root=root,
+        now=now,
+    )
+
+
+def last_word(task: Task) -> str:
+    """The latest note that says where the task stands, past any "came up again"."""
+    return next(
+        (str(e["note"]) for e in reversed(task.history) if e.get("note") and not e.get("again")), ""
+    )
 
 
 def children(tasks: dict[str, Task], parent: str) -> list[Task]:

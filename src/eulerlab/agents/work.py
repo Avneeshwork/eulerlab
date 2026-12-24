@@ -8,7 +8,8 @@
                      task for engineering, at most `max_features` a day (ADR-127).
                      Same hand-off, same task id, so a re-run adds nothing.
       2. run         every assigned task due today or earlier whose skill is `auto`,
-                     whose agent is on and not terminal-only: the agent runs once
+                     whose agent is on and not terminal-only, and which is not
+                     resting after a model outage (ADR-242): the agent runs once
                      with the skill's `fixed` arguments and the task's value
       3. check       its head runs the checklist on the result (workers/manager.check)
                      and passes finished parents up
@@ -254,7 +255,11 @@ def run_one(
         tid,
         "finished",
         task.owner,
-        {"run_id": out.run_id, "run_status": out.status, "summary": out.summary[:600]},
+        {
+            "run_id": out.run_id,
+            "run_status": runtime.MODEL_DOWN if runtime.model_was_down(out) else out.status,
+            "summary": out.summary[:600],
+        },
         root=root,
         now=now,
     )
@@ -262,13 +267,23 @@ def run_one(
     return manager.check(finished, head, root, now or datetime.now(UTC))
 
 
+def _resting(task: tasks.Task, now: datetime | None) -> bool:
+    """Waiting for a model (ADR-242), and its time has not come."""
+    return bool(task.not_before and now and now < datetime.fromisoformat(task.not_before))
+
+
 def runnable(
-    known: dict[str, tasks.Task], agents: dict[str, Effective], day: str
+    known: dict[str, tasks.Task],
+    agents: dict[str, Effective],
+    day: str,
+    now: datetime | None = None,
 ) -> list[tasks.Task]:
     """Assigned tasks the runner may start by itself, due first."""
     out: list[tasks.Task] = []
     for t in sorted(known.values(), key=lambda t: (t.due, t.created)):
         if t.status != "assigned" or t.due > day or t.owner.startswith("head_"):
+            continue
+        if _resting(t, now):
             continue
         skill = skill_for(t, agents)
         agent = agents.get(t.owner)
@@ -292,7 +307,7 @@ def run_due(
     when = now or datetime.now(UTC)
     agents = all_effective(root)
     ran: list[tasks.Task] = []
-    for t in runnable(tasks.load(root), agents, runtime.ist_day(when)):
+    for t in runnable(tasks.load(root), agents, runtime.ist_day(when), when):
         if departments is not None and t.department not in departments:
             continue
         try:

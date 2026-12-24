@@ -1748,7 +1748,7 @@ New papers can be drafted from operator-pasted source text with the
 assistant provider. The assistant panel and the Research Library list the
 `offered` providers in `config/llm.yaml`: Groq `openai/gpt-oss-120b` (the
 default) and every current Claude model, which are paid, used only when picked,
-and never a fallback (ADR-095). Claude goes through Anthropic's SDK
+and never a fallback for the panel (ADR-095; the agents have one, ADR-242). Claude goes through Anthropic's SDK
 (`assistant/anthropic_api.py`), which translates the chat shape, passes thinking
 blocks back, and turns a refusal into a model failure; Anthropic keeps API data
 up to 30 days and does not train on it (research 129). When `assistant` is OpenRouter, the API
@@ -3633,8 +3633,10 @@ and engineering's `fix_code` and `review_branch` (paid model, writes a branch).
 1. *Check* each `review` task of its department against `CHECKLIST`: the run
    finished ok, wrote a summary, and the doctor found nothing in it. Pass:
    done. Fail: sent back, then blocked after two. A refused or switched-off
-   run, or a failed run whose summary starts `Refused`, is blocked at once (a
-   retry would fail the same way). Over budget: assigned again.
+   run is blocked at once (a retry would fail the same way). Over budget:
+   assigned again. No model answered (`model_down`, below): a `waiting` event,
+   and the runner leaves the task for 1, 4, 12 then 24 hours
+   (`tasks.WAIT_HOURS`); the ninth such run in a row blocks it for you.
 2. *Roll up*: a parent whose current subtasks are all settled with one done is
    passed up with their summaries and closed in the same step (ADR-160: the
    checklist already passed, so accepting it is not your decision); one with a
@@ -3870,6 +3872,38 @@ change, or a later edit on top of an acked commit, halts as before.
 `data/agents/guardian/escalation.json` so none repeats. A halt written by hand
 is dated by the file's time. `make agents-resume` deletes the record.
 
+### When a model does not answer (ADR-242)
+
+```
+ctx.ask ─► the agent's provider (Groq) ─► agent_backup (config/llm.yaml: claude-haiku)
+             │ outage, quota, bad JSON      only while the month's budget lasts
+             ▼
+           the free models on Groq's host ─► the worker's fixed rules, if it has any
+             ▼
+           failed, data.model_down = true ─► its task waits and runs again by itself
+```
+
+`converse` and the knowledge agent hold a conversation with tools, so they ask
+the whole question again with the backup (`runtime.with_backup`). A run notes who
+answered instead. `chat.Refused.outage` tells "no model could be reached" from
+"the model was reached and did not answer" (`chat.Unanswered`), which waiting
+would not fix. Engineering's fix keeps its file in the doctor's queue when no
+model could try it.
+
+**One matter, one row.** `tasks.raise_once` adds a "came up again" note to an
+open task with the same title, owner and author instead of a new task; the
+watchdog, the data agent and on-call use it. `inbox.pending` groups items by
+`inbox.matter` (agent, kind, `key` or title, `ref`, and for anything but an
+alert its data) and gives `repeats` and `first_at`. A decision covers every copy
+made before it, and keeps the matter quiet for `QUIET_DAYS` (7) unless the new
+item is critical. On-call tickets go to the Head of Data and Platform, who can
+give them to an agent; engineering could never start them.
+
+**`make agents-tidy`** (`agents/tidy.py`) prints what it would do to stuck tasks;
+`APPLY=1` does it: cancel copies and checks' tasks older than 7 days, put back
+what only waited for a model, leave the rest for you. It never cancels a task
+you created and deletes nothing.
+
 ### The constitution, the monthly budget, the experiment store and the scorecard (ADR-171 to ADR-173)
 
 **The constitution.** `config/constitution.yaml` is operator-owned, like the
@@ -3890,8 +3924,9 @@ load, and then every caller fails closed. No agent module can reach the order
 path anyway (`agents/boundaries.py`); this makes the rule the operator's
 written one.
 
-**The monthly budget.** Each model request already leaves its tokens in
-`data/derived/llm_usage.jsonl`. For a request on a paid provider:
+**The monthly budget.** Each model request leaves its tokens in
+`data/derived/llm_usage.jsonl`; a Claude request leaves one row per model that
+ran, refusals included (`anthropic_api.charges`, ADR-242). For a request on a paid provider:
 
 ```
 cost_inr = (prompt_tokens x input_price + completion_tokens x output_price) / 1e6 x usd_inr
@@ -4386,6 +4421,7 @@ After every agent run, `runtime.run` calls `agents/doctor.after_run(output)`. It
 | stalled | a run folder (`YYYYMMDDTHHMMSSZ-xxxxxx`) with no `output.json` and no step for 3 hours | write a failed `output.json`, so the card stops saying running |
 | suspicious | a lab result with robust Sharpe above 3 or IC t above 10 | flagged in the doctor log; the lab also adds it as a critical finding, so it cannot survive |
 | model_down | "no model ideas today" or a refusal in the notes, or a failed run whose summary starts `ModelUnavailable`, `Refused` or `BudgetSpent` | noted; the next run tries again |
+| offline | a failed run whose summary starts with a dropped or refused connection | noted; the next run tries again (ADR-242) |
 | data_refused | a refused run whose summary names grade or data | logged; the work runner makes it a `check_dataset` task for the data agent (ADR-124) |
 | code_error | a failed run whose traceback has a `src/eulerlab` frame | queued for engineering under the deepest such frame (`data/agents/doctor/code_queue.jsonl`) |
 
@@ -4456,6 +4492,7 @@ The fixer runs only fixed commands with fixed arguments; the model's text is wri
 | missed | no run within `expect` hours (weekday-only agents get Saturday to Monday 17:00 off) |
 | requests | an agent defined without a model asked one; an agent used all its `daily_requests` |
 | tokens | an agent over 60,000 a day, an average request over 12,000, all agents over 160,000 (Groq's free 200,000) |
+| model | any run that reached no model: one problem for all agents together, critical and yours from the third run (ADR-242) |
 | tasks | blocked, sent back twice, or open past its due day; never a task the watchdog raised (or its steps) and never one only you may start (ADR-159) |
 
 Remedies: re-run once a day an agent in `rerun_ok` (data, operations, portfolio, knowledge_keeper) whose run failed or was missed; never the lab, research or market brief. What is left goes to one Groq request (4 a day), whose answer per problem becomes a task for the agent's head (none while an open watchdog task for that head and problem exists), an alert for the operator, or a note that it will clear.

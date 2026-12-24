@@ -3,7 +3,8 @@
     run(head_<dept>)
       1. check   each finished task of its agents against CHECKLIST:
                  pass → done; failed run → sent back (at most twice) → then blocked;
-                 refused or switched off → blocked, with the reason, for you
+                 refused or switched off → blocked, with the reason, for you;
+                 no model answered → waits and runs again by itself (ADR-242)
       2. roll up a task of yours whose subtasks are all done is passed up and
                  closed (ADR-160: you can still send it back);
                  one with a blocked subtask is blocked, so it shows as needing you
@@ -32,12 +33,19 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from eulerlab.agents import doctor, org, plans, tasks
-from eulerlab.agents.runtime import BudgetSpent, Context, Item, WorkerResult, untrusted
+from eulerlab.agents.runtime import (
+    MODEL_DOWN,
+    BudgetSpent,
+    Context,
+    Item,
+    WorkerResult,
+    untrusted,
+)
 from eulerlab.agents.spec import AgentSpec, Effective, Skill, all_effective, home
 
 CHECKLIST = (
@@ -97,9 +105,30 @@ def _doctor_flagged(run_id: str, root: Path) -> str:
     return ""
 
 
+def wait_for_model(task: tasks.Task, head: str, root: Path, now: datetime) -> tasks.Task:
+    """No model could be reached: the work was not judged, so it is tried again later.
+
+    Until ADR-242 this blocked the task at once ("Running it again would not
+    change that"), and every Groq outage left more stuck tasks behind it."""
+    if task.waits >= tasks.MAX_WAITS:
+        note = (
+            f"no model has answered in {task.waits + 1} tries. It needs you: check the Groq key, "
+            f"the Anthropic credit and the internet connection. Last: {task.summary[:200]}"
+        )
+        return tasks.record(task.id, "blocked", head, {"note": note}, root=root, now=now)
+    hours = tasks.WAIT_HOURS[min(task.waits, len(tasks.WAIT_HOURS) - 1)]
+    again = (now + timedelta(hours=hours)).isoformat(timespec="seconds")
+    note = f"no model answered; it runs again by itself after {hours} hour(s)"
+    return tasks.record(
+        task.id, "waiting", head, {"note": note, "not_before": again}, root=root, now=now
+    )
+
+
 def check(task: tasks.Task, head: str, root: Path, now: datetime) -> tasks.Task:
     """Run CHECKLIST on one finished task and record the verdict."""
     status = task.run_status
+    if status == MODEL_DOWN:
+        return wait_for_model(task, head, root, now)
     if status == "over_budget":
         return tasks.record(
             task.id,
@@ -173,7 +202,7 @@ def roll_up(head: str, root: Path, now: datetime) -> list[tasks.Task]:
             continue
         blocked = [s for s in subs if s.status == "blocked"]
         if blocked and parent.status != "blocked":
-            note = "; ".join(f"{s.owner}: {s.history[-1].get('note', '')}"[:200] for s in blocked)
+            note = "; ".join(f"{s.owner}: {tasks.last_word(s)}"[:200] for s in blocked)
             changed.append(
                 tasks.record(parent.id, "blocked", head, {"note": note}, root=root, now=now)
             )
@@ -509,7 +538,7 @@ def unstick(ctx: Context, task: tasks.Task, members: dict[str, Effective]) -> ta
         f"\nValid values for {arg}: {', '.join(values[:MAX_KNOWN])}"
         for arg, values in known.items()
     )
-    why = str(task.history[-1].get("note", "")) if task.history else ""
+    why = tasks.last_word(task)
     user = (
         "Your team's roster:\n"
         + "\n".join(lines)
@@ -648,7 +677,7 @@ def run(ctx: Context) -> WorkerResult:
                     kind="alert",
                     severity="warn",
                     title=f"Needs you: {t.title}"[:200],
-                    body=str(t.history[-1].get("note", ""))[:600],
+                    body=tasks.last_word(t)[:600],
                     ref=t.id,
                 )
             )

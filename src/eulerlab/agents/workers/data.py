@@ -222,7 +222,15 @@ def run(ctx: Context) -> WorkerResult:
         upkeep_items, upkeep = _upkeep(ctx)
         items.extend(upkeep_items)
 
-    problems = [i for i in items if i.kind == "alert" and i.severity in ("warn", "critical")]
+    # What only you can fix (a Kite login) is already said; asked about it, the model
+    # made a new task for an agent every day, 14 in the first half of December (ADR-242).
+    problems = [
+        i
+        for i in items
+        if i.kind == "alert"
+        and i.severity in ("warn", "critical")
+        and not any(n.split(" (")[0] in i.title for n in fetched.get("cannot", []))
+    ]
     if problems and ctx.options.get("ai_help"):
         items.extend(_ask_for_help(ctx, problems, already=reran))
 
@@ -536,7 +544,7 @@ def _ask_for_help(ctx: Context, problems: list[Item], *, already: list[str]) -> 
     elif action == "head":
         from eulerlab.agents import tasks
 
-        task = tasks.create(
+        task = tasks.raise_once(
             title=f"Data problem: {problems[0].title}"[:200],
             owner="head_platform",
             department="platform",
@@ -561,6 +569,7 @@ def _ask_for_help(ctx: Context, problems: list[Item], *, already: list[str]) -> 
             body=f"{fix}",
             severity="warn",
             needs_approval=True,
+            key=problems[0].title,
         )
     return out
 

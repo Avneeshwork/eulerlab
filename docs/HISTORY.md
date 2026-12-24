@@ -722,3 +722,9 @@ Believed (ADR-227, T-4747): one run of `make topdown-ml TOP=250` on the Mac reco
 ## 2026-12-23 — tonight's stock ideas crashed on a macro date
 
 Believed (ADR-222): the India macro block beside the ideas is optional and never fails the list. True: `stock_research.india_macro` passed a plain date to `signals.snapshot`, which needs a time with a zone, so `make stock-research` stopped with `AttributeError` before it wrote the ideas. The only test covered the module being missing, not present. Fixed: the cutoff is the end of that day in India, so a figure released the next morning is not shown. Models saved by `REFIT=1` were written before the crash and are good.
+
+## 2026-12-24 — the month's budget for paid models never saw a Claude request
+
+Believed (ADR-171): requests to paid models are priced and stop at Rs 1,000 a month. True: `anthropic_api.to_chat_body` dropped Anthropic's token counts, so every Claude request was logged as 0 tokens and cost Rs 0. The Mac's log has 63 of them (43 Sonnet, 20 Opus). Fixed: totals and one row per model that ran, refusals included (ADR-242). Invalid: every paid spend figure in the scorecard and the control room before today, all too low. The lost counts cannot be recovered from the log; Anthropic's console has the real bill.
+
+Found with it. A model outage ended the task it hit ("Running it again would not change that"): 38 of 148 tasks were blocked by 15 December, nearly all by a missing model rather than by the work. The watchdog's "task blocked" problems never carried the reason, because it read the note from the wrong place. The two tickets on-call wrote for engineering had no kind of work on them, so no run could ever start them. And a connection reset was queued for engineering as a bug in the file that happened to be reading.

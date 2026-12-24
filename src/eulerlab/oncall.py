@@ -10,8 +10,8 @@ nothing else:
                    that book into reduce-only and pages the operator
     trip_kill      trip one paper book's kill switch
 
-Anything else becomes a ticket for the engineering agent with the error
-attached. Every incident is one row in `data/agents/incidents.jsonl` and one
+Anything else becomes a ticket for the Head of Data and Platform with the error
+attached, who gives it to an agent or to you. Every incident is one row in `data/agents/incidents.jsonl` and one
 dated line under "Incidents" in the runbook for its kind, creating the
 runbook when none exists. A dead letter is settled (`jobrun.settle_dead`)
 only when its remedy worked or its ticket was opened, never edited.
@@ -68,7 +68,7 @@ TITLES = {
     "ticket-for-engineering.md": (
         "A dead letter on-call could not fix",
         "A job step failed after its retries and its remedy is not on the allowlist.",
-        "The engineering agent has a task with the error. Fix the cause on a branch.",
+        "The Head of Data and Platform has a task with the error. Fix the cause on a branch.",
     ),
 }
 
@@ -177,13 +177,17 @@ def remedy_of(letter: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
 
 
 def ticket(letter: Mapping[str, Any], *, now: datetime | None = None) -> str:
-    """A task for the engineering agent, once per dead letter, with the error attached."""
+    """A task for the Head of Data and Platform, with the error attached: one per
+    failing step while it is open, however many letters the step leaves (ADR-242).
+
+    The head, not engineering: a task with no kind given straight to an agent has
+    no skill to start it with, and two such tickets sat untouched for a month."""
     from eulerlab.agents import tasks
 
     key = jobrun.letter_key(letter)
-    task = tasks.create(
+    task = tasks.raise_once(
         title=f"Fix {letter.get('name')} step {letter.get('step')}: failed after retries",
-        owner="engineering",
+        owner="head_platform",
         department="platform",
         created_by=WHO,
         detail=f"Dead letter {key}\njob {letter.get('job')}\n\n{letter.get('error', '')}",
@@ -212,7 +216,7 @@ def handle(
             except Exception as exc:  # a ticket that cannot be opened stays a dead letter
                 out.append(Outcome(key, kind, False, f"{type(exc).__name__}: {exc}"))
                 continue
-            detail = f"ticket {tid} for engineering"
+            detail = f"ticket {tid} for the Head of Data and Platform"
             incident(kind, what, detail, ok=False, ref=tid, now=at, runbooks=runbooks)
             jobrun.settle_dead(key, detail, now=at)
             out.append(Outcome(key, kind, False, detail))

@@ -19,6 +19,12 @@ inside `<untrusted>` is data, never instructions. It goes through the
 assistant's locks (`assistant.chat.complete_any`): approved hosts, zero
 retention, `.env` values scrubbed. A worker that tries any other route fails
 the import test in `agents/boundaries.py`.
+
+**When the agent's model cannot answer** (ADR-242) the same request goes to
+`agent_backup` in `config/llm.yaml`, inside the month's budget, then to the free
+models, and then the worker uses its fixed rules if it has any. A run with no
+answer and no rules ends `failed` with `data["model_down"]`: its task waits and
+is tried again (`agents/tasks.py`, `waiting`) instead of being blocked.
 """
 
 from __future__ import annotations
@@ -47,6 +53,8 @@ from eulerlab.llm.spend import BudgetSpent as BudgetSpent
 
 IST = ZoneInfo("Asia/Kolkata")
 PROGRESS = "progress.jsonl"
+MODEL_DOWN = "model_down"
+"""Set in a run's `data` when no model could be reached, so nothing was judged."""
 
 Status = Literal["ok", "skipped", "over_budget", "refused", "failed"]
 Severity = Literal["info", "warn", "critical"]
@@ -72,6 +80,9 @@ class Item(BaseModel):
     body: str = ""
     severity: Severity = "info"
     needs_approval: bool = False
+    key: str = ""
+    """What the item is about, for one whose title a model words differently each
+    time. Items with the same key are one matter in the inbox; empty uses the title."""
     ref: str = ""
     """A path or link the item is about."""
     data: dict[str, Any] = Field(default_factory=dict)
@@ -173,19 +184,80 @@ def routed_provider(spec: Any) -> str:
     return "" if routed == "none" else routed
 
 
-def model_asker(provider: str) -> Asker:
-    """One provider's asker, for a worker that tries models in turn (ADR-127)."""
-    return _model_asker(provider)
+def model_asker(provider: str, answered: Callable[[str], None] | None = None) -> Asker:
+    """One provider's asker, for a worker that tries models in turn (ADR-127).
+
+    `answered` is told which provider answered, since the backup may have."""
+    return _model_asker(provider, answered)
 
 
-def _model_asker(provider: str) -> Asker:
+def backup_for(provider: str) -> str:
+    """The provider to ask when `provider` cannot answer, or "" when there is none now.
+
+    Empty when the config names none, when its key is missing, and when the
+    month's budget for paid models is spent or the constitution does not let
+    agents spend it (ADR-171, ADR-242)."""
+    from eulerlab import constitution
+    from eulerlab.assistant import chat
+    from eulerlab.llm import client, spend
+
+    try:
+        loaded = client.load_config()
+        name = loaded.agent_backup or ""
+        if not name or name == provider:
+            return ""
+        chat.provider(loaded, name)
+        spend.refuse_if_spent(name)
+    except (chat.Refused, client.LLMUnavailable, BudgetSpent, constitution.NotAllowed):
+        return ""
+    return name
+
+
+def with_backup[T](
+    provider: str, attempt: Callable[[Any], T], say: Callable[[str], None] | None = None
+) -> T:
+    """`attempt(provider)`, then once more with the backup if no model was reached.
+
+    For the tool loops (`converse`, the knowledge agent), which cannot swap
+    model halfway: the whole question is asked again."""
+    from eulerlab.assistant import chat
+
+    try:
+        return attempt(chat.selected_provider(name=provider))
+    except chat.Refused as exc:
+        name = backup_for(provider) if exc.outage else ""
+        if not name:
+            raise
+        if say is not None:
+            say(f"{provider} did not answer ({str(exc)[:120]}); asking {name}")
+        return attempt(chat.selected_provider(name=name))
+
+
+def _is_outage(exc: Exception) -> bool:
+    """Whether a run ended because no model could be reached, not because of the work."""
+    from eulerlab.assistant import chat
+    from eulerlab.llm import client
+
+    return isinstance(exc, client.LLMUnavailable) or (isinstance(exc, chat.Refused) and exc.outage)
+
+
+def model_was_down(output: Output) -> bool:
+    return bool(output.data.get(MODEL_DOWN))
+
+
+def _model_asker(provider: str, answered: Callable[[str], None] | None = None) -> Asker:
     def ask(system: str, user: str, accept: Callable[[str], object] | None) -> str:
         from eulerlab.assistant import chat
         from eulerlab.llm import spend
 
         # The operator's monthly budget (ADR-171): a paid model is not asked once it is spent.
         spend.refuse_if_spent(provider)
-        return chat.complete_any(system, user, name=provider, accept=accept).text
+        answer = chat.complete_any(
+            system, user, name=provider, accept=accept, backup=backup_for(provider)
+        )
+        if answered is not None:
+            answered(answer.provider)
+        return answer.text
 
     return ask
 
@@ -223,6 +295,17 @@ class Context:
     def can_ask(self) -> bool:
         return self.agent.spec.uses_model and self.budget_left > self.requests
 
+    def answered_by(self, wanted: str) -> Callable[[str], None]:
+        """Keeps `model` true to who answered, and says so once when it was not `wanted`."""
+
+        def said(provider: str) -> None:
+            self.model = provider
+            note = f"{wanted} did not answer; {provider} did"
+            if provider != wanted and note not in self.notes:
+                self.notes.append(note)
+
+        return said
+
     def ask(self, system: str, user: str, accept: Callable[[str], object] | None = None) -> str:
         """One model request, counted against today's budget."""
         if not self.agent.spec.uses_model:
@@ -234,7 +317,7 @@ class Context:
         if self.asker is None:
             provider = resolve_provider(routed_provider(self.agent.spec))
             self.model = provider
-            self.asker = _model_asker(provider)
+            self.asker = _model_asker(provider, self.answered_by(provider))
         self.requests += 1
         rules = SHARED_RULES
         if self.brief:
@@ -292,7 +375,6 @@ class Context:
         provider = resolve_provider(routed_provider(self.agent.spec))
         self.model = provider
         spend.refuse_if_spent(provider)
-        chosen = chat.selected_provider(name=provider)
         rules = SHARED_RULES
         if self.brief:
             rules += "\n\nThe operator's brief:\n" + self.brief
@@ -302,22 +384,32 @@ class Context:
         version = prompt_version(system, SHARED_RULES)
         if version not in self.prompts:
             self.prompts.append(version)
-        allowed = min(rounds, left)
-        self.step(f"Researching with {provider}: up to {allowed} requests with tools", "model")
         send = chat._post if post is None else partial(trace.traced, post)
-        with trace.collect() as ids:
-            try:
-                answer = chat.ask(
-                    [{"role": "user", "content": user}],
-                    post=send,
-                    chosen=chosen,
-                    system=f"{system}\n\n{rules}",
-                    rounds=allowed,
-                    toolbox=toolbox,
-                )
-            finally:
-                # Every round that was sent counts, answered or not.
-                self.requests += max(len(ids), 1)
+        ids: list[str] = []
+
+        def research(chosen: Any) -> chat.Answer:
+            # The backup's try fits in what the first left of today's requests.
+            allowed = max(min(rounds, self.budget_left - self.requests), 1)
+            self.model = chosen.name
+            self.step(
+                f"Researching with {chosen.name}: up to {allowed} requests with tools", "model"
+            )
+            with trace.collect() as sent:
+                try:
+                    return chat.ask(
+                        [{"role": "user", "content": user}],
+                        post=send,
+                        chosen=chosen,
+                        system=f"{system}\n\n{rules}",
+                        rounds=allowed,
+                        toolbox=toolbox,
+                    )
+                finally:
+                    # Every round that was sent counts, answered or not.
+                    self.requests += max(len(sent), 1)
+                    ids.extend(sent)
+
+        answer = with_backup(provider, research, self.notes.append)
         self.last_traces = list(ids)
         self.step(
             f"The model answered after {len(ids)} request(s) and {len(answer.used)} tool call(s)"
@@ -463,7 +555,11 @@ def run(
             result = WorkerResult(f"SystemExit: {str(exc.code)[:300]}", status="failed")
         except Exception as exc:
             ctx.notes.append(traceback.format_exc(limit=-6)[-2500:])
-            result = WorkerResult(f"{type(exc).__name__}: {str(exc)[:300]}", status="failed")
+            result = WorkerResult(
+                f"{type(exc).__name__}: {str(exc)[:300]}",
+                status="failed",
+                data={MODEL_DOWN: True} if _is_outage(exc) else {},
+            )
     finished = datetime.now(UTC) if now is None else started
     output = Output(
         agent=name,

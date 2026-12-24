@@ -24,7 +24,7 @@ assistant: groq
 
 # What the assistant panel and Research Library list, in this order. Operator,
 # 2026-10-29: Groq plus every current Claude model. The Claude entries are
-# PAID, per use, and only ever used when picked; they are never a fallback.
+# PAID, per use, and only used when picked; the panel never falls back to one.
 # Anthropic keeps API data up to 30 days and does not train on it (research
 # 129, ADR-095). The other providers stay below for the translator, the audit
 # and the paper agent, but are not offered in the pickers.
@@ -36,6 +36,13 @@ offered: [groq, claude-opus, claude-sonnet, claude-haiku, claude-fable]
 # day, 8,000 tokens a minute (research 123, fetched 2026-10-29). If GROQ_API_KEY
 # or the ZDR confirmation is missing, the agent says so and uses `assistant`.
 research_agent: groq
+
+# When an agent's own model cannot answer (a spent quota, a timeout, no
+# connection), it asks this one next (operator, 2026-12-24, ADR-242). It is paid,
+# so it is skipped once the constitution's monthly budget is spent, and the
+# agent then tries the free models and its fixed rules. Anthropic keeps the
+# request up to 30 days. Remove the line to turn the backup off.
+agent_backup: claude-haiku
 
 # Pruned 2026-10-29 (research 123): `ollama-small` (a 3B model, too weak to
 # draft a card), `openrouter-free` (a fixed llama-3.3 `:free` id with no ZDR

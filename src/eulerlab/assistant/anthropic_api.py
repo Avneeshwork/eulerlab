@@ -9,7 +9,7 @@ into a Messages request and the reply back into a chat body. Nothing else in
 the assistant changes, and the same locks apply: the host must be approved,
 and the payload is scrubbed of `.env` values before it is sent.
 
-Three things the chat shape cannot carry, handled here:
+Four things the chat shape cannot carry, handled here:
 
 - Thinking is always on for the current Claude models, and a thinking block
   must be passed back unchanged on the next round of a tool loop. The reply's
@@ -17,6 +17,10 @@ Three things the chat shape cannot carry, handled here:
   assistant turn and this module sends back as it came.
 - A refusal (`stop_reason: "refusal"`) is a normal reply, not an HTTP error.
   It becomes `chat.ModelUnavailable`.
+- Tokens are counted under Anthropic's own names, and one request can run two
+  models (a server-side fallback), each billed at its own price. `usage` on the
+  chat body keeps the totals and one entry per attempt, so the spend meter
+  charges each model for its own tokens (ADR-242). A refusal carries it too.
 - `temperature` is not sent. Anthropic rejects sampling parameters on the
   current models (from 2026-10-21, every model).
 """
@@ -41,8 +45,12 @@ has none, so it must not send it."""
 class Refusal(RuntimeError):
     """The model declined, or the request could not be served."""
 
-    def __init__(self, message: str, *, retryable: bool) -> None:
+    def __init__(
+        self, message: str, *, retryable: bool, usage: dict[str, Any] | None = None
+    ) -> None:
         super().__init__(message)
+        self.usage = usage
+        """What the request cost, when the model ran before it declined."""
         self.retryable = retryable
         """True when another model might answer: a refusal, a rate limit, a
         server error, a cut-off answer. False for a bad key or no credit,
@@ -121,14 +129,60 @@ def to_request(payload: dict[str, Any]) -> dict[str, Any]:
     return request
 
 
+def _tokens(block: dict[str, Any], model: str) -> dict[str, Any]:
+    """One attempt's tokens. Cached input counts at the full input price, which
+    overstates a cache read; the assistant sends no cache markers today."""
+    prompt = sum(
+        int(block.get(name) or 0)
+        for name in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    )
+    return {
+        "model": str(block.get("model") or model),
+        "prompt_tokens": prompt,
+        "completion_tokens": int(block.get("output_tokens") or 0),
+    }
+
+
+def usage_of(message: dict[str, Any]) -> dict[str, Any] | None:
+    """A Messages reply's tokens in the chat shape: totals, and `attempts`, one per model run.
+
+    With a server-side fallback the top-level counts cover only the attempt that
+    answered; `iterations` lists them all, so it is used when present."""
+    usage = message.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    model = str(message.get("model") or "")
+    ran = [i for i in usage.get("iterations") or [] if isinstance(i, dict)]
+    attempts = [_tokens(block, model) for block in (ran or [usage])]
+    return {
+        "prompt_tokens": sum(a["prompt_tokens"] for a in attempts),
+        "completion_tokens": sum(a["completion_tokens"] for a in attempts),
+        "attempts": attempts,
+    }
+
+
+def charges(usage: dict[str, Any] | None, asked: str) -> list[tuple[str, dict[str, Any]]]:
+    """(model, tokens) for each attempt, for the spend meter. `asked` is the configured id.
+
+    Anthropic may answer with a dated form of the id asked for; that is charged
+    under the configured id, which is the one the constitution prices."""
+    if not usage:
+        return [(asked, {})]
+    return [
+        (asked if a["model"].startswith(asked) or not a["model"] else a["model"], a)
+        for a in usage.get("attempts") or [{**usage, "model": asked}]
+    ]
+
+
 def to_chat_body(message: dict[str, Any]) -> dict[str, Any]:
     """A Messages API reply as a chat body, raw content kept. Pure."""
     stop = message.get("stop_reason")
+    usage = usage_of(message)
     if stop == "refusal":
         details = message.get("stop_details") or {}
         category = details.get("category") or "unstated"
         msg = f"{message.get('model')} declined to answer (category: {category})."
-        raise Refusal(msg, retryable=True)
+        raise Refusal(msg, retryable=True, usage=usage)
     content = message.get("content") or []
     text = "\n".join(b["text"] for b in content if b.get("type") == "text").strip()
     calls = [
@@ -144,7 +198,10 @@ def to_chat_body(message: dict[str, Any]) -> dict[str, Any]:
     if calls:
         reply["tool_calls"] = calls
     finish = "length" if stop == "max_tokens" else ("tool_calls" if calls else "stop")
-    return {"choices": [{"message": reply, "finish_reason": finish}]}
+    body: dict[str, Any] = {"choices": [{"message": reply, "finish_reason": finish}]}
+    if usage is not None:
+        body["usage"] = usage
+    return body
 
 
 def post(chosen: client.Provider, payload: dict[str, Any], *, timeout: float) -> dict[str, Any]:

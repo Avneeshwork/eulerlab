@@ -3,6 +3,20 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## Agents that turn up every day (2026-12-24, ADR-242)
+
+Operator, 2026-12-24: "strengthen our ai agent framework ... like every agent work each day like a real hedge fund"; then "Make the agents reliable first". This is step 1 of five.
+Verify: `uv run pytest -q tests/test_agents_turn_up.py`; then `make agents-tidy` on the Mac (prints, changes nothing).
+
+| ID | Task | Status |
+|---|---|---|
+| T-4867 | The spend meter counts Claude's tokens; a paid backup model; tasks that wait for a model; one row per problem; `make agents-tidy` | DONE 2026-12-24. Tried on a copy of the Mac's task list: 39 cancelled, 1 put back, a second run changes nothing. No request has gone to the real backup: no credit |
+| T-4868 | About $10 of Anthropic credit, so the backup can answer (also closes T-4699) | TODO. Operator |
+| T-4869 | Free disk space on the Mac: 2.4 GB of 229 GB left on 24 December | TODO. Operator with the thread |
+| T-4870 | `make agents-tidy APPLY=1`, then the agent jobs back on: `docs/RUNBOOKS/agents-back-on.md` | TODO. Operator with the thread, after T-4868 and T-4869 |
+| T-4871 | Five trading days in a row where every scheduled run finishes or says why it did not | TODO. After T-4870 |
+| T-4872 | Step 2: the office screen | TODO |
+
 ## Live chart trading (2026-12-24, ADR-241, research 290)
 
 Operator, 2026-12-24: "build real manual trading infrastructure ... live price chart without lag and option to take trade directly from chart"; then "use angle one live feed and then delta exchange crypto and options live feed from dhan".

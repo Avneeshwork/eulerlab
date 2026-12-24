@@ -42,6 +42,7 @@ from eulerlab.agents.runtime import (
     Item,
     Output,
     WorkerResult,
+    model_was_down,
     outputs,
     untrusted,
 )
@@ -68,7 +69,7 @@ Never suggest editing the validation gate, the trial ledger, the holdout or orde
 class Problem:
     agent: str
     kind: str
-    """failed, stuck, missed, over_requests, model_without_budget, tokens, task."""
+    """failed, stuck, missed, model_down, over_requests, model_without_budget, tokens, task."""
     title: str
     body: str
     severity: str = "warn"
@@ -104,7 +105,7 @@ def check_runs(
         recent = runs_since(name, since, root)
         seen[name] = recent
         for out in recent:
-            if out.status in BAD:
+            if out.status in BAD and not model_was_down(out):
                 problems.append(
                     Problem(
                         name,
@@ -114,7 +115,9 @@ def check_runs(
                     )
                 )
         last = outputs(name, root, limit=STUCK_AFTER)
-        if len(last) == STUCK_AFTER and all(o.status in BAD for o in last):
+        if len(last) == STUCK_AFTER and all(
+            o.status in BAD and not model_was_down(o) for o in last
+        ):
             same = len({re.sub(r"\d+", "#", o.summary)[:80] for o in last}) == 1
             problems.append(
                 Problem(
@@ -139,7 +142,31 @@ def check_runs(
                         f"last run: {when}. Check its schedule (make schedule JOB=...) and the job's log.",
                     )
                 )
+    problems += check_outage(seen)
     return problems, seen
+
+
+def check_outage(seen: dict[str, list[Output]]) -> list[Problem]:
+    """One problem for every run that found no model, however many agents it hit.
+
+    It was one alert per agent and run, each in new words from a model: 100 items
+    in the operator's inbox in the first half of December 2026 (ADR-242)."""
+    down = sorted((o for runs in seen.values() for o in runs if model_was_down(o)), key=_started)
+    if not down:
+        return []
+    names = ", ".join(sorted({o.agent for o in down}))
+    lasting = len(down) >= STUCK_AFTER
+    return [
+        Problem(
+            "all",
+            "model_down",
+            "no model is answering the agents" if lasting else "a model did not answer",
+            f"{len(down)} run(s) since {down[0].started[:16]} UTC: {names}. Their tasks wait and "
+            f"run again by themselves. If it lasts, check the Groq key, the Anthropic credit and "
+            f"the internet connection. Last: {down[-1].summary[:200]}",
+            "critical" if lasting else "warn",
+        )
+    ]
 
 
 def check_model_use(
@@ -268,7 +295,7 @@ def check_tasks(
         if agents is not None and waits_for_operator(task, agents):
             continue
         if task.status == "blocked":
-            why = str(task.history[-1].get("data", {}).get("note", "")) if task.history else ""
+            why = tasks.last_word(task)
             problems.append(
                 Problem(
                     task.owner,
@@ -341,6 +368,8 @@ def _head_of(agent: str, agents: dict[str, Effective]) -> str:
 
 
 def ask_for_help(ctx: Context, problems: list[Problem], agents: dict[str, Effective]) -> list[Item]:
+    # What an outage needs is known, and the model to ask is the one that is down.
+    problems = [p for p in problems if p.kind != "model_down"]
     if not problems or not ctx.can_ask() or not ctx.options.get("ai_help"):
         return []
     listed = "\n".join(f"- [{p.agent}] {p.kind}: {p.title}. {p.body[:240]}" for p in problems[:15])
@@ -355,13 +384,6 @@ def ask_for_help(ctx: Context, problems: list[Problem], agents: dict[str, Effect
     items: list[Item] = []
     known = {p.agent for p in problems}
     day = ctx.now.astimezone(IST).date().isoformat()
-    # One open watchdog task per head and problem: a problem that lasts a week
-    # stays one task, not seven.
-    open_titles = {
-        (t.owner, t.title)
-        for t in tasks.load(ctx.root).values()
-        if t.created_by == ctx.name and t.status in tasks.ACTIVE
-    }
     for advice in answers[:10]:
         agent = str(advice.get("agent") or "")
         if agent not in known:
@@ -369,12 +391,11 @@ def ask_for_help(ctx: Context, problems: list[Problem], agents: dict[str, Effect
         cause = " ".join(str(advice.get("cause") or "").split())[:300]
         fix = " ".join(str(advice.get("fix") or "").split())[:300]
         who = str(advice.get("who") or "operator")
+        first = next(p for p in problems if p.agent == agent)
         if who == "head" and agent in agents:
             head = _head_of(agent, agents)
-            first = next(p for p in problems if p.agent == agent)
-            if (head, " ".join(f"Watchdog: {first.title}".split())[:200]) in open_titles:
-                continue
-            task = tasks.create(
+            known_before = set(tasks.load(ctx.root))
+            task = tasks.raise_once(
                 title=f"Watchdog: {first.title}"[:200],
                 owner=head,
                 department=agents[head].spec.reports_to if head in agents else "platform",
@@ -384,6 +405,8 @@ def ask_for_help(ctx: Context, problems: list[Problem], agents: dict[str, Effect
                 root=ctx.root,
                 now=ctx.now,
             )
+            if task.id in known_before:
+                continue  # one open task per head and problem, however long it lasts
             items.append(
                 Item(
                     kind="finding",
@@ -400,6 +423,7 @@ def ask_for_help(ctx: Context, problems: list[Problem], agents: dict[str, Effect
                     body=fix,
                     severity="warn",
                     needs_approval=True,
+                    key=f"{agent}: {re.sub(r'[0-9]+', '#', first.title)}",
                 )
             )
         else:
@@ -449,6 +473,8 @@ def run(ctx: Context) -> WorkerResult:
             body=p.body,
             severity=p.severity,
             data={"agent": p.agent, "kind": p.kind},
+            # Only a lasting outage waits for you: a key, credit or the connection.
+            needs_approval=p.kind == "model_down" and p.severity == "critical",
         )
         for p in left
     ] + items
