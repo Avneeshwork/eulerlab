@@ -8,6 +8,7 @@ as not installed. Or tasks pile up as blocked with "No model could answer".
 | Check | Command | Good |
 |---|---|---|
 | Are they halted? | `make health` | no halt shown |
+| Did you stop or pause them? | `uv run python -m eulerlab.agents.controls status` | "The office is open.", and no desk listed as paused |
 | Is there disk space? | `df -h .` | at least 20 GB free. On 24 December 2026 it was 2.4 GB |
 | Does a model answer? | `make agent NAME=market_brief` | the run ends `ok`; a note says so if the backup answered |
 | What is stuck? | `make agents-tidy` | it only prints |

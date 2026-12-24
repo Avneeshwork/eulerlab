@@ -4,7 +4,7 @@
  * `npm test` can pin them.
  */
 
-export type AiView = 'overview' | 'results' | 'team';
+export type AiView = 'office' | 'overview' | 'results' | 'team';
 export type TeamView = 'cards' | 'org' | 'schedule' | 'health';
 export type ResultFilter = 'research' | 'verdicts' | 'checks' | 'brief' | 'all';
 
@@ -15,8 +15,10 @@ export type ResultFilter = 'research' | 'verdicts' | 'checks' | 'brief' | 'all';
  */
 export function openView(name: string): { view: AiView; team?: TeamView; filter?: ResultFilter } {
   switch (name) {
-    case 'overview':
+    case 'office':
     case 'live':
+      return { view: 'office' };
+    case 'overview':
     case 'inbox':
       return { view: 'overview' };
     case 'results':
@@ -38,7 +40,7 @@ export function openView(name: string): { view: AiView; team?: TeamView; filter?
     case 'log':
       return { view: 'team', team: 'health' };
     default:
-      return { view: 'overview' };
+      return { view: 'office' };
   }
 }
 

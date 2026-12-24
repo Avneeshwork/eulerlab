@@ -8,6 +8,7 @@ needs the real panel and takes about three minutes: `make rule-engine-check`
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from datetime import UTC, date, datetime, timedelta
@@ -371,6 +372,9 @@ class _Ctx:
 
     def can_ask(self) -> bool:
         return True
+
+    def unbroken(self) -> contextlib.AbstractContextManager[None]:
+        return contextlib.nullcontext()
 
     def ask(self, system: str, user: str, accept: Any = None) -> str:
         self.requests += 1

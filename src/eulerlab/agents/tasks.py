@@ -35,7 +35,7 @@ from typing import Any, Literal, get_args
 
 from eulerlab.agents import log
 from eulerlab.agents.runtime import ist_day
-from eulerlab.agents.spec import home
+from eulerlab.agents.spec import CEO, home
 
 FILE = "tasks.jsonl"
 LOCK = "tasks.lock"
@@ -67,6 +67,9 @@ Event = Literal[
     "assisted",
     "help_asked",
     "waiting",
+    "held",
+    "taken_over",
+    "handed_back",
     "note",
 ]
 ACTIVE: frozenset[str] = frozenset({"open", "assigned", "doing", "review", "blocked"})
@@ -86,6 +89,9 @@ ALLOWED: dict[str, frozenset[str]] = {
     "assisted": frozenset({"blocked"}),
     "help_asked": frozenset({"blocked"}),
     "waiting": frozenset({"review"}),
+    "held": frozenset({"doing"}),
+    "taken_over": frozenset({"open", "assigned", "doing", "review", "blocked"}),
+    "handed_back": frozenset({"assigned"}),
     "note": frozenset(get_args(Status)),
 }
 """Which states each event may follow. `created` has no state before it."""
@@ -102,6 +108,9 @@ NEXT: dict[str, Status] = {
     "cancelled": "cancelled",
     "assisted": "assigned",
     "waiting": "assigned",
+    "held": "assigned",
+    "taken_over": "assigned",
+    "handed_back": "assigned",
 }
 
 
@@ -141,6 +150,8 @@ class Task:
     """Runs in a row that found no model to answer (ADR-242)."""
     not_before: str = ""
     """UTC time before which the work runner leaves it alone; you can still run it."""
+    taken_from: str = ""
+    """The agent you took it over from, while it is yours (ADR-243)."""
     updated: str = ""
     history: list[dict[str, Any]] = field(default_factory=list)
 
@@ -218,6 +229,12 @@ def _fold(events: list[dict[str, Any]]) -> dict[str, Task]:
             task.not_before = str(data.get("not_before", ""))
         elif event in ("accepted", "sent_back", "reopened", "assisted"):
             task.waits, task.not_before = 0, ""
+        if event == "taken_over":
+            task.taken_from = str(data.get("from", ""))
+        elif event == "handed_back":
+            task.taken_from = ""
+            # a head splits only an open task; an agent's waits to be run
+            task.status = "open" if str(data.get("owner", "")).startswith("head_") else "assigned"
         for key in ("owner", "kind", "run_id", "run_status", "summary", "planned_by"):
             if key in data:
                 setattr(task, key, str(data[key]))
@@ -228,9 +245,12 @@ def _fold(events: list[dict[str, Any]]) -> dict[str, Task]:
     return tasks
 
 
-def load(root: Path | None = None) -> dict[str, Task]:
-    """Every task, by id, in the order it was created."""
-    return _fold(_events(home(root)))
+def load(root: Path | None = None, *, until: datetime | None = None) -> dict[str, Task]:
+    """Every task, by id, in the order it was created; as they stood at `until`, if given."""
+    events = _events(home(root))
+    if until is not None:
+        events = [e for e in events if datetime.fromisoformat(str(e["at"])) <= until]
+    return _fold(events)
 
 
 def _append(root: Path, row: dict[str, Any]) -> None:
@@ -414,6 +434,69 @@ def reopen(
         if sub.status in ("open", "assigned", "review", "blocked"):
             record(sub.id, "cancelled", by, {"note": f"parent {tid} reopened"}, root=root, now=now)
     return record(tid, "reopened", by, {"note": note[:300]}, root=root, now=now)
+
+
+def take_over(
+    tid: str, note: str = "", *, root: Path | None = None, now: datetime | None = None
+) -> Task:
+    """The task becomes yours. A run already on it stops at its next step, and the
+    unfinished steps a head split it into are dropped."""
+    from eulerlab.agents import controls
+
+    root = home(root)
+    known = load(root)
+    task = known.get(tid)
+    if task is None:
+        msg = f"no task {tid!r}"
+        raise Refused(msg)
+    if task.owner == CEO:
+        msg = f"{tid} is already yours"
+        raise Refused(msg)
+    running = task.status == "doing"
+    taken = record(
+        tid,
+        "taken_over",
+        CEO,
+        {"owner": CEO, "from": task.owner, "note": note[:300]},
+        root=root,
+        now=now,
+    )
+    if running:
+        controls.record("drop", task.owner, reason=note, data={"task": tid}, root=root, now=now)
+    for sub in children(known, tid):
+        if sub.status in ("open", "assigned", "review", "blocked"):
+            record(sub.id, "cancelled", CEO, {"note": f"you took over {tid}"}, root=root, now=now)
+    return taken
+
+
+def hand_back(
+    tid: str, note: str = "", *, root: Path | None = None, now: datetime | None = None
+) -> Task:
+    """Give a task you took over back to the desk it came from."""
+    root = home(root)
+    task = load(root).get(tid)
+    if task is None or task.owner != CEO or not task.taken_from:
+        msg = f"{tid} is not a task you took over"
+        raise Refused(msg)
+    return record(
+        tid, "handed_back", CEO, {"owner": task.taken_from, "note": note[:300]}, root=root, now=now
+    )
+
+
+def finish_yours(
+    tid: str, summary: str, *, root: Path | None = None, now: datetime | None = None
+) -> Task:
+    """You did it yourself: the task closes with what you say you did."""
+    root = home(root)
+    task = load(root).get(tid)
+    if task is None or task.owner != CEO:
+        msg = f"{tid} is not yours to finish"
+        raise Refused(msg)
+    if not summary.strip():
+        msg = "say what you did, in a line: the desk that asked reads it"
+        raise Refused(msg)
+    record(tid, "passed_up", CEO, {"summary": summary.strip()[:1000]}, root=root, now=now)
+    return record(tid, "closed", CEO, {"note": "done by you"}, root=root, now=now)
 
 
 def owned_by(tasks: dict[str, Task], owner: str, *, active: bool = True) -> list[Task]:

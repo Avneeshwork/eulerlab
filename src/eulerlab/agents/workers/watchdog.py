@@ -35,7 +35,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from eulerlab.agents import tasks
+from eulerlab.agents import controls, tasks
 from eulerlab.agents.runtime import (
     BudgetSpent,
     Context,
@@ -46,7 +46,7 @@ from eulerlab.agents.runtime import (
     outputs,
     untrusted,
 )
-from eulerlab.agents.spec import Effective, all_effective
+from eulerlab.agents.spec import CEO, Effective, all_effective
 from eulerlab.llm import usage
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -100,8 +100,8 @@ def check_runs(
     problems: list[Problem] = []
     seen: dict[str, list[Output]] = {}
     for name, agent in sorted(agents.items()):
-        if not agent.enabled or name == "watchdog":
-            continue
+        if not agent.enabled or name == "watchdog" or controls.barred(name, root):
+            continue  # a desk you paused or sent home is not a desk that failed
         recent = runs_since(name, since, root)
         seen[name] = recent
         for out in recent:
@@ -294,6 +294,8 @@ def check_tasks(
             continue
         if agents is not None and waits_for_operator(task, agents):
             continue
+        if task.owner == CEO:
+            continue  # you took it over
         if task.status == "blocked":
             why = tasks.last_word(task)
             problems.append(

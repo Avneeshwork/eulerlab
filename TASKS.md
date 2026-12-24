@@ -5,7 +5,7 @@ Every task, its status, and the command that proves it. Statuses:
 
 ## Agents that turn up every day (2026-12-24, ADR-242)
 
-Operator, 2026-12-24: "strengthen our ai agent framework ... like every agent work each day like a real hedge fund"; then "Make the agents reliable first". This is step 1 of five.
+Operator, 2026-12-24: "strengthen our ai agent framework ... like every agent work each day like a real hedge fund"; then "Make the agents reliable first". This is step 1 of five. Then "develop ai agent framework properly and design ui like office and all actions i can take": steps 2 and 3.
 Verify: `uv run pytest -q tests/test_agents_turn_up.py`; then `make agents-tidy` on the Mac (prints, changes nothing).
 
 | ID | Task | Status |
@@ -15,7 +15,10 @@ Verify: `uv run pytest -q tests/test_agents_turn_up.py`; then `make agents-tidy`
 | T-4869 | Free disk space on the Mac: 2.4 GB of 229 GB left on 24 December | TODO. Operator with the thread |
 | T-4870 | `make agents-tidy APPLY=1`, then the agent jobs back on: `docs/RUNBOOKS/agents-back-on.md` | TODO. Operator with the thread, after T-4868 and T-4869 |
 | T-4871 | Five trading days in a row where every scheduled run finishes or says why it did not | TODO. After T-4870 |
-| T-4872 | Step 2: the office screen | TODO |
+| T-4872 | Step 2: the office screen | DONE 2026-12-24 (ADR-243). A replayed day shows each desk as its log has it: `uv run pytest -q tests/test_agent_office.py`; looked at with the real 14 December |
+| T-4873 | Step 3: stepping in: pause, resume, talk, rule for today, send back, take over, stop all staff | DONE 2026-12-24 (ADR-243). `uv run pytest -q tests/test_agent_controls.py`; each button pressed in a browser on a copy of the data. Not yet used on a real scheduled run (waits on T-4870) |
+| T-4874 | Step 4: the empty seats (chief of staff, risk officer, execution analyst), the morning meeting and the signed close | TODO. Next |
+| T-4875 | Step 5: the fund's own goals and reports (`config/company.yaml`) | TODO. Operator writes the goals |
 
 ## Live chart trading (2026-12-24, ADR-241, research 290)
 

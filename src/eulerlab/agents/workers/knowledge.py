@@ -127,7 +127,8 @@ def run(ctx: Context) -> WorkerResult:
 
     history = ctx.args.get("history") or []
     turns = [t for t in history if isinstance(t, dict)] if isinstance(history, list) else []
-    system = SYSTEM + (f"\n\nThe operator's brief:\n{ctx.brief}" if ctx.brief else "")
+    wishes = ctx.direction()
+    system = SYSTEM + (f"\n\n{wishes}" if wishes else "")
     ctx.prompts.append(grounding.prompt_version(system))
     asked = [*turns, {"role": "user", "content": question}]
     used_provider: list[client.Provider] = []

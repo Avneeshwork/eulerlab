@@ -3544,7 +3544,7 @@ read only, and only when all seven signals are held: an incomplete read starts
 them instead (ADR-101); the assistant's `market_read` tool returns it, and its prompt tells
 it to answer market questions in the same order.
 
-**Workbench.** The AI tab opens on **Live**: a card per agent with its state
+**Workbench.** The AI tab opens on the **Office** (ADR-243). Before it, **Live**: a card per agent with its state
 (working, done, failed, stopped, never run), the step it is on, its last few
 steps and today's model requests, beside a feed of every agent's steps. Then
 the inbox, the org chart and calendar (ADR-123), agents and briefs (switch,
@@ -3797,8 +3797,9 @@ runtime.run ── step("Finished: status · summary") ─┘
          GET /api/agents/activity ─┴─► newest run per agent + all steps newest first
 ```
 
-A run with no `output.json` is *running* while its last step is under 15
-minutes old (or the web server started it), and *stopped* after that. Steps
+A run with no `output.json` is *running* while its `pulse` file is fresh (ADR-243;
+a run without one: while its last step is under 15 minutes old), and *stopped*
+after that. Steps
 carry no model text, only what the code chose to say.
 
 A run the doctor closed (`data.closed_by == "doctor"`, ADR-113) also shows as
@@ -3871,6 +3872,48 @@ change, or a later edit on top of an acked commit, halts as before.
 (`make agents-halt-watch`), sends one more at 2 h and one at 8 h, recorded in
 `data/agents/guardian/escalation.json` so none repeats. A halt written by hand
 is dated by the file's time. `make agents-resume` deletes the record.
+
+### The office and stepping in (ADR-243)
+
+```
+data/agents/<agent>/<run>/  progress.jsonl, pulse, output.json ─┐
+data/agents/tasks.jsonl, decisions.jsonl, autopilot/gates.jsonl ─┼─► office.view(at) ─► /api/agents/office
+data/agents/controls.jsonl, data/derived/llm_usage.jsonl ────────┘        │                 (stream: sent on change)
+config/org.yaml `office:` (rooms, open seats) ───────────────────────────►┘                 AI page ► Office
+                                                                                                │
+ every run, before each step and request ◄── controls.jsonl ◄── POST /api/agents/office/control ┘
+```
+
+`office.view(at)` is one read-only function for now and for any past moment: `at`
+cuts every record, so the replay and the live page cannot disagree. A desk is
+
+| State | When |
+|---|---|
+| Working | a run is open and its `pulse` file is fresh (a live run touches it every 20 s; a run with no pulse is judged by its last step, 15 min) |
+| Paused | you paused it, or stopped all staff |
+| Problem | its last run today failed, was refused, ran out of requests, or stopped without finishing |
+| Needs you | decisions or stuck tasks wait at it |
+| Late | its scheduled time passed and nothing started |
+| Done, Not started, Off | as named |
+
+The first that fits wins, in that order. Somebody sits at the desk only while a run
+is open. A folder crosses the floor only for a recorded hand-off, and only when it
+appears while you watch.
+
+| Control | What happens |
+|---|---|
+| Pause, Resume | the run waits before its next step or request. After 30 minutes (A-224) it ends as `paused`; Resume starts it again, and it reuses its paid answers from `answers.jsonl` |
+| Talk to this desk | the note joins the rules of the next model request and all later ones in that run. A desk with no model refuses it |
+| Rule for today | a day off, fewer requests (`min`, never more), or words. Ends at midnight IST |
+| Send back | a finished task or run is redone with your reason; it can also become a lasting lesson |
+| Take over, Hand back, Finish | the task's owner becomes you; a run already on it stops at its next step |
+| Stop all staff | every desk at once, scheduled jobs included; also `make agents-stop REASON=...` and `make agents-start` |
+
+A worker wraps what must not be cut in half in `ctx.unbroken()` (the autopilot's
+write and pre-registration), and may end early and keep its results when
+`ctx.asked_to_stop()` says so (the lab between cards). Each control is one line in
+`controls.jsonl` and one in the hash-chained log (kind `control`). In a shared
+workspace only the owner may use them.
 
 ### When a model does not answer (ADR-242)
 

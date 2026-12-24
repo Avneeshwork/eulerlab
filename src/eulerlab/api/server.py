@@ -80,6 +80,7 @@ from eulerlab.api import (
     kite_routes,
     live_feed_routes,
     live_money_routes,
+    office_routes,
     research_routes,
     risk_routes,
     screener_routes,
@@ -205,6 +206,7 @@ app.include_router(live_feed_routes.router)
 app.include_router(fyers_routes.router)
 app.include_router(risk_routes.router)
 app.include_router(agent_routes.router)
+app.include_router(office_routes.router)
 app.include_router(fii_dii_routes.router)
 app.include_router(india_macro_routes.router)
 app.include_router(auth_routes.router)

@@ -475,7 +475,12 @@ def pipeline(
     job = jobrun.open(
         NAME, day.isoformat(), ledger_used=lambda: entries_this_week(ctx.root, ctx.now)
     )
-    found = job.do("write", lambda: writer.write_cards(ctx))
+
+    def write() -> dict[str, Any]:
+        with ctx.unbroken():  # its research loop's screens are recorded only at the end
+            return writer.write_cards(ctx)
+
+    found = job.do("write", write)
     cards = found["cards"]
     ids = [c["id"] for c in cards]
     if ids and "register" not in job.done:

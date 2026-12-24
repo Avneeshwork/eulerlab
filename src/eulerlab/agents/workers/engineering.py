@@ -210,8 +210,8 @@ def fixes(ctx: Context, *, limit: int) -> list[Item]:
     injected = ctx.asker is not None  # a test's or caller's model, used as given
     items: list[Item] = []
     for problem in queue[:limit]:
-        if not ctx.can_ask():
-            break
+        if not ctx.can_ask() or ctx.asked_to_stop():
+            break  # a pause is read between two fixes: half of one leaves a branch behind
         ctx.step(f"Fixing {problem.file} for {problem.agent}: {problem.detail[:80]}")
         order = [ctx.model or "given"] if injected else models(ctx, _fix_size(problem, fixer))
         if not order:
@@ -231,12 +231,13 @@ def fixes(ctx: Context, *, limit: int) -> list[Item]:
             if not injected:
                 _use(ctx, provider)
             try:
-                attempt = fixer.fix(
-                    problem.file,
-                    problem.error or problem.detail,
-                    ctx.ask,
-                    budget=None if injected else budget(provider),
-                )
+                with ctx.unbroken():
+                    attempt = fixer.fix(
+                        problem.file,
+                        problem.error or problem.detail,
+                        ctx.ask,
+                        budget=None if injected else budget(provider),
+                    )
             except chat.Refused as exc:
                 down.append(f"{provider}: {str(exc)[:200]}")
                 if not ctx.can_ask():
@@ -344,7 +345,10 @@ def code_feature(ctx: Context) -> WorkerResult:
         reached = True
         for _ in range(2):
             try:
-                attempt = fixer.code_feature(name, card_text, ctx.ask, card=card, model=provider)
+                with ctx.unbroken():
+                    attempt = fixer.code_feature(
+                        name, card_text, ctx.ask, card=card, model=provider
+                    )
                 reached = True
                 break
             except Exception as exc:

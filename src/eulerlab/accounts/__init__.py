@@ -60,8 +60,9 @@ operator's (S-061). An owner of another workspace must not see or act on them.""
 PLATFORM_WRITES = ("/api/data/", "/api/cloud/mirror", "/api/strategies/archive")
 """Shared market data, the bucket and the shared strategy library: every
 workspace reads them, only the default workspace changes them."""
-OWNER_ONLY_SUFFIX = ("/settings",)
-"""`/api/agents/{name}/settings`: an agent's model, budget and keys."""
+OWNER_ONLY_SUFFIX = ("/settings", "/office/control")
+"""`/api/agents/{name}/settings`: an agent's model, budget and keys. `/api/agents/office/control`:
+pausing, stopping and directing the staff (ADR-243)."""
 
 
 _env_loaded = False

@@ -439,6 +439,7 @@
 .agent-orb[data-state='stopped'] .agent-orb-spark,
 .agent-orb[data-state='refused'] .agent-orb-spark { fill: var(--down); }
 .agent-orb[data-state='over_budget'] .agent-orb-spark,
+.agent-orb[data-state='paused'] .agent-orb-spark,
 .agent-orb[data-state='skipped'] .agent-orb-spark { fill: var(--caveat); }
 
 @keyframes agent-spin { to { transform: rotate(360deg); } }

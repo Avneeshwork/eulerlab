@@ -112,6 +112,7 @@ export const PAGE_AGENTS: Record<string, PageAgent[]> = {
 const WORD: Record<AgentActivity['state'], string> = {
   idle: 'Not run yet',
   running: 'Working',
+  paused: 'Paused',
   stopped: 'Stopped',
   ok: 'Done',
   skipped: 'Skipped',
@@ -122,6 +123,7 @@ const WORD: Record<AgentActivity['state'], string> = {
 
 const TONE: Partial<Record<AgentActivity['state'], string>> = {
   running: 'brand',
+  paused: 'caveat',
   ok: 'up',
   failed: 'down',
   stopped: 'down',

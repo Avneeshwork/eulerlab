@@ -25,17 +25,25 @@ the import test in `agents/boundaries.py`.
 models, and then the worker uses its fixed rules if it has any. A run with no
 answer and no rules ends `failed` with `data["model_down"]`: its task waits and
 is tried again (`agents/tasks.py`, `waiting`) instead of being blocked.
+
+**The operator can step in at any step** (ADR-243, `agents/controls.py`). A paused run
+waits before its next step or request; after `HOLD_MINUTES` it ends as `paused`, and the
+next run of the same work reuses the answers it paid for (`answers.jsonl`). A note left
+at the desk joins the rules of the next request and every one after it.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib
 import json
 import re
+import threading
+import time
 import traceback
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
@@ -56,7 +64,23 @@ PROGRESS = "progress.jsonl"
 MODEL_DOWN = "model_down"
 """Set in a run's `data` when no model could be reached, so nothing was judged."""
 
-Status = Literal["ok", "skipped", "over_budget", "refused", "failed"]
+Status = Literal["ok", "skipped", "over_budget", "refused", "failed", "paused"]
+"""`paused`: the operator held the desk longer than `HOLD_MINUTES`, or took its task (ADR-243)."""
+
+
+# ASSUMPTION: A-224 — chosen by hand.
+HOLD_MINUTES = 30
+"""How long a paused run waits where it stands. After that it ends as `paused`, so it
+does not hold up the scheduled desks behind it; the next run of the same work uses the
+answers it already paid for."""
+HOLD_POLL_S = 1.0
+PULSE = "pulse"
+PULSE_S = 20.0
+"""A run touches this file in its folder this often, so a long quiet step (the lab spends
+hours in one) reads as working, and a run whose process died reads as stopped."""
+ANSWERS = "answers.jsonl"
+"""A run's model answers by the prompt that got them, for the run that carries it on."""
+
 Severity = Literal["info", "warn", "critical"]
 Kind = Literal[
     "finding", "proposal", "draft", "data_request", "alert", "brief", "answer", "review", "lead"
@@ -120,6 +144,11 @@ class WorkerResult:
     items: list[Item] = field(default_factory=list)
     status: Status = "ok"
     data: dict[str, Any] = field(default_factory=dict)
+
+
+class Held(BaseException):
+    """The operator holds this desk. Not an `Exception`, so no worker's own
+    `except Exception` can swallow it and carry on working."""
 
 
 class Asker(Protocol):
@@ -283,6 +312,11 @@ class Context:
     """Arguments from the command line or the control room (a question, a topic)."""
     last_traces: list[str] = field(default_factory=list)
     """The trace ids of the last `ask`: what a card written from it should cite (#165)."""
+    paid: dict[str, str] = field(default_factory=dict)
+    """Answers a paused run of this same work already paid for, by prompt (ADR-243)."""
+    heard: list[str] = field(default_factory=list)
+    """What the operator said to this desk during the run."""
+    unbroken_depth: int = 0
 
     @property
     def name(self) -> str:
@@ -308,6 +342,12 @@ class Context:
 
     def ask(self, system: str, user: str, accept: Callable[[str], object] | None = None) -> str:
         """One model request, counted against today's budget."""
+        self._hold()
+        key = hashlib.sha256(f"{system}\0{user}".encode()).hexdigest()
+        if key in self.paid:
+            self.step("Using an answer already paid for before the pause", "model")
+            self._keep(key, self.paid[key])
+            return self.paid[key]
         if not self.agent.spec.uses_model:
             msg = f"{self.name} is defined without a model"
             raise BudgetSpent(msg)
@@ -319,12 +359,7 @@ class Context:
             self.model = provider
             self.asker = _model_asker(provider, self.answered_by(provider))
         self.requests += 1
-        rules = SHARED_RULES
-        if self.brief:
-            rules += "\n\nThe operator's brief:\n" + self.brief
-        learned = self._lessons(f"{system}\n{user}")
-        if learned:
-            rules += "\n\n" + learned
+        rules = self._rules(f"{system}\n{user}")
         version = prompt_version(system, SHARED_RULES)
         if version not in self.prompts:
             self.prompts.append(version)
@@ -335,6 +370,7 @@ class Context:
         with trace.collect() as ids:
             answer = self.asker(f"{system}\n\n{rules}", user, accept)
         self.last_traces = list(ids)
+        self._keep(key, answer)
         self.step(
             f"The model answered ({len(answer):,} characters"
             + (f", trace {ids[-1]}" if ids else "")
@@ -365,6 +401,7 @@ class Context:
         from eulerlab.assistant import chat
         from eulerlab.llm import spend
 
+        self._hold()
         if not self.agent.spec.uses_model:
             msg = f"{self.name} is defined without a model"
             raise BudgetSpent(msg)
@@ -375,12 +412,7 @@ class Context:
         provider = resolve_provider(routed_provider(self.agent.spec))
         self.model = provider
         spend.refuse_if_spent(provider)
-        rules = SHARED_RULES
-        if self.brief:
-            rules += "\n\nThe operator's brief:\n" + self.brief
-        learned = self._lessons(f"{system}\n{user}")
-        if learned:
-            rules += "\n\n" + learned
+        rules = self._rules(f"{system}\n{user}")
         version = prompt_version(system, SHARED_RULES)
         if version not in self.prompts:
             self.prompts.append(version)
@@ -418,6 +450,82 @@ class Context:
         )
         return answer.text
 
+    def direction(self) -> str:
+        """What the operator wants from this desk: the brief, today's rule, and every
+        note left so far. A note not read yet is marked read by this run."""
+        from eulerlab.agents import controls
+
+        parts = [f"The operator's brief:\n{self.brief}"] if self.brief else []
+        try:
+            words = controls.words_for_today(self.name, self.root)
+            for note in controls.take_notes(self.name, self.out_dir.name, self.root):
+                self.heard.append(note.text)
+                self.step(f"Read your note: {note.text}", "you")
+        except OSError:
+            words = ""
+        if words:
+            parts.append(f"The operator's rule for today only:\n{words}")
+        if self.heard:
+            parts.append(
+                "The operator's notes to you during this work. Follow them from here on:\n"
+                + "\n".join(f"- {text}" for text in self.heard)
+            )
+        return "\n\n".join(parts)
+
+    def _rules(self, prompt: str) -> str:
+        """The rules every request ends with: the shared ones, the operator's, the lessons."""
+        return "\n\n".join(
+            part for part in (SHARED_RULES, self.direction(), self._lessons(prompt)) if part
+        )
+
+    def _keep(self, key: str, answer: str) -> None:
+        """Save a paid answer beside the run. Never fails the run."""
+        try:
+            with (self.out_dir / ANSWERS).open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps({"prompt": key, "answer": answer}) + "\n")
+        except OSError:
+            return
+
+    def asked_to_stop(self) -> str:
+        """Why the operator holds this desk, or ''. For a worker that can end its run
+        early and keep what it has, such as the lab between two cards."""
+        from eulerlab.agents import controls
+
+        if controls.dropped(self.name, str(self.args.get("task") or ""), self.root):
+            return "you took over this task"
+        return controls.held(self.name, self.root)
+
+    @contextlib.contextmanager
+    def unbroken(self) -> Iterator[None]:
+        """A stretch a pause waits for the end of: half of it would lose work or
+        spend a trial twice."""
+        self.unbroken_depth += 1
+        try:
+            yield
+        finally:
+            self.unbroken_depth -= 1
+
+    def _hold(self) -> None:
+        """Wait here while the operator holds this desk; end the run after `HOLD_MINUTES`."""
+        from eulerlab.agents import controls
+
+        if self.unbroken_depth:
+            return
+        why = self.asked_to_stop()
+        if not why:
+            return
+        self.step(f"Waiting here: {why}", "hold")
+        until = time.monotonic() + 60 * HOLD_MINUTES
+        with controls.stepped_aside():
+            while why:
+                if time.monotonic() >= until or controls.dropped(
+                    self.name, str(self.args.get("task") or ""), self.root
+                ):
+                    raise Held(why)
+                time.sleep(HOLD_POLL_S)
+                why = self.asked_to_stop()
+        self.step("Carrying on from here", "hold")
+
     def _lessons(self, prompt: str) -> str:
         """The lessons this request carries (ADR-152). Never fails the request."""
         from eulerlab.agents import lessons
@@ -434,8 +542,11 @@ class Context:
     def step(self, text: str, kind: str = "step") -> None:
         """Say what the agent is doing now. Appended to this run's `progress.jsonl`.
 
-        Never raises: a full disk must not fail the run it is describing.
+        A step is also where a pause takes effect (`_hold`): the run waits before
+        it, not halfway through the one before. A full disk never fails the run.
         """
+        if kind == "step":
+            self._hold()
         line = text.strip().splitlines()[-1][:300] if text.strip() else ""
         if not line:
             return
@@ -461,6 +572,52 @@ class Context:
         text = payload if isinstance(payload, str) else json.dumps(payload, indent=2, default=str)
         path.write_text(text, encoding="utf-8")
         return path
+
+
+def last_paused(name: str, root: Path | None = None) -> Output | None:
+    """The run you paused that nothing has carried on since. Starts refused while the
+    desk was held say nothing about the work, so they are looked past."""
+    root = home(root)
+    newest = latest_run_dir(name, root)
+    if newest is not None and not (newest / "output.json").exists():
+        return None  # it is at work again
+    last = next((o for o in outputs(name, root) if o.status != "skipped"), None)
+    return last if last is not None and last.status == "paused" else None
+
+
+def unfinished(name: str, args: dict[str, Any], root: Path) -> dict[str, str]:
+    """The answers a paused run of this same work already paid for, by prompt."""
+    last = last_paused(name, root)
+    if last is None or last.data.get("args") != args:
+        return {}
+    try:
+        lines = (root / name / last.run_id / ANSWERS).read_text(encoding="utf-8").splitlines()
+        rows = [json.loads(line) for line in lines]
+    except (OSError, ValueError):
+        return {}
+    return {str(row["prompt"]): str(row["answer"]) for row in rows}
+
+
+@contextlib.contextmanager
+def beating(run_dir: Path) -> Iterator[None]:
+    """Touch the run's pulse until the block ends. A full disk never fails the run."""
+    done = threading.Event()
+
+    def beat() -> None:
+        while True:
+            with contextlib.suppress(OSError):
+                run_dir.mkdir(parents=True, exist_ok=True)
+                (run_dir / PULSE).touch()
+            if done.wait(PULSE_S):
+                return
+
+    thread = threading.Thread(target=beat, name=f"pulse-{run_dir.name}", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join(timeout=1)
 
 
 def ist_day(now: datetime) -> str:
@@ -520,6 +677,7 @@ def run(
         args=dict(args or {}),
     )
     ctx.notes = Trail(lambda note: ctx.step(note, "note"))
+    ctx.paid = unfinished(name, ctx.args, root)
     result: WorkerResult
     traces: list[str] = []
     if agent.enabled:
@@ -533,18 +691,20 @@ def run(
             + (" under the operator's brief" if brief_text else ""),
             "start",
         )
-    from eulerlab.agents import guardian
+    from eulerlab.agents import controls, guardian
 
-    stopped = guardian.halted(root)
-    if stopped:
-        result = WorkerResult(f"Every agent is halted by the guardian: {stopped}", status="skipped")
+    barred = controls.barred(name, root)
+    if barred:
+        result = WorkerResult(f"Not started: {barred}", status="skipped")
     elif not agent.enabled:
         result = WorkerResult(f"{agent.spec.title} is switched off.", status="skipped")
     else:
         try:
             run_worker = worker or _load_worker(agent.spec.worker)
-            with usage.asking(name, run_id), trace.collect() as traces:
+            with beating(ctx.out_dir), usage.asking(name, run_id), trace.collect() as traces:
                 result = run_worker(ctx)
+        except Held as exc:
+            result = WorkerResult(f"Stopped: {exc}", status="paused", data={"args": ctx.args})
         except BudgetSpent as exc:
             result = WorkerResult(str(exc), status="over_budget")
         except SystemExit as exc:

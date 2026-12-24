@@ -93,6 +93,8 @@ def agents_in_job(command: str, makefile: str) -> list[str]:
         return [named.group(1)] if named else []
     found: list[str] = []
     for line in _recipe(makefile, target):
+        # The autopilot has its own command (ADR-150), which runs the agent of that name.
+        line = line.replace("eulerlab.research.autopilot", "eulerlab.agents.runtime autopilot")
         for name in re.findall(r"eulerlab\.agents\.runtime\s+([a-z][a-z0-9_]*)", line):
             if name not in found:
                 found.append(name)
