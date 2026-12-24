@@ -1,0 +1,107 @@
+/* The Trade page (ADR-244): full width, no page scroll, charts get the room. */
+.tpage.twide { max-width: none; height: calc(100vh - 60px); min-height: 480px; padding: 8px 10px 10px; gap: 0; }
+.ttrade { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.ttrade-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ttrade-bar .mkttoggle { margin: 0; }
+.ttrade-saved { display: flex; gap: 6px; margin: 0 0 0 auto; }
+.ttrade-saved input { width: 140px; }
+.tframe { height: 28px; padding: 0 8px; font: inherit; font-size: 12px; color: var(--ink); background: var(--surface-solid); border: 1px solid var(--rule-2); border-radius: 6px; }
+button.tframe { cursor: pointer; }
+button.tframe:disabled { opacity: 0.45; cursor: default; }
+.ttrade-toggle { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; color: var(--ink-3); background: var(--surface-solid); border: 1px solid var(--rule-2); border-radius: 6px; cursor: pointer; }
+.ttrade-toggle[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); }
+.ttrade-main { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.ttrade-dock { flex: 1; min-width: 0; }
+
+.twatch { flex: none; width: 236px; display: flex; flex-direction: column; min-height: 0; background: var(--surface-solid); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.twatch-head { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; font-size: 12px; border-bottom: 1px solid var(--rule); }
+.twatch-head > button { display: grid; padding: 2px; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+.twatch-rows { overflow-y: auto; flex: 1; }
+.twatch-row { position: relative; display: flex; }
+.twatch-row[data-on] { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.twatch-row:hover { background: var(--rule); }
+.twatch-row[data-down] { opacity: 0.45; }
+.twatch-open { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto 56px; gap: 8px; padding: 6px 10px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 12px; text-align: right; cursor: pointer; }
+.twatch-open > :first-child { overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.twatch-price, .twatch-move { font-variant-numeric: tabular-nums; }
+.twatch [data-way='up'] { color: var(--up); }
+.twatch [data-way='down'] { color: var(--down); }
+/* Over the change figure, so the prices do not shift when it appears. */
+.twatch-x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: grid; padding: 3px; border: 0; border-radius: 4px; background: var(--surface-solid); color: var(--ink-3); opacity: 0; cursor: pointer; }
+.twatch-row:hover .twatch-x, .twatch-x:focus-visible { opacity: 1; }
+
+.tsymbols { width: 300px; z-index: 30; }
+.tsymbols .mkttoggle { margin: 0; }
+.tsymbols > .tsearch { width: 100%; min-width: 0; height: 34px; }
+.tsymbols .optpick { gap: 8px; }
+.tsymbol-list { max-height: 240px; overflow-y: auto; display: grid; }
+.tsymbol-list button { display: flex; justify-content: space-between; gap: 10px; padding: 5px 8px; border: 0; border-radius: 4px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.tsymbol-list button:hover, .tsymbol-list button:focus-visible { background: var(--rule); }
+.tsymbol-list span { color: var(--ink-4); }
+
+/* One chart in its panel. Named, so the controls follow the panel's own size. */
+.tfill { container: tpanel / size; height: 100%; display: flex; flex-direction: column; padding: 5px 8px 6px; background: var(--surface-solid); }
+.tfill .ownhead { gap: 9px; align-items: center; margin-bottom: 5px; white-space: nowrap; }
+.tfill .ownhead .tlast { font-size: 14px; }
+.tfill .tquote, .tfill .tlive { overflow: hidden; text-overflow: ellipsis; }
+.tfill .tchart-row { flex: 1; }
+.tfillset { flex: none; display: flex; gap: 6px; margin-left: auto; }
+.tfillset .tframe, .tfillset .tbtn { height: 26px; min-height: 0; padding: 0 8px; }
+.tfill .tstudies { max-height: calc(100cqh - 60px); }
+.tfill-foot { display: flex; gap: 8px; margin-top: 4px; }
+.tfill-foot .mkttoggle { margin: 0; }
+.tfill-foot .mkttoggle button { padding: 2px 8px; font-size: 11px; }
+.tpanel-title { position: relative; display: flex; gap: 6px; align-items: center; }
+.tsymbol { display: flex; gap: 3px; align-items: center; padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tsymbol:hover { background: var(--rule); }
+.tlink { width: 12px; height: 12px; padding: 0; border: 2px solid var(--rule-2); border-radius: 50%; background: none; cursor: pointer; }
+.tlink[data-link] { border-color: currentColor; background: currentColor; }
+.tlink[data-link='blue'] { color: var(--accent); }
+.tlink[data-link='amber'] { color: var(--caveat); }
+.tlink[data-link='green'] { color: var(--up); }
+@container tpanel (max-width: 620px) { .tquote { display: none; } }
+@container tpanel (max-width: 460px) {
+  .tlong, .tfill .tchart-legend > div:first-child > span:first-child { display: none; }
+  .tfill .tchart-legend > div { flex-wrap: nowrap; max-width: 100%; overflow: hidden; white-space: nowrap; gap: 0 7px; }
+  .tlive { flex: none; align-self: center; width: 10px; height: 10px; padding: 0; color: transparent !important; background: currentColor; }
+  .tlive[data-tone='live'] { background: var(--up); }
+  .tlive[data-tone='late'] { background: var(--caveat); }
+  .tlive[data-tone='down'] { background: var(--down); }
+  .tlive[data-tone='closed'] { background: var(--ink-4); }
+}
+@container tpanel (max-width: 430px) { .tfill-foot { display: none; } }
+@container tpanel (max-height: 320px) { .tfill-foot, .tchart-legend > div + div { display: none; } }
+
+.tgroup { display: flex; align-items: center; height: 100%; padding: 0 4px; }
+.tgroup button { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--ink-3); cursor: pointer; }
+.tgroup button:hover { background: var(--rule); color: var(--ink); }
+
+.dockview-theme-eulerlab {
+  --dv-tabs-and-actions-container-height: 29px;
+  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-tab-font-size: 12px;
+  --dv-group-view-background-color: var(--surface-solid);
+  --dv-tabs-and-actions-container-background-color: var(--surface-2);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--surface-solid);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--surface-solid);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--ink);
+  --dv-activegroup-hiddenpanel-tab-color: var(--ink-3);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--ink-3);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--ink-4);
+  --dv-tab-divider-color: var(--rule);
+  --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: var(--rule);
+  --dv-paneview-active-outline-color: var(--accent);
+  --dv-active-sash-color: var(--accent);
+  --dv-icon-hover-background-color: var(--rule);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  --dv-tabs-container-scrollbar-color: var(--rule-2);
+  --dv-scrollbar-background-color: var(--rule-2);
+  --dv-floating-box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  --dv-context-menu-background-color: var(--surface-solid);
+  --dv-context-menu-color: var(--ink);
+}
+.dockview-theme-eulerlab .dv-groupview { border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.dockview-theme-eulerlab .dv-groupview.dv-active-group { border-color: var(--rule-2); }

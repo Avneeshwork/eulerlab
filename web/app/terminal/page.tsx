@@ -40,6 +40,7 @@ import {
   CandlestickChart,
   ChevronRight,
   LayoutDashboard,
+  LayoutGrid,
   ListTree,
   Moon,
   Search,
@@ -89,6 +90,7 @@ const DeployDialog = dynamic(() => import('@/components/terminal/DeployDialog').
 const ExplainDialog = dynamic(() => import('@/components/terminal/ExplainDialog').then((m) => m.ExplainDialog), { ssr: false, loading: Loading });
 const BacktestReport = dynamic(() => import('@/components/terminal/BacktestReport').then((m) => m.BacktestReport), { ssr: false, loading: Loading });
 const ChartTab = dynamic(() => import('@/components/terminal/ChartTab').then((m) => m.ChartTab), { ssr: false, loading: Loading });
+const TradeTab = dynamic(() => import('@/components/terminal/TradeTab').then((m) => m.TradeTab), { ssr: false, loading: Loading });
 const InstrumentsTab = dynamic(() => import('@/components/terminal/InstrumentsTab').then((m) => m.InstrumentsTab), { ssr: false, loading: Loading });
 const Library = dynamic(() => import('@/components/terminal/Library').then((m) => m.Library), { ssr: false, loading: Loading });
 const LiveTab = dynamic(() => import('@/components/terminal/LiveTab').then((m) => m.LiveTab), { ssr: false, loading: Loading });
@@ -101,6 +103,7 @@ type PageId =
   | 'dashboard'
   | 'strategies'
   | 'charts'
+  | 'trade'
   | 'options'
   | 'live'
   | 'tools'
@@ -120,6 +123,7 @@ const NAV: NavItem[] = [
   { id: 'strategies', label: 'Strategies', icon: Boxes },
   { id: 'screener', label: 'Screener', icon: Filter },
   { id: 'charts', label: 'Charts', icon: CandlestickChart },
+  { id: 'trade', label: 'Trade', icon: LayoutGrid },
   { id: 'options', label: 'Options', icon: Sigma },
   { id: 'live', label: 'Live & Risk', icon: ShieldCheck },
   { id: 'agents', label: 'AI', icon: Bot },
@@ -170,6 +174,7 @@ const TITLES: Record<PageId, { title: string; sub: string; parent?: PageId }> = 
     sub: 'Which liquid stocks each model would hold today, long term (monthly) and swing (weekly), with each model\'s backtest and how its past picks did. Not advice; nothing here has passed the gate.',
   },
   charts: { title: 'Charts', sub: 'Charting, drawing and the macro picture.' },
+  trade: { title: 'Trade', sub: 'Several live charts on one screen, arranged your way, with a watchlist.' },
   options: {
     title: 'Options',
     sub: 'Option chain, OI tracker, straddle and IV history, vol surface, payoff and the analytics behind them.',
@@ -404,11 +409,11 @@ export default function TerminalPage() {
         </div>
       </header>
 
-      <div className="tpage">
+      <div className={page === 'trade' ? 'tpage twide' : 'tpage'}>
         <div className="tpage-top">
-        {/* Charts and Options have no title at all (operator, 2026-11-16): the
+        {/* Charts, Trade and Options have no title at all (operator, 2026-11-16): the
             nav names the page. */}
-        {page !== 'report' && page !== 'charts' && page !== 'options' && (
+        {page !== 'report' && page !== 'charts' && page !== 'trade' && page !== 'options' && (
           <div className="tpage-head">
             {heading.parent && (
               <nav className="tcrumb" aria-label="Breadcrumb">
@@ -428,7 +433,7 @@ export default function TerminalPage() {
           </div>
         )}
 
-        {hashRead && (
+        {hashRead && page !== 'trade' && (
           <AgentStrip page={page} onOpenAI={(view) => setPage('agents', view ?? '')} />
         )}
         </div>
@@ -527,6 +532,7 @@ export default function TerminalPage() {
         {page === 'agents' && <AgentsTab open={reportId} />}
         {page === 'screener' && <ScreenerTab />}
         {page === 'charts' && <ChartTab />}
+        {page === 'trade' && <TradeTab />}
         {page === 'options' && <OptionsTab />}
 
         {page === 'live' && (

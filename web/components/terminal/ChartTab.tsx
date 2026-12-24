@@ -30,6 +30,7 @@ import type { MacroReading } from '@/lib/api';
 import { MacroBand } from '@/components/terminal/MacroBand';
 import { OptionPicker } from '@/components/terminal/OptionPicker';
 import { OwnChart } from '@/components/terminal/OwnChart';
+import { ownOf } from '@/lib/symbols';
 
 type Market = 'NSE' | 'OPTIONS' | 'DELTA' | 'US' | 'CRYPTO' | 'FX' | 'MACRO';
 
@@ -130,9 +131,6 @@ const PRESETS: Record<Market, { label: string; symbols: [string, string][] }> = 
   },
 };
 
-/** Drawn from the live venue alone; we store no bars for these names. */
-const INDICES = ['NSE:NIFTY 50', 'NSE:NIFTY BANK', 'NSE:SENSEX', 'NSE:INDIA VIX'];
-
 const INTERVALS: [string, string][] = [
   ['1', '1m'],
   ['5', '5m'],
@@ -141,27 +139,6 @@ const INTERVALS: [string, string][] = [
   ['D', '1D'],
   ['W', '1W'],
 ];
-
-/** Whether we hold our own bars for a charted symbol, and under what name.
- *
- *  The embed's symbol and ours are not the same string: it wants
- *  `NSE:RELIANCE` and `BINANCE:BTCUSDT`, while the panel wants `RELIANCE` and
- *  the crypto archive wants `BTCUSDT`. Keeping that translation in one place
- *  beats scattering it through the render.
- *
- *  Returns null for anything not landed — US listings, sovereign yields, the
- *  dollar index — so those show the embed alone rather than an empty panel
- *  claiming we hold data we do not.
- */
-function ownOf(charted: string): { symbol: string; assetClass: string; live?: string } | null {
-  const [venue, rest] = charted.includes(':') ? charted.split(':') : ['', charted];
-  if (venue === 'OPT') return { symbol: charted.split(':').slice(1).join(' '), assetClass: 'live', live: charted };
-  if (venue === 'DELTA' || INDICES.includes(charted)) return { symbol: rest, assetClass: 'live', live: charted };
-  if (venue === 'NSE') return { symbol: rest, assetClass: 'equity', live: charted };
-  if (venue === 'BINANCE') return { symbol: rest, assetClass: 'crypto' };
-  if (venue === 'FX' || venue === 'FX_IDC') return { symbol: rest, assetClass: 'fx' };
-  return null;
-}
 
 export function ChartTab() {
   const [market, setMarket] = useState<Market>('NSE');
