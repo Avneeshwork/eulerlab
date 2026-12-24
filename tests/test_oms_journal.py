@@ -124,3 +124,19 @@ def test_history_is_per_order(tmp_path: Path) -> None:
     journal.append("B", Event.CREATED, OrderState.INTENT, {})
     assert len(journal.history("A")) == 3
     assert len(journal.history("B")) == 1
+
+
+@pytest.mark.parametrize("cut", [20, 1], ids=["half a line", "only its line end"])
+def test_writing_after_a_torn_tail_loses_nothing(tmp_path: Path, cut: int) -> None:
+    """The next event used to be glued onto the half-written line: that event was
+    lost, and the one after it made the whole journal unreadable."""
+    path = tmp_path / "orders.jsonl"
+    journal = Journal(path)
+    journal.append("a", Event.CREATED, OrderState.INTENT)
+    journal.append("b", Event.CREATED, OrderState.INTENT)
+    path.write_bytes(path.read_bytes()[:-cut])
+    after = Journal(path)
+    after.append("c", Event.CREATED, OrderState.INTENT)
+    after.append("d", Event.CREATED, OrderState.INTENT)
+    kept = [e.client_order_id for e in Journal(path).read()]
+    assert kept == (["a", "c", "d"] if cut > 1 else ["a", "b", "c", "d"])

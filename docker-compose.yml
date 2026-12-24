@@ -1,6 +1,6 @@
 # EulerLab on a server (ADR-164): `docker compose up -d`.
 #
-# Four Python services from one image, plus the workbench. The repository is
+# Five Python services from one image, plus the workbench. The repository is
 # bind-mounted at /app so agent commits land in the checkout; data lives in the
 # `eulerlab-data` volume (EULERLAB_DATA_DIR=/data). Secrets come from `.env`
 # as on the Mac, except the kill-switch process, which gets `.env.killswitch`
@@ -62,6 +62,11 @@ services:
       timeout: 20s
       start_period: 90s
       retries: 3
+
+  # The live book (ADR-240). It trades only a session armed on the Live tab.
+  trader:
+    <<: *python
+    command: python -m eulerlab.deploy.live_trader
 
   killswitch:
     <<: *python

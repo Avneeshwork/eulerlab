@@ -43,6 +43,7 @@
   font-size: 14px;
   font-weight: 500;
   color: var(--ink-3);
+  white-space: nowrap;
 }
 .terminal .tnav button:hover:not(:disabled) {
   background: var(--surface-2);
@@ -72,7 +73,11 @@
 .terminal .ticon:hover { background: var(--surface-2); }
 
 /* Labels drop to icons on narrow screens, the way OpenAlgo's bar does below xl. */
-@media (max-width: 1180px) {
+/* Nine pages on a small laptop: words without icons, so they stay on one line. */
+@media (min-width: 1241px) and (max-width: 1479px) {
+  .terminal .tnav button svg { display: none; }
+}
+@media (max-width: 1240px) {
   .terminal .tnav-label,
   .terminal .tcmd-label { display: none; }
   .terminal .tnav button { padding: 0 10px; }

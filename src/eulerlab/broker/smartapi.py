@@ -10,14 +10,21 @@ before retrying.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 from eulerlab.backtest.events import Order
 from eulerlab.costs.schedule import Side
-from eulerlab.oms.broker import BrokerError, BrokerOrderView, BrokerRejected, BrokerUnreachable
+from eulerlab.oms.broker import (
+    BrokerError,
+    BrokerOrderView,
+    BrokerRejected,
+    BrokerUnreachable,
+    DuplicateOrder,
+)
 
 SMARTAPI_TAG_LENGTH = 20
 """SmartAPI ordertag length used for the deterministic client id marker."""
@@ -32,6 +39,10 @@ INTERVAL_MAX_DAYS: dict[str, int] = {
     "ONE_HOUR": 400,
     "ONE_DAY": 2000,
 }
+BOOK_PAUSE = 1.05
+"""Seconds between `orderBook` calls: Angel allows one a second (research 293)."""
+
+_CASH_SERIES = ("-EQ", "-BE")
 _INDIA = ZoneInfo("Asia/Kolkata")
 
 
@@ -66,6 +77,10 @@ def _order_tag(client_order_id: str) -> str:
     return hashlib.sha256(client_order_id.encode("utf-8")).hexdigest()[:SMARTAPI_TAG_LENGTH]
 
 
+def _tag(row: Mapping[str, Any]) -> str:
+    return str(row.get("ordertag") or row.get("tag") or "")
+
+
 def _view(row: Mapping[str, Any], client_order_id: str | None = None) -> BrokerOrderView:
     raw_status = str(row.get("orderstatus") or row.get("status") or "").upper()
     filled = int(row.get("filledshares") or row.get("filled_quantity") or 0)
@@ -75,9 +90,8 @@ def _view(row: Mapping[str, Any], client_order_id: str | None = None) -> BrokerO
         "CANCELLED": "cancelled",
         "REJECTED": "rejected",
     }.get(raw_status, "partial" if filled else "open")
-    raw_tag = str(row.get("ordertag") or row.get("tag") or "")
     return BrokerOrderView(
-        client_order_id=client_order_id or raw_tag,
+        client_order_id=client_order_id or _tag(row),
         broker_order_id=str(row.get("orderid") or row.get("order_id") or ""),
         status=status,
         filled_quantity=filled,
@@ -95,6 +109,9 @@ class SmartAPIBroker:
     """
 
     name = "smartapi"
+    order_book_is_daily = True
+    """Angel's order book holds only today's orders, as Kite's does: an order of
+    an earlier day that is missing from it was not shown to be unsent (T-4349)."""
 
     def __init__(
         self,
@@ -104,33 +121,83 @@ class SmartAPIBroker:
         exchange: str = "NSE",
         product_type: str = "INTRADAY",
         variety: str = "NORMAL",
+        book_pause: float = BOOK_PAUSE,
     ) -> None:
         self._client = client
         self.symbol_tokens = {symbol: str(token) for symbol, token in symbol_tokens.items()}
         self.exchange = exchange.upper()
         self.product_type = product_type.upper()
         self.variety = variety.upper()
+        self.book_pause = book_pause
+        self.failures = 0
+        """Reads refused or lost in a row. A dead login shows up here first."""
+        self._book: list[Mapping[str, Any]] | None = None
+        self._book_stale = True
+        self._asked_at = float("-inf")
+
+    # --- names ------------------------------------------------------------
+
+    def _broker_symbol(self, symbol: str) -> str:
+        """Angel names an NSE share by its series: `SBIN-EQ`, not `SBIN`."""
+        if self.exchange == "NSE" and not symbol.endswith(_CASH_SERIES):
+            return f"{symbol}-EQ"
+        return symbol
+
+    # --- sending ----------------------------------------------------------
 
     def place(self, order: Order, *, price: float | None = None) -> str:
-        del price  # The engine currently models market orders.
+        """Send a limit order for the day. Returns Angel's order id.
+
+        No price, no order: Angel refuses market orders from an algo (ADR-238).
+        """
+        if price is None or price <= 0:
+            raise BrokerRejected("not sent: a live order needs a limit price (ADR-238)")
+        return self._send(order, {"ordertype": "LIMIT", "price": f"{price:.2f}"})
+
+    def place_stop(self, order: Order, *, trigger: float, price: float) -> str:
+        """Rest a stop-limit at the exchange until the market trades at `trigger`."""
+        if trigger <= 0 or price <= 0:
+            raise BrokerRejected("not sent: a stop needs a trigger and a limit price")
+        return self._send(
+            order,
+            {
+                "variety": "STOPLOSS",
+                "ordertype": "STOPLOSS_LIMIT",
+                "price": f"{price:.2f}",
+                "triggerprice": f"{trigger:.2f}",
+            },
+        )
+
+    def _send(self, order: Order, terms: Mapping[str, str]) -> str:
         token = self.symbol_tokens.get(order.symbol)
         if not token:
             raise BrokerRejected(f"no SmartAPI symbol token configured for {order.symbol}")
+        tag = _order_tag(order.client_order_id)
+        # Angel accepts a second order with the same tag, so the duplicate is
+        # looked for here: in the last book read, or a fresh one when this
+        # process has read none yet (which is the restart case).
+        try:
+            book = self._book if self._book is not None else self._orders("duplicate check")
+        except BrokerUnreachable as exc:
+            raise BrokerRejected(f"not sent: could not check for a duplicate first: {exc}") from exc
+        for row in book:
+            if _tag(row) == tag and _view(row).status != "rejected":
+                raise DuplicateOrder(f"tag {tag} is already at Angel as {row.get('orderid')}")
         params: dict[str, Any] = {
             "variety": self.variety,
-            "tradingsymbol": order.symbol,
+            "tradingsymbol": self._broker_symbol(order.symbol),
             "symboltoken": token,
             "transactiontype": "BUY" if order.side is Side.BUY else "SELL",
             "exchange": self.exchange,
-            "ordertype": "MARKET",
             "producttype": self.product_type,
             "duration": "DAY",
-            "price": "0",
             "squareoff": "0",
             "stoploss": "0",
             "quantity": str(int(abs(order.quantity))),
-            "ordertag": _order_tag(order.client_order_id),
+            "ordertag": tag,
+            **terms,
         }
+        self._book_stale = True  # whatever happens next, the last book is out of date
         try:
             response = self._client.placeOrderFullResponse(params)
         except (ValueError, KeyError, TypeError) as exc:
@@ -155,70 +222,82 @@ class SmartAPIBroker:
                     return str(order_id)
         raise BrokerUnreachable("SmartAPI returned no order id")
 
-    def query(self, client_order_id: str) -> BrokerOrderView | None:
+    # --- reading ----------------------------------------------------------
+
+    def _rows(self, call: Callable[[], Any], operation: str) -> list[Mapping[str, Any]]:
         try:
-            rows = _data(self._client.orderBook(), "order lookup") or []
+            rows = _data(call(), operation) or []
+            if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
+                raise BrokerUnreachable(f"SmartAPI {operation} returned invalid data")
         except BrokerError:
+            self.failures += 1
             raise
         except Exception as exc:
-            raise BrokerUnreachable(f"order lookup failed: {exc}") from exc
-        if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
-            raise BrokerUnreachable("SmartAPI order book returned invalid data")
+            self.failures += 1
+            raise BrokerUnreachable(f"{operation} failed: {exc}") from exc
+        self.failures = 0
+        return [row for row in rows if isinstance(row, Mapping)]
+
+    def _orders(self, operation: str) -> list[Mapping[str, Any]]:
+        """Today's order book, read at most once per `book_pause` seconds.
+
+        A book read since the last send or cancel is reused inside the pause,
+        so following ten orders costs one call. One read before it never is.
+        """
+        wait = self.book_pause - (time.monotonic() - self._asked_at)
+        if wait > 0:
+            if self._book is not None and not self._book_stale:
+                return self._book
+            time.sleep(wait)
+        self._asked_at = time.monotonic()
+        self._book = self._rows(self._client.orderBook, operation)
+        self._book_stale = False
+        return self._book
+
+    def _find(self, client_order_id: str, operation: str) -> Mapping[str, Any] | None:
         wanted = _order_tag(client_order_id)
-        for row in rows:
-            if (
-                isinstance(row, Mapping)
-                and str(row.get("ordertag") or row.get("tag") or "") == wanted
-            ):
-                return _view(row, client_order_id)
-        return None
+        return next((row for row in self._orders(operation) if _tag(row) == wanted), None)
+
+    def query(self, client_order_id: str) -> BrokerOrderView | None:
+        row = self._find(client_order_id, "order lookup")
+        return None if row is None else _view(row, client_order_id)
 
     def cancel(self, client_order_id: str) -> None:
-        view = self.query(client_order_id)
-        if view is None or not view.broker_order_id:
+        row = self._find(client_order_id, "order lookup")
+        if row is None:
             return
+        view = _view(row, client_order_id)
+        if not view.broker_order_id or view.status not in ("open", "partial"):
+            return
+        # A stop is cancelled under its own variety, which the book states.
+        variety = str(row.get("variety") or self.variety)
+        self._book_stale = True
         try:
-            _data(self._client.cancelOrder(view.broker_order_id, self.variety), "cancel")
+            _data(self._client.cancelOrder(view.broker_order_id, variety), "cancel")
         except BrokerError:
             raise
         except Exception as exc:
             raise BrokerUnreachable(f"cancel failed: {exc}") from exc
 
     def positions(self) -> dict[str, int]:
-        try:
-            rows = _data(self._client.position(), "positions") or []
-        except BrokerError:
-            raise
-        except Exception as exc:
-            raise BrokerUnreachable(f"positions lookup failed: {exc}") from exc
-        if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
-            raise BrokerUnreachable("SmartAPI positions returned invalid data")
+        """Net quantity by engine symbol, in this adapter's product type only: an
+        intraday order cannot close shares the account holds for delivery."""
         result: dict[str, int] = {}
-        for row in rows:
-            if not isinstance(row, Mapping):
+        for row in self._rows(self._client.position, "positions"):
+            product = str(row.get("producttype") or self.product_type).upper()
+            if product != self.product_type:
                 continue
             symbol = str(row.get("tradingsymbol") or "")
+            if self.exchange == "NSE" and symbol.endswith(_CASH_SERIES):
+                symbol = symbol[:-3]
             quantity = int(row.get("netqty") or row.get("quantity") or 0)
             if symbol and quantity:
-                result[symbol] = quantity
-        return result
+                result[symbol] = result.get(symbol, 0) + quantity
+        return {s: q for s, q in result.items() if q}
 
     def open_orders(self) -> list[BrokerOrderView]:
-        try:
-            rows = _data(self._client.orderBook(), "open orders") or []
-        except BrokerError:
-            raise
-        except Exception as exc:
-            raise BrokerUnreachable(f"open order lookup failed: {exc}") from exc
-        if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
-            raise BrokerUnreachable("SmartAPI order book returned invalid data")
-        terminal = {"COMPLETE", "COMPLETED", "CANCELLED", "REJECTED"}
-        return [
-            _view(row)
-            for row in rows
-            if isinstance(row, Mapping)
-            and str(row.get("orderstatus") or row.get("status") or "").upper() not in terminal
-        ]
+        views = [_view(row) for row in self._orders("open orders")]
+        return [view for view in views if view.status in ("open", "partial")]
 
     def candles(
         self,

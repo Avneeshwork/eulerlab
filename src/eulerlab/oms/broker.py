@@ -125,3 +125,16 @@ class BrokerAdapter(Protocol):
         """Everything the broker considers live, including orders we may not
         know about — which is the case reconciliation exists to catch."""
         ...
+
+
+@runtime_checkable
+class StopAdapter(Protocol):
+    """An adapter that can also rest a stop at the broker (ADR-238).
+
+    Separate from `BrokerAdapter` because the simulator has no use for one:
+    a stop at the broker exists for the case where this process is dead.
+    """
+
+    def place_stop(self, order: Order, *, trigger: float, price: float) -> str:
+        """Rest a stop-limit. Same outcomes and exceptions as `place`."""
+        ...

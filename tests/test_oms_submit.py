@@ -15,6 +15,7 @@ import pytest
 from eulerlab.backtest.events import Order, client_order_id
 from eulerlab.costs.schedule import Side
 from eulerlab.oms import ems
+from eulerlab.oms.broker import BrokerOrderView
 from eulerlab.oms.journal import Journal
 from eulerlab.oms.killswitch import KillSwitch, KillSwitchTripped
 from eulerlab.oms.oms import OMS
@@ -204,3 +205,68 @@ def test_executions_come_from_the_journal_not_from_memory(tmp_path: Path) -> Non
     """A fresh process must see exactly what a long-running one sees."""
     _oms(tmp_path).submit(_order(), price=100.0)
     assert len(_oms(tmp_path).executions()) == 1
+
+
+# --- following a working order ----------------------------------------------
+
+
+def _resting(tmp_path: Path, **kw: object) -> tuple[OMS, dict[str, object]]:
+    """An OMS over a broker whose one order does what the returned dict says."""
+    says: dict[str, object] = {"status": "open", "filled": 0, "known": True}
+
+    class Slow(PaperBroker):
+        def query(self, client_order_id: str) -> BrokerOrderView | None:
+            if not says["known"]:
+                return None
+            filled = int(str(says["filled"]))
+            return BrokerOrderView(client_order_id, "B1", str(says["status"]), filled, 100.0)
+
+    oms = _oms(tmp_path)
+    oms.adapter = Slow(tmp_path / "slow.json")
+    oms.absent_after = kw.get("absent_after")  # type: ignore[assignment]
+    oms.submit(_order(), price=100.0, confirm=False)
+    return oms, says
+
+
+def test_poll_follows_an_order_and_keeps_the_part_filled_before_a_cancel(tmp_path: Path) -> None:
+    oms, says = _resting(tmp_path)
+    coid = _order().client_order_id
+    oms.poll(coid)
+    assert oms.state(coid) is OrderState.ACKNOWLEDGED
+    lines = len(oms.journal.read())
+    oms.poll(coid)
+    assert len(oms.journal.read()) == lines, "nothing changed, nothing written"
+    says.update(status="cancelled", filled=4)
+    oms.poll(coid)
+    assert oms.state(coid) is OrderState.CANCELLED
+    assert [e.quantity for e in oms.executions()] == [4]
+
+
+def test_a_part_fill_cancelled_while_we_were_dead_is_still_counted(tmp_path: Path) -> None:
+    oms, says = _resting(tmp_path)
+    says.update(status="cancelled", filled=4)
+    oms.recover()
+    assert oms.state(_order().client_order_id) is OrderState.CANCELLED
+    assert [e.quantity for e in oms.executions()] == [4]
+
+
+@pytest.mark.parametrize(("after", "state"), [(60.0, "unknown"), (0.0, "unsent")])
+def test_an_order_missing_from_the_book_is_unsent_only_once_the_book_has_had_time(
+    tmp_path: Path, after: float, state: str
+) -> None:
+    oms, says = _resting(tmp_path, absent_after=after)
+    says["known"] = False
+    oms.recover()
+    oms.poll(_order().client_order_id)
+    assert oms.state(_order().client_order_id) == state
+
+
+def test_a_reducing_order_goes_out_with_the_switch_tripped(tmp_path: Path) -> None:
+    oms = _oms(tmp_path)
+    oms.kill_switch.trip("test")
+    assert oms.submit(_order(), price=100.0, reduces=True) is OrderState.FILLED
+
+
+def test_a_stop_needs_an_adapter_that_can_rest_one(tmp_path: Path) -> None:
+    oms = _oms(tmp_path)
+    assert oms.submit(_order(), price=99.0, trigger=100.0) is OrderState.REJECTED
