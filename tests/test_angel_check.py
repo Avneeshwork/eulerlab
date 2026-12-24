@@ -118,6 +118,25 @@ def test_master_tokens_take_the_eq_line_and_fall_back_to_be() -> None:
     assert angel.master_tokens(MASTER) == {"SBIN": "3045", "ODDCO": "77"}
 
 
+def test_tick_sizes_come_from_the_master_in_rupees_and_survive_a_token_save(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "tokens.json"
+    rows = [
+        {"token": "1", "symbol": "SBIN-EQ", "exch_seg": "NSE", "tick_size": "5.000000"},
+        {"token": "2", "symbol": "MRF-EQ", "exch_seg": "NSE", "tick_size": "500.000000"},
+        {"token": "3", "symbol": "ODD-EQ", "exch_seg": "NSE", "tick_size": ""},
+    ]
+    found = angel.ticks_for(["SBIN", "MRF", "ODD"], path=path, master=lambda: rows)
+    assert found == {"SBIN": 0.05, "MRF": 5.0}
+    angel._save_tokens({"SBIN": "1"}, path)
+
+    def refuse() -> list[dict[str, Any]]:
+        raise AssertionError("the master is read once a day")
+
+    assert angel.ticks_for(["SBIN"], path=path, master=refuse) == {"SBIN": 0.05}
+
+
 def test_the_master_resolves_a_universe_without_searching(tmp_path: Path) -> None:
     """searchScrip is rate-limited after a handful of calls (2026-11-09), so a
     two-thousand-name universe must come from the master, read once a day."""
@@ -187,7 +206,8 @@ def _proof(tmp_path: Path, client: FakeClient, confirm: str = "SEND", **kw: Any)
         path=tmp_path / "proof.json",
         tripped=kw.pop("tripped", lambda: False),
         connect=lambda: (client, "r"),
-        make_broker=lambda c, t: SmartAPIBroker(c, symbol_tokens=t),
+        make_broker=lambda c, t: SmartAPIBroker(c, symbol_tokens=t, book_pause=0),
+        ticks=kw.pop("ticks", lambda _s: {"SBIN": 0.05}),
         timeout=kw.pop("timeout", 1.0),
         governor=kw.pop("governor", None) or _window(tmp_path),
     )
@@ -220,6 +240,11 @@ def test_proof_round_trip_writes_the_proof(tmp_path: Path) -> None:
     body = _proof(tmp_path, client)
     assert body["status"] == "ok"
     assert [p["transactiontype"] for p in client.placed] == ["BUY", "SELL"]
+    # limits past the touch of 99.9 / 100.1, never market orders
+    assert [(p["ordertype"], p["price"]) for p in client.placed] == [
+        ("LIMIT", "100.60"),
+        ("LIMIT", "99.45"),
+    ]
     assert all(p["producttype"] == "INTRADAY" and p["quantity"] == "1" for p in client.placed)
     assert all(p["symboltoken"] == str(1000 + sum(map(ord, "SBIN"))) for p in client.placed)
     saved = json.loads((tmp_path / "proof.json").read_text(encoding="utf-8"))
@@ -228,6 +253,13 @@ def test_proof_round_trip_writes_the_proof(tmp_path: Path) -> None:
     again = FakeClient()
     _proof(tmp_path, again)
     assert [p["ordertag"] for p in again.placed] == [p["ordertag"] for p in client.placed]
+
+
+def test_proof_refuses_without_a_tick_size_that_fits(tmp_path: Path) -> None:
+    client = FakeClient()
+    assert _proof(tmp_path, client, ticks=lambda _s: {})["status"] == "refused"
+    wrong = _proof(tmp_path, client, ticks=lambda _s: {"SBIN": 5.0})  # paise read as rupees
+    assert wrong["status"] == "refused" and client.placed == []
 
 
 def test_an_unfilled_buy_stops_before_the_sell(tmp_path: Path, monkeypatch: Any) -> None:

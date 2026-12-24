@@ -10,7 +10,13 @@ import pytest
 from eulerlab.backtest.events import Order
 from eulerlab.broker.smartapi import SmartAPIBroker, _order_tag, candle_windows
 from eulerlab.costs.schedule import Side
-from eulerlab.oms.broker import BrokerAdapter, BrokerRejected, BrokerUnreachable
+from eulerlab.oms.broker import (
+    BrokerAdapter,
+    BrokerRejected,
+    BrokerUnreachable,
+    DuplicateOrder,
+    StopAdapter,
+)
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -72,25 +78,128 @@ def _broker(client: FakeSmartAPI) -> SmartAPIBroker:
         symbol_tokens={"GOLD26DECFUT": "555001"},
         exchange="MCX",
         product_type="CARRYFORWARD",
+        book_pause=0,
     )
 
 
 def test_place_sends_mcxtoken_and_deterministic_order_tag() -> None:
     client = FakeSmartAPI()
-    assert _broker(client).place(_order()) == "A123"
+    assert _broker(client).place(_order(), price=80_200.0) == "A123"
     sent = client.sent[0]
     assert sent["exchange"] == "MCX"
     assert sent["symboltoken"] == "555001"
     assert sent["producttype"] == "CARRYFORWARD"
     assert sent["ordertag"] == _order_tag("engine-order-123")
     assert sent["transactiontype"] == "BUY"
+    assert (sent["ordertype"], sent["price"]) == ("LIMIT", "80200.00")
+    assert sent["tradingsymbol"] == "GOLD26DECFUT"  # only NSE shares carry a series
+
+
+def _shares(client: FakeSmartAPI) -> SmartAPIBroker:
+    return SmartAPIBroker(client, symbol_tokens={"SBIN": "3045"}, book_pause=0)
+
+
+def _share_order(coid: str = "c1") -> Order:
+    return Order(coid, "H-0194-live", date(2026, 12, 24), "SBIN", Side.SELL, 5)
+
+
+def test_no_price_means_no_order() -> None:
+    """Angel refuses market orders from an algo, so the adapter cannot send one."""
+    client = FakeSmartAPI()
+    with pytest.raises(BrokerRejected, match="limit price"):
+        _broker(client).place(_order())
+    assert client.sent == []
+
+
+def test_nse_shares_are_named_by_series_both_ways() -> None:
+    """Angel calls it SBIN-EQ. Until 2026-12-24 the book looked for SBIN among the
+    positions, found nothing, and would have reported itself flat."""
+    client = FakeSmartAPI()
+    _shares(client).place(_share_order(), price=800.0)
+    assert client.sent[0]["tradingsymbol"] == "SBIN-EQ"
+    client.position_rows = [
+        {"tradingsymbol": "SBIN-EQ", "netqty": "-5", "producttype": "INTRADAY"},
+        {"tradingsymbol": "SBIN-EQ", "netqty": "40", "producttype": "DELIVERY"},
+        {"tradingsymbol": "BAJAJ-AUTO-EQ", "netqty": "1", "producttype": "INTRADAY"},
+    ]
+    assert _shares(client).positions() == {"SBIN": -5, "BAJAJ-AUTO": 1}
+
+
+def test_a_stop_rests_and_is_cancelled_under_its_own_variety() -> None:
+    client = FakeSmartAPI()
+    broker = _shares(client)
+    broker.place_stop(_share_order(), trigger=790.0, price=782.1)
+    sent = client.sent[0]
+    assert (sent["variety"], sent["ordertype"]) == ("STOPLOSS", "STOPLOSS_LIMIT")
+    assert (sent["triggerprice"], sent["price"]) == ("790.00", "782.10")
+    client.order_rows = [
+        {
+            "ordertag": _order_tag("c1"),
+            "orderid": "S1",
+            "orderstatus": "trigger pending",
+            "variety": "STOPLOSS",
+        }
+    ]
+    broker.cancel("c1")
+    assert client.cancelled == [("S1", "STOPLOSS")]
+
+
+def test_a_tag_already_at_angel_is_not_sent_again() -> None:
+    client = FakeSmartAPI()
+    client.order_rows = [{"ordertag": _order_tag("c1"), "orderid": "A1", "orderstatus": "complete"}]
+    with pytest.raises(DuplicateOrder):
+        _shares(client).place(_share_order(), price=800.0)
+    client.raise_on = "orders"
+    with pytest.raises(BrokerRejected, match="not sent"):
+        _shares(client).place(_share_order(), price=800.0)
+    assert client.sent == []
+
+
+def test_the_order_book_is_read_once_a_second_and_never_stale(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = FakeSmartAPI()
+    now: list[float] = [100.0]
+    reads: list[float] = []
+    book = client.orderBook
+
+    def counted() -> dict[str, Any]:
+        reads.append(now[0])
+        return book()
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    monkeypatch.setattr(client, "orderBook", counted)
+    monkeypatch.setattr("eulerlab.broker.smartapi.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("eulerlab.broker.smartapi.time.sleep", sleep)
+    broker = SmartAPIBroker(client, symbol_tokens={"SBIN": "3045"})
+    broker.query("a")
+    broker.query("b")
+    assert len(reads) == 1  # ten orders followed cost one call
+    broker.place(_share_order(), price=800.0)
+    broker.query("c1")  # the book from before the send must not answer for it
+    assert len(reads) == 2 and reads[1] - reads[0] >= 1.0
+
+
+def test_refused_reads_are_counted_until_one_works() -> None:
+    client = FakeSmartAPI()
+    broker = _shares(client)
+    client.raise_on = "orders-refused"
+    for _ in range(3):
+        with pytest.raises(BrokerUnreachable):
+            broker.query("x")
+    assert broker.failures == 3
+    client.raise_on = None
+    broker.query("x")
+    assert broker.failures == 0
 
 
 def test_missing_symbol_token_is_rejected_before_sending() -> None:
     client = FakeSmartAPI()
     broker = SmartAPIBroker(client, symbol_tokens={}, exchange="MCX")
     with pytest.raises(BrokerRejected, match="no SmartAPI symbol token"):
-        broker.place(_order())
+        broker.place(_order(), price=80_200.0)
     assert client.sent == []
 
 
@@ -98,18 +207,18 @@ def test_ambiguous_order_send_is_unreachable() -> None:
     client = FakeSmartAPI()
     client.raise_on = "place"
     with pytest.raises(BrokerUnreachable, match="ambiguous SmartAPI send"):
-        _broker(client).place(_order())
+        _broker(client).place(_order(), price=80_200.0)
 
 
 def test_empty_order_id_is_ambiguous_and_api_refusal_is_rejected() -> None:
     client = FakeSmartAPI()
     client.order_response = {"status": True, "data": {}}
     with pytest.raises(BrokerUnreachable):
-        _broker(client).place(_order())
+        _broker(client).place(_order(), price=80_200.0)
 
     client.order_response = {"status": False, "message": "Insufficient funds"}
     with pytest.raises(BrokerRejected, match="Insufficient funds"):
-        _broker(client).place(_order())
+        _broker(client).place(_order(), price=80_200.0)
 
 
 def test_query_maps_partial_fills_and_matches_order_tag() -> None:
@@ -196,3 +305,4 @@ def test_candle_request_limit_and_multi_year_windows() -> None:
 def test_adapter_matches_broker_protocol() -> None:
     adapter: BrokerAdapter = _broker(FakeSmartAPI())
     assert adapter.name == "smartapi"
+    assert isinstance(adapter, StopAdapter)

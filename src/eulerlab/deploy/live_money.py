@@ -9,9 +9,10 @@ That arms **one session**. Nothing else in this file sends an order.
     09:20                    enter    Angel quotes for the watchlist; gap = open / previous
                                       close - 1; keep |gap| >= 3% with no NSE filing since
                                       15:30 yesterday and a spread <= 50 bps; largest gap
-                                      first; MIS market orders against the gap
-    09:21 - 15:09            watch    P&L of the open positions every minute; at the loss
-                                      cap, close everything and trip the kill switch
+                                      first; MIS limit orders just past the touch, against
+                                      the gap; a stop at the broker as each one fills
+    to 15:09                 watch    P&L every few seconds against the loss cap and the
+                                      kill switch's limits; at either, close everything
     15:10                    exit     close every position this book opened; the deploy ends
 
 **Why 09:20, not the open.** The backtest fills at the official opening print. On
@@ -25,18 +26,22 @@ about 20 bps a round trip, most of the edge.
 
 **Fail closed.** No plan, no quotes, no filings list, a tripped kill switch or a
 deploy not armed for today: nothing is sent, and the reason is written down.
-Every send goes through `oms.ems.send` and the shared live governor; client
-order ids are `hash(strategy, session, symbol, seq)`.
+
+**What is held is worked out, not remembered.** Orders go through the order
+manager and its journal (`live_desk.py`, ADR-239), so every step here can be run
+again after a crash: it asks what the broker did and carries on from there.
+Client order ids are `hash(strategy, session, symbol, seq)`: 0 is the entry, 1
+and up the exits, 100 the stop.
+
+The steps are functions of files and a desk. The process that runs them by the
+clock is `deploy/live_trader.py`; the API only arms, reads and trips.
 """
 
 from __future__ import annotations
 
-import contextlib
 import json
 import math
-import threading
 import time as clock
-import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, timezone
@@ -46,6 +51,10 @@ from typing import Any, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab import constitution
+from eulerlab.config import load_execution
+from eulerlab.deploy.live_desk import AngelDesk, AngelReader, LiveDesk, book_lock
+from eulerlab.oms.limit_price import on_grid, stop_for, through_touch
+from eulerlab.oms.states import OrderState
 from eulerlab.paths import data_path
 
 ROOT = data_path("live_money")
@@ -74,6 +83,25 @@ ENTER_UNTIL = time(9, 35)
 """After this the 09:20 premise is gone; a late tick does not enter."""
 EXIT_AT = time(15, 10)
 MARKET_OPEN = time(9, 15)
+PREPARE_AT = time(9, 5)
+"""Log in and read tokens and tick sizes, so 09:20 waits on none of them."""
+FILINGS_AT = time(9, 17)
+"""Fetch the filings early too: the window they are judged on closed at 09:15."""
+
+# ASSUMPTION: A-220 — the four waits below are chosen by hand, not measured.
+ENTRY_WAIT = 20.0
+"""Seconds an entry may rest before what is left of it is cancelled."""
+EXIT_WAIT = 3.0
+"""Seconds an exit may rest before it is cancelled and priced again, wider."""
+EXIT_LOOP = 15.0
+"""Longest one call of `exit_all` works before it hands back; the next tick goes on."""
+WATCH_EVERY = 5.0
+STOP_SEQ = 100
+MAX_STOP = 0.10
+"""A stop is never further than this from the entry, however large the loss cap."""
+BROKER_FLAT = 30.0
+"""Seconds the broker must show no position before the book believes someone else
+closed it (the operator in the Angel app, or Angel's own square-off)."""
 
 
 class Settings(BaseModel):
@@ -210,6 +238,13 @@ def _switch() -> Any:
     return KillSwitch()
 
 
+def _tell(text: str) -> None:
+    """A Telegram message to the operator, when one is configured."""
+    from eulerlab import notify
+
+    notify.send(text)
+
+
 def _tripped() -> bool:
     return bool(_switch().is_tripped())
 
@@ -232,6 +267,14 @@ def arm(
         return {"status": "refused", "why": sized.refused}
     if tripped():
         return {"status": "refused", "why": "the kill switch is tripped; clear it first"}
+    if holding(root):
+        return {"status": "refused", "why": "today's positions are still open; deploy after 15:10"}
+    from eulerlab.oms.killswitch import load_limits
+
+    limit = load_limits().max_position_notional
+    if sized.per_name > limit:
+        why = f"₹{sized.per_name:,.0f} a name is over the kill switch's limit of ₹{limit:,.0f}"
+        return {"status": "refused", "why": why}
     session = next_session(at)
     body = {
         "status": "armed",
@@ -245,6 +288,17 @@ def arm(
     write(root / "deploy.json", body)
     log(session, "armed", root, settings=settings.model_dump())
     return body
+
+
+def holding(root: Path = ROOT) -> bool:
+    """True from the first order of the armed session until its book is flat."""
+    deploy = read(root / "deploy.json")
+    if deploy.get("status") != "armed":
+        return False
+    folder = day_dir(date.fromisoformat(deploy["for_session"]), root)
+    return bool(read(folder / "open.json").get("orders")) and (
+        read(folder / "close.json").get("status") != "flat"
+    )
 
 
 def disarm(reason: str, *, root: Path = ROOT) -> dict[str, Any]:
@@ -352,21 +406,19 @@ def filed_symbols(prev: date, session: date, symbols: Iterable[str]) -> frozense
     return frozenset(s for s, times in found.items() if onex.had_news(times, start, end))
 
 
-def _best(row: Mapping[str, Any], side: str) -> float | None:
-    levels = ((row.get("depth") or {}).get(side)) or []
-    price = levels[0].get("price") if levels and isinstance(levels[0], dict) else None
-    return float(price) if isinstance(price, (int, float)) and price > 0 else None
-
-
 def pick(
     prev_close: Mapping[str, float],
     quotes: Mapping[str, Mapping[str, Any]],
     filed: frozenset[str],
     sized: Sizing,
+    ticks: Mapping[str, float],
 ) -> dict[str, Any]:
     """Apply the 09:20 conditions; largest gap first; at most `sized.names`."""
+    from eulerlab.broker.angel_check import best
+
     ranked: list[tuple[float, str, dict[str, Any]]] = []
-    skipped: dict[str, int] = {"no quote": 0, "small gap": 0, "filing": 0, "spread": 0, "size": 0}
+    skipped: dict[str, int] = {"no quote": 0, "small gap": 0, "filing": 0, "spread": 0, "tick": 0}
+    skipped["size"] = 0
     for symbol, prev in prev_close.items():
         row = quotes.get(symbol)
         opened = ((row or {}).get("ohlc") or {}).get("open")
@@ -380,7 +432,7 @@ def pick(
         if symbol in filed:
             skipped["filing"] += 1
             continue
-        bid, ask = _best(row, "buy"), _best(row, "sell")
+        bid, ask = best(row, "buy"), best(row, "sell")
         last = row.get("last_price")
         if not bid or not ask or not isinstance(last, (int, float)) or last <= 0:
             skipped["no quote"] += 1
@@ -388,6 +440,10 @@ def pick(
         spread = (ask - bid) / ((ask + bid) / 2) * 1e4
         if spread > MAX_SPREAD_BPS:
             skipped["spread"] += 1
+            continue
+        tick = ticks.get(symbol, 0.0)
+        if tick <= 0 or not (on_grid(bid, tick) and on_grid(ask, tick)):
+            skipped["tick"] += 1  # no order can be priced for it
             continue
         side = -1 if gap > 0 else 1  # against the gap
         ranked.append(
@@ -404,6 +460,8 @@ def pick(
                     "bid": bid,
                     "ask": ask,
                     "spread_bps": round(spread, 1),
+                    "tick": tick,
+                    "band": _band(row),
                 },
             )
         )
@@ -442,16 +500,12 @@ def allocate(
     return out, too_dear
 
 
-class Desk(Protocol):
-    """What the book needs from a broker. `AngelDesk` is the real one; tests fake it."""
-
-    def quotes(self, symbols: list[str]) -> dict[str, dict[str, Any]]: ...
-    def send(
-        self, coid: str, session: date, symbol: str, buy: bool, quantity: int, *, check: bool = True
-    ) -> dict[str, Any]: ...
-    def order(self, coid: str) -> dict[str, Any] | None: ...
-    def positions(self) -> dict[str, int]: ...
-    def funds(self) -> float | None: ...
+def _band(quote: Mapping[str, Any]) -> tuple[float, float] | None:
+    """The day's price band, when the quote states one."""
+    low, high = quote.get("lower_circuit_limit"), quote.get("upper_circuit_limit")
+    if isinstance(low, (int, float)) and isinstance(high, (int, float)) and 0 < low < high:
+        return float(low), float(high)
+    return None
 
 
 def client_order_id(session: date, symbol: str, seq: int) -> str:
@@ -460,134 +514,85 @@ def client_order_id(session: date, symbol: str, seq: int) -> str:
     return coid(BOOK_ID, session, symbol, seq)
 
 
-class AngelDesk:
-    """Angel One through `broker/smartapi.SmartAPIBroker` (MIS), the EMS and the live governor."""
+def angel_desk() -> LiveDesk:
+    """The real desk. Only the owner of `book_lock` may build it: it writes the journal."""
+    return AngelDesk(BOOK_ID, ROOT / "orders.jsonl", _switch())
 
-    def __init__(self) -> None:
-        from eulerlab.broker import angel_check
 
-        constitution.refuse_agents("live_account", "log in to the live broker account")
-        self.client, _ = angel_check.login()
-        self._tokens: dict[str, str] = {}
-
-    def quotes(self, symbols: list[str]) -> dict[str, dict[str, Any]]:
-        from eulerlab.broker import angel_check
-
-        return angel_check.quotes(symbols, self.client)
-
-    def _broker(self, symbols: Sequence[str]) -> Any:
-        from eulerlab.broker import angel_check
-        from eulerlab.broker.smartapi import SmartAPIBroker
-
-        missing = [s for s in symbols if s not in self._tokens]
-        if missing:
-            self._tokens.update(angel_check.tokens_for(self.client, missing))
-        return SmartAPIBroker(self.client, symbol_tokens=self._tokens, product_type="INTRADAY")
-
-    def send(
-        self, coid: str, session: date, symbol: str, buy: bool, quantity: int, *, check: bool = True
-    ) -> dict[str, Any]:
-        """`check=False` only for exits: closing is what a tripped switch wants done."""
-        constitution.refuse_agents("live_account", "send a live order")
-        from eulerlab.backtest.events import Order
-        from eulerlab.costs.schedule import Side
-        from eulerlab.oms import ems
-
-        if check:
-            _switch().require_clear()  # raises: a tripped switch never opens risk
-        ems.live_governor().acquire()
-        order = Order(
-            client_order_id=coid,
-            strategy_id=BOOK_ID,
-            signal_day=session,
-            symbol=symbol,
-            side=Side.BUY if buy else Side.SELL,
-            quantity=quantity,
-        )
-        outcome = ems.send(self._broker([symbol]), order)
-        return {
-            "event": outcome.event.value,
-            "broker_order_id": outcome.broker_order_id,
-            "detail": outcome.detail,
-        }
-
-    def order(self, coid: str) -> dict[str, Any] | None:
-        view = self._broker([]).query(coid)
-        if view is None:
-            return None
-        return {
-            "status": str(getattr(view, "status", "unknown")).lower(),
-            "filled": getattr(view, "filled_quantity", None),
-            "average_price": getattr(view, "average_price", None),
-            "reason": getattr(view, "reason", ""),
-        }
-
-    def positions(self) -> dict[str, int]:
-        return dict(self._broker([]).positions())
-
-    def funds(self) -> float | None:
-        reply = self.client.rmsLimit()
-        cash: Any = ((reply or {}).get("data") or {}).get("availablecash")
-        try:
-            return float(cash)
-        except (TypeError, ValueError):
-            return None
+def on_wait() -> None:
+    """Called in every wait. The trader puts its heartbeat here."""
 
 
 def _sleep(seconds: float) -> None:
+    on_wait()
     clock.sleep(seconds)
 
 
-def _wait(desk: Desk, coid: str, timeout: float = 20.0) -> dict[str, Any] | None:
-    deadline = clock.monotonic() + timeout
-    view = None
-    while clock.monotonic() < deadline:
-        view = desk.order(coid)
-        if view and view.get("status") in ("complete", "rejected", "cancelled"):
-            return view
-        _sleep(1.0)
-    return view
+def _stamp() -> str:
+    return now_ist().isoformat()
+
+
+def _age(row: Mapping[str, Any]) -> float:
+    """Seconds since the row's order was sent."""
+    return (now_ist() - datetime.fromisoformat(row["sent_at"])).total_seconds()
+
+
+def _send(desk: LiveDesk, coid: str, session: date, symbol: str, signed: int, **kw: Any) -> Any:
+    """Send, and describe what happened. `signed` shares: buy above zero, sell below."""
+    started = clock.monotonic()
+    row: dict[str, Any] = {"symbol": symbol, "coid": coid, "sent_at": _stamp()}
+    try:
+        row.update(desk.send(coid, session, symbol, signed > 0, abs(signed), **kw))
+    except Exception as exc:  # the kill switch, or the governor gave up
+        row.update(event="not sent", detail=f"{type(exc).__name__}: {exc}")
+    row["send_ms"] = round((clock.monotonic() - started) * 1000)
+    row["limit"] = kw["price"]
+    return row
 
 
 def enter(
     session: date,
-    desk: Desk,
+    desk: LiveDesk | AngelReader,
     *,
     send: bool,
     root: Path = ROOT,
-    filings: Callable[[date, date, Iterable[str]], frozenset[str]] = filed_symbols,
+    filings: Callable[[date, date, Iterable[str]], frozenset[str]] | None = None,
     settings: Settings | None = None,
 ) -> dict[str, Any]:
-    """The 09:20 step. With `send=False` it is a dry run: the same picks, no orders."""
+    """The 09:20 step. With `send=False` it is a dry run: same picks, no orders."""
     path = day_dir(session, root) / ("open.json" if send else "dry_run.json")
+
+    def stopped(status: str, why: str = "") -> dict[str, Any]:
+        body = {"status": status, "why": why} if why else {"status": status}
+        write(path, body)
+        return body
+
     settings = settings or armed_for(session, root)
     if settings is None:
-        write(path, {"status": "not armed"})
-        return {"status": "not armed"}
+        return stopped("not armed")
     sized = size(settings)
-    body: dict[str, Any]
     planned = read(day_dir(session, root) / "plan.json")
     if planned.get("status") != "ok":
-        body = {"status": "no plan", "why": planned.get("why", "no watchlist for this session")}
-        write(path, body)
-        return body
-    prev = date.fromisoformat(planned["data_through"])
+        return stopped("no plan", planned.get("why", "no watchlist for this session"))
     symbols = sorted(planned["prev_close"])
+    step = "no filings list"
     try:
-        filed = filings(prev, session, symbols)
-    except Exception as exc:
-        body = {"status": "no filings list", "why": f"{type(exc).__name__}: {str(exc)[:200]}"}
-        write(path, body)
-        return body
-    try:
+        prev = date.fromisoformat(planned["data_through"])
+        filed = (filings or filed_symbols)(prev, session, symbols)
+        step = "no tick sizes"
+        ticks = desk.ticks(symbols)
+        step = "no quotes"
         quotes = desk.quotes(symbols)
     except Exception as exc:
-        body = {"status": "no quotes", "why": f"{type(exc).__name__}: {str(exc)[:200]}"}
-        write(path, body)
-        return body
-    chosen = pick(planned["prev_close"], quotes, filed, sized)
-    body = {
-        "status": "dry run" if not send else "sent",
+        return stopped(step, f"{type(exc).__name__}: {str(exc)[:200]}")
+    chosen = pick(planned["prev_close"], quotes, filed, sized, ticks)
+    cap = load_execution().entry_cap_bps
+    for p in chosen["picks"]:
+        p["limit"] = through_touch(
+            buy=p["side"] > 0, bid=p["bid"], ask=p["ask"], tick=p["tick"], cap_bps=cap
+        )
+    body: dict[str, Any] = {
+        "status": "dry run",
         "session": session.isoformat(),
         "at": now_ist().isoformat(timespec="seconds"),
         "sizing": {"names": sized.names, "per_name": sized.per_name},
@@ -595,75 +600,154 @@ def enter(
         **chosen,
         "orders": [],
     }
-    if send:
-        for p in chosen["picks"]:
-            coid = client_order_id(session, p["symbol"], 0)
-            try:
-                sent = desk.send(coid, session, p["symbol"], p["side"] > 0, p["quantity"])
-            except Exception as exc:  # the kill switch, or the governor gave up
-                sent = {"event": "not sent", "detail": f"{type(exc).__name__}: {exc}"}
-                body["orders"].append({"symbol": p["symbol"], "coid": coid, **sent})
-                break
-            view = _wait(desk, coid) if sent["event"] in ("send_ok", "send_ambiguous") else None
-            body["orders"].append({"symbol": p["symbol"], "coid": coid, **sent, "view": view})
-            log(session, "entry", root, symbol=p["symbol"], side=p["side"], sent=sent, view=view)
+    if not send or not isinstance(desk, LiveDesk):
+        write(path, body)
+        return body
+    # On disk before the first send: a restart then sees an entry under way and
+    # finishes it, instead of starting a second one.
+    body["status"] = "entering"
+    body["orders"] = [
+        {"symbol": p["symbol"], "coid": client_order_id(session, p["symbol"], 0)}
+        for p in chosen["picks"]
+    ]
     write(path, body)
-    return body
+    for i, p in enumerate(chosen["picks"]):
+        row = _send(
+            desk,
+            body["orders"][i]["coid"],
+            session,
+            p["symbol"],
+            p["side"] * p["quantity"],
+            price=p["limit"],
+        )
+        body["orders"][i] = row
+        write(path, body)
+        log(session, "entry", root, side=p["side"], quantity=p["quantity"], sent=row)
+        if row["event"] == "not sent":
+            break
+    deadline = clock.monotonic() + ENTRY_WAIT + 10.0
+    while not settle(session, desk, settings, root=root):
+        if clock.monotonic() >= deadline or _tripped():
+            break  # the next tick carries on
+        _sleep(0.5)
+    return read(path)
+
+
+def settle(session: date, desk: LiveDesk, settings: Settings, *, root: Path = ROOT) -> bool:
+    """Follow the entries to their end and rest a stop behind each fill. One pass;
+    True when all are done. Safe to run again after a restart."""
+    path = day_dir(session, root) / "open.json"
+    body = read(path)
+    if body.get("status") != "entering":
+        return True
+    picks = {p["symbol"]: p for p in body["picks"]}
+    for row in body["orders"]:
+        if row.get("settled"):
+            continue
+        coid = row["coid"]
+        if desk.state(coid) is None:
+            row.update(event="not sent", detail="its turn never came", settled=True)
+            continue
+        if "sent_at" not in row:  # sent, then the process died before writing it down
+            row.update(event="found after a restart", sent_at=_stamp())
+        row["view"] = desk.order(coid) or row.get("view")
+        if desk.working(coid) and _age(row) > ENTRY_WAIT:
+            row["view"] = desk.cancel(coid) or row["view"]
+        if desk.working(coid):
+            continue
+        row["settled"] = _protect(session, desk, settings, picks[row["symbol"]], row, root)
+    done = all(row.get("settled") for row in body["orders"])
+    if done:
+        body["status"] = "sent"
+    write(path, body)
+    return done
+
+
+def _protect(
+    session: date,
+    desk: LiveDesk,
+    settings: Settings,
+    pick_: Mapping[str, Any],
+    row: dict[str, Any],
+    root: Path,
+) -> bool:
+    """Rest a stop behind a finished entry. True once the broker has answered for it.
+
+    It sits where this name alone would lose the day's cap. `watch` closes the
+    book at or before that, so the stop only acts when this process cannot.
+    """
+    symbol = row["symbol"]
+    if "stop" not in row:
+        held = desk.net(session).get(symbol, 0)
+        if not held:
+            return True
+        fills = desk.fills(session)[symbol]
+        long = held > 0
+        entry = fills["paid"] / fills["bought"] if long else fills["received"] / fills["sold"]
+        trigger, limit = stop_for(
+            long=long,
+            entry=entry,
+            distance=min(settings.loss_cap / abs(held), MAX_STOP * entry),
+            tick=pick_["tick"],
+            slack_bps=load_execution().stop_slack_bps,
+            band=pick_.get("band"),
+        )
+        coid = client_order_id(session, symbol, STOP_SEQ)
+        row["stop"] = {
+            **_send(desk, coid, session, symbol, -held, price=limit, trigger=trigger, reduces=True),
+            "trigger": trigger,
+        }
+        log(session, "stop", root, sent=row["stop"])
+        if not desk.working(coid):
+            return True  # refused: `guard` closes the name
+    stop = row["stop"]
+    stop["view"] = desk.order(stop["coid"]) or stop.get("view")
+    # Angel takes an order first and refuses it a moment later in the book, so
+    # "sent" is not yet an answer.
+    return desk.state(stop["coid"]) not in (OrderState.SENT, OrderState.UNKNOWN)
 
 
 # --- the day: watch, exit ---------------------------------------------------------------------
 
 
-def book_positions(session: date, desk: Desk, root: Path = ROOT) -> dict[str, int]:
-    """Broker positions in this book's symbols. The broker is the truth (CLAUDE.md)."""
-    opened = read(day_dir(session, root) / "open.json")
-    mine = {o["symbol"] for o in opened.get("orders", [])}
-    return {s: q for s, q in desk.positions().items() if s in mine and q}
-
-
-def pnl(session: date, desk: Desk, root: Path = ROOT) -> dict[str, Any]:
-    """Mark the book: entry average from the broker's fill, last price from a quote.
+def pnl(session: date, desk: LiveDesk, root: Path = ROOT) -> dict[str, Any]:
+    """Mark the book: the broker's fills from the journal, last price from a quote.
     Costs are estimated (brokerage both legs, STT, exchange, GST, stamp), A-131."""
-    opened = read(day_dir(session, root) / "open.json")
-    exits = read(day_dir(session, root) / "close.json")
-    held = book_positions(session, desk, root)
-    rows = []
-    symbols = [
-        o["symbol"] for o in opened.get("orders", []) if (o.get("view") or {}).get("average_price")
-    ]
-    quotes = desk.quotes(symbols) if symbols else {}
-    total = 0.0
-    for o in opened.get("orders", []):
-        view = o.get("view") or {}
-        avg, filled = view.get("average_price"), view.get("filled") or 0
-        if not avg or not filled:
+    fills = desk.fills(session)
+    held = desk.net(session)
+    quotes = desk.quotes(sorted(held)) if held else {}
+    rows: list[dict[str, Any]] = []
+    unmarked: list[str] = []
+    for symbol, f in sorted(fills.items()):
+        net = held.get(symbol, 0)
+        mark = (quotes.get(symbol) or {}).get("last_price") if net else 0.0
+        if not isinstance(mark, (int, float)) or (net and mark <= 0):
+            unmarked.append(symbol)
             continue
-        side = next((p["side"] for p in opened.get("picks", []) if p["symbol"] == o["symbol"]), 0)
-        if not side:
-            continue
-        out = next((e for e in exits.get("orders", []) if e["symbol"] == o["symbol"]), None)
-        out_price = ((out or {}).get("view") or {}).get("average_price")
-        mark = float(out_price) if out_price else (quotes.get(o["symbol"]) or {}).get("last_price")
-        if not isinstance(mark, (int, float)):
-            continue
-        gross = side * (float(mark) - float(avg)) * int(filled)
-        cost = round_trip_cost(float(avg), float(mark), int(filled))
-        total += gross - cost
+        opened = read(day_dir(session, root) / "open.json").get("picks", [])
+        side = next((p["side"] for p in opened if p["symbol"] == symbol), 1 if net > 0 else -1)
+        quantity = int(max(f["bought"], f["sold"]))
+        entry = (f["paid"] if side > 0 else f["received"]) / quantity
+        closing = f["received"] if side > 0 else f["paid"]
+        out = (closing + abs(net) * float(mark)) / quantity
+        gross = side * (out - entry) * quantity
+        cost = round_trip_cost(entry, out, quantity)
         rows.append(
             {
-                "symbol": o["symbol"],
+                "symbol": symbol,
                 "side": side,
-                "quantity": int(filled),
-                "entry": float(avg),
-                "mark": float(mark),
-                "closed": bool(out_price),
-                "held": held.get(o["symbol"], 0),
+                "quantity": quantity,
+                "entry": round(entry, 4),
+                "mark": round(out, 4),
+                "closed": not net,
+                "held": net,
+                "notional": round(abs(net) * float(mark), 2),
                 "gross": round(gross, 2),
                 "costs": round(cost, 2),
                 "net": round(gross - cost, 2),
             }
         )
-    return {"rows": rows, "net": round(total, 2)}
+    return {"rows": rows, "net": round(sum(r["net"] for r in rows), 2), "unmarked": unmarked}
 
 
 # ASSUMPTION: A-131 — Angel intraday brokerage ₹20 or 0.1% per executed order, min ₹5
@@ -684,55 +768,247 @@ def round_trip_cost(entry: float, exit_: float, quantity: int) -> float:
     )
 
 
-def exit_all(session: date, desk: Desk, reason: str, *, root: Path = ROOT) -> dict[str, Any]:
-    """Close every position this book holds at the broker. Idempotent: run it again and
-    it closes only what is still open, with the next sequence number."""
-    path = day_dir(session, root) / "close.json"
+def _exit_limit(quote: Mapping[str, Any], buy: bool, tick: float, attempt: int) -> float | None:
+    """The price of an exit, wider with each attempt. None when there is no price at all."""
+    from eulerlab.broker.angel_check import best
+
+    last = quote.get("last_price")
+    last = float(last) if isinstance(last, (int, float)) and last > 0 else None
+    bid, ask = best(quote, "buy") or last, best(quote, "sell") or last
+    if bid is None or ask is None:
+        return None
+    cap = load_execution().exit_cap_bps * min(attempt, 4)
+    price = through_touch(buy=buy, bid=bid, ask=ask, tick=tick, cap_bps=cap)
+    band = _band(quote)
+    return price if band is None else min(max(price, band[0]), band[1])
+
+
+def _exit_name(
+    session: date,
+    desk: LiveDesk,
+    row: Mapping[str, Any],
+    pick_: Mapping[str, Any],
+    exits: list[dict[str, Any]],
+    at_broker: int,
+    quote: Mapping[str, Any],
+    root: Path,
+) -> bool:
+    """One pass at closing one name. True when nothing of it is held or working.
+
+    Never two orders at once that could both close it: the last exit must be
+    finished, and the entry and the stop cancelled, before the next exit goes.
+    """
+    symbol = row["symbol"]
+    mine = [e for e in exits if e["symbol"] == symbol]
+    if mine and desk.working(mine[-1]["coid"]):
+        last = mine[-1]
+        last["view"] = desk.order(last["coid"]) or last.get("view")
+        if desk.working(last["coid"]) and _age(last) > EXIT_WAIT:
+            last["view"] = desk.cancel(last["coid"]) or last["view"]
+        if desk.working(last["coid"]):
+            return False
+    others = [row["coid"], *([row["stop"]["coid"]] if "stop" in row else [])]
+    others = [c for c in others if desk.working(c)]
+    for coid in others:
+        desk.order(coid)
+    held = desk.net(session).get(symbol, 0)
+    limit = None
+    if held:
+        refused = 0
+        for e in reversed(mine):
+            if desk.state(e["coid"]) not in (OrderState.REJECTED, OrderState.UNSENT):
+                break
+            refused += 1
+        if refused and _age(mine[-1]) < min(30.0, 2.0**refused):
+            return False  # refused a moment ago: do not hammer the broker
+        limit = _exit_limit(quote, held < 0, pick_["tick"], len(mine) + 1)
+        if limit is None:
+            return False  # no price: leave the stop where it is and look again
+    for coid in others:
+        if desk.working(coid):
+            desk.cancel(coid)
+    if any(desk.working(c) for c in others):
+        return False
+    held = desk.net(session).get(symbol, 0)  # the cancel may have lost to a fill
+    if not held:
+        return True
+    quantity = min(abs(held), abs(at_broker)) if held * at_broker > 0 else 0
+    if not quantity or limit is None:
+        return False
+    signed = -quantity if held > 0 else quantity
+    coid = client_order_id(session, symbol, len(mine) + 1)
+    sent = _send(desk, coid, session, symbol, signed, price=limit, reduces=True)
+    exits.append(sent)
+    log(session, "exit", root, quantity=signed, sent=sent)
+    return False
+
+
+def exit_all(
+    session: date,
+    desk: LiveDesk,
+    reason: str,
+    *,
+    root: Path = ROOT,
+    only: Iterable[str] | None = None,
+) -> dict[str, Any]:
+    """Close what this book holds (or the names in `only`), pass after pass, until
+    flat or `EXIT_LOOP` runs out. Run it again and it closes only what is left."""
+    folder = day_dir(session, root)
+    path = folder / "close.json"
     body = read(path) or {"session": session.isoformat(), "orders": [], "reasons": []}
-    body["reasons"].append({"at": now_ist().isoformat(timespec="seconds"), "why": reason})
-    held = book_positions(session, desk, root)
-    for symbol, quantity in sorted(held.items()):
-        seq = 1 + sum(1 for o in body["orders"] if o["symbol"] == symbol)
-        coid = client_order_id(session, symbol, seq)
+    if not body["reasons"] or body["reasons"][-1]["why"] != reason:
+        body["reasons"].append({"at": _stamp(), "why": reason})
+    opened = read(folder / "open.json")
+    picks = {p["symbol"]: p for p in opened.get("picks", [])}
+    rows = {o["symbol"]: o for o in opened.get("orders", [])}
+    wanted = set(rows) if only is None else set(only)
+    gone = body.setdefault("closed_elsewhere", [])
+    missing = body.setdefault("missing_since", {})
+    deadline = clock.monotonic() + EXIT_LOOP
+    left = sorted(wanted - set(gone))
+    while left:
         try:
-            sent = desk.send(coid, session, symbol, quantity < 0, abs(quantity), check=False)
+            at_broker = desk.positions()
+            quotes = desk.quotes(left)
+            body.pop("error", None)
         except Exception as exc:
-            sent = {"event": "not sent", "detail": f"{type(exc).__name__}: {exc}"}
-        view = _wait(desk, coid) if sent.get("event") in ("send_ok", "send_ambiguous") else None
-        body["orders"].append({"symbol": symbol, "coid": coid, **sent, "view": view})
-        log(session, "exit", root, symbol=symbol, why=reason, sent=sent, view=view)
-    body["still_held"] = book_positions(session, desk, root)
-    body["status"] = "flat" if not body["still_held"] else "positions still open"
+            body["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"  # the stops stay in place
+        else:
+            for symbol in list(left):
+                seen = at_broker.get(symbol, 0)
+                if _exit_name(
+                    session,
+                    desk,
+                    rows[symbol],
+                    picks[symbol],
+                    body["orders"],
+                    seen,
+                    quotes.get(symbol) or {},
+                    root,
+                ):
+                    left.remove(symbol)
+                elif seen or not desk.net(session).get(symbol):
+                    missing.pop(symbol, None)
+                elif _age({"sent_at": missing.setdefault(symbol, _stamp())}) >= BROKER_FLAT:
+                    gone.append(symbol)
+                    left.remove(symbol)
+        write(path, body)
+        if not left or clock.monotonic() >= deadline:
+            break
+        _sleep(0.5)
+    body["still_held"] = {s: q for s, q in desk.net(session).items() if s not in gone}
+    working = [o["symbol"] for o in rows.values() if desk.working(o["coid"])]
+    if not body["still_held"] and not working:
+        body["status"] = "flat"
+    else:
+        body["status"] = "positions still open" if only is None else "part closed"
+    began = datetime.fromisoformat(body["reasons"][0]["at"])
+    if left and not body.get("told") and (now_ist() - began).total_seconds() > 60:
+        body["told"] = True
+        _tell(f"{BOOK_ID}: still trying to close {', '.join(left)}. Check the Angel app.")
     write(path, body)
     return body
 
 
-def watch(session: date, desk: Desk, settings: Settings, *, root: Path = ROOT) -> dict[str, Any]:
-    """Mark the book; at the loss cap, close everything and trip the kill switch."""
+def guard(session: date, desk: LiveDesk, *, root: Path = ROOT) -> list[str]:
+    """Follow the resting stops; close any name held without one. Returns those names.
+
+    A name the broker has shown as flat for `BROKER_FLAT` seconds was closed by
+    someone else; it is handed over too, so its stop is cancelled. Left resting,
+    that stop would open a new position.
+    """
+    path = day_dir(session, root) / "open.json"
+    body = read(path)
+    held = desk.net(session)
+    gone = read(day_dir(session, root) / "close.json").get("closed_elsewhere", [])
+    at_broker = desk.positions() if held else {}
+    bare = []
+    for row in body.get("orders", []):
+        if not row.get("settled") or row["symbol"] in gone:
+            continue
+        stop = row.get("stop")
+        if stop and desk.working(stop["coid"]):
+            stop["view"] = desk.order(stop["coid"]) or stop.get("view")
+            held = desk.net(session)
+        if not held.get(row["symbol"]):
+            continue
+        if at_broker.get(row["symbol"]):
+            row.pop("unseen", None)
+        else:
+            row.setdefault("unseen", {"sent_at": _stamp()})
+        closed = "unseen" in row and _age(row["unseen"]) >= BROKER_FLAT
+        if closed or not (stop and desk.working(stop["coid"])):
+            bare.append(row["symbol"])
+    write(path, body)
+    if bare:
+        exit_all(
+            session,
+            desk,
+            "no stop at the broker, or closed there by someone else",
+            root=root,
+            only=bare,
+        )
+    return bare
+
+
+def watch(
+    session: date, desk: LiveDesk, settings: Settings, *, root: Path = ROOT
+) -> dict[str, Any]:
+    """Mark the book. At the loss cap, or at any of the kill switch's own limits
+    (`config/killswitch.yaml`), trip the switch and close everything."""
+    from eulerlab.oms.killswitch import DayState
+
+    guard(session, desk, root=root)
     marked = pnl(session, desk, root)
     marked["at"] = now_ist().isoformat(timespec="seconds")
     marked["loss_cap"] = settings.loss_cap
+    switch = _switch()
     if marked["net"] <= -settings.loss_cap:
         why = (
             f"{BOOK_ID}: day loss ₹{-marked['net']:,.0f} reached the cap ₹{settings.loss_cap:,.0f}"
         )
-        _switch().trip(why, by="live_money")
-        marked["stopped"] = why
-        exit_all(session, desk, why, root=root)
+        switch.trip(why, by="live_money")
+    switch.check(
+        DayState(
+            unrealised_pnl=marked["net"],
+            largest_position_notional=max((r["notional"] for r in marked["rows"]), default=0.0),
+            **desk.activity(session),
+        )
+    )
+    if switch.is_tripped():
+        marked["stopped"] = switch.reason()
+        _tell(f"{BOOK_ID}: kill switch tripped, closing everything. {marked['stopped']}")
+        exit_all(session, desk, marked["stopped"], root=root)
     write(day_dir(session, root) / "watch.json", marked)
     return marked
 
 
 def kill(
-    reason: str, desk_factory: Callable[[], Desk] = AngelDesk, *, root: Path = ROOT
+    reason: str,
+    desk_factory: Callable[[], LiveDesk] = angel_desk,
+    *,
+    root: Path = ROOT,
 ) -> dict[str, Any]:
-    """The operator's button: trip the switch, close today's positions, disarm."""
+    """The operator's button: trip the switch, close today's positions, disarm.
+
+    The trader does the closing when it runs, within a second or two. When it
+    does not, this call takes the book and closes it itself.
+    """
     _switch().trip(reason, by="operator (workbench)")
     session = now_ist().date()
     out: dict[str, Any] = {"tripped": True}
-    if (day_dir(session, root) / "open.json").exists():
-        out["exit"] = exit_all(session, desk_factory(), reason, root=root)
-    out["deploy"] = disarm(reason, root=root)
+    with book_lock(root) as mine:
+        if not mine:
+            out["closing"] = (
+                "the trading process is closing the book now"
+                if trader(root)["alive"]
+                else "the trading process is not answering: square off in the Angel app NOW"
+            )
+            return out
+        if read(day_dir(session, root) / "open.json").get("orders"):
+            out["exit"] = exit_all(session, desk_factory(), reason, root=root)
+        if not holding(root):
+            out["deploy"] = disarm(reason, root=root)
     return out
 
 
@@ -743,9 +1019,9 @@ def tick(
     at: datetime | None = None,
     *,
     root: Path = ROOT,
-    desk_factory: Callable[[], Desk] = AngelDesk,
+    desk_factory: Callable[[], LiveDesk] = angel_desk,
 ) -> str:
-    """One step of the armed deploy, chosen by the time. Safe to call every 20 s."""
+    """One step of the armed deploy, chosen by the time. Safe to call every second."""
     at = at or now_ist()
     deploy = read(root / "deploy.json")
     if deploy.get("status") != "armed":
@@ -756,81 +1032,101 @@ def tick(
     if at.date() > session:
         disarm("the session passed", root=root)
         return "expired"
-    if not (folder / "plan.json").exists() or read(folder / "plan.json").get("status") != "ok":
-        if data_ready_for(session) and (at.date() < session or at.time() < ENTER_AT):
+    now = at.time()
+    if read(folder / "plan.json").get("status") != "ok":
+        if data_ready_for(session) and (at.date() < session or now < ENTER_AT):
             plan(session, size(settings).per_name, root=root)
             return "planned"
         if at.date() < session:
             return "waiting for tonight's data"
     if at.date() < session:
         return "armed"
-    now = at.time()
-    if now < ENTER_AT:
-        return "waiting for 09:20"
-    if ENTER_AT <= now < ENTER_UNTIL and not (folder / "open.json").exists():
-        enter(session, desk_factory(), send=True, root=root, settings=settings)
-        return "entered"
-    if now >= ENTER_UNTIL and not (folder / "open.json").exists():
+    tripped = _tripped()
+    opened = read(folder / "open.json")
+    if not opened:
+        if tripped:
+            disarm("the kill switch was tripped before the entry", root=root)
+            return "stopped"
+        if now < ENTER_AT:
+            if now >= PREPARE_AT:
+                _prepare(session, now, desk_factory, root)
+            return "waiting for 09:20"
+        if now < ENTER_UNTIL:
+            early = read(folder / "ready.json").get("filed")
+            enter(
+                session,
+                desk_factory(),
+                send=True,
+                root=root,
+                settings=settings,
+                filings=None if early is None else lambda *_: frozenset(early),
+            )
+            return "entered"
         write(folder / "open.json", {"status": "missed", "why": f"no entry by {ENTER_UNTIL}"})
         disarm("missed the 09:20 entry", root=root)
         return "missed"
-    opened = read(folder / "open.json")
     if not opened.get("orders"):
         if now >= EXIT_AT:
             disarm("session over, nothing traded", root=root)
         return "nothing open"
-    if now >= EXIT_AT:
-        if read(folder / "close.json").get("status") != "flat":
-            exit_all(session, desk_factory(), "15:10 exit", root=root)
-            return "exited"
-        disarm("session done", root=root)
-        return "done"
+    closing = read(folder / "close.json").get("status")
+    if tripped or now >= EXIT_AT or closing == "positions still open":
+        why = f"kill switch: {_switch().reason()}" if tripped else "15:10 exit"
+        if closing == "flat" and not tripped:
+            disarm("session done", root=root)
+            return "done"
+        if exit_all(session, desk_factory(), why, root=root)["status"] == "flat" and tripped:
+            disarm(why, root=root)
+        return "exited"
+    desk = desk_factory()
+    if not settle(session, desk, settings, root=root):
+        return "entering"
     last = read(folder / "watch.json").get("at", "")
-    if not last or _naive(at) - datetime.fromisoformat(last).replace(tzinfo=None) >= timedelta(
-        seconds=55
-    ):
-        watch(session, desk_factory(), settings, root=root)
-        return "watched"
-    return "holding"
+    if last and (_naive(at) - _naive(datetime.fromisoformat(last))).total_seconds() < WATCH_EVERY:
+        return "holding"
+    watch(session, desk, settings, root=root)
+    return "watched"
 
 
-class Clock:
-    """The API server's background thread: `tick` every 20 seconds while armed."""
-
-    def __init__(self, every: float = 20.0) -> None:
-        self.every = every
-        self._stop = threading.Event()
-        self._thread: threading.Thread | None = None
-        self.last: str = "not started"
-
-    def start(self) -> None:
-        if self._thread is not None:
+def _prepare(session: date, now: time, desk_factory: Callable[[], LiveDesk], root: Path) -> None:
+    """Do the slow lookups before 09:20. What fails here is tried again at the entry,
+    which fails closed; so an error is only written down."""
+    folder = day_dir(session, root)
+    planned, ready = read(folder / "plan.json"), read(folder / "ready.json")
+    if planned.get("status") != "ok" or (ready.get("tried") and _age(ready["tried"]) < 30):
+        return
+    try:
+        if "desk" not in ready:
+            desk_factory().prepare(sorted(planned["prev_close"]))
+            ready["desk"] = _stamp()
+        elif "filed" not in ready and now >= FILINGS_AT:
+            prev = date.fromisoformat(planned["data_through"])
+            ready["filed"] = sorted(filed_symbols(prev, session, sorted(planned["prev_close"])))
+        else:
             return
-        self._thread = threading.Thread(target=self._run, name="live-money-clock", daemon=True)
-        self._thread.start()
-
-    def _run(self) -> None:
-        while not self._stop.is_set():
-            try:
-                self.last = tick()
-            except Exception as exc:
-                self.last = f"error: {type(exc).__name__}: {exc}"
-                session = now_ist().date()
-                log(session, "tick error", error=traceback.format_exc()[-1500:])
-            self.beat()
-            self._stop.wait(self.every)
-
-    def beat(self, at: datetime | None = None, root: Path = ROOT) -> None:
-        """Every tick leaves its time, so the dead-man switch (`oms/deadman.py`), in
-        another process, can tell a live book from a dead one."""
-        at = at or now_ist()
-        with contextlib.suppress(OSError):
-            write(
-                root / "heartbeat.json", {"at": at.isoformat(timespec="seconds"), "last": self.last}
-            )
+        ready.pop("tried", None)
+    except Exception as exc:
+        ready["tried"] = {"sent_at": _stamp(), "why": f"{type(exc).__name__}: {str(exc)[:200]}"}
+    write(folder / "ready.json", ready)
 
 
-CLOCK = Clock()
+TRADER_FRESH = 60.0
+"""Seconds. The trader beats every second while a book is armed for today, every 20
+otherwise; the dead-man switch acts at 120 (`oms/deadman.STALE`)."""
+
+
+def beat(last: str, root: Path = ROOT) -> None:
+    """The trader's sign of life: read by the dead-man switch and the workbench."""
+    write(root / "heartbeat.json", {"at": now_ist().isoformat(timespec="seconds"), "last": last})
+
+
+def trader(root: Path = ROOT) -> dict[str, Any]:
+    """Is the trading process running, and what did it last do?"""
+    seen = read(root / "heartbeat.json")
+    if not seen.get("at"):
+        return {"alive": False, "last": "never started"}
+    age = (now_ist() - datetime.fromisoformat(seen["at"])).total_seconds()
+    return {"alive": age <= TRADER_FRESH, "last": seen.get("last", ""), "age_s": round(age)}
 
 
 # --- what the workbench shows -----------------------------------------------------------------
@@ -872,11 +1168,13 @@ def status(*, root: Path = ROOT) -> dict[str, Any]:
         }
         for body in days[day.isoformat()].values():
             body.pop("prev_close", None)  # 400 names the panel does not show
+    runner = trader(root)
     return {
         "strategy": STRATEGY,
         "deploy": deploy,
         "kill_switch": {"tripped": switch.is_tripped(), "reason": switch.reason()},
-        "clock": CLOCK.last,
+        "clock": runner["last"] if runner["alive"] else "NOT RUNNING: start `make live-trader`",
+        "trader": runner,
         "now_ist": now_ist().isoformat(timespec="seconds"),
         "days": days,
     }
@@ -890,12 +1188,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     dry = sub.add_parser("dry-run", help="plan + picks on live quotes now; sends nothing")
     dry.add_argument("--capital", type=float, required=True)
     dry.add_argument("--leverage", type=float, default=1.0)
-    sub.add_parser("tick")
     sub.add_parser("status")
     args = parser.parse_args(argv)
-    if args.cmd == "tick":
-        print(tick())
-        return 0
     if args.cmd == "status":
         print(json.dumps(status(), indent=2, default=str))
         return 0
@@ -905,7 +1199,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def dry_run(
-    settings: Settings, *, root: Path = ROOT, desk_factory: Callable[[], Desk] = AngelDesk
+    settings: Settings, *, root: Path = ROOT, desk_factory: Callable[[], AngelReader] = AngelReader
 ) -> dict[str, Any]:
     """Today's picks as if armed: the watchlist from the last session's data, today's open
     from live quotes, today's filings. Sends nothing. Writes `dry_run.json`."""

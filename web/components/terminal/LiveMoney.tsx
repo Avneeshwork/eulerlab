@@ -4,8 +4,9 @@
  * Real money: H-0194 on Angel One (ADR-162, `deploy/live_money.py`).
  *
  * Enter an amount, a leverage and a daily loss cap; Preview shows the names and
- * rupees a name; Deploy (type DEPLOY) arms the next session only. The server's
- * clock does the rest: watchlist, 09:20 entry, a mark every minute, 15:10 exit.
+ * rupees a name; Deploy (type DEPLOY) arms the next session only. The trading
+ * process (`make live-trader`) does the rest: watchlist, 09:20 entry, a stop at
+ * the broker behind each fill, a mark every few seconds, 15:10 exit.
  * Kill trips the kill switch and closes today's positions. Clearing a tripped
  * switch is not on this screen: it needs the separate KILLSWITCH_TOKEN.
  */
@@ -26,6 +27,8 @@ type OrderRow = {
   symbol: string;
   event: string;
   detail?: string;
+  limit?: number;
+  stop?: { trigger: number; event: string; view?: { status?: string } | null };
   view?: {
     status?: string;
     filled?: number;
@@ -284,7 +287,9 @@ export function LiveMoney({
     setBusy(label);
     setProblem("");
     try {
-      await call(path, body);
+      // Kill answers with who closes the book, or that nobody can.
+      const done = await call<{ closing?: string }>(path, body);
+      if (done.closing) setProblem(done.closing);
       read();
       setRuns((n) => n + 1);
     } catch (e) {
@@ -514,7 +519,7 @@ export function LiveMoney({
             loss cap {inr(deploy.settings.loss_cap)}
           </>
         )}
-        {deploy.stopped_why && <> · {deploy.stopped_why}</>} · clock:{" "}
+        {deploy.stopped_why && <> · {deploy.stopped_why}</>} · trading process:{" "}
         {status?.clock ?? "…"} · {status?.now_ist?.slice(11, 16)} IST
       </div>
 
@@ -557,6 +562,8 @@ export function LiveMoney({
                       <th>Broker status</th>
                       <th className="r">Filled</th>
                       <th className="r">Avg price</th>
+                      <th className="r">Limit</th>
+                      <th>Stop at broker</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -574,6 +581,12 @@ export function LiveMoney({
                           </td>
                           <td className="r">{o.view?.filled ?? "—"}</td>
                           <td className="r">{o.view?.average_price ?? "—"}</td>
+                          <td className="r">{o.limit ?? "—"}</td>
+                          <td>
+                            {o.stop
+                              ? `${o.stop.trigger} · ${o.stop.view?.status ?? o.stop.event}`
+                              : "—"}
+                          </td>
                         </tr>
                       ),
                     )}

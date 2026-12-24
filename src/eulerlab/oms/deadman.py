@@ -1,10 +1,9 @@
 """The dead-man switch: trip the kill switch when the live book's clock goes quiet.
 
-The live-money book (`deploy/live_money.py`) is driven by a thread inside the
-API process that ticks every 20 seconds and writes `live_money/heartbeat.json`
-each time. If that process dies, sleeps or hangs with an MIS position open,
-nothing exits the position at 15:10 and nothing watches the loss cap. Until
-now the only backstop was the broker's own square-off.
+The live-money book is run by the trading process (`deploy/live_trader.py`),
+which writes `live_money/heartbeat.json` on every step, at least every 20
+seconds. If that process dies, sleeps or hangs with an MIS position open,
+nothing exits the position at 15:10 and nothing watches the loss cap.
 
 This runs **in the kill-switch process, not the trading process** (CLAUDE.md:
 kill switches live apart from the strategies). It reads two small files and
@@ -14,10 +13,9 @@ switch and sends one message. It trips once per session; clearing is the
 operator's, as for every trip (`killswitch.py`).
 
 What it cannot do, said plainly: trip does not square off. The process that
-could send the exit order is the one that went quiet (S-019). The message
-therefore says to square off by hand, and the broker's auto square-off from
-15:12 remains the last line. A broker-side stop placed at entry is the real
-fix and is issue #125.
+could send the exit order is the one that went quiet (S-019). What is left then
+is the stop each position has at the broker (ADR-239) and the broker's own
+square-off from 15:12. The message therefore says to square off by hand.
 
 Usage
   uv run python -m eulerlab.oms.deadman          watch until stopped

@@ -4,8 +4,9 @@
     POST /api/live-money/preview  sizing for an amount and leverage; sends nothing
     POST /api/live-money/funds    Angel's available cash (logs in; read-only)
     POST /api/live-money/dry-run  today's picks on live quotes; sends nothing
-    POST /api/live-money/deploy   arm the next session; needs confirm == "DEPLOY"
-    POST /api/live-money/stop     disarm before the entry; nothing open is touched
+    POST /api/live-money/deploy   arm the next session; needs confirm == "DEPLOY" and a
+                                  running trading process (`make live-trader`)
+    POST /api/live-money/stop     disarm before the entry; refused once positions are open
     POST /api/live-money/kill     trip the kill switch, close today's positions, disarm
 
 Clearing a tripped kill switch is deliberately not here: it needs the switch's
@@ -23,6 +24,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.deploy import live_money as lm
+from eulerlab.deploy.live_desk import AngelReader
 
 router = APIRouter(prefix="/api/live-money")
 _DRY = threading.Lock()
@@ -73,7 +75,7 @@ def preview(body: SizeRequest) -> dict[str, Any]:
 @router.post("/funds")
 def funds() -> dict[str, Any]:
     try:
-        return {"available": lm.AngelDesk().funds()}
+        return {"available": AngelReader().funds()}
     except Exception as exc:
         raise HTTPException(502, f"Angel One: {type(exc).__name__}: {exc}") from exc
 
@@ -90,15 +92,22 @@ def dry_run(body: SizeRequest) -> dict[str, Any]:
 
 @router.post("/deploy")
 def deploy(body: DeployRequest) -> dict[str, Any]:
+    if not lm.trader()["alive"]:
+        raise HTTPException(
+            400, "the trading process is not running: start `make live-trader`, then deploy"
+        )
     result = lm.arm(_settings(body), body.confirm)
     if result.get("status") != "armed":
         raise HTTPException(400, result.get("why", "refused"))
-    lm.CLOCK.start()
     return result
 
 
 @router.post("/stop")
 def stop() -> dict[str, Any]:
+    if lm.holding():
+        raise HTTPException(
+            409, "positions are open: they close at 15:10, or press Kill to close them now"
+        )
     return lm.disarm("operator pressed Stop on the workbench")
 
 

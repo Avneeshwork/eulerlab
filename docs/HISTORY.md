@@ -758,3 +758,14 @@ Believed: the sixteen agents work, because their unit tests pass. Run one by one
 - **A request too big for Groq waited a minute to be refused** (23,667 tokens against 8,000 a minute). It now moves to the next model at once.
 
 `tests/test_every_agent_survives.py` runs every agent in `config/agents/` this way, so a new one is covered the day it is added. Not shown by any of this: how good a real model's answers are, since no model was reachable here.
+
+## 2026-12-24 — the real-money book could not have traded safely
+
+Believed (ADR-162, 2026-11-09): the H-0194 book was ready for real orders once funded. True: read end to end before the first deploy, it had six faults. No real order was found on record, so none cost money.
+
+1. It sent market orders, which Angel refuses from algos since April 2026 (research 293). Fixed: ADR-238.
+2. It named shares `SBIN`; Angel says `SBIN-EQ`. Orders would have been refused, and `book_positions` would have found nothing at the broker, so an exit would have reported "flat" with a position open.
+3. A crash during the entry left no record. After 09:35 the restart said "missed the entry" and ended the deploy, with the position open. Fixed: ADR-239.
+4. The kill switch's automatic limits (daily loss, rejections, position size) were called by tests and nothing else.
+5. Stop, or a new Deploy, while positions were open made the book forget them: nothing would have closed them at 15:10. Kill did the same if one exit failed.
+6. The order journal ignored a half-written last line but then wrote the next event onto it, which lost that event and made the journal unreadable one event later. Found while moving the book onto it; it affected paper books too, though none is known to have hit it.

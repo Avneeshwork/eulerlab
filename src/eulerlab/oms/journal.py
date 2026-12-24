@@ -163,6 +163,7 @@ class Journal:
         # dominates the cost of a write by orders of magnitude, so keeping a
         # handle buys nothing measurable and costs a file descriptor that has
         # to survive forks, restarts and exceptions correctly.
+        self._drop_torn_tail()
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(entry.to_json() + "\n")
             handle.flush()
@@ -171,6 +172,29 @@ class Journal:
         if self._cache is not None:
             self._cache.append(entry)
         return entry
+
+    def _drop_torn_tail(self) -> None:
+        """Cut a half-written last line before the next event is added.
+
+        `read` ignores a torn tail because that event never completed. Adding
+        to it glued the next event onto the broken line, which lost that event
+        and then made the whole journal unreadable (HISTORY 2026-12-24).
+        """
+        if not self.path.exists() or not (size := self.path.stat().st_size):
+            return
+        with self.path.open("rb+") as handle:
+            handle.seek(size - 1)
+            if handle.read(1) == b"\n":
+                return
+            handle.seek(0)
+            body = handle.read()
+            keep = body.rfind(b"\n") + 1
+            try:
+                JournalEntry.from_obj(json.loads(body[keep:]))
+            except (KeyError, ValueError):
+                handle.truncate(keep)
+            else:
+                handle.write(b"\n")  # whole, only its line end was lost
 
     def reload(self) -> list[JournalEntry]:
         """Drop the in-memory copy and re-read the file.

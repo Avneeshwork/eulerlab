@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from eulerlab import constitution
-from eulerlab.deploy import ladder, live_money
+from eulerlab.deploy import ladder, live_desk, live_money
 from eulerlab.llm import usage
 
 NOW = datetime(2026, 11, 13, 11, tzinfo=UTC)
@@ -196,7 +196,13 @@ AGENT_SIDE = (
     "jobrun.py",
     "scorecard.py",
 )
-LIVE = ("eulerlab.deploy.live_money", "eulerlab.broker.smartapi", "eulerlab.broker.kite")
+LIVE = (
+    "eulerlab.deploy.live_money",
+    "eulerlab.deploy.live_desk",
+    "eulerlab.deploy.live_trader",
+    "eulerlab.broker.smartapi",
+    "eulerlab.broker.kite",
+)
 
 
 def _imports(path: Path) -> set[str]:
@@ -236,10 +242,10 @@ def test_inside_an_agent_run_every_door_to_the_live_account_is_shut(
         with pytest.raises(constitution.NotAllowed, match="arm a live session"):
             live_money.arm(settings, "DEPLOY", root=tmp_path, tripped=lambda: False)
         with pytest.raises(constitution.NotAllowed, match="log in to the live broker"):
-            live_money.AngelDesk()
-        desk = object.__new__(live_money.AngelDesk)
+            live_money.angel_desk()
+        desk = object.__new__(live_desk.AngelDesk)
         with pytest.raises(constitution.NotAllowed, match="send a live order"):
-            desk.send("c1", date(2026, 11, 13), "AAA", True, 1)
+            desk.send("c1", date(2026, 11, 13), "AAA", True, 1, price=100.0)
     assert logins == [] and not list(tmp_path.rglob("*")), "nothing was armed, no login was made"
     # Outside an agent's run the operator's own path is untouched by the guard.
     constitution.refuse_agents("live_account", "arm a live session")
