@@ -19,13 +19,16 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.accounts import carry
-from eulerlab.agents import briefs, inbox, log, org, runtime
+from eulerlab.agents import briefs, content_desk, controls, inbox, log, office, org, runtime
 from eulerlab.agents import calendar as agent_calendar
 from eulerlab.agents.spec import all_effective, load_specs, write_setting
 
 router = APIRouter()
 
-_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="agent")
+_POOL = ThreadPoolExecutor(max_workers=32, thread_name_prefix="agent")
+_SLOT = threading.Semaphore(1)
+"""One run at a time, as before, except that a run you paused lends its turn out
+(`controls.stepped_aside`), so one paused desk does not stop the others (ADR-243)."""
 _RUNNING: set[str] = set()
 _LOCK = threading.Lock()
 
@@ -63,6 +66,13 @@ class AskRequest(BaseModel):
     history: list[dict[str, str]] = Field(default_factory=list, max_length=8)
 
 
+class DraftEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str | None = Field(default=None, min_length=1, max_length=12_000)
+    posted: bool | None = None
+
+
 class TicketDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -77,7 +87,7 @@ def _ist_day() -> str:
 @router.get("/api/agents")
 def agents() -> dict[str, Any]:
     known = all_effective()
-    day = _ist_day()
+    used = log.requests_by_agent(_ist_day())
     rows = []
     for name, agent in sorted(known.items()):
         latest = runtime.latest_output(name, status=None)
@@ -93,7 +103,7 @@ def agents() -> dict[str, Any]:
                 "uses_model": agent.spec.uses_model,
                 "daily_requests": agent.daily_requests,
                 "ceiling": agent.spec.daily_requests,
-                "used_today": log.requests_on(name, day),
+                "used_today": used.get(name, 0),
                 "never": agent.spec.never,
                 "running": name in _RUNNING,
                 "brief": brief.text if brief else "",
@@ -130,12 +140,6 @@ def agents() -> dict[str, Any]:
         "log_ok": ok,
         "log_problem": problem,
     }
-
-
-# A run with no output whose last step is older than this has stopped without
-# finishing (the process died, or the Mac slept through it). Longer than any
-# single model request the runtime allows (10 minutes, `chat.complete_any`).
-STALE_AFTER_S = 15 * 60
 
 
 FINDINGS_SHOWN = 12
@@ -247,12 +251,22 @@ def _background(key: str, job: Any) -> bool:
 
     def work() -> None:
         try:
-            job()
+            with controls.in_turn(_SLOT):
+                job()
         finally:
             with _LOCK:
                 _RUNNING.discard(key)
 
     _POOL.submit(carry(work))
+    return True
+
+
+def _tell_desk(name: str, text: str) -> bool:
+    """Leave the reason at the desk, so its model reads it before it works again."""
+    agent = all_effective().get(name)
+    if agent is None or not agent.spec.uses_model:
+        return False
+    controls.note(name, text)
     return True
 
 
@@ -334,6 +348,9 @@ def agents_task_act(task_id: str, request: TaskAction) -> dict[str, Any]:
                     "ok": False,
                     "error": f"{task.owner} runs from your terminal: make agent NAME={task.owner} ARGS='{args}'",
                 }
+            barred = controls.barred(task.owner)
+            if barred:
+                return {"ok": False, "error": f"{task.owner} cannot start: {barred}"}
             started = _background(f"task:{task_id}", lambda: work.run_one(task_id, by="ceo"))
             return {"ok": True, "started": started}
         if request.action == "assist":
@@ -353,6 +370,8 @@ def agents_task_act(task_id: str, request: TaskAction) -> dict[str, Any]:
             if request.action == "send_back" and task.status not in ("done", "closed"):
                 return {"ok": False, "error": "only a finished task can be sent back"}
             tasks.reopen(task_id, "ceo", note)
+            if request.action == "send_back" and request.note.strip():
+                _tell_desk(task.owner, f"The CEO sent back '{task.title}': {request.note.strip()}")
             return {
                 "ok": True,
                 "task": tasks.load()[task_id].as_dict(),
@@ -444,14 +463,10 @@ def agents_activity(steps: int = 40) -> dict[str, Any]:
                 except ValueError:
                     state = "failed"
             else:
-                last = trail[-1]["at"] if trail else ""
-                try:
-                    quiet = (now - datetime.fromisoformat(last)).total_seconds() if last else 0.0
-                except ValueError:
-                    quiet = 0.0
-                state = "running" if name in _RUNNING or quiet < STALE_AFTER_S else "stopped"
+                going = office.alive(run_dir, trail, now)
+                state = {"working": "running", "held": "paused"}.get(going, going)
                 started = trail[0]["at"] if trail else ""
-        if name in _RUNNING:
+        if name in _RUNNING and state != "paused":
             state = "running"
         if state == "stopped":
             summary, found = _last_full_run(name, run_dir)
@@ -599,6 +614,34 @@ def latest_brief() -> dict[str, Any]:
     }
 
 
+@router.get("/api/agents/content/drafts")
+def content_drafts() -> dict[str, Any]:
+    """The content agent's drafts as they stand, and what it will write this week (ADR-248)."""
+    from eulerlab.agents.workers import content
+
+    spec = all_effective()[content_desk.AGENT]
+    latest = runtime.latest_output(content_desk.AGENT, status=None)
+    return {
+        "ok": True,
+        "running": content_desk.AGENT in _RUNNING,
+        "last": {"at": latest.started, "status": latest.status, "summary": latest.summary}
+        if latest
+        else None,
+        "drafts": content_desk.drafts(),
+        "week": content.plan(spec.spec.options, datetime.now(runtime.IST).date()),
+    }
+
+
+@router.post("/api/agents/content/drafts/{item_id}")
+def content_draft_save(item_id: str, request: DraftEdit) -> dict[str, Any]:
+    """Keep your edit, or that you posted it. Nothing here sends anything anywhere."""
+    try:
+        draft = content_desk.save(item_id, text=request.text, posted=request.posted)
+    except KeyError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "draft": draft}
+
+
 @router.post("/api/agents/{name}/settings")
 def agent_settings(name: str, request: SettingRequest) -> dict[str, Any]:
     try:
@@ -630,19 +673,11 @@ def agent_run(name: str, request: RunRequest) -> dict[str, Any]:
             "ok": False,
             "error": f"{name} runs from your terminal, not this page: make agent NAME={name}",
         }
-    with _LOCK:
-        if name in _RUNNING:
-            return {"ok": False, "error": f"{name} is already running"}
-        _RUNNING.add(name)
-
-    def work() -> None:
-        try:
-            runtime.run(name, args=dict(request.args))
-        finally:
-            with _LOCK:
-                _RUNNING.discard(name)
-
-    _POOL.submit(carry(work))
+    barred = controls.barred(name)
+    if barred:
+        return {"ok": False, "error": f"{known[name].spec.title} cannot start: {barred}"}
+    if not _background(name, lambda: runtime.run(name, args=dict(request.args))):
+        return {"ok": False, "error": f"{name} is already running"}
     return {"ok": True, "started": True}
 
 

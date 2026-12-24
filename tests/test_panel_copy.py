@@ -130,3 +130,34 @@ def test_renamed_names_covers_an_isin_shared_by_two_tickers() -> None:
         row("2021-04-01", "PLAIN", "PLAINISIN"),
     ]
     assert panel.renamed_names(rows) == frozenset({"GOLDSHARE", "GOLDNEW"})
+
+
+def test_the_last_days_are_the_end_of_the_whole_panel(source: Path) -> None:
+    assert panel.read_recent(1, source) is None, "no copy to read a part of"
+    whole = panel.read_panel(source)
+    assert panel.read_recent(1, source) == whole[-2:]
+    assert panel.read_recent(9, source) == whole
+
+
+def test_one_symbols_closes_come_from_the_copy(source: Path) -> None:
+    assert panel.closes_of("AAA", source) is None
+    whole = panel.read_panel(source)
+    assert panel.closes_of("AAA", source) == [(r.day, r.close) for r in whole if r.symbol == "AAA"]
+    assert panel.closes_of("NEWCO", source) is None, "the JSONL knows it by two names"
+
+
+def test_a_page_opened_while_the_panel_loads_gets_its_last_days(
+    source: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from eulerlab.api import panels
+
+    whole = panel.read_panel(source)
+    monkeypatch.setattr(panels, "PANEL_PATH", source)
+    monkeypatch.setattr(panels, "read_recent", lambda days: panel.read_recent(days, source))
+    monkeypatch.setattr(panels, "read_panel", lambda: whole)
+    held = panels._Panel()
+    assert held.rows(1) == whole[-2:]
+    assert not held.loaded(), "a day was enough"
+    assert held.rows() == whole
+    assert held.rows(1) == whole[-2:]
+    assert held._recent is None, "one copy is kept, not two"

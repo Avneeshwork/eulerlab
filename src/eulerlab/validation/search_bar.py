@@ -29,7 +29,11 @@ minimum-variance weights, and by average-linkage clustering, not ONC (S-057).
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import json
 import math
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date
@@ -38,6 +42,7 @@ from typing import Any
 
 import numpy as np
 
+from eulerlab.paths import data_path
 from eulerlab.research import strategy_map
 from eulerlab.validation.statistics import expected_max_sharpe
 
@@ -219,6 +224,40 @@ class ShownBar:
 _SHOWN: dict[tuple[int, int, float, tuple[tuple[str, float], ...]], FamilyBar | None] = {}
 
 
+_SHOWN_LOCK = threading.Lock()
+_KEPT_VERSION = 1
+"""Raise it when `family_bar` would give a different answer for the same reports."""
+
+
+def _kept_folder() -> Path:
+    return data_path("cache", "family_bar")
+
+
+def _kept_path(root: Path, key: tuple[Any, ...]) -> Path:
+    named = json.dumps([_KEPT_VERSION, str(root), *key], sort_keys=True)
+    digest = hashlib.sha256(named.encode()).hexdigest()[:16]
+    return _kept_folder() / f"{digest}.json"
+
+
+def _kept(root: Path, key: tuple[Any, ...]) -> FamilyBar | None:
+    """The bar worked out for these exact reports before the last restart."""
+    try:
+        return FamilyBar(**json.loads(_kept_path(root, key).read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _keep(root: Path, key: tuple[Any, ...], bar: FamilyBar) -> None:
+    path = _kept_path(root, key)
+    with contextlib.suppress(OSError):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for old in sorted(path.parent.glob("*.json"), key=lambda p: p.stat().st_mtime)[:-8]:
+            old.unlink(missing_ok=True)
+        part = path.with_suffix(".part")
+        part.write_text(json.dumps(asdict(bar)), encoding="utf-8")
+        part.replace(path)
+
+
 def _reports_stamp(root: Path) -> tuple[int, int]:
     paths = list(root.glob("*/reports/*/*.json"))
     newest = max((p.stat().st_mtime_ns for p in paths), default=0)
@@ -246,18 +285,27 @@ def stored_family_bar(
 
     chosen = tuple(sorted((sharpes or {}).items()))
     key = (*_reports_stamp(root), join_at, chosen)
-    if key not in _SHOWN:
-        if len(_SHOWN) > 8:
-            _SHOWN.clear()
-        override = dict(chosen)
-        universe = [
-            realistic_sharpe.shift_to(s.returns, override[s.strategy_id])
-            if s.strategy_id in override
-            else s.returns
-            for s in strategy_map.collect(root)
-        ]
-        _SHOWN[key] = family_bar(universe, join_at=join_at)
-    return _SHOWN[key]
+    # One at a time: after a new report, every page open at that moment asked at
+    # once and each did the whole work beside the others (2026-12-24).
+    with _SHOWN_LOCK:
+        if key not in _SHOWN:
+            if len(_SHOWN) > 8:
+                _SHOWN.clear()
+            kept = _kept(root, key)
+            if kept is not None:
+                _SHOWN[key] = kept
+                return kept
+            override = dict(chosen)
+            universe = [
+                realistic_sharpe.shift_to(s.returns, override[s.strategy_id])
+                if s.strategy_id in override
+                else s.returns
+                for s in strategy_map.collect(root)
+            ]
+            bar = _SHOWN[key] = family_bar(universe, join_at=join_at)
+            if bar is not None:
+                _keep(root, key, bar)
+        return _SHOWN[key]
 
 
 def shown_bar(

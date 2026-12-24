@@ -3,6 +3,27 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## Agents that turn up every day (2026-12-24, ADR-242)
+
+Operator, 2026-12-24: "strengthen our ai agent framework ... like every agent work each day like a real hedge fund"; then "Make the agents reliable first". This is step 1 of five. Then "develop ai agent framework properly and design ui like office and all actions i can take": steps 2 and 3.
+Verify: `uv run pytest -q tests/test_agents_turn_up.py`; then `make agents-tidy` on the Mac (prints, changes nothing).
+
+| ID | Task | Status |
+|---|---|---|
+| T-4867 | The spend meter counts Claude's tokens; a paid backup model; tasks that wait for a model; one row per problem; `make agents-tidy` | DONE 2026-12-24. Tried on a copy of the Mac's task list: 39 cancelled, 1 put back, a second run changes nothing. No request has gone to the real backup: no credit |
+| T-4868 | About $10 of Anthropic credit, so the backup can answer (also closes T-4699) | TODO. Operator |
+| T-4869 | Free disk space on the Mac: 2.4 GB of 229 GB left on 24 December | TODO. Operator with the thread |
+| T-4870 | `make agents-tidy APPLY=1`, then the agent jobs back on: `docs/RUNBOOKS/agents-back-on.md` | TODO. Operator with the thread, after T-4868 and T-4869 |
+| T-4871 | Five trading days in a row where every scheduled run finishes or says why it did not | TODO. After T-4870 |
+| T-4872 | Step 2: the office screen | DONE 2026-12-24 (ADR-243). A replayed day shows each desk as its log has it: `uv run pytest -q tests/test_agent_office.py`; looked at with the real 14 December |
+| T-4873 | Step 3: stepping in: pause, resume, talk, rule for today, send back, take over, stop all staff | DONE 2026-12-24 (ADR-243). `uv run pytest -q tests/test_agent_controls.py`; each button pressed in a browser on a copy of the data. Not yet used on a real scheduled run (waits on T-4870) |
+| T-4874 | Step 4: the empty seats (chief of staff, risk officer, execution analyst), the morning meeting and the signed close | TODO. Next |
+| T-4875 | Step 5: the fund's own goals and reports (`config/company.yaml`) | TODO. Operator writes the goals |
+| T-4876 | One office with everyone in it, and agents that answer | DONE 2026-12-24 (ADR-245). `uv run pytest -q tests/test_agent_talk.py`; clicked through in a browser, light, dark and phone. An answer from a real model is not yet seen (waits on T-4870) |
+| T-4877 | The office in real 3D: turn, zoom, walk inside, agents who carry folders | DONE 2026-12-24 (ADR-246). `cd web && npm test` (nobody walks through a wall or a desk); used in a browser, light, dark and phone, on a software graphics driver. How smooth it is on the Mac is not measured |
+| T-4878 | The whole UI calmer and quick to open | DONE 2026-12-24 (ADR-247). `make workbench`, then click through; timed page by page on a copy of the real data. Before and after in `docs/HISTORY.md`. Not yet timed on the Mac itself |
+| T-4879 | A marketing and content agent that drafts and never posts | DONE 2026-12-24 (ADR-248). `uv run pytest -q tests/test_content_agent.py`; drafted, edited and checked in a browser. No real model has written for it yet (no keys here): the drafts seen are the fixed template's |
+
 ## Live chart trading (2026-12-24, ADR-241, research 290)
 
 Operator, 2026-12-24: "build real manual trading infrastructure ... live price chart without lag and option to take trade directly from chart"; then "use angle one live feed and then delta exchange crypto and options live feed from dhan".

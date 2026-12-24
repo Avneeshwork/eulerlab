@@ -1,10 +1,13 @@
-/* The glass look (ADR-093), loaded after theme.css.
+/* The glass look (ADR-093, made calmer in ADR-247), loaded after theme.css.
  *
  * Apple's frosted-glass style on the four colours:
  *
- *   - a soft light sits behind the whole page (three blurred glows, fixed)
- *   - every card is translucent glass: --surface plus a backdrop blur, a white
- *     hairline edge and a highlight along the top
+ *   - one faint light sits behind the top of the page and scrolls away with it
+ *   - glass is for what floats over the page: the top bar, dialogs, menus, the
+ *     assistant. Cards are nearly solid, with a white hairline edge: a blur on
+ *     each of forty cards cost a repaint per scroll and tinted the figures
+ *   - every choice of one among a few is the same control, a white thumb on a
+ *     grey track; every row of sections is the same underlined tabs
  *   - selection is a raised white "thumb", as in iOS segmented controls;
  *     blue fills are kept for the one action that matters (Run, Deploy)
  *   - dialogs, menus and drawers are heavier glass so text stays readable
@@ -16,11 +19,8 @@
 
 .terminal {
   background:
-    radial-gradient(60vw 60vw at 8% -10%, var(--glow-1), transparent 60%),
-    radial-gradient(50vw 50vw at 100% 10%, var(--glow-3), transparent 60%),
-    radial-gradient(70vw 60vw at 60% 110%, var(--glow-2), transparent 60%),
+    linear-gradient(180deg, var(--glow), transparent) 0 0 / 100% 420px no-repeat,
     var(--ground);
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   letter-spacing: -0.01em;
 }
@@ -36,13 +36,10 @@
 .terminal .mc-card,
 .terminal .co-card,
 .terminal .ai-card,
-.terminal .paper-card,
 .terminal .tseg,
 .terminal .trow,
 .terminal .rpt-card {
   background: var(--surface);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-edge);
   box-shadow: var(--shadow);
 }
@@ -60,10 +57,50 @@
   box-shadow: none;
 }
 
-.terminal .paper-card { border-radius: var(--r-lg); padding: var(--s4) var(--s5); margin: var(--s3) 0; }
+/* A panel's title with its button at the far end. */
+.terminal .paper > h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.terminal .paper > h3 .tbtn { margin-left: auto; }
+
+/* Paper books: one line each, opened for the rest (ADR-247). */
+.paper-card { border-top: 1px solid var(--rule); }
+.paper-card:first-child { border-top: 0; }
+.paper-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px 110px minmax(150px, auto) 16px;
+  align-items: center;
+  gap: var(--s4);
+  width: 100%;
+  padding: 10px var(--s2);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.paper-row:hover { background: var(--surface-2); }
+.paper-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.paper-row > svg { color: var(--ink-3); transition: transform 0.15s ease; }
+.paper-card[data-open='true'] .paper-row > svg { transform: rotate(180deg); }
+.paper-name { display: grid; gap: 1px; min-width: 0; }
+.paper-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paper-name b { font-size: 14px; font-weight: 600; }
+.paper-name .paper-why { color: var(--down); }
+.paper-fig { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.paper-fig b { font-size: 14px; font-weight: 600; }
+.paper-fig i { font-size: 12px; font-style: normal; color: var(--ink-3); }
+.paper-fig .pos { color: var(--up); }
+.paper-fig .neg { color: var(--down); }
+.paper-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.paper-open { padding: 2px var(--s2) var(--s4); }
+.paper-reason { max-height: 160px; overflow: auto; overflow-wrap: anywhere; }
 
 /* The top bar floats: glass, sticky, no hard rule. */
 .terminal .tbar {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   position: sticky;
   top: 0;
   z-index: 40;
@@ -84,7 +121,7 @@
 .terminal .tnav button:hover:not(:disabled) { background: rgb(255 255 255 / 0.35); }
 .terminal .tnav button[aria-current='page'],
 .terminal .tseg button[aria-selected='true'] {
-  background: var(--surface-solid);
+  background: var(--thumb);
   color: var(--ink);
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 3px 8px rgb(0 0 0 / 0.08);
@@ -107,14 +144,81 @@
   border: 1px solid transparent;
 }
 
+/* One of a few: every segmented control looks like `.tseg`, whatever screen
+   first wrote it. They had four looks: blue, black, grey and white (ADR-247). */
+.terminal .mc-seg,
+.terminal .ui-seg,
+.terminal .tune-toggle,
+.terminal .rpt-tabs,
+.terminal .mkttoggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.terminal .mc-seg button,
+.terminal .ui-seg button,
+.terminal .tune-toggle button,
+.terminal .rpt-tabs button,
+.terminal .mkttoggle button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.terminal .mc-seg button:hover,
+.terminal .ui-seg button:hover,
+.terminal .tune-toggle button:hover,
+.terminal .rpt-tabs button:hover,
+.terminal .mkttoggle button:hover { color: var(--ink); }
+.terminal .mc-seg button.on,
+.terminal .ui-seg button.on,
+.terminal .tune-toggle button[aria-selected='true'],
+.terminal .rpt-tabs button[aria-selected='true'],
+.terminal .mkttoggle button.on {
+  background: var(--thumb);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.08);
+}
+/* Sections of a page: underlined, and the underline is the brand's. */
+.terminal .rl-tab[aria-selected='true'] { border-bottom-color: var(--brand); }
+
+/* The page's name and its agents share one line, so the figures start higher. */
+.tpage-top:empty { display: none; }
+.tpage-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); }
+.tpage-top .agent-strip { display: contents; }
+.tpage-top .agent-tiles { margin-left: auto; }
+.tpage-top .agent-chip { flex: 1 0 100%; box-sizing: border-box; }
+
+/* While a page's code or figures arrive: the shape of a page, so nothing jumps. */
+.tskel { display: grid; gap: var(--s4); min-height: 80vh; align-content: start; }
+.tskel i {
+  display: block;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  animation: tskel 1.4s ease-in-out infinite;
+}
+@keyframes tskel { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .tskel i { animation: none; } }
+
 /* ============================ controls ============================ */
 
 .terminal .tbtn {
   border-radius: var(--r-pill);
   border: 1px solid var(--rule);
   background: var(--surface);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   box-shadow: inset 0 1px 0 var(--glass-edge), 0 1px 2px rgb(0 0 0 / 0.05);
   color: var(--brand);
 }
@@ -162,6 +266,18 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 22%, transparent);
 }
 
+/* A tick box is a tick box: the field rules above gave it a text field's width. */
+.terminal input[type='checkbox'],
+.terminal input[type='radio'] {
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--brand);
+  box-shadow: none;
+}
+
 /* ============================ tables ============================ */
 
 .terminal .ttable th { background: transparent; border-bottom: 1px solid var(--rule); }
@@ -190,6 +306,9 @@
   backdrop-filter: blur(6px);
 }
 .asst-fab {
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 50% !important;
   background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 70%, white), var(--brand) 55%, var(--brand-2)) !important;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 10px 24px -8px rgb(0 122 255 / 0.6) !important;
 }
@@ -228,7 +347,12 @@
     border-top: 1px solid var(--rule);
   }
   .terminal .tnav button[aria-current='page'] { box-shadow: none; background: var(--brand-wash); color: var(--brand); }
-  .terminal .paper-card { padding: var(--s3); }
+  /* A page's agents: one row to swipe, not a stack above the figures. */
+  .tpage-top .agent-tiles { flex: 1 0 100%; margin: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tpage-top .agent-tiles > * { flex: 0 0 auto; }
+  .paper-row { grid-template-columns: minmax(0, 1fr) auto 16px; gap: 4px var(--s3); }
+  .paper-row .paper-spark { display: none; }
+  .paper-tags { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -247,12 +371,10 @@
 .agent-tile {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px 8px 10px;
-  border-radius: var(--r-lg);
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  border-radius: var(--r-pill);
   background: var(--surface);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-edge);
   box-shadow: var(--shadow);
   color: var(--ink);
@@ -268,9 +390,10 @@
   background: var(--brand-wash);
 }
 .agent-tile[data-state='running'] { box-shadow: var(--shadow), 0 0 0 3px color-mix(in srgb, var(--brand) 10%, transparent); }
-.agent-tile .agent-orb { margin-top: 0; }
-.agent-tile-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.agent-tile-text b { font-size: 14px; font-weight: 650; white-space: nowrap; }
+.agent-tile .agent-orb { margin-top: 0; width: 24px; height: 24px; }
+.agent-tile .agent-orb svg { width: 24px; height: 24px; }
+.agent-tile-text { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.agent-tile-text b { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .agent-tile-text > span { display: inline-flex; align-items: center; gap: 6px; }
 .agent-tile-count {
   min-width: 20px;
@@ -294,8 +417,6 @@
   padding: var(--s3) var(--s4);
   border-radius: var(--r-lg);
   background: var(--surface);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-edge);
   box-shadow: var(--shadow);
   min-width: 0;
@@ -439,6 +560,7 @@
 .agent-orb[data-state='stopped'] .agent-orb-spark,
 .agent-orb[data-state='refused'] .agent-orb-spark { fill: var(--down); }
 .agent-orb[data-state='over_budget'] .agent-orb-spark,
+.agent-orb[data-state='paused'] .agent-orb-spark,
 .agent-orb[data-state='skipped'] .agent-orb-spark { fill: var(--caveat); }
 
 @keyframes agent-spin { to { transform: rotate(360deg); } }
@@ -453,3 +575,6 @@
 @media (prefers-reduced-motion: reduce) {
   .agent-orb * { animation: none !important; }
 }
+
+/* The index row before its first fetch: a line, not an empty box. */
+.ix-none { margin: 0; }

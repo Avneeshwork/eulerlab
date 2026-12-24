@@ -656,8 +656,8 @@ def _write_columns(path: Path, rows: Sequence[PanelRow], renamed: frozenset[str]
         part.replace(target)
 
 
-def _read_columns(path: Path) -> list[PanelRow] | None:
-    """The rows from the copy, or None when there is no copy for this file."""
+def _columns_source(path: Path) -> Any:
+    """The open copy, or None when there is no copy made from this exact file."""
     target = _columns_file(path)
     if target is None or not target.exists():
         return None
@@ -666,9 +666,78 @@ def _read_columns(path: Path) -> list[PanelRow] | None:
 
     try:
         source = pq.ParquetFile(target)
-        metadata = source.schema_arrow.metadata or {}
-        if not all(metadata.get(k) == v for k, v in _source_stamp(path).items()):
-            return None
+    except (OSError, pa.ArrowException):
+        return None
+    metadata = source.schema_arrow.metadata or {}
+    made_from_this = all(metadata.get(k) == v for k, v in _source_stamp(path).items())
+    return source if made_from_this else None
+
+
+def read_recent(days: int, path: Path = PANEL_PATH) -> list[PanelRow] | None:
+    """The rows of the last `days` trading days, the same ones the end of
+    `read_panel` holds, or None when there is no columnar copy to take them from.
+
+    For the server's first seconds: a page that needs a year waited 8 to 14 s
+    for ten years to load (2026-12-24)."""
+    source = _columns_source(path)
+    if source is None or days <= 0:
+        return None
+    import numpy as np
+    import pyarrow as pa
+
+    try:
+        column = source.read(columns=["day"]).column("day").cast(pa.int32()).to_numpy()
+        held = np.unique(column)
+        # The copy is in day order, so the last days are the last rows.
+        first = 0 if days >= len(held) else int(np.searchsorted(column, held[-days]))
+    except (OSError, KeyError, pa.ArrowException):
+        return None
+    del column
+    start = 0
+    groups: list[int] = []
+    skip = 0
+    for group in range(source.num_row_groups):
+        size = source.metadata.row_group(group).num_rows
+        if start + size > first:
+            if not groups:
+                skip = first - start
+            groups.append(group)
+        start += size
+    rows = _rows_from(source, groups)
+    return None if rows is None else rows[skip:]
+
+
+def closes_of(symbol: str, path: Path = PANEL_PATH) -> list[tuple[date, float]] | None:
+    """One symbol's closes from the columnar copy, or None when there is no copy
+    or a rename touches the symbol (the copy holds today's names)."""
+    source, target = _columns_source(path), _columns_file(path)
+    if source is None or target is None:
+        return None
+    if symbol in json.loads(source.schema_arrow.metadata.get(b"renamed_symbols", b"[]")):
+        return None
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    try:
+        table = pq.read_table(target, columns=["day", "close"], filters=[("symbol", "=", symbol)])
+    except (OSError, ValueError, pa.ArrowException):
+        return None
+    days: list[Any] = table.column("day").to_pylist()
+    closes: list[Any] = table.column("close").to_pylist()
+    return list(zip(days, closes, strict=True))
+
+
+def _read_columns(path: Path) -> list[PanelRow] | None:
+    """The rows from the copy, or None when there is no copy for this file."""
+    source = _columns_source(path)
+    return None if source is None else _rows_from(source, None)
+
+
+def _rows_from(source: Any, groups: list[int] | None) -> list[PanelRow] | None:
+    """The rows of these row groups (every one for None), in order."""
+    import pyarrow as pa
+
+    try:
         epoch = date(1970, 1, 1)
         days: dict[int, date] = {}
         shared: dict[str, str] = {}
@@ -676,7 +745,7 @@ def _read_columns(path: Path) -> list[PanelRow] | None:
         append, new_row = out.append, object.__new__
         put = list(_SETTERS.values())
         with _collector_paused():
-            for batch in source.iter_batches(batch_size=_COLUMN_BATCH):
+            for batch in source.iter_batches(batch_size=_COLUMN_BATCH, row_groups=groups):
                 cols: dict[str, Any] = dict(zip(batch.schema.names, batch.columns, strict=True))
                 day_numbers = cols["day"].cast(pa.int32()).to_numpy().tolist()
                 day_list = [

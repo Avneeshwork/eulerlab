@@ -353,14 +353,14 @@ def is_rule(strategy_id: str) -> bool:
     return strategy_id in RULES or engine_book.is_engine_card(strategy_id)
 
 
-def blocker(strategy_id: str) -> str:
+def blocker(strategy_id: str, gate: dict[str, tuple[str, date]] | None = None) -> str:
     """Why this rule cannot paper-trade now, or ""."""
     from eulerlab import forward
     from eulerlab.deploy import intraday_book
 
     if not is_rule(strategy_id):
         return f"{strategy_id} is not an intraday rule this book trades"
-    gate = forward.verdicts()
+    gate = forward.verdicts() if gate is None else gate
     verdict = gate.get(strategy_id, ("", None))[0].upper()
     if not verdict.startswith(("PROMOTE", "PAPER")):
         return (

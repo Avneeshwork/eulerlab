@@ -783,12 +783,15 @@ def _refresh(
                 detail = _run_step(work, note)
             else:
                 detail = _run_step(work, None)
-        except Exception as exc:
+        except (Exception, SystemExit) as exc:
+            # A step ends the program when its key is not in .env. That ended
+            # the data agent too, with every step after it unrun (2026-12-24).
+            why = str(exc).splitlines()[0] if isinstance(exc, SystemExit) and str(exc) else ""
             run.steps.append(
                 StepResult(
                     name=name,
                     ok=False,
-                    detail=f"{type(exc).__name__}: {exc}"[:200],
+                    detail=(why or f"{type(exc).__name__}: {exc}")[:200],
                     seconds=time.monotonic() - started,
                 )
             )

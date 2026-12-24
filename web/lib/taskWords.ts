@@ -108,6 +108,8 @@ export function needsYou(
   opts: { auto: boolean | undefined; stuckSteps: boolean },
 ): { yes: boolean; text: string } {
   const head = task.owner.startsWith('head_');
+  if (task.owner === 'ceo' && task.status === 'assigned')
+    return { yes: true, text: 'You took this over. Finish it or hand it back from the office.' };
   if (task.status === 'blocked')
     return {
       yes: true,

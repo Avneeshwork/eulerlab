@@ -35,6 +35,7 @@ DOCTOR_OWNERS: dict[str, tuple[str, str, str]] = {
     "stalled": ("doctor", "", "the doctor closes the run itself; nothing to hand on"),
     "suspicious": (CEO, "", "flagged for you; no agent may judge its own result"),
     "model_down": (CEO, "", "noted and retried next run; a missing key or quota is yours to fix"),
+    "offline": (CEO, "", "noted and retried next run; a site that stays unreachable is yours"),
     "data_refused": ("data", "check_dataset", "becomes a check_dataset task (agents/work.py)"),
     "code_error": ("engineering", "fix_code", "queued, then a fix_code task (agents/work.py)"),
 }

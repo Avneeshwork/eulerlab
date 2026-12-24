@@ -23,7 +23,7 @@
   gap: var(--s4);
 }
 
-.rk-note { font-size: 13px; line-height: 1.5; color: var(--ink-2); padding: 0 2px; }
+.terminal .rk-note { max-width: none; font-size: 13px; line-height: 1.5; color: var(--ink-3); padding: 0 2px; }
 .rk-row { display: flex; flex-wrap: wrap; gap: var(--s4); }
 .rk-card { flex: 1 1 340px; min-width: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-lg); padding: var(--s5); box-sizing: border-box; }
 .rk-card.wide { flex: 3 1 520px; }

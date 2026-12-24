@@ -32,6 +32,7 @@ import hashlib
 import json
 import os
 import statistics
+import sys
 import threading
 import time
 import traceback
@@ -80,6 +81,7 @@ from eulerlab.api import (
     kite_routes,
     live_feed_routes,
     live_money_routes,
+    office_routes,
     research_routes,
     risk_routes,
     screener_routes,
@@ -138,6 +140,11 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """
     from eulerlab.deploy import autoupdate
 
+    # A request that reads files gives the interpreter up at each read, and
+    # behind a busy thread (the panel load below) waited 5 ms every time to get
+    # it back: 200 reads, a second. Half a millisecond costs the busy thread
+    # nothing measurable (2026-12-24).
+    sys.setswitchinterval(0.0005)
     stop = threading.Event()
     if autoupdate.enabled():
         threading.Thread(
@@ -169,6 +176,10 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 def _preload() -> None:
+    # Every page asks for the strategy list, so its first build is done here:
+    # under a second, or about 5 when a report changed since the last start.
+    with contextlib.suppress(Exception):
+        fleet()
     try:
         PANEL.rows()
         # The market's line on the Strategies table scans the panel file for
@@ -205,6 +216,7 @@ app.include_router(live_feed_routes.router)
 app.include_router(fyers_routes.router)
 app.include_router(risk_routes.router)
 app.include_router(agent_routes.router)
+app.include_router(office_routes.router)
 app.include_router(fii_dii_routes.router)
 app.include_router(india_macro_routes.router)
 app.include_router(auth_routes.router)
@@ -754,6 +766,9 @@ def _fleet_payload(
     from eulerlab.research import full_history
 
     gate = forward.verdicts(tenant.ledger)
+    # What paper trading is allowed on is always the main ledger's word. Read once:
+    # asking per row re-read 4,400 entries 800 times, 7 s a page (2026-12-24).
+    verdicts = forward.verdicts()
     settings = full_history.load_recommended()
     measured: dict[str, list[strategy_results.Row]] = {}
     for result in strategy_results.load():
@@ -817,7 +832,7 @@ def _fleet_payload(
                 ),
                 # Read by the Deploy button on each row: the same rule the
                 # deploy route enforces (`deploy.runner.paper_blocker`).
-                "deploy_blocker": paper_blocker(row.declaration.id),
+                "deploy_blocker": paper_blocker(row.declaration.id, verdicts),
                 "source": row.declaration.source,
                 "published": row.declaration.published,
                 "logic": list(row.declaration.logic),

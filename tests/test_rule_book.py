@@ -123,7 +123,7 @@ def test_only_a_promote_or_paper_verdict_may_paper_trade(monkeypatch: pytest.Mon
 def test_the_runner_routes_rules_to_their_book(monkeypatch: pytest.MonkeyPatch) -> None:
     from eulerlab.deploy import runner
 
-    monkeypatch.setattr(rule_book, "blocker", lambda s: f"checked {s}")
+    monkeypatch.setattr(rule_book, "blocker", lambda s, gate=None: f"checked {s}")
     assert runner.paper_blocker("H-0096") == "checked H-0096"
 
 

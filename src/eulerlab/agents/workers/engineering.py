@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any
 
 from eulerlab.agents import boundaries
-from eulerlab.agents.runtime import Context, Item, WorkerResult, untrusted
+from eulerlab.agents.runtime import MODEL_DOWN, Context, Item, WorkerResult, untrusted
 
 OPERATOR_OWNED = (
     "src/eulerlab/gates.py",
@@ -164,7 +164,7 @@ def models(ctx: Context, size: int) -> list[str]:
 def _use(ctx: Context, provider: str) -> None:
     from eulerlab.agents.runtime import model_asker
 
-    ctx.asker = model_asker(provider)
+    ctx.asker = model_asker(provider, ctx.answered_by(provider))
     ctx.model = provider
 
 
@@ -195,8 +195,13 @@ def budget(name: str) -> int | None:
 
 
 def fixes(ctx: Context, *, limit: int) -> list[Item]:
-    """Work the doctor's code queue: one fix attempt per file, up to `limit`."""
+    """Work the doctor's code queue: one fix attempt per file, up to `limit`.
+
+    A provider that cannot be reached passes the file to the next one. When none
+    can, the file stays queued and the item says so (`MODEL_DOWN` in its data),
+    which makes the task wait instead of ending it (ADR-242)."""
     from eulerlab.agents import doctor
+    from eulerlab.assistant import chat
     from eulerlab.devtools import fixer
 
     queue = doctor.queued(ctx.root)
@@ -205,8 +210,8 @@ def fixes(ctx: Context, *, limit: int) -> list[Item]:
     injected = ctx.asker is not None  # a test's or caller's model, used as given
     items: list[Item] = []
     for problem in queue[:limit]:
-        if not ctx.can_ask():
-            break
+        if not ctx.can_ask() or ctx.asked_to_stop():
+            break  # a pause is read between two fixes: half of one leaves a branch behind
         ctx.step(f"Fixing {problem.file} for {problem.agent}: {problem.detail[:80]}")
         order = [ctx.model or "given"] if injected else models(ctx, _fix_size(problem, fixer))
         if not order:
@@ -216,21 +221,41 @@ def fixes(ctx: Context, *, limit: int) -> list[Item]:
                     title=f"{len(queue)} code problem(s) waiting: no fix model is reachable",
                     body="Add the Groq or Anthropic key to .env (see config/llm.yaml).",
                     severity="warn",
+                    data={MODEL_DOWN: True},
                 )
             )
             break
         attempt = fixer.Attempt(id="", file=problem.file, outcome="not tried")
+        down: list[str] = []
         for provider in order:
             if not injected:
                 _use(ctx, provider)
-            attempt = fixer.fix(
-                problem.file,
-                problem.error or problem.detail,
-                ctx.ask,
-                budget=None if injected else budget(provider),
-            )
+            try:
+                with ctx.unbroken():
+                    attempt = fixer.fix(
+                        problem.file,
+                        problem.error or problem.detail,
+                        ctx.ask,
+                        budget=None if injected else budget(provider),
+                    )
+            except chat.Refused as exc:
+                down.append(f"{provider}: {str(exc)[:200]}")
+                if not ctx.can_ask():
+                    break
+                continue
             if attempt.green or not ctx.can_ask():
                 break
+        if down and attempt.outcome == "not tried":
+            items.append(
+                Item(
+                    kind="alert",
+                    title=f"{len(queue)} code problem(s) waiting: no model answered",
+                    body="\n".join(down),
+                    severity="warn",
+                    data={MODEL_DOWN: True},
+                )
+            )
+            break
         doctor.done(problem.file, attempt.outcome, ctx.root)
         checks = ", ".join(f"{n} {'ok' if ok else 'FAILED'}" for n, ok, _ in attempt.checks)
         if attempt.green and attempt.outcome in ("branch pushed", "committed"):
@@ -286,6 +311,7 @@ def quality(ctx: Context) -> int:
 
 def code_feature(ctx: Context) -> WorkerResult:
     """Code the signal a research card names, free model first (ADR-127)."""
+    from eulerlab.assistant import chat
     from eulerlab.devtools import fixer
     from eulerlab.features import coded, library
 
@@ -303,8 +329,11 @@ def code_feature(ctx: Context) -> WorkerResult:
     injected = ctx.asker is not None
     order = [ctx.model or "given"] if injected else models(ctx, size)
     if not order:
-        return WorkerResult("Refused: no model is reachable to code it", status="refused")
+        return WorkerResult(
+            "no model is reachable to code it", status="failed", data={MODEL_DOWN: True}
+        )
     tried: list[str] = []
+    unreached = 0
     attempt = fixer.Attempt(id="", file="", outcome="not tried")
     for provider in order:
         if not ctx.can_ask():
@@ -313,17 +342,24 @@ def code_feature(ctx: Context) -> WorkerResult:
             _use(ctx, provider)
         ctx.step(f"Coding {name} with {provider}")
         attempt = fixer.Attempt(id="", file="", outcome="not tried")
+        reached = True
         for _ in range(2):
             try:
-                attempt = fixer.code_feature(name, card_text, ctx.ask, card=card, model=provider)
+                with ctx.unbroken():
+                    attempt = fixer.code_feature(
+                        name, card_text, ctx.ask, card=card, model=provider
+                    )
+                reached = True
                 break
             except Exception as exc:
                 # A timeout or busy model: once more, then the next model. A spent
                 # budget ends the run (seen 2026-11-03: Groq took over 60 s once).
                 if type(exc).__name__ == "BudgetSpent" or not ctx.can_ask():
                     raise
+                reached = not isinstance(exc, chat.Refused)
                 attempt.outcome = f"model error: {str(exc)[:120]}"
                 ctx.notes.append(f"{provider}: {attempt.outcome}")
+        unreached += not reached
         checks = ", ".join(f"{n} {'ok' if ok else 'FAILED'}" for n, ok, _ in attempt.checks)
         tried.append(f"{provider}: {attempt.outcome}" + (f" ({checks})" if checks else ""))
         tried += [
@@ -355,7 +391,19 @@ def code_feature(ctx: Context) -> WorkerResult:
         if done
         else f"{name}: {attempt.outcome}. {attempt.explanation[:160]}"
     )
-    return WorkerResult(summary, [item], data={"mode": "feature", "feature": name, "tried": tried})
+    result: dict[str, Any] = {"mode": "feature", "feature": name, "tried": tried}
+    if tried and unreached == sum(1 for t in tried if not t.startswith("  ")):
+        result[MODEL_DOWN] = True  # nobody read the card; the task waits (ADR-242)
+    return WorkerResult(summary, [item], data=result)
+
+
+def _names_no_file(ctx: Context) -> bool:
+    """A task that names no file, with nothing in the doctor's queue: a head's guess
+    at a fix ("add retry logic"), which used to end as done with nothing done."""
+    from eulerlab.agents import doctor, tasks
+
+    task = tasks.load(ctx.root).get(str(ctx.args.get("task") or ""))
+    return task is not None and not task.args.get("file") and not doctor.queued(ctx.root)
 
 
 def run(ctx: Context) -> WorkerResult:
@@ -368,14 +416,25 @@ def run(ctx: Context) -> WorkerResult:
         if mode == "quality":
             ctx.step("Running lint, types and tests")
             found = quality(ctx)
+        if mode == "fix" and _names_no_file(ctx):
+            return WorkerResult(
+                "I fix one file at a time, from a crash or a failed check the doctor queued. "
+                "This task names no file and nothing is queued, so there is nothing I can do.",
+                status="refused",
+            )
         limit = int(ctx.args.get("max_fixes") or ctx.options.get("max_fixes") or 3)
         items = fixes(ctx, limit=limit)
         ready = sum(1 for i in items if i.kind == "proposal")
+        waiting = sum(1 for i in items if i.data.get(MODEL_DOWN))
+        data: dict[str, Any] = {"mode": mode, "found": found}
+        if waiting and waiting == len(items):
+            data[MODEL_DOWN] = True
         return WorkerResult(
             (f"{found} quality finding(s); " if mode == "quality" else "")
-            + f"{ready} fix(es) ready for you, {len(items) - ready} could not be fixed",
+            + f"{ready} fix(es) ready for you, {len(items) - ready - waiting} could not be fixed"
+            + ("; the rest wait: no model answered" if waiting else ""),
             items,
-            data={"mode": mode, "found": found},
+            data=data,
         )
     ctx.step("Reviewing the files changed on this branch")
     try:

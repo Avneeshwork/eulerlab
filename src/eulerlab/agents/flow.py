@@ -70,6 +70,7 @@ STAGES: list[dict[str, Any]] = [
 SUPPORT_MEANING = {
     "data": "Data upkeep: how many datasets are clean enough to backtest on.",
     "market_brief": "The market brief: what moved and what to watch.",
+    "content": "Drafts for the public: you edit, approve and post them.",
     "watchdog": "Checks the other agents: failed runs, open problems, model use.",
     "operations": "Checks scheduled jobs ran on time.",
     "engineering": "Code quality checks and fixes waiting for you.",

@@ -71,8 +71,8 @@ def test_a_remedy_that_fails_stays_open_and_one_off_the_list_is_ticketed(
     runbooks = desk / "docs" / "RUNBOOKS"
     out = {o.remedy: o for o in oncall.handle(now=NOW, runbooks=runbooks)}
     assert not out["rerun_feed"].ok
-    assert out["ticket"].detail == "ticket T-1 for engineering"
-    assert made[0]["owner"] == "engineering" and "KeyError" in made[0]["detail"]
+    assert out["ticket"].detail == "ticket T-1 for the Head of Data and Platform"
+    assert made[0]["owner"] == "head_platform" and "KeyError" in made[0]["detail"]
     left = jobrun.dead_letters()
     assert [x["name"] for x in left] == ["data"], "the failed fix is kept for the next run"
     assert (runbooks / "ticket-for-engineering.md").read_text().startswith("# A dead letter")

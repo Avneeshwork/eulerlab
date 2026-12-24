@@ -735,3 +735,23 @@ def test_ai_help_is_shown_the_valid_names_and_held_to_them(
         now=_at(6),
     )
     assert tasks.load(tmp_path)[sub.id].args == {"strategy": "momentum_12_1"}
+
+
+def test_one_problem_behind_many_tasks_is_one_alert(tmp_path: Path) -> None:
+    for n in range(3):
+        t = tasks.create(
+            title="Data problem: Needs you: Kite minute bars are not updating",
+            owner="head_research",
+            department="research",
+            created_by="data",
+            key=f"k{n}",
+            root=tmp_path,
+            now=_at(0),
+        )
+        tasks.record(t.id, "blocked", "head_research", {"note": "why"}, root=tmp_path, now=_at(1))
+    out = runtime.run("head_research", root=tmp_path, asker=_asker("{}"), now=_at(4))
+    alerts = [i for i in out.items if i.kind == "alert"]
+    assert [i.title for i in alerts] == [
+        "Needs you: Data problem: Kite minute bars are not updating (3 times)"
+    ]
+    assert len(alerts[0].data["tasks"]) == 3

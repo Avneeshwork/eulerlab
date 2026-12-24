@@ -34,3 +34,27 @@ outside:
   - id: gate
     title: Gate and mandate
     note: Operator-owned (gates.py, mandate.yaml). Answers only to the CEO; no manager can overrule or retry it.
+# Where each agent sits in the office screen (ADR-243). Every agent has one desk; a
+# test fails if a new one has none. `open` is a seat the plan has and nobody fills yet.
+office:
+  - id: front
+    title: Front office
+    desks: [head_research, head_platform, head_portfolio, market_brief, content]
+    open: [Chief of staff]
+  - id: research
+    title: Research
+    desks: [research, autopilot, lab, stock_research, knowledge, knowledge_keeper]
+  - id: checking
+    title: Checking
+    desks: [skeptic]
+  - id: risk
+    title: Risk
+    desks: []
+    open: [Risk officer]
+  - id: portfolio
+    title: Portfolio and execution
+    desks: [portfolio]
+    open: [Execution analyst]
+  - id: operations
+    title: Operations
+    desks: [data, operations, watchdog, engineering]

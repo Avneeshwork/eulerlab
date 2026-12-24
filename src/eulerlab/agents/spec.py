@@ -8,6 +8,7 @@ operator turning an agent off is an operating decision, not a code change.
 **Settings can only narrow a definition.** A switch can turn an agent off or
 lower its budget; it cannot raise the budget above the definition's ceiling
 or widen what the agent may write. Widening needs a reviewed edit to the YAML.
+A rule for today only (`agents/controls.py`, ADR-243) narrows it further until midnight.
 """
 
 from __future__ import annotations
@@ -253,4 +254,16 @@ def all_effective(
     root = home(root)
     known = specs if specs is not None else load_specs()
     settings = read_settings(root)
-    return {name: effective(spec, settings.get(name)) for name, spec in known.items()}
+    from eulerlab.agents import controls
+
+    desks = controls.state(root).desks
+    out: dict[str, Effective] = {}
+    for name, spec in known.items():
+        agent = effective(spec, settings.get(name))
+        rule = desks[name].today if name in desks else None
+        fewer = rule.data.get("daily_requests") if rule is not None else None
+        if isinstance(fewer, int) and fewer < agent.daily_requests:
+            # A rule for today only (ADR-243): `min`, so it can tighten and never loosen.
+            agent = agent.model_copy(update={"daily_requests": fewer, "switched": "operator"})
+        out[name] = agent
+    return out

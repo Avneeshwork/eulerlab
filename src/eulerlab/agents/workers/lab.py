@@ -208,7 +208,8 @@ def run(ctx: Context) -> WorkerResult:
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(ctx.now.isoformat(timespec="seconds"))
     try:
-        return _run(ctx)
+        with ctx.unbroken():  # a pause is read between cards, in `_run`
+            return _run(ctx)
     finally:
         lock.unlink(missing_ok=True)
 
@@ -321,8 +322,12 @@ def _run(ctx: Context) -> WorkerResult:
     results: list[dict[str, Any]] = []
     digest: list[str] = []
     out_of_time = 0
+    held = ""
     for card_path, family, source, parent in queue:
-        if time.monotonic() > deadline:
+        # Between two cards is the one place a pause loses nothing: a tested card is in
+        # memory and in this run's results, so its trials are never spent twice (ADR-243).
+        held = held or ctx.asked_to_stop()
+        if held or time.monotonic() > deadline:
             out_of_time += 1
             continue
         try:
@@ -475,7 +480,9 @@ def _run(ctx: Context) -> WorkerResult:
     spent = sum(r["trials"] for r in results)
     passed = sum(1 for r in results if r["screens"] and all(s["passed"] for s in r["screens"]))
     survived = sum(i.data.get("survivors", 0) for i in items)
-    if out_of_time:
+    if held and out_of_time:
+        ctx.notes.append(f"{out_of_time} card(s) left for the next run: {held}")
+    elif out_of_time:
         ctx.notes.append(
             f"{out_of_time} card(s) left for tomorrow: the run reached its {option('max_minutes', DEFAULT_MINUTES)}-minute limit"
         )

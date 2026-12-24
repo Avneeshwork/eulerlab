@@ -1,6 +1,8 @@
 // Every call the interface makes. Typed here so a change to the Python API
 // surfaces as a compile error rather than as `undefined` in the UI.
 
+import type { DraftState, Form } from './content';
+
 export type Feature = { name: string; description: string };
 
 export type Library = {
@@ -2733,6 +2735,9 @@ export type AgentItem = {
   needs_approval: boolean;
   ref: string;
   data: Record<string, unknown>;
+  /** How many of the agent's recent runs said the same thing, and since when (ADR-242). */
+  repeats?: number;
+  first_at?: string;
 };
 
 /** The research pipeline and its results (`agents/flow.py`, ADR-151). */
@@ -2820,7 +2825,7 @@ export type AgentActivity = {
   uses_model: boolean;
   cli_only: boolean;
   schedule?: string;
-  state: 'idle' | 'running' | 'stopped' | 'ok' | 'skipped' | 'over_budget' | 'refused' | 'failed';
+  state: 'idle' | 'running' | 'paused' | 'stopped' | 'ok' | 'skipped' | 'over_budget' | 'refused' | 'failed';
   run_id: string;
   started: string;
   summary: string;
@@ -3064,7 +3069,181 @@ export type AgentCalendar = {
   runs: CalendarRun[];
 };
 
+/** The office (ADR-243): `/api/agents/office`, every desk now or at a past moment. */
+export type DeskState = 'working' | 'paused' | 'waiting' | 'problem' | 'late' | 'done' | 'idle' | 'off';
+export type OfficeDesk = {
+  name: string;
+  title: string;
+  state: DeskState;
+  /** A run is open here, moving or paused: somebody is in the chair. */
+  seated: boolean;
+  /** One line under the desk: the step it is on, or where it stands. */
+  line: string;
+  since: string;
+  run: string;
+  runs_today: number;
+  asks: number;
+  notes: number;
+  paused: boolean;
+  today: boolean;
+  requests: number;
+  inr: number;
+  tasks: number;
+};
+export type Handoff = {
+  id: string;
+  at: string;
+  from: string;
+  to: string;
+  what: string;
+  title: string;
+  task: string;
+  run: string;
+  note: string;
+};
+export type OfficeView = {
+  ok: boolean;
+  at: string;
+  day: string;
+  replay: boolean;
+  stopped: string;
+  halted: string;
+  rooms: { id: string; title: string; desks: OfficeDesk[]; open: string[] }[];
+  you: { decisions: number; stuck: number; yours: { id: string; title: string; from: string }[] };
+  gate: Handoff[];
+  handoffs: Handoff[];
+  working: number;
+  requests: number;
+  inr: number;
+  runs: number;
+  nothing_ran: boolean;
+  /** Every moment of the day something happened, for the replay. */
+  marks: string[];
+};
+export type OfficeRun = {
+  run: string;
+  started: string;
+  finished: string;
+  state: string;
+  summary: string;
+  steps: AgentStep[];
+  requests: number;
+  model: string;
+  tokens: number;
+  notes: string[];
+  traces: string[];
+  items: {
+    id: string;
+    kind: string;
+    severity: string;
+    title: string;
+    body: string;
+    ref: string;
+    needs_approval: boolean;
+  }[];
+};
+export type OfficeTask = {
+  id: string;
+  title: string;
+  detail: string;
+  status: TaskStatus;
+  owner: string;
+  created_by: string;
+  kind: string;
+  due: string;
+  run: string;
+  summary: string;
+  last: string;
+  taken_from: string;
+  parent: string;
+};
+export type OfficeNote = { id: string; text: string; at: string; run: string; read_at: string };
+/** `how`: 'model', or 'records' when code wrote the answer from the desk's records. */
+export type TalkLine = { id: string; desk: string; at: string; by: string; text: string; how: string };
+export type DeskDetail = Omit<OfficeDesk, 'tasks'> & {
+  ok: boolean;
+  error?: string;
+  job: string;
+  duties: string[];
+  never: string[];
+  schedule: string;
+  uses_model: boolean;
+  cli_only: boolean;
+  enabled: boolean;
+  daily_requests: number;
+  reports_to: string;
+  paused_for: string;
+  rule: { off: boolean; words: string; daily_requests?: number; reason: string } | null;
+  said: OfficeNote[];
+  /** What you and this desk said to each other (ADR-245), oldest first. */
+  talk: TalkLine[];
+  runs: OfficeRun[];
+  tasks: OfficeTask[];
+  folders: Handoff[];
+  replay: boolean;
+};
+export type OfficeAction =
+  | 'pause'
+  | 'resume'
+  | 'stop_all'
+  | 'start_all'
+  | 'note'
+  | 'unsay'
+  | 'today'
+  | 'today_over'
+  | 'send_back'
+  | 'take_over'
+  | 'hand_back'
+  | 'finish';
+export type OfficeControl = {
+  action: OfficeAction;
+  desk?: string;
+  reason?: string;
+  task?: string;
+  run?: string;
+  note?: string;
+  start?: boolean;
+  lesson?: boolean;
+  off?: boolean;
+  daily_requests?: number;
+};
+
+/** The content agent (ADR-248): `/api/agents/content/drafts`. */
+export type ContentDraft = {
+  id: string;
+  at: string;
+  title: string;
+  text: string;
+  edited: boolean;
+  state: DraftState;
+  source: string;
+  form: Form;
+  kind: string;
+  by: string;
+  facts: string;
+  problems: string[];
+};
+export type ContentResponse = {
+  ok: boolean;
+  running: boolean;
+  last: { at: string; status: string; summary: string } | null;
+  drafts: ContentDraft[];
+  week: { day: string; weekday: string; form: Form; kind: string; title: string }[];
+};
+
 export const agentsApi = {
+  content: () => get<ContentResponse>('/api/agents/content/drafts'),
+  saveDraft: (id: string, change: { text?: string; posted?: boolean }) =>
+    post<{ ok: boolean; error?: string }>(`/api/agents/content/drafts/${encodeURIComponent(id)}`, change),
+  office: (at = '') => get<OfficeView>(`/api/agents/office${at ? `?at=${encodeURIComponent(at)}` : ''}`),
+  desk: (name: string, at = '') =>
+    get<DeskDetail>(
+      `/api/agents/office/desk/${encodeURIComponent(name)}${at ? `?at=${encodeURIComponent(at)}` : ''}`,
+    ),
+  talk: (desk: string, text: string) =>
+    post<{ ok: boolean; error?: string; answer?: TalkLine; why?: string }>('/api/agents/office/ask', { desk, text }),
+  control: (what: OfficeControl) =>
+    post<{ ok: boolean; error?: string; said?: string }>('/api/agents/office/control', what),
   list: () => get<AgentsResponse>('/api/agents'),
   org: () => get<OrgChart>('/api/agents/org'),
   tasks: () => get<TasksResponse>('/api/agents/tasks'),

@@ -57,6 +57,18 @@ def test_the_feed_records_the_step_as_not_ok(monkeypatch: pytest.MonkeyPatch) ->
     assert "india" in step.detail
 
 
+def test_a_step_without_its_key_does_not_end_the_program(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`env.require` ends the program when a key is missing; the steps after it still run."""
+    from eulerlab import indices
+
+    def no_key() -> None:
+        raise SystemExit("B2_KEY_ID is not set.\nPut it in .env")
+
+    monkeypatch.setattr(indices, "land", no_key)
+    run = daily_feed.refresh(only=("index levels",), sync=False)
+    assert [(s.ok, s.detail) for s in run.steps] == [(False, "B2_KEY_ID is not set.")]
+
+
 # --- the step deadline ------------------------------------------------------
 
 

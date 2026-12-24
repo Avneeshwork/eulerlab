@@ -238,3 +238,11 @@ def test_one_round_is_a_plain_question() -> None:
     model = Model(_say("hi"))
     chat.ask([{"role": "user", "content": "q"}], post=model, chosen=PACED, rounds=1)
     assert [m["role"] for m in model.sent[0]["messages"]] == ["system", "user"]
+
+
+def test_a_request_the_model_can_never_take_moves_on_without_waiting() -> None:
+    with pytest.raises(chat.ModelUnavailable, match="takes") as caught:
+        chat.refuse_oversized(PACED, 3 * int(PACED.tokens_per_minute or 0))
+    assert caught.value.outage and not caught.value.served
+    chat.refuse_oversized(PACED, int(PACED.tokens_per_minute or 0))  # a near miss is still tried
+    chat.refuse_oversized(PACED.model_copy(update={"tokens_per_minute": None}), 10**6)

@@ -104,14 +104,14 @@ def test_a_failed_check_does_not_end_the_watcher(
     stop = threading.Event()
     calls = 0
 
-    def boom() -> autoupdate.CatchUp:
+    def boom() -> None:
         nonlocal calls
         calls += 1
         if calls >= 2:
             stop.set()
         raise RuntimeError("B2 unreachable")
 
-    monkeypatch.setattr(autoupdate, "catch_up", boom)
+    monkeypatch.setattr(autoupdate, "catch_up_apart", boom)
     autoupdate.watch(stop, interval=0.01)
     assert calls == 2, "it kept checking after the first failure"
     assert "B2 unreachable" in capsys.readouterr().out
@@ -120,3 +120,27 @@ def test_a_failed_check_does_not_end_the_watcher(
 def test_it_can_be_switched_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EULERLAB_AUTOUPDATE", "0")
     assert autoupdate.enabled() is False
+
+
+def test_the_server_only_starts_a_process_when_something_is_behind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started: list[list[str]] = []
+    monkeypatch.setattr("subprocess.run", lambda args, **_: started.append(args))
+    monkeypatch.setattr(autoupdate, "landed_cash_day", lambda: "2026-10-08")
+    monkeypatch.setattr(autoupdate, "panel_day", lambda: "2026-10-08")
+    monkeypatch.setattr(autoupdate, "books_behind", lambda _: [])
+    autoupdate.catch_up_apart()
+    assert started == [], "everything is current"
+
+    monkeypatch.setattr(autoupdate, "books_behind", lambda _: ["paper-a"])
+    autoupdate.catch_up_apart()
+    assert started[0][1:] == ["-m", "eulerlab.deploy.autoupdate"]
+
+    monkeypatch.setattr(autoupdate, "books_behind", lambda _: [])
+    monkeypatch.setattr(autoupdate, "panel_day", lambda: "2026-10-07")
+    autoupdate.catch_up_apart()
+    assert len(started) == 2, "a landed day the panel lacks"
+    with filelock.exclusive("feed", wait=False):
+        autoupdate.catch_up_apart()
+    assert len(started) == 2, "a data run does the same work"

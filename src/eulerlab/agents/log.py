@@ -149,9 +149,16 @@ def verify(root: Path | None = None) -> tuple[bool, str]:
 
 def requests_on(agent: str, day: str, root: Path | None = None) -> int:
     """Model requests one agent used on one IST day, from its run entries."""
-    root = home(root)
-    used = 0
-    for entry in read(root):
-        if entry.kind == "run" and entry.agent == agent and entry.detail.get("ist_day") == day:
-            used += int(entry.detail.get("requests", 0))
+    return requests_by_agent(day, root).get(agent, 0)
+
+
+def requests_by_agent(day: str, root: Path | None = None) -> dict[str, int]:
+    """`requests_on` for every agent that ran that day, from one read of the log.
+
+    The staff list asked agent by agent and read the whole log 16 times a page.
+    """
+    used: dict[str, int] = {}
+    for entry in read(home(root)):
+        if entry.kind == "run" and entry.detail.get("ist_day") == day:
+            used[entry.agent] = used.get(entry.agent, 0) + int(entry.detail.get("requests", 0))
     return used

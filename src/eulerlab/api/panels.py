@@ -18,8 +18,11 @@ import threading
 from datetime import date
 
 from eulerlab.backtest.vector import build_adjusted_index
-from eulerlab.features.panel import PANEL_PATH, PanelRow, read_panel
+from eulerlab.features.panel import PANEL_PATH, PanelRow, read_panel, read_recent
 from eulerlab.strategies import AssetClass
+
+RECENT_DAYS = 100
+"""What the dashboard's first paint needs, so it does not wait for ten years to load."""
 
 
 class _Panel:
@@ -33,6 +36,9 @@ class _Panel:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._rows: list[PanelRow] | None = None
+        self._recent: list[PanelRow] | None = None
+        """The last `RECENT_DAYS` days, held only until the whole panel is."""
+        self._recent_lock = threading.Lock()
         self._stamp: int | None = None
         self._per_symbol: dict[str, int] = {}
         self._by_symbol: dict[str, list[PanelRow]] = {}
@@ -49,7 +55,24 @@ class _Panel:
             tuple[int, str, tuple[date, date] | None], dict[str, dict[date, float]]
         ] = {}
 
+    def _soon(self, days: int) -> list[PanelRow] | None:
+        """The last `days` days while the whole panel is still loading, or None
+        once it is held (or cannot be read in part)."""
+        if self._rows is not None or not 0 < days <= RECENT_DAYS or not PANEL_PATH.exists():
+            return None
+        with self._recent_lock:
+            if self._recent is None:
+                self._recent = read_recent(RECENT_DAYS)
+            recent = self._recent
+        if recent is None or self._rows is not None:
+            return None
+        wanted = sorted({row.day for row in recent})[-days]
+        return recent[bisect.bisect_left(recent, wanted, key=lambda row: row.day) :]
+
     def rows(self, days: int = 0) -> list[PanelRow]:
+        soon = self._soon(days)
+        if soon is not None:
+            return soon
         with self._lock:
             # Re-read when `make daily` has rebuilt the file. Held forever, a
             # server started before the rebuild kept trading days that were
@@ -66,6 +89,7 @@ class _Panel:
                 # them.
                 gc.freeze()
                 self._stamp = stamp
+                self._recent = None
                 self._indices.clear()
                 self._days, self._starts, self._by_symbol = [], [], {}
                 by_symbol = self._by_symbol

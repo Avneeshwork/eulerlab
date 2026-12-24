@@ -722,3 +722,39 @@ Believed (ADR-227, T-4747): one run of `make topdown-ml TOP=250` on the Mac reco
 ## 2026-12-23 — tonight's stock ideas crashed on a macro date
 
 Believed (ADR-222): the India macro block beside the ideas is optional and never fails the list. True: `stock_research.india_macro` passed a plain date to `signals.snapshot`, which needs a time with a zone, so `make stock-research` stopped with `AttributeError` before it wrote the ideas. The only test covered the module being missing, not present. Fixed: the cutoff is the end of that day in India, so a figure released the next morning is not shown. Models saved by `REFIT=1` were written before the crash and are good.
+
+## 2026-12-24 — the month's budget for paid models never saw a Claude request
+
+Believed (ADR-171): requests to paid models are priced and stop at Rs 1,000 a month. True: `anthropic_api.to_chat_body` dropped Anthropic's token counts, so every Claude request was logged as 0 tokens and cost Rs 0. The Mac's log has 63 of them (43 Sonnet, 20 Opus). Fixed: totals and one row per model that ran, refusals included (ADR-242). Invalid: every paid spend figure in the scorecard and the control room before today, all too low. The lost counts cannot be recovered from the log; Anthropic's console has the real bill.
+
+Found with it. A model outage ended the task it hit ("Running it again would not change that"): 38 of 148 tasks were blocked by 15 December, nearly all by a missing model rather than by the work. The watchdog's "task blocked" problems never carried the reason, because it read the note from the wrong place. The two tickets on-call wrote for engineering had no kind of work on them, so no run could ever start them. And a connection reset was queued for engineering as a bug in the file that happened to be reading.
+
+## 2026-12-24 — a long quiet step was shown as a dead agent
+
+Believed (ADR-091): a run whose last step is over 15 minutes old has stopped. True: one idea lab backtest can stay quiet for longer (on 14 December one step lasted from 17:16 past 17:31, and the run finished later), so the AI page called a working lab "Stopped". Now a run touches a pulse file every 20 seconds and that decides it (ADR-243). Runs from before today have no pulse, so the replay counts a run as working if its output was written later. No stored number was affected.
+
+## 2026-12-24 — pages were slow because the server repeated its own work
+
+Believed since 2026-11-08: a page opens in about 0.4 s, and only the panel load after a restart was left. True, measured on a copy of the real data (5.6 million panel rows, 4,398 ledger lines, 219 strategies):
+- `/api/fleet`, which every page fetches, took 7.4 s alone and 84 s beside other work. The Deploy button's rule (`paper_blocker`) read the whole trial ledger once per strategy. The ledger only had to grow for it to show. Now the verdicts are read once per list, and `ledger.held` parses the file again only when it changed: 0.04 s.
+- In the first minute after a start with new data, replaying 20 paper books inside the server held the interpreter, so every page waited: the dashboard took 42 s. `deploy/autoupdate.py` now does that work in its own process, and only when something is behind.
+- The dashboard waited for ten years of prices to use 90 days. It now gets the last 100 days from the columnar copy while the rest loads (`panel.read_recent`): first figures about 4 s after a start.
+- The India macro page scanned every row of every source twice per card: 7.7 s to build. Rows are now kept by series.
+- After a new report, the family luck bar (ADR-108) was worked out again by every open page at once: 118 strategies, 6,903 pairs, each pair's common days sorted from scratch. The correlations are now read off one calendar (the same numbers to the last bit), worked out once, and kept in `data/cache/family_bar` across a restart.
+- The staff list read the agents' whole log once per agent (0.7 s, now 0.1 s). A dashboard with no way out to Yahoo asked it for 20 stocks one by one (6 s); it now stops after two failures.
+- `make workbench` ran the development server: 9 MB of script a page. It now serves the built screens (0.2 MB), built again only when they change. `make workbench-dev` is the old way.
+
+No figure on any page changes; `tests/test_panel_copy.py` and `tests/test_validation_ledger.py` hold the fast reads equal to the slow ones.
+
+## 2026-12-24 — every agent run once on a bare machine, and seven faults
+
+Believed: the sixteen agents work, because their unit tests pass. Run one by one on a copy of the real records, then with no data, no internet, no model and no keys, they showed:
+- **The portfolio agent had never sized anything.** 45 hypotheses hold a PROMOTE verdict, and it said "promoted hypotheses name no strategy with a stored backtest". It looked only at the strategies a card names, and rule and engine cards run under their own id. It now proposes weights for the 23 with a long enough stored backtest, and versions of one idea share one share. A weight is still only a proposal.
+- **One missing key ended the data agent.** `env.require` ends the program, and the feed caught only ordinary errors, so every step after it was lost. The step now fails with its reason and the rest run.
+- **The data agent said "Downloaded with NSE end-of-day, ..." when nothing had come.** It named the steps it ran. It now says what landed, or "Downloaded nothing new".
+- **A data file nobody had fetched was queued as a bug** for the engineering agent. It is now "Waiting for data", which goes to the data agent.
+- **Ten of a manager's sixteen alerts were one Kite problem.** One problem is one line now, with a count.
+- **The autopilot's failed commit on 14 December has no recorded reason:** only the first 200 characters were kept, which came before the hook that refused. The failing hook is now named, and a commit a hook only tidied is tried once more.
+- **A request too big for Groq waited a minute to be refused** (23,667 tokens against 8,000 a minute). It now moves to the next model at once.
+
+`tests/test_every_agent_survives.py` runs every agent in `config/agents/` this way, so a new one is covered the day it is added. Not shown by any of this: how good a real model's answers are, since no model was reachable here.

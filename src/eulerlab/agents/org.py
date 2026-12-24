@@ -62,12 +62,25 @@ class Outside(BaseModel):
     note: str = ""
 
 
+class Room(BaseModel):
+    """A room of the office screen and who sits in it (ADR-243)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str = Field(pattern=ID_PATTERN)
+    title: str = Field(min_length=3, max_length=80)
+    desks: list[str] = Field(default_factory=list)
+    open: list[str] = Field(default_factory=list)
+    """Seats nobody fills yet, by title."""
+
+
 class Org(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     ceo: str = Field(min_length=1, max_length=80)
     departments: list[Department] = Field(min_length=1)
     outside: list[Outside] = Field(default_factory=list)
+    office: list[Room] = Field(default_factory=list)
 
 
 class Goal(BaseModel):
@@ -154,6 +167,14 @@ def problems(org: Org, specs: dict[str, AgentSpec], company: Company | None = No
     for dept in ids:
         if dept not in staffed:
             found.append(f"department {dept!r} has no agents")
+    if org.office:
+        seated = [name for room in org.office for name in room.desks]
+        for name in sorted(set(specs) - set(seated)):
+            found.append(f"agent {name!r} has no desk in the office")
+        for name in sorted(set(seated) - set(specs)):
+            found.append(f"the office has a desk for {name!r}, which is not an agent")
+        for name in sorted({n for n in seated if seated.count(n) > 1}):
+            found.append(f"agent {name!r} has more than one desk")
     if company is not None:
         for dept in sorted(set(company.departments) - set(ids)):
             found.append(f"goals for unknown department {dept!r}")

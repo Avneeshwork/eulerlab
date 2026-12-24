@@ -185,12 +185,13 @@ def freshness(last_day: date, now: datetime | None = None) -> str:
     )
 
 
-def paper_blocker(strategy_id: str) -> str:
+def paper_blocker(strategy_id: str, gate: dict[str, tuple[str, date]] | None = None) -> str:
     """Why paper trading cannot run this strategy, or "" when it can.
 
     The one rule the strategy list's Deploy button, the preflight and the
     deploy route all read, so none can offer what another refuses: until
     2026-10-17 the preflight passed `buy_and_hold`, which the route rejected.
+    `gate`: the ledger's verdicts, for the list, which asks about every strategy.
     """
     from eulerlab import forward
     from eulerlab.deploy import overnight, rule_book
@@ -199,10 +200,10 @@ def paper_blocker(strategy_id: str) -> str:
 
     if rule_book.is_rule(strategy_id):
         # A gated intraday rule trades through its own book (ADR-142).
-        return rule_book.blocker(strategy_id)
+        return rule_book.blocker(strategy_id, gate)
     if forward.is_hypothesis(strategy_id):
         # A gate-promoted hypothesis trades its own card (T-3311, ADR-117).
-        return forward.blocker(strategy_id)
+        return forward.blocker(strategy_id, gate=gate)
     declaration = REGISTRY.get(strategy_id)
     if declaration is None:
         return f"no strategy named {strategy_id!r}"

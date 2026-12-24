@@ -8,9 +8,10 @@
  * agent does here, what it last found and when, what is waiting on you, and a
  * button to run it now. The icon moves while the agent works.
  *
- * A page with more than one agent shows each as a small tile: icon, name,
- * status. Picking a tile opens that agent's full card across the whole width;
- * picking it again closes it (ADR-110). A page with one agent shows its card.
+ * Each agent is a small tile beside the page's title: icon, name, status.
+ * Picking a tile opens that agent's full card across the whole width; picking
+ * it again closes it (ADR-110, ADR-247). The dashboard also shows the day's
+ * market brief under its title.
  *
  * Reads `/api/agents/activity` and `/api/agents/inbox`; writes nothing but a
  * run request. Nothing an agent does places a trade.
@@ -112,6 +113,7 @@ export const PAGE_AGENTS: Record<string, PageAgent[]> = {
 const WORD: Record<AgentActivity['state'], string> = {
   idle: 'Not run yet',
   running: 'Working',
+  paused: 'Paused',
   stopped: 'Stopped',
   ok: 'Done',
   skipped: 'Skipped',
@@ -122,6 +124,7 @@ const WORD: Record<AgentActivity['state'], string> = {
 
 const TONE: Partial<Record<AgentActivity['state'], string>> = {
   running: 'brand',
+  paused: 'caveat',
   ok: 'up',
   failed: 'down',
   stopped: 'down',
@@ -379,15 +382,10 @@ export default function AgentStrip({ page, onOpenAI }: { page: string; onOpenAI:
     );
   };
 
-  const one = wanted.length === 1;
   const shown = wanted.find((w) => w.name === picked);
 
   return (
-    <section className="agent-strip" data-tiles={!one} aria-label="Agents for this page">
-      {one ? (
-        detail(wanted[0])
-      ) : (
-        <>
+    <section className="agent-strip" aria-label="Agents for this page">
           <div className="agent-tiles" role="group" aria-label="Pick an agent to see its full card">
             {wanted.map((w) => {
               const a = agents.find((x) => x.name === w.name);
@@ -425,8 +423,11 @@ export default function AgentStrip({ page, onOpenAI }: { page: string; onOpenAI:
             })}
           </div>
           {shown && detail(shown)}
-        </>
-      )}
+          {/* The day's read is what the dashboard is opened for, so it stays in
+              sight; the agent's own card opens from its tile like any other. */}
+          {!shown && page === 'dashboard' && briefData && (
+            <BriefCard brief={briefData} onOpen={() => onOpenAI('brief')} />
+          )}
       {problem && <p className="tnote bad">{problem}</p>}
     </section>
   );

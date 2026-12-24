@@ -16,6 +16,7 @@
  * other strategy.
  */
 
+import { Skeleton } from '@/components/terminal/Skeleton';
 import { Info } from '@/components/terminal/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -489,7 +490,7 @@ export function StrategyBuilder({ onRefresh }: { onRefresh: () => void }) {
       </div>
     );
   }
-  if (!catalog) return <div className="tempty">Loading the builder…</div>;
+  if (!catalog) return <Skeleton label="Loading the builder" />;
 
   const u = spec.universe;
   const running = run.status === 'saving' || run.status === 'running';

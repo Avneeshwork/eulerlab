@@ -34,6 +34,7 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
+    ".next-app/types/**/*.ts",
     ".next-review/types/**/*.ts"
   ],
   "exclude": [

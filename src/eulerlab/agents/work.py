@@ -8,7 +8,8 @@
                      task for engineering, at most `max_features` a day (ADR-127).
                      Same hand-off, same task id, so a re-run adds nothing.
       2. run         every assigned task due today or earlier whose skill is `auto`,
-                     whose agent is on and not terminal-only: the agent runs once
+                     whose agent is on and not terminal-only, and which is not
+                     resting after a model outage (ADR-242): the agent runs once
                      with the skill's `fixed` arguments and the task's value
       3. check       its head runs the checklist on the result (workers/manager.check)
                      and passes finished parents up
@@ -245,16 +246,37 @@ def run_one(
     if agents[task.owner].spec.options.get("cli_only"):
         msg = f"{task.owner} runs from your terminal: make agent NAME={task.owner} ARGS='{' '.join(f'{k}={v}' for k, v in run_args(task, skill).items())}'"
         raise tasks.Refused(msg)
+    from eulerlab.agents import controls
+
+    barred = controls.barred(task.owner, root)
+    if barred:
+        msg = f"{task.owner} cannot start: {barred}"
+        raise tasks.Refused(msg)
     head = _head(task.department)
     tasks.record(tid, "started", by, {"note": f"{task.owner} started"}, root=root, now=now)
     out = runtime.run(
         task.owner, args=run_args(task, skill), root=root, agents=agents, now=now, worker=worker
     )
+    if tasks.load(root)[tid].owner != task.owner:
+        return tasks.load(root)[tid]  # you took it over while it ran (ADR-243)
+    if out.status == "paused":
+        return tasks.record(
+            tid,
+            "held",
+            task.owner,
+            {"run_id": out.run_id, "run_status": out.status, "note": out.summary[:200]},
+            root=root,
+            now=now,
+        )
     tasks.record(
         tid,
         "finished",
         task.owner,
-        {"run_id": out.run_id, "run_status": out.status, "summary": out.summary[:600]},
+        {
+            "run_id": out.run_id,
+            "run_status": runtime.MODEL_DOWN if runtime.model_was_down(out) else out.status,
+            "summary": out.summary[:600],
+        },
         root=root,
         now=now,
     )
@@ -262,19 +284,32 @@ def run_one(
     return manager.check(finished, head, root, now or datetime.now(UTC))
 
 
+def _resting(task: tasks.Task, now: datetime | None) -> bool:
+    """Waiting for a model (ADR-242), and its time has not come."""
+    return bool(task.not_before and now and now < datetime.fromisoformat(task.not_before))
+
+
 def runnable(
-    known: dict[str, tasks.Task], agents: dict[str, Effective], day: str
+    known: dict[str, tasks.Task],
+    agents: dict[str, Effective],
+    day: str,
+    now: datetime | None = None,
+    root: Path | None = None,
 ) -> list[tasks.Task]:
     """Assigned tasks the runner may start by itself, due first."""
+    from eulerlab.agents import controls
+
     out: list[tasks.Task] = []
     for t in sorted(known.values(), key=lambda t: (t.due, t.created)):
         if t.status != "assigned" or t.due > day or t.owner.startswith("head_"):
+            continue
+        if _resting(t, now):
             continue
         skill = skill_for(t, agents)
         agent = agents.get(t.owner)
         if skill is None or agent is None or not skill.auto or not agent.enabled:
             continue
-        if agent.spec.options.get("cli_only"):
+        if agent.spec.options.get("cli_only") or controls.barred(t.owner, root):
             continue
         out.append(t)
     return out
@@ -292,7 +327,7 @@ def run_due(
     when = now or datetime.now(UTC)
     agents = all_effective(root)
     ran: list[tasks.Task] = []
-    for t in runnable(tasks.load(root), agents, runtime.ist_day(when)):
+    for t in runnable(tasks.load(root), agents, runtime.ist_day(when), when, root):
         if departments is not None and t.department not in departments:
             continue
         try:

@@ -111,6 +111,16 @@ class Toolbox(Protocol):
 class Refused(RuntimeError):
     """The assistant will not send, and the message says what to fix."""
 
+    outage = True
+    """True when the same question may be answered later, once a model can be
+    reached: an agent's task then waits instead of being blocked (ADR-242)."""
+
+
+class Unanswered(Refused):
+    """The model was reached and did not answer. Asking again later would not help."""
+
+    outage = False
+
 
 class ModelUnavailable(Refused):
     """This one model could not answer now; another on the same host might.
@@ -395,6 +405,25 @@ def pace(
         return wait
 
 
+OVERSIZE = 1.25
+"""How far over the limit an estimate must be before a request is not sent.
+`estimate_tokens` counts characters, so a near miss is still worth trying."""
+
+
+def refuse_oversized(chosen: client.Provider, tokens: int) -> None:
+    """Say a request cannot fit this model at all, instead of waiting a minute to be told.
+
+    On 14 December an engineering request of 23,667 tokens went to Groq, whose
+    limit is 8,000 a minute: it waited for a full allowance and got HTTP 413.
+    As `ModelUnavailable` it moves on to the next model at once."""
+    limit = chosen.tokens_per_minute
+    if limit and tokens > limit * OVERSIZE:
+        raise ModelUnavailable(
+            f"The request is about {tokens:,} tokens and {chosen.name} takes {limit:,} a minute.",
+            served=False,
+        )
+
+
 def settle(
     chosen: client.Provider,
     remaining: str | None,
@@ -450,12 +479,17 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
     if chosen.api == "anthropic":
         try:
             body = anthropic_api.post(chosen, payload, timeout=TIMEOUT_SECONDS)
-            usage.record(chosen.name, chosen.model, body.get("usage"))
+            for model, used in anthropic_api.charges(body.get("usage"), chosen.model):
+                usage.record(chosen.name, model, used)
             return body
         except anthropic_api.Refusal as exc:
+            if exc.usage:
+                for model, used in anthropic_api.charges(exc.usage, chosen.model):
+                    usage.record(chosen.name, model, used)
             if exc.retryable:
                 raise ModelUnavailable(str(exc)) from exc
             raise Refused(str(exc)) from exc
+    refuse_oversized(chosen, estimate_tokens(payload))
     key = client._api_key(chosen)
     # Groq sits behind Cloudflare, which answers Python's default user agent
     # with HTTP 403 "error code: 1010" (seen 2026-10-12). Any named agent passes.
@@ -641,6 +675,7 @@ def complete_any(
     name: str = "",
     model: str = "",
     accept: Callable[[str], object] | None = None,
+    backup: str = "",
 ) -> Answer:
     """`complete`, moving on to another model when this one cannot answer.
 
@@ -656,9 +691,22 @@ def complete_any(
     checks the text (parse it, compile it); a `ValueError` from it counts as
     that model failing, since a small model's malformed JSON says nothing
     about the next one's.
+
+    `backup` names a provider to ask second, before the free ones, and may be
+    paid. Only the agent runtime passes it, after checking the month's budget
+    (`agents.runtime.backup_for`, ADR-242); without it no paid model is ever
+    asked in another's place.
     """
-    chosen = selected_provider(name=name, model=model)
+    try:
+        chosen = selected_provider(name=name, model=model)
+    except (Refused, client.LLMUnavailable):
+        if model or not backup:
+            raise
+        chosen = provider(name=backup)
     candidates = [chosen]
+    if backup and not model and backup != chosen.name:
+        with contextlib.suppress(Refused, client.LLMUnavailable):
+            candidates.append(provider(name=backup))
     failures: list[str] = []
     tried = answered = 0
     expanded = bool(model)  # an operator's pick has no alternatives
@@ -682,7 +730,8 @@ def complete_any(
                 answered += 1
                 if accept is not None:
                     accept(answer.text)
-                _LAST_GOOD[:] = [current]
+                if current.free:  # a paid answer must not make it a later caller's fallback
+                    _LAST_GOOD[:] = [current]
                 return answer
             except ModelUnavailable as exc:
                 answered += exc.served
@@ -773,7 +822,7 @@ def ask(
     offered = box.schemas(tool_names)
     turns = _history(messages)
     if not turns or turns[-1]["role"] != "user":
-        raise Refused("Ask a question.")
+        raise Unanswered("Ask a question.")
     thread: list[dict[str, Any]] = [{"role": "system", "content": system}, *turns]
     used: list[dict[str, Any]] = []
     evidence: list[str] = []
@@ -837,4 +886,4 @@ def ask(
                     "content": result,
                 }
             )
-    raise Refused("The model kept asking for data and never answered. Ask a narrower question.")
+    raise Unanswered("The model kept asking for data and never answered. Ask a narrower question.")

@@ -4,8 +4,11 @@
  * It had ten views (Live, Inbox, Org chart, Calendar, Agents & briefs, Ask,
  * Research, Market brief, Data quality, Agent log) and a new reader could not
  * tell where to start. It now has three (Ask went to the floating assistant,
- * the diamond button on every page, 2026-11-08):
+ * the diamond button on every page, 2026-11-08), and the office in front of
+ * them (ADR-243):
  *
+ *   Office     every agent at its desk, live or replayed, and the controls to
+ *              step in (`OfficeView.tsx`)
  *   Overview   what needs you, the research pipeline as five steps with last
  *              week's numbers (find ideas, write rules, backtest, gate, paper
  *              trade), the newest results, and what is running and ran today
@@ -24,6 +27,7 @@
 
 'use client';
 
+import { Skeleton } from '@/components/terminal/Skeleton';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
@@ -41,12 +45,15 @@ import {
 } from 'lucide-react';
 
 import { agentsApi } from '@/lib/api';
+import { useNow } from '@/lib/useNow';
 import { usePoll } from '@/lib/usePoll';
 import { AGENTS_TAB } from '@/lib/poll';
 import { nowLine } from '@/lib/agentNow';
 import { ago, filterResults, openView, todaysRuns } from '@/lib/aiFlow';
 import type { AiView, ResultFilter, TeamView } from '@/lib/aiFlow';
+import { ContentDesk } from './ContentDesk';
 import { CalendarView, OrgChartView } from './CompanyViews';
+import { OfficeView } from './OfficeView';
 import MarketBriefView from './MarketBriefView';
 import type {
   ActivityResponse,
@@ -64,8 +71,10 @@ import type {
 import './aitab.css';
 
 const VIEWS: [AiView, string][] = [
+  ['office', 'Office'],
   ['overview', 'Overview'],
   ['results', 'Results'],
+  ['content', 'Content'],
   ['team', 'Agents'],
 ];
 
@@ -105,6 +114,7 @@ function when(at: string): string {
 
 const STATE: Record<AgentActivity['state'], [string, Tone]> = {
   running: ['Working', 'brand'],
+  paused: ['Paused', 'caveat'],
   ok: ['Done', 'up'],
   skipped: ['Skipped', undefined],
   over_budget: ['Out of requests', 'caveat'],
@@ -157,16 +167,6 @@ function Badge({ tone, children }: { tone?: Tone; children: React.ReactNode }) {
   );
 }
 
-/** Ticks once a second so "4 min ago" stays true. */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const tick = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(tick);
-  }, []);
-  return now;
-}
-
 // ================================================================ overview
 
 function NeedsYou({ items, onDone }: { items: AgentItem[]; onDone: () => void }) {
@@ -208,6 +208,7 @@ function NeedsYou({ items, onDone }: { items: AgentItem[]; onDone: () => void })
                   <Badge tone={SEVERITY_TONE[item.severity]}>{item.kind}</Badge>
                   <span>
                     from {item.agent} · {when(item.at)}
+                    {(item.repeats ?? 1) > 1 && ` · said ${item.repeats} times since ${when(item.first_at ?? item.at)}`}
                   </span>
                 </span>
                 <b>{item.title}</b>
@@ -976,24 +977,62 @@ export function AgentsTab({ open = '' }: { open?: string }) {
     if (nextFilter) setFilter(nextFilter);
   };
 
-  if (error) {
+  const tabs = (
+    <div className="tseg" role="tablist" aria-label="AI">
+      {VIEWS.map(([id, label]) => (
+        <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}>
+          {label}
+          {id === 'overview' && items.length > 0 && <span className="ai-count">{items.length}</span>}
+        </button>
+      ))}
+    </div>
+  );
+  // The office reads its own feed, so it opens without waiting for the lists.
+  if (view === 'office') {
     return (
-      <section className="tsection">
-        <p className="tnote bad">The agents could not be read: {error}</p>
-      </section>
+      <>
+        {tabs}
+        <OfficeView
+          onDecisions={() => setView('overview')}
+          onTasks={() => {
+            setView('team');
+            setTeam('org');
+          }}
+        />
+      </>
     );
   }
-  if (!data) return <section className="tsection tempty">Reading the agents…</section>;
+  if (view === 'content') {
+    return (
+      <>
+        {tabs}
+        <section className="tsection ai-section">
+          <ContentDesk />
+        </section>
+      </>
+    );
+  }
+  if (error) {
+    return (
+      <>
+        {tabs}
+        <section className="tsection">
+          <p className="tnote bad">The agents could not be read: {error}</p>
+        </section>
+      </>
+    );
+  }
+  if (!data) {
+    return (
+      <>
+        {tabs}
+        <Skeleton label="Reading the agents" />
+      </>
+    );
+  }
   return (
     <>
-      <div className="tseg" role="tablist" aria-label="AI">
-        {VIEWS.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}>
-            {label}
-            {id === 'overview' && items.length > 0 && <span className="ai-count">{items.length}</span>}
-          </button>
-        ))}
-      </div>
+      {tabs}
       <section className="tsection ai-section ai2">
         {!data.log_ok && <p className="tnote bad">The agent log does not verify: {data.log_problem}</p>}
         {view === 'overview' && (

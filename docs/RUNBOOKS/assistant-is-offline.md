@@ -74,4 +74,8 @@ failed. It ends with one line per model saying why.
 | `free quota is used up` | Wait a minute; 50 free requests a day without credits |
 | `ran out of room` / `took longer than 150 seconds` | A slow free model. Another try may pick a different one |
 
+The agents have one more model to try, `agent_backup` in `config/llm.yaml`
+(ADR-242). It is paid: it needs `ANTHROPIC_API_KEY` with credit and room in the
+month's budget. A run it answered says "groq did not answer; claude-haiku did".
+
 The diagnosis without the page: `uv run python -c "from eulerlab.assistant import chat; print(chat.complete_any('Reply OK.', 'ping').model)"`.

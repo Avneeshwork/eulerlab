@@ -1617,10 +1617,10 @@ backtest controls when the strategy is opened.
 
 # Part V — The workbench
 
-## 7.0 The look (ADR-090, ADR-093)
+## 7.0 The look (ADR-090, ADR-093, ADR-247)
 
-Four colours (Apple's system blue, green, red and orange) on frosted glass,
-defined once in `web/app/tokens.css`:
+Four colours (Apple's system blue, green, red and orange) on plain cards under
+glass bars, defined once in `web/app/tokens.css`:
 
 | Colour | Token | Means |
 |---|---|---|
@@ -1633,9 +1633,15 @@ Charts that need more series use `--series-1..8` (the four, then a light tint
 of three, then grey). Corners: `--r-sm` 12px on controls, `--r-md` 16px on
 panels, `--r-lg` 22px on cards, pills on toggles and buttons.
 `web/app/terminal/theme.css` loads after `terminal.css` and `shell.css`, and
-`glass.css` after it. `--surface` is translucent: three soft glows sit behind
-the page and each card blurs them (`--glass-blur`), with a white hairline edge.
-The selected page or view is a raised white thumb on a grey track, as in iOS.
+`glass.css` after it. One faint light (`--glow`) falls from the top of the
+page. Only what floats is glass (`--glass-blur`): the top bar, dialogs and the
+assistant. Cards do not blur, which kept scrolling cheap. Every choice of one
+among a few is the same control: a raised thumb (`--thumb`) on a grey track.
+A page's title and its agents share one line, and `Skeleton.tsx` holds the
+page's shape while code or figures arrive. A paper book is one line that opens;
+`web/lib/plainReason.ts` turns a traceback into one plain sentence.
+`make workbench` serves the built screens and fetches the other pages' code
+while the browser is idle; `make workbench-dev` is the development server.
 `--surface-solid` is for what must hide the page; dialogs use heavier glass.
 Dark mode redefines tokens only, apart from three hover tints.
 
@@ -1748,7 +1754,7 @@ New papers can be drafted from operator-pasted source text with the
 assistant provider. The assistant panel and the Research Library list the
 `offered` providers in `config/llm.yaml`: Groq `openai/gpt-oss-120b` (the
 default) and every current Claude model, which are paid, used only when picked,
-and never a fallback (ADR-095). Claude goes through Anthropic's SDK
+and never a fallback for the panel (ADR-095; the agents have one, ADR-242). Claude goes through Anthropic's SDK
 (`assistant/anthropic_api.py`), which translates the chat shape, passes thinking
 blocks back, and turns a refusal into a model failure; Anthropic keeps API data
 up to 30 days and does not train on it (research 129). When `assistant` is OpenRouter, the API
@@ -3097,7 +3103,7 @@ one process (`make scheduler`, ADR-164); the section after the table says how.
 | `com.eulerlab.gapsignal` | 15:20 Monday to Friday | `make gap-signal SCHEDULED=1` |
 | `com.eulerlab.agentspreopen` | 08:45 Monday to Friday | `make agents-preopen` (data, operations, pre-open brief) |
 | `com.eulerlab.briefweekend` | 09:30 Saturday and Sunday | `make agent NAME=market_brief`: the markets-closed note, once per break (ADR-105) |
-| `com.eulerlab.agentsclose` | 16:15 Monday to Friday | `make agents-close` (data, operations, portfolio, knowledge keeper, handbook). The after-close note runs in `make daily` once the day's data is in (ADR-105) |
+| `com.eulerlab.agentsclose` | 16:15 Monday to Friday | `make agents-close` (data, operations, portfolio, knowledge keeper, handbook, content). The after-close note runs in `make daily` once the day's data is in (ADR-105) |
 | `com.eulerlab.factorsweekly` | 06:00 on Sunday | `make factors-weekly` (this year's corporate actions landed again, both factor files rebuilt, swapped in only if no row from 2015 on changes; rows before 2015 kept as they are; new rows printed, T-4615) |
 | `com.eulerlab.agentsweekly` | 07:00 on Sunday | `make agents-weekly` (Quantpedia sync, knowledge keeper weekly pass, knowledge index, code review) |
 | `com.eulerlab.agentsideas` | 17:00 every day | `make agents-ideas` (research, then the idea lab, then engineering, then memory to B2; ADR-128) |
@@ -3544,7 +3550,7 @@ read only, and only when all seven signals are held: an incomplete read starts
 them instead (ADR-101); the assistant's `market_read` tool returns it, and its prompt tells
 it to answer market questions in the same order.
 
-**Workbench.** The AI tab opens on **Live**: a card per agent with its state
+**Workbench.** The AI tab opens on the **Office** (ADR-243). Before it, **Live**: a card per agent with its state
 (working, done, failed, stopped, never run), the step it is on, its last few
 steps and today's model requests, beside a feed of every agent's steps. Then
 the inbox, the org chart and calendar (ADR-123), agents and briefs (switch,
@@ -3633,8 +3639,10 @@ and engineering's `fix_code` and `review_branch` (paid model, writes a branch).
 1. *Check* each `review` task of its department against `CHECKLIST`: the run
    finished ok, wrote a summary, and the doctor found nothing in it. Pass:
    done. Fail: sent back, then blocked after two. A refused or switched-off
-   run, or a failed run whose summary starts `Refused`, is blocked at once (a
-   retry would fail the same way). Over budget: assigned again.
+   run is blocked at once (a retry would fail the same way). Over budget:
+   assigned again. No model answered (`model_down`, below): a `waiting` event,
+   and the runner leaves the task for 1, 4, 12 then 24 hours
+   (`tasks.WAIT_HOURS`); the ninth such run in a row blocks it for you.
 2. *Roll up*: a parent whose current subtasks are all settled with one done is
    passed up with their summaries and closed in the same step (ADR-160: the
    checklist already passed, so accepting it is not your decision); one with a
@@ -3795,8 +3803,9 @@ runtime.run ── step("Finished: status · summary") ─┘
          GET /api/agents/activity ─┴─► newest run per agent + all steps newest first
 ```
 
-A run with no `output.json` is *running* while its last step is under 15
-minutes old (or the web server started it), and *stopped* after that. Steps
+A run with no `output.json` is *running* while its `pulse` file is fresh (ADR-243;
+a run without one: while its last step is under 15 minutes old), and *stopped*
+after that. Steps
 carry no model text, only what the code chose to say.
 
 A run the doctor closed (`data.closed_by == "doctor"`, ADR-113) also shows as
@@ -3870,6 +3879,136 @@ change, or a later edit on top of an acked commit, halts as before.
 `data/agents/guardian/escalation.json` so none repeats. A halt written by hand
 is dated by the file's time. `make agents-resume` deletes the record.
 
+### The office, stepping in and talking (ADR-243, ADR-245, ADR-246)
+
+```
+data/agents/<agent>/<run>/  progress.jsonl, pulse, output.json ─┐
+data/agents/tasks.jsonl, decisions.jsonl, autopilot/gates.jsonl ─┼─► office.view(at) ─► /api/agents/office
+data/agents/controls.jsonl, data/derived/llm_usage.jsonl ────────┘        │                 (stream: sent on change)
+config/org.yaml `office:` (rooms, open seats) ───────────────────────────►┘                 AI page ► Office
+                                                                                                │
+ every run, before each step and request ◄── controls.jsonl ◄── POST /api/agents/office/control ┘
+```
+
+`office.view(at)` is one read-only function for now and for any past moment: `at`
+cuts every record, so the replay and the live page cannot disagree. A desk is
+
+| State | When |
+|---|---|
+| Working | a run is open and its `pulse` file is fresh (a live run touches it every 20 s; a run with no pulse is judged by its last step, 15 min) |
+| Paused | you paused it, or stopped all staff |
+| Problem | its last run today failed, was refused, ran out of requests, or stopped without finishing |
+| Needs you | decisions or stuck tasks wait at it |
+| Late | its scheduled time passed and nothing started |
+| Done, Not started, Off | as named |
+
+The first that fits wins, in that order.
+
+**The picture** is one 3D floor drawn with three.js, loaded only when the tab opens.
+
+```
+lib/floorPlan.ts   rooms, desks, doors, furniture (metres) ─┬─► office3d/building.ts, person.ts
+lib/walk.ts        the way round them (A*, pulled straight) ┴─► office3d/stage.ts: camera, light, loop
+office.view(at) ─► OfficeScene.tsx: names and buttons (HTML) ─► stage.update, carry, focus
+```
+
+Every built agent is always at its desk. The pose is the state: typing at a lit screen
+only while a run is open, a raised hand for "needs you", hands on the face at a problem,
+eyes shut while paused. An agent stands up only to carry a folder for a recorded
+hand-off, and only when it appears while you watch. Breathing and blinking mean nothing.
+A seat nobody has built is empty. The walls between you and the office sink out of the
+way. "Walk inside" puts the camera at eye height on the same floor the agents walk on.
+Under 1000 px the same staff are also a list; without WebGL the list is all there is.
+
+**Talking.** Click a person: Talk, Today's work, Tasks, The job.
+
+```
+question ─► talk.ask ─► the desk's records (now, last runs, tasks, job, the office)
+                          ▼
+            the desk's model, then the backup (ADR-242); no tools offered
+                          ▼
+            grounding.check: every figure must be in the records
+              │ yes                         │ no, or no model, or 60 asked today (A-225)
+              ▼                             ▼
+            its answer                    an account written by code, and it says so
+                          ▼
+            data/agents/talk.jsonl, and a line in the hash-chained log (kind `talk`)
+```
+
+A chat starts nothing and changes nothing. "Give as instruction" leaves a note, which
+the desk's next model request carries; "Tell everyone" leaves one at every desk that
+has a model.
+
+| Control | What happens |
+|---|---|
+| Pause, Resume | the run waits before its next step or request. After 30 minutes (A-224) it ends as `paused`; Resume starts it again, and it reuses its paid answers from `answers.jsonl` |
+| Give as instruction | the note joins the rules of the next model request and all later ones in that run. A desk with no model refuses it |
+| Rule for today | a day off, fewer requests (`min`, never more), or words. Ends at midnight IST |
+| Send back | a finished task or run is redone with your reason; it can also become a lasting lesson |
+| Take over, Hand back, Finish | the task's owner becomes you; a run already on it stops at its next step |
+| Stop all staff | every desk at once, scheduled jobs included; also `make agents-stop REASON=...` and `make agents-start` |
+
+A worker wraps what must not be cut in half in `ctx.unbroken()` (the autopilot's
+write and pre-registration), and may end early and keep its results when
+`ctx.asked_to_stop()` says so (the lab between cards). Each control is one line in
+`controls.jsonl` and one in the hash-chained log (kind `control`). In a shared
+workspace only the owner may use them.
+
+### The marketing and content agent (ADR-248)
+
+```
+docs/METRICS, HISTORY, RESEARCH, DECISIONS ─► content_desk.stories: cut into points; any sentence
+                                              content_rules refuses is dropped; a story naming a
+                                              promoted hypothesis is not told at all
+                                                        │
+today's slot in `week:` or your topic ─► one story not told before
+                                                        ▼
+        the model writes ─► content_rules.problems ─► clean? ─► draft in the inbox
+              ▲                     │ no, once                        │
+              └──── what was wrong ─┘   no again, or no model:        ▼
+                                        the fixed template       AI ► Content: edit, approve,
+                                                                 copy, "I posted it"
+```
+
+It has no account and no send function. `content_rules` refuses advice, promises, any
+sentence with a performance word and a figure, listed stock names, file names and ids,
+the operator's money, a number that is not in the story, and a draft too long for its
+place. The same check (less the source check) runs on your edit and only warns: the
+last word is yours. Your edits and posted marks are lines in
+`data/agents/content/drafts.jsonl`; the approval is the inbox's.
+
+### When a model does not answer (ADR-242)
+
+```
+ctx.ask ─► the agent's provider (Groq) ─► agent_backup (config/llm.yaml: claude-haiku)
+             │ outage, quota, bad JSON      only while the month's budget lasts
+             ▼
+           the free models on Groq's host ─► the worker's fixed rules, if it has any
+             ▼
+           failed, data.model_down = true ─► its task waits and runs again by itself
+```
+
+`converse` and the knowledge agent hold a conversation with tools, so they ask
+the whole question again with the backup (`runtime.with_backup`). A run notes who
+answered instead. `chat.Refused.outage` tells "no model could be reached" from
+"the model was reached and did not answer" (`chat.Unanswered`), which waiting
+would not fix. Engineering's fix keeps its file in the doctor's queue when no
+model could try it.
+
+**One matter, one row.** `tasks.raise_once` adds a "came up again" note to an
+open task with the same title, owner and author instead of a new task; the
+watchdog, the data agent and on-call use it. `inbox.pending` groups items by
+`inbox.matter` (agent, kind, `key` or title, `ref`, and for anything but an
+alert its data) and gives `repeats` and `first_at`. A decision covers every copy
+made before it, and keeps the matter quiet for `QUIET_DAYS` (7) unless the new
+item is critical. On-call tickets go to the Head of Data and Platform, who can
+give them to an agent; engineering could never start them.
+
+**`make agents-tidy`** (`agents/tidy.py`) prints what it would do to stuck tasks;
+`APPLY=1` does it: cancel copies and checks' tasks older than 7 days, put back
+what only waited for a model, leave the rest for you. It never cancels a task
+you created and deletes nothing.
+
 ### The constitution, the monthly budget, the experiment store and the scorecard (ADR-171 to ADR-173)
 
 **The constitution.** `config/constitution.yaml` is operator-owned, like the
@@ -3890,8 +4029,9 @@ load, and then every caller fails closed. No agent module can reach the order
 path anyway (`agents/boundaries.py`); this makes the rule the operator's
 written one.
 
-**The monthly budget.** Each model request already leaves its tokens in
-`data/derived/llm_usage.jsonl`. For a request on a paid provider:
+**The monthly budget.** Each model request leaves its tokens in
+`data/derived/llm_usage.jsonl`; a Claude request leaves one row per model that
+ran, refusals included (`anthropic_api.charges`, ADR-242). For a request on a paid provider:
 
 ```
 cost_inr = (prompt_tokens x input_price + completion_tokens x output_price) / 1e6 x usd_inr
@@ -4386,6 +4526,7 @@ After every agent run, `runtime.run` calls `agents/doctor.after_run(output)`. It
 | stalled | a run folder (`YYYYMMDDTHHMMSSZ-xxxxxx`) with no `output.json` and no step for 3 hours | write a failed `output.json`, so the card stops saying running |
 | suspicious | a lab result with robust Sharpe above 3 or IC t above 10 | flagged in the doctor log; the lab also adds it as a critical finding, so it cannot survive |
 | model_down | "no model ideas today" or a refusal in the notes, or a failed run whose summary starts `ModelUnavailable`, `Refused` or `BudgetSpent` | noted; the next run tries again |
+| offline | a failed run whose summary starts with a dropped or refused connection | noted; the next run tries again (ADR-242) |
 | data_refused | a refused run whose summary names grade or data | logged; the work runner makes it a `check_dataset` task for the data agent (ADR-124) |
 | code_error | a failed run whose traceback has a `src/eulerlab` frame | queued for engineering under the deepest such frame (`data/agents/doctor/code_queue.jsonl`) |
 
@@ -4456,6 +4597,7 @@ The fixer runs only fixed commands with fixed arguments; the model's text is wri
 | missed | no run within `expect` hours (weekday-only agents get Saturday to Monday 17:00 off) |
 | requests | an agent defined without a model asked one; an agent used all its `daily_requests` |
 | tokens | an agent over 60,000 a day, an average request over 12,000, all agents over 160,000 (Groq's free 200,000) |
+| model | any run that reached no model: one problem for all agents together, critical and yours from the third run (ADR-242) |
 | tasks | blocked, sent back twice, or open past its due day; never a task the watchdog raised (or its steps) and never one only you may start (ADR-159) |
 
 Remedies: re-run once a day an agent in `rerun_ok` (data, operations, portfolio, knowledge_keeper) whose run failed or was missed; never the lab, research or market brief. What is left goes to one Groq request (4 a day), whose answer per problem becomes a task for the agent's head (none while an open watchdog task for that head and problem exists), an alert for the operator, or a note that it will clear.

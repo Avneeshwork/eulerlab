@@ -8,19 +8,21 @@
     "start": "next start -H 127.0.0.1 -p 3000",
     "typecheck": "tsc --noEmit",
     "lint": "next lint",
-    "test": "node --test --experimental-strip-types lib/indicators.test.ts lib/bars.test.ts lib/live.test.ts lib/poll.test.ts lib/agentNow.test.ts lib/placePopover.test.ts lib/aiFlow.test.ts lib/taskWords.test.ts"
+    "test": "node --test --experimental-strip-types lib/indicators.test.ts lib/bars.test.ts lib/live.test.ts lib/poll.test.ts lib/agentNow.test.ts lib/placePopover.test.ts lib/aiFlow.test.ts lib/taskWords.test.ts lib/office.test.ts lib/floorPlan.test.ts lib/plainReason.test.ts lib/content.test.ts"
   },
   "dependencies": {
     "lightweight-charts": "^5.2.1",
     "lucide-react": "^0.460.0",
     "next": "15.5.28",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/node": "20.14.10",
     "@types/react": "18.3.3",
     "@types/react-dom": "18.3.0",
+    "@types/three": "^0.188.0",
     "eslint": "^8.57.1",
     "eslint-config-next": "15.5.28",
     "typescript": "5.5.3"

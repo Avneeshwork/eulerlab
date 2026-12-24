@@ -229,3 +229,13 @@ def test_recording_a_sharpe_leaves_the_chain_intact(tmp_path: Path) -> None:
     _scored(path, "H-0001", 1.27)
     _add(path, "momentum_12_1")
     assert ledger.verify_chain(path).intact
+
+
+def test_the_held_copy_follows_the_file(tmp_path: Path) -> None:
+    path = tmp_path / "l.jsonl"
+    ledger.append(kind="ic", subject="a", params={}, outcome={}, path=path)
+    first = ledger.held(path)
+    assert ledger.held(path) is first, "an unchanged file is not parsed again"
+    ledger.append(kind="ic", subject="b", params={}, outcome={}, path=path)
+    assert [e.subject for e in ledger.held(path)] == ["a", "b"]
+    assert ledger.count(path) == 2

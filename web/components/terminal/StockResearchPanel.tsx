@@ -125,7 +125,7 @@ export function StockResearchPanel() {
   const shown = data.books[book];
   const forward = data.forward?.summary?.[book];
   return (
-    <div className="tpanel">
+    <div className="tpanel sr-panel">
       <Heading
         title="Research agent ideas"
         sub={`for the session after ${data.as_of}`}

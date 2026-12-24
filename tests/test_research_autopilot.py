@@ -8,6 +8,7 @@ needs the real panel and takes about three minutes: `make rule-engine-check`
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from datetime import UTC, date, datetime, timedelta
@@ -371,6 +372,9 @@ class _Ctx:
 
     def can_ask(self) -> bool:
         return True
+
+    def unbroken(self) -> contextlib.AbstractContextManager[None]:
+        return contextlib.nullcontext()
 
     def ask(self, system: str, user: str, accept: Any = None) -> str:
         self.requests += 1
@@ -768,3 +772,34 @@ def test_a_survivor_that_fails_the_robustness_battery_is_not_gated(
     assert any("H-0174 failed the robustness battery" in n for n in ctx.notes)
     card = yaml.safe_load((folder / "hypotheses" / "H-0174.yaml").read_text())
     assert "Robustness battery: failed halves." in card["result"]
+
+
+def test_a_card_a_hook_tidied_is_committed_on_the_second_try() -> None:
+    from eulerlab.research import autopilot
+
+    asked: list[str] = []
+
+    def tidying(args: Any) -> tuple[int, str]:
+        asked.append(args[0])
+        first = asked.count("commit") == 1
+        return (
+            (1, "- files were modified by this hook") if args[0] == "commit" and first else (0, "")
+        )
+
+    assert autopilot.commit(["a.yaml"], "m", tidying)[0]
+    assert asked == ["add", "commit", "add", "commit"]
+
+
+def test_a_refused_commit_names_the_hook_that_refused_it() -> None:
+    from eulerlab.research import autopilot
+
+    out = (
+        "[WARNING] Unstaged files detected.\nruff check....(no files to check)Skipped\n"
+        "check yaml....Passed\nhygiene....Failed\n- hook id: hygiene\ntwo cards share a number"
+    )
+    said = autopilot.why_not_committed(out)
+    assert said.startswith("hygiene") and "two cards share a number" in said
+    assert "Unstaged" not in said
+    assert (
+        autopilot.why_not_committed("fatal: not a git repository") == "fatal: not a git repository"
+    )
