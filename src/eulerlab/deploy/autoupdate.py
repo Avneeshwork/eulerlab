@@ -24,6 +24,8 @@ and the two would only queue behind each other's locks.
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -138,6 +140,38 @@ def catch_up() -> CatchUp:
     return CatchUp(panel_days=days, panel_through=through, paper_ran=update_paper(through))
 
 
+def work_waiting() -> bool:
+    """Whether `catch_up` would have anything to do. Reads a few small files."""
+    from eulerlab import accounts
+    from eulerlab.ingest.filelock import holder
+
+    if holder("feed"):
+        return False
+    landed, have = landed_cash_day(), panel_day()
+    if landed and not have >= landed:
+        return True
+    return bool(have) and any(accounts.for_each_workspace(lambda: books_behind(have)).values())
+
+
+def catch_up_apart() -> None:
+    """`catch_up` in a process of its own, only when there is something to do.
+
+    On the first start after new data it replays every paper book, about 40 s of
+    work. Done inside the server it held the interpreter, and every page opened
+    in that minute waited behind it (2026-12-24). Outside, the server keeps
+    answering, and the second copy of the panel it reads is freed when it ends.
+    """
+    if work_waiting():
+        subprocess.run([sys.executable, "-m", "eulerlab.deploy.autoupdate"], check=False)
+
+
+def main() -> int:
+    result = catch_up()
+    if result.panel_days or result.paper_ran:
+        print(f"[autoupdate] {result.render()}", flush=True)
+    return 0
+
+
 def enabled() -> bool:
     return os.environ.get("EULERLAB_AUTOUPDATE", "1") != "0"
 
@@ -153,9 +187,11 @@ def watch(stop: threading.Event, interval: float = INTERVAL) -> None:
 
     while not stop.is_set():
         try:
-            result = catch_up()
-            if result.panel_days or result.paper_ran:
-                print(f"[autoupdate] {result.render()}", flush=True)
+            catch_up_apart()
         except Exception:
             print(f"[autoupdate] check failed:\n{traceback.format_exc(limit=3)}", flush=True)
         stop.wait(interval)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

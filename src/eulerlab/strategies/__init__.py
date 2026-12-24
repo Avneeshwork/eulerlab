@@ -23,7 +23,7 @@ from enum import StrEnum
 from typing import Any
 
 from eulerlab.validation.ledger import LEDGER_PATH, sharpe_of
-from eulerlab.validation.ledger import read as read_ledger
+from eulerlab.validation.ledger import held as read_ledger
 
 
 class AssetClass(StrEnum):

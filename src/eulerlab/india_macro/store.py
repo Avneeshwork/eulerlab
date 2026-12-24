@@ -407,14 +407,31 @@ def _cached(root: Path, stamp: tuple[tuple[str, float], ...]) -> tuple[dict[str,
     return tuple(rows)
 
 
+def _stamp(root: Path) -> tuple[tuple[str, float], ...]:
+    if not root.exists():
+        return ()
+    return tuple((p.name, p.stat().st_mtime) for p in sorted(root.glob("*.jsonl")))
+
+
 def all_rows(root: Path = DERIVED) -> tuple[dict[str, Any], ...]:
     """Every stored row of every source. Not as-of filtered: for builds and checks only."""
-    stamp = (
-        tuple((p.name, p.stat().st_mtime) for p in sorted(root.glob("*.jsonl")))
-        if root.exists()
-        else ()
-    )
-    return _cached(root, stamp)
+    return _cached(root, _stamp(root))
+
+
+@lru_cache(maxsize=4)
+def _cached_by_series(
+    root: Path, stamp: tuple[tuple[str, float], ...]
+) -> dict[str, tuple[dict[str, Any], ...]]:
+    out: dict[str, list[dict[str, Any]]] = {}
+    for row in _cached(root, stamp):
+        out.setdefault(row["series"], []).append(row)
+    return {series: tuple(rows) for series, rows in out.items()}
+
+
+def series_rows(series: str, root: Path = DERIVED) -> tuple[dict[str, Any], ...]:
+    """`all_rows`, for one series. The macro page read every row of every source
+    twice per card: 7.7 s to build (2026-12-24)."""
+    return _cached_by_series(root, _stamp(root)).get(series, ())
 
 
 def _aware(as_of: datetime) -> datetime:

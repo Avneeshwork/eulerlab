@@ -191,7 +191,7 @@ def _nifty_closes() -> list[tuple[date, float]]:
     """
     import json
 
-    from eulerlab.features.panel import PANEL_PATH
+    from eulerlab.features.panel import PANEL_PATH, closes_of
 
     if not PANEL_PATH.exists():
         return []
@@ -199,12 +199,15 @@ def _nifty_closes() -> list[tuple[date, float]]:
     cached = _NIFTY_CACHE.get(stamp)
     if cached is not None:
         return cached
-    raw: list[tuple[date, float]] = []
-    with PANEL_PATH.open(encoding="utf-8") as handle:
-        for line in handle:
-            if '"s": "NIFTYBEES"' in line:
-                row = json.loads(line)
-                raw.append((date.fromisoformat(row["d"]), float(row["c"])))
+    # The columnar copy answers in a fraction of a second. Reading the JSONL for
+    # it took 3.3 s, more while the panel was loading.
+    raw = closes_of("NIFTYBEES") or []
+    if not raw:
+        with PANEL_PATH.open(encoding="utf-8") as handle:
+            for line in handle:
+                if '"s": "NIFTYBEES"' in line:
+                    row = json.loads(line)
+                    raw.append((date.fromisoformat(row["d"]), float(row["c"])))
     raw.sort()
     chained: list[tuple[date, float]] = []
     level = 1.0

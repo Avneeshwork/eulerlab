@@ -17,7 +17,7 @@ still look excellent. That fact shapes nearly every design decision here.
 ```bash
 make install     # once (includes the news tone model; `make install-lite` without it)
 make verify      # 8 checks, ~2,700 tests — expect all green
-make workbench   # the UI on :3000
+make workbench   # the UI on :3000 (built once; make workbench-dev while changing it)
 ```
 
 On a server (ADR-164): `cp .env.example .env`, fill it in, then

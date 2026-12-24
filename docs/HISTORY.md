@@ -732,3 +732,14 @@ Found with it. A model outage ended the task it hit ("Running it again would not
 ## 2026-12-24 — a long quiet step was shown as a dead agent
 
 Believed (ADR-091): a run whose last step is over 15 minutes old has stopped. True: one idea lab backtest can stay quiet for longer (on 14 December one step lasted from 17:16 past 17:31, and the run finished later), so the AI page called a working lab "Stopped". Now a run touches a pulse file every 20 seconds and that decides it (ADR-243). Runs from before today have no pulse, so the replay counts a run as working if its output was written later. No stored number was affected.
+
+## 2026-12-24 — pages were slow because the server repeated its own work
+
+Believed since 2026-11-08: a page opens in about 0.4 s, and only the panel load after a restart was left. True, measured on a copy of the real data (5.6 million panel rows, 4,398 ledger lines, 219 strategies):
+- `/api/fleet`, which every page fetches, took 7.4 s alone and 84 s beside other work. The Deploy button's rule (`paper_blocker`) read the whole trial ledger once per strategy. The ledger only had to grow for it to show. Now the verdicts are read once per list, and `ledger.held` parses the file again only when it changed: 0.04 s.
+- In the first minute after a start with new data, replaying 20 paper books inside the server held the interpreter, so every page waited: the dashboard took 42 s. `deploy/autoupdate.py` now does that work in its own process, and only when something is behind.
+- The dashboard waited for ten years of prices to use 90 days. It now gets the last 100 days from the columnar copy while the rest loads (`panel.read_recent`): first figures about 4 s after a start.
+- The India macro page scanned every row of every source twice per card: 7.7 s to build. Rows are now kept by series.
+- `make workbench` ran the development server: 9 MB of script a page. It now serves the built screens (0.2 MB), built again only when they change. `make workbench-dev` is the old way.
+
+No figure on any page changes; `tests/test_panel_copy.py` and `tests/test_validation_ledger.py` hold the fast reads equal to the slow ones.

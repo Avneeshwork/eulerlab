@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from eulerlab.india_macro.release import IST
-from eulerlab.india_macro.store import DERIVED, all_rows
+from eulerlab.india_macro.store import DERIVED, series_rows
 
 
 @dataclass(frozen=True)
@@ -386,16 +386,15 @@ def _aware(moment: datetime) -> datetime:
 
 def _versions(signal: Signal, root: Path) -> list[tuple[datetime, int, str, float]]:
     """(knowledge_time, base rank, period, value), oldest knowledge first."""
-    rank = {name: i for i, name in enumerate(signal.sources)}
     out = [
         (
             datetime.fromisoformat(r["knowledge_time"]),
-            rank[r["series"]],
+            rank,
             str(r["period"]),
             float(r["value"]),
         )
-        for r in all_rows(root)
-        if r["series"] in rank
+        for rank, series in enumerate(signal.sources)
+        for r in series_rows(series, root)
     ]
     out.sort()
     return out

@@ -35,7 +35,7 @@ from typing import Any
 
 from eulerlab.backtest.strategies import RankAndHold
 from eulerlab.validation.ledger import LEDGER_PATH, sharpe_of
-from eulerlab.validation.ledger import read as read_ledger
+from eulerlab.validation.ledger import held as read_ledger
 
 HYPOTHESES = Path("hypotheses")
 _HYPOTHESIS = re.compile(r"H-\d{4}")
@@ -144,9 +144,11 @@ def blocker(
     *,
     ledger: Path = LEDGER_PATH,
     root: Path = HYPOTHESES,
+    gate: dict[str, tuple[str, date]] | None = None,
 ) -> str:
-    """Why a hypothesis cannot be paper-traded, or "" when it can."""
-    gate = verdicts(ledger)
+    """Why a hypothesis cannot be paper-traded, or "" when it can. `gate`: the
+    verdicts, for a caller that asks about many strategies at once."""
+    gate = verdicts(ledger) if gate is None else gate
     if hypothesis not in gate:
         return f"{hypothesis} has never been through the gate (make gate H={hypothesis})"
     verdict, _ = gate[hypothesis]

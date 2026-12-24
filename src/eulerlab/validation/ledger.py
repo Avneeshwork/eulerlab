@@ -28,11 +28,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from eulerlab.db.stream import parse_time, stream_for
+from eulerlab.filecache import FileMemo
 from eulerlab.paths import data_path
 
 LEDGER_PATH = data_path("derived/trial_ledger.jsonl")
@@ -132,6 +134,23 @@ def _entry(line: str) -> LedgerEntry:
 
 def read(path: Path = LEDGER_PATH) -> list[LedgerEntry]:
     return [_entry(line) for line in _lines(path) if line.strip()]
+
+
+def _read_file(path: Path) -> tuple[LedgerEntry, ...]:
+    return tuple(read(path))
+
+
+_held: FileMemo[tuple[LedgerEntry, ...]] = FileMemo(_read_file, size=8)
+
+
+def held(path: Path = LEDGER_PATH) -> Sequence[LedgerEntry]:
+    """`read`, parsed again only when the file has changed (2026-12-24).
+
+    For screens, which asked for the whole ledger once per strategy row: the
+    strategy list took 7 s, and over a minute beside other work. Appending and
+    checking the chain use `read`, which never trusts a copy. The
+    entries are shared: read them, never change them."""
+    return read(path) if stream_for(path, KIND) is not None else _held(path)
 
 
 def append(
@@ -244,7 +263,7 @@ def count(path: Path = LEDGER_PATH) -> int:
     the evidence.
     """
     stream = stream_for(path, KIND)
-    return stream.count() if stream is not None else len(read(path))
+    return stream.count() if stream is not None else len(held(path))
 
 
 SHARPE_KEY = "sharpe"
@@ -317,7 +336,7 @@ def sharpe_dispersion(path: Path = LEDGER_PATH) -> Dispersion:
 
     The last value per subject wins, being the most complete evaluation.
     """
-    entries = read(path)
+    entries = held(path)
     scored = [(e.subject, s) for e in entries if (s := sharpe_of(e)) is not None]
 
     by_subject: dict[str, float] = {}

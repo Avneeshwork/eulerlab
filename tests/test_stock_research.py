@@ -419,7 +419,9 @@ def test_macro_context_stops_at_the_end_of_the_day_in_india(
         row(known, "2026-10", 1.0),
         row(known + timedelta(hours=7), "2026-11", 2.0),  # 01:00 the next morning
     ]
-    monkeypatch.setattr(signals, "all_rows", lambda root: stored)
+    monkeypatch.setattr(
+        signals, "series_rows", lambda name, root: [r for r in stored if r["series"] == name]
+    )
     monkeypatch.setattr(
         signals, "SIGNALS", (signals.Signal("one", (source,), about="", label="", group="money"),)
     )

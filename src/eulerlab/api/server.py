@@ -32,6 +32,7 @@ import hashlib
 import json
 import os
 import statistics
+import sys
 import threading
 import time
 import traceback
@@ -139,6 +140,11 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """
     from eulerlab.deploy import autoupdate
 
+    # A request that reads files gives the interpreter up at each read, and
+    # behind a busy thread (the panel load below) waited 5 ms every time to get
+    # it back: 200 reads, a second. Half a millisecond costs the busy thread
+    # nothing measurable (2026-12-24).
+    sys.setswitchinterval(0.0005)
     stop = threading.Event()
     if autoupdate.enabled():
         threading.Thread(
@@ -756,6 +762,9 @@ def _fleet_payload(
     from eulerlab.research import full_history
 
     gate = forward.verdicts(tenant.ledger)
+    # What paper trading is allowed on is always the main ledger's word. Read once:
+    # asking per row re-read 4,400 entries 800 times, 7 s a page (2026-12-24).
+    verdicts = forward.verdicts()
     settings = full_history.load_recommended()
     measured: dict[str, list[strategy_results.Row]] = {}
     for result in strategy_results.load():
@@ -819,7 +828,7 @@ def _fleet_payload(
                 ),
                 # Read by the Deploy button on each row: the same rule the
                 # deploy route enforces (`deploy.runner.paper_blocker`).
-                "deploy_blocker": paper_blocker(row.declaration.id),
+                "deploy_blocker": paper_blocker(row.declaration.id, verdicts),
                 "source": row.declaration.source,
                 "published": row.declaration.published,
                 "logic": list(row.declaration.logic),
