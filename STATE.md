@@ -12,6 +12,8 @@
 
 **2026-12-24:** agents that turn up (ADR-242, `docs/RUNBOOKS/agents-back-on.md`): Claude requests now count against the Rs 1,000 cap (they were logged as 0 tokens); when Groq fails an agent asks Claude Haiku, then fixed rules; a task that found no model waits and runs again; a repeated alert is one row; `make agents-tidy` clears stuck tasks. Tested offline only; the backup needs credit.
 
+**2026-12-24:** Trade page (ADR-244, research 291): several live charts to split, resize, tab, float or open in their own window, with a watchlist, saved layouts, 40 drawing tools and 13 indicators.
+
 **2026-12-24:** live prices on the Charts page (ADR-241, research 290): Angel One for NSE, Delta Exchange for crypto, Dhan for options. Checked on the real Delta feed; Angel One and Dhan still need a run on the Mac in market hours (T-4862). No order can be sent from it.
 
 **2026-12-22:** five event-day intraday stock rules (ADR-235, research 242, `make event-day-rules`): all FAIL at 1x, so none was run at 4x. Best t 0.95 (shorting new listings at the anchor unlock, +26 bps net a trade); shorting QIP launches lost 40 bps. The six paper-rated scalps at 4x grow faster and fall further (H-0146: worst fall 13% to 44%).
@@ -242,7 +244,7 @@ what is open is in `TASKS.md`.*
   Launchd jobs were not loaded until 2026-11-01 (T-4356); on that
   evening the agents, daily feed, fundamentals and idea lab jobs were loaded.
 - **Workbench.** `make workbench` (or `make ui-fast` for the built UI):
-  Dashboard, Strategies, Charts, Options, Live & Risk, AI, Tools.
+  Dashboard, Strategies, Charts, Trade, Options, Live & Risk, AI, Tools.
 
 ---
 

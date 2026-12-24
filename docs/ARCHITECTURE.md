@@ -1645,17 +1645,20 @@ while the browser is idle; `make workbench-dev` is the development server.
 `--surface-solid` is for what must hide the page; dialogs use heavier glass.
 Dark mode redefines tokens only, apart from three hover tints.
 
-## 7.0a The Charts page (ADR-114, ADR-241)
+## 7.0a The Charts and Trade pages (ADR-114, ADR-241, ADR-244)
 
 NSE symbols are drawn only by `OwnChart` from `/api/history`, the same bars a
-backtest reads; other venues use TradingView's free embed. The chart's
-drawings (horizontal, vertical, trend) are stored as prices and dates, not
-pixels, so they stay put through zoom, scroll and the log scale; an SVG layer
-over the price pane converts them on every redraw. Clicks are read from the
-DOM, because the library drops a second click within 500 ms while it waits for
-a double click. Indicators come from `web/lib/indicators.ts`: SMA; EMA seeded
-with the SMA, k = 2/(n+1); RSI with Wilder's smoothing; MACD 12/26/9;
-Bollinger with the population standard deviation. The macro charts plot
+backtest reads; other venues use TradingView's free embed. Drawings are
+stored as times and prices, not pixels, so they stay put through zoom, scroll
+and the log scale. They are drawn by `lightweight-charts-drawing`;
+`web/lib/drawings.ts` saves them per symbol in the browser, undoes them, and
+matches every open chart of that symbol. Indicators are listed with their
+settings in `web/lib/studies.ts`, on top of `web/lib/indicators.ts`: SMA; EMA
+seeded with the SMA, k = 2/(n+1); RSI with Wilder's smoothing; MACD; Bollinger
+with the population standard deviation; VWAP from the day's first candle, on the
+typical price (H+L+C)/3; ATR and ADX with Wilder's smoothing; Supertrend from
+(H+L)/2 plus or minus a multiple of ATR; Stochastic; OBV; and pivots from the
+day before, P = (H+L+C)/3. The macro charts plot
 `macro.all_series`: one point per sweep, last six months, skipping the fake
 DXY test row.
 
@@ -1682,11 +1685,24 @@ venue's time and ours; the candle it joins is chosen by the venue's
 venue sends one. A live candle is built from samples and can miss a brief high
 or low, so five seconds after each closes the page asks `/api/live/recent` for
 the venue's own candles and uses those. After a dropped line the same call fills
-the gap. Candles are drawn once per screen refresh, outside React; the
-indicator lines take turns, one a frame, because the library redoes a whole line
-when its last point moves. The readout follows four times a second. The badge shows the age of the last price; after 10
+the gap. Candles are drawn outside React (`web/lib/chartEngine.ts`); the
+indicator lines take turns, one a draw, because the library redoes a whole line
+when its last point moves. For the same reason only the newest 1,500 candles are
+on the chart until you scroll back. The readout follows four times a second. The badge shows the age of the last price; after 10
 seconds without one in market hours, or with the feed down, the chart turns
 grey. Nothing in `live/` can send an order.
+
+**The Trade page** (`TradeTab.tsx`) holds many of the same charts in a Dockview
+layout: split, resize, tab, float, or open in a separate window (`/popout`, an
+empty page the chart moves into). The layout is saved in the browser on every
+change, with each chart's symbol, candle size, indicators and scale, and can be
+kept under a name. Charts with the same link colour change symbol together. The
+crosshair moves on all charts at once: a time points at the candle that holds
+it, and a day at its last candle. All charts and the watchlist share one
+stream of prices (`web/lib/liveStream.ts`), and at most two charts draw in one
+frame (`web/lib/turns.ts`). A chart behind another tab keeps its prices but does
+not draw. Nothing on the page can send an order.
+
 Equity daily bars are drawn split-adjusted (`/api/history?adjusted=true`), the
 prices a backtest reads; minute bars are raw. Intraday answers are kept in the
 API's memory for the day (24 at most), because a 4-hour chart reads 400 days

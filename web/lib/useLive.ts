@@ -2,55 +2,32 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { FeedStatus, LiveTick } from './live';
+import { follow } from './liveStream';
 
 /**
- * One symbol's live prices. `onTicks` gets every price in order, straight from
- * the stream and outside React, so a fast market does not re-render the page.
- * `onOpen` runs each time the stream (re)opens: prices in the gap were missed,
- * so the caller should fetch the venue's candles again.
+ * One symbol's live prices, from the page's shared stream. `onTicks` gets every
+ * price in order and outside React, so a fast market does not re-render the
+ * page. `onOpen` runs each time the stream (re)opens: prices in the gap were
+ * missed, so the caller should fetch the venue's candles again.
  */
 export function useLive(
   key: string | null,
   onTicks: (ticks: LiveTick[]) => void,
-  onOpen: () => void,
+  onOpen?: () => void,
 ): { status: FeedStatus | undefined; lineUp: boolean } {
-  const [status, setStatus] = useState<FeedStatus | undefined>();
-  const [lineUp, setLineUp] = useState(true);
+  const [state, setState] = useState<{ status: FeedStatus | undefined; lineUp: boolean }>({ status: undefined, lineUp: true });
   const handlers = useRef({ onTicks, onOpen });
   handlers.current = { onTicks, onOpen };
 
   useEffect(() => {
-    setStatus(undefined);
-    setLineUp(true);
+    setState({ status: undefined, lineUp: true });
     if (!key) return undefined;
-    let source: EventSource;
-    let retry: number | undefined;
-    const open = () => {
-      source = new EventSource(`/api/live/stream?keys=${encodeURIComponent(key)}`);
-      source.onopen = () => {
-        setLineUp(true);
-        handlers.current.onOpen();
-      };
-      source.onerror = () => {
-        setLineUp(false);
-        // The browser retries a dropped line by itself, but gives up for good
-        // on an error page, which is what the proxy sends while the API restarts.
-        if (source.readyState === EventSource.CLOSED) retry = window.setTimeout(open, 3000);
-      };
-      source.addEventListener('status', (event) => {
-        const all = JSON.parse((event as MessageEvent<string>).data) as Record<string, FeedStatus>;
-        setStatus(all[key]);
-      });
-      source.addEventListener('ticks', (event) => {
-        handlers.current.onTicks(JSON.parse((event as MessageEvent<string>).data) as LiveTick[]);
-      });
-    };
-    open();
-    return () => {
-      window.clearTimeout(retry);
-      source.close();
-    };
+    return follow(key, {
+      onTicks: (ticks) => handlers.current.onTicks(ticks),
+      onOpen: () => handlers.current.onOpen?.(),
+      onStatus: (status, lineUp) => setState({ status, lineUp }),
+    });
   }, [key]);
 
-  return { status, lineUp };
+  return state;
 }

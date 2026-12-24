@@ -1794,25 +1794,52 @@
   display: grid;
   gap: 6px;
   padding: 10px 12px;
-  background: var(--surface);
+  background: var(--surface-solid);
   border: 1px solid var(--rule-2);
   border-radius: var(--r-sm);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
   font-size: 12px;
 }
-.tchart-pop label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
-.tchart-body { position: relative; }
-.tchart-body[data-tool='hline'] .tchart-holder,
-.tchart-body[data-tool='vline'] .tchart-holder,
-.tchart-body[data-tool='trend'] .tchart-holder { cursor: crosshair; }
-.tchart-body[data-tool='erase'] .tchart-holder { cursor: not-allowed; }
-.tchart-holder { width: 100%; }
+.tstudies { width: 330px; max-height: 380px; overflow-y: auto; right: 0; left: auto; z-index: 20; }
+.tstudy { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+.tstudy > span { flex: 1 0 70px; font-weight: 600; }
+.tstudy label { display: flex; gap: 4px; align-items: center; color: var(--ink-3); }
+.tstudy input { width: 46px; padding: 2px 4px; font: inherit; color: var(--ink); background: var(--ground); border: 1px solid var(--rule-2); border-radius: 4px; }
+.tstudy input:invalid { border-color: var(--down); }
+.tstudy button { display: grid; padding: 3px; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+.tstudy-add { display: flex; flex-wrap: wrap; gap: 5px; }
+.tstudy-add button { display: inline-flex; gap: 3px; align-items: center; padding: 3px 8px; font: inherit; color: var(--ink-2); background: none; border: 1px solid var(--rule-2); border-radius: 999px; cursor: pointer; }
+.tstudy-add button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.tstudy-add button:disabled { opacity: 0.45; cursor: not-allowed; }
+/* Drawing tools: a rail down the chart's left side. */
+.trailbox { position: relative; flex: none; display: flex; }
+.trail { display: flex; flex-direction: column; gap: 1px; width: 32px; padding-right: 4px; overflow-y: auto; scrollbar-width: none; }
+.trail button { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 27px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--ink-2); cursor: pointer; }
+.trail button:hover:not(:disabled) { background: var(--rule); }
+.trail button[aria-pressed='true'] { background: var(--accent); color: #fff; }
+.trail button:disabled { opacity: 0.35; cursor: default; }
+.trail button[data-more]::after { content: ''; position: absolute; right: 2px; bottom: 2px; border: 2px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; }
+.trail hr { flex: none; width: 20px; margin: 3px 4px; border: 0; border-top: 1px solid var(--rule-2); }
+.trail-pop { left: 34px; gap: 1px; padding: 5px; max-height: 100%; overflow-y: auto; z-index: 20; }
+.trail-pop button { padding: 5px 9px; border: 0; border-radius: 4px; background: none; color: var(--ink); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.trail-pop button:hover { background: var(--rule); }
+.trail-pop button[data-on] { color: var(--accent); }
+.tdrawbar { position: absolute; z-index: 6; top: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 3px; align-items: center; padding: 4px 6px; background: var(--surface-solid); border: 1px solid var(--rule-2); border-radius: var(--r-sm); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); }
+.tdrawbar button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--ink-2); cursor: pointer; }
+.tdrawbar button:hover { background: var(--rule); }
+.tdrawbar button[aria-pressed='true'] { color: var(--accent); }
+.tdrawbar i { width: 13px; height: 13px; border-radius: 50%; }
+.terminal .tdrawbar select { width: auto; min-width: 0; padding: 0 4px; height: 22px; font-size: 11px; color: var(--ink); background: var(--ground); border: 1px solid var(--rule-2); border-radius: 4px; }
+.tdrawtext { position: absolute; z-index: 7; width: 180px; padding: 4px 6px; font: inherit; font-size: 13px; color: var(--ink); background: var(--surface-solid); border: 1px solid var(--accent); border-radius: 4px; }
+.terminal .tchart-row { display: flex; min-height: 0; outline: none; }
+.tchart-body { position: relative; flex: 1; min-width: 0; }
+.tchart-holder { position: absolute; inset: 0; }
 /* A late or broken live feed must not look like a quiet market. */
 .tchart-body[data-tone='late'] .tchart-holder,
 .tchart-body[data-tone='down'] .tchart-holder { opacity: 0.45; }
 .tlive { padding: 1px 8px; border: 1px solid var(--rule-2); border-radius: 999px; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .tlive[data-tone='live'] { color: var(--up); border-color: var(--up); }
-.tlive[data-tone='late'] { color: var(--amber); border-color: var(--amber); }
+.tlive[data-tone='late'] { color: var(--caveat); border-color: var(--caveat); }
 .tlive[data-tone='down'] { color: var(--down); border-color: var(--down); }
 .ownhead .tlast { font-size: 18px; font-variant-numeric: tabular-nums; }
 .tlast[data-way='up'] { color: var(--up); }
@@ -1822,55 +1849,38 @@
 .chartpage { display: grid; gap: 10px; min-width: 0; }
 .chartpage > * { margin-top: 0; margin-bottom: 0; min-width: 0; }
 .tchart-tools .mkttoggle, .optpick .mkttoggle { margin: 0; }
-.tchart-menu .tbtn { min-height: 0; height: 30px; padding: 0 14px; font-size: 12px; }
-.tchart-wait { display: grid; place-items: center; }
+.tchart-menu .tbtn { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: 30px; padding: 0 14px; font-size: 12px; }
+.tchart-wait { position: absolute; inset: 0; display: grid; place-items: center; }
 .optpick .tsearch { flex: 0 0 auto; min-width: 0; width: 130px; height: 38px; padding: 0 14px; box-sizing: border-box; }
 .optpick form { margin: 0; }
 .ownhead:has(.tlive) { justify-content: flex-start; gap: 12px; }
 .ownhead:has(.tlive) .tfine { margin-left: auto; }
 /* The readout sits over the chart's top-left corner, as on a trading terminal,
-   so the overlay and the chart share one origin. */
+   one line for the candle and one for each indicator. */
 .tchart-legend {
   position: absolute;
   z-index: 3;
   top: 4px;
   left: 8px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  right: 70px;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   color: var(--ink-3);
   pointer-events: none;
 }
+.tchart-legend > div { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .tchart-legend b { color: var(--ink); font-weight: 600; }
+.tchart-legend > div { width: fit-content; background: color-mix(in srgb, var(--surface-solid) 75%, transparent); }
+.tchart-legend b[data-tone], .tstudy i { color: var(--tone, var(--ink)); }
+.tstudy i { width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+[data-tone='accent'] { --tone: var(--accent); }
+[data-tone='amber'] { --tone: var(--caveat); }
+[data-tone='up'] { --tone: var(--up); }
+[data-tone='down'] { --tone: var(--down); }
+[data-tone='violet'] { --tone: #8b5cf6; }
+[data-tone='teal'] { --tone: #0d9488; }
 .tchart-legend .tup { color: var(--up); }
 .tchart-legend .tdn { color: var(--down); }
-.tchart-overlay {
-  position: absolute;
-  z-index: 2;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  /* Clipped to the price pane: a level far from the visible prices must not
-     spill into the RSI or MACD panes below. */
-  overflow: hidden;
-}
-.tchart-label { font-size: 10.5px; fill: var(--accent); font-variant-numeric: tabular-nums; }
-.tchart-hint {
-  position: absolute;
-  z-index: 3;
-  bottom: 34px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 3px 10px;
-  border-radius: var(--r-sm);
-  background: var(--ink);
-  color: var(--ground);
-  font-size: 11px;
-  pointer-events: none;
-}
-
 /* --- macro mini charts -----------------------------------------------------
    Each series with its own history. The scanner behind the numbers view
    returns one reading per symbol, which says where crude is and nothing about
