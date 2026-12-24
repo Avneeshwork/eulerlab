@@ -42,6 +42,7 @@ from eulerlab.oms.broker import (
     BrokerRejected,
     BrokerUnreachable,
     DuplicateOrder,
+    StopAdapter,
 )
 from eulerlab.oms.states import Event
 from eulerlab.paths import data_path
@@ -217,8 +218,17 @@ class SendOutcome:
         return self.event is Event.SEND_OK
 
 
-def send(adapter: BrokerAdapter, order: Order, *, price: float | None = None) -> SendOutcome:
+def send(
+    adapter: BrokerAdapter,
+    order: Order,
+    *,
+    price: float | None = None,
+    trigger: float | None = None,
+) -> SendOutcome:
     """Place one order and classify the result. The only call site of `place`.
+
+    With `trigger` it is a stop that rests at the broker: a limit at `price`
+    that wakes when the market trades at `trigger` (ADR-238).
 
     The `DuplicateOrder` branch is the payoff for deterministic client order
     ids. A retry of an order the broker already has produces a rejection that
@@ -228,7 +238,14 @@ def send(adapter: BrokerAdapter, order: Order, *, price: float | None = None) ->
     already doing the right thing.
     """
     try:
-        broker_order_id = adapter.place(order, price=price)
+        if trigger is None:
+            broker_order_id = adapter.place(order, price=price)
+        elif price is None or not isinstance(adapter, StopAdapter):
+            return SendOutcome(
+                Event.REJECT, detail=f"{adapter.name}: a stop needs a price and an adapter for it"
+            )
+        else:
+            broker_order_id = adapter.place_stop(order, trigger=trigger, price=price)
     except DuplicateOrder as exc:
         return SendOutcome(Event.SEND_OK, detail=f"already at broker: {exc}")
     except BrokerRejected as exc:

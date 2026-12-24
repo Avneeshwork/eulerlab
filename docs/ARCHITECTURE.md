@@ -3135,19 +3135,19 @@ Every launchd job runs as `caffeinate -i -s /bin/zsh -lc <command>`: the Mac
 sleeps after a minute idle, and jobs that ran in dark wakes lost the network
 mid-run (HISTORY 2026-11-28).
 
-**The dead-man switch** (`oms/deadman.py`) closes the gap that the live book's
-clock (`deploy/live_money.Clock`) was a thread inside the API process with
-nothing watching it. The clock now writes `live_money/heartbeat.json` on every
-tick. The dead-man switch runs in the kill-switch process, with its own
+**The dead-man switch** (`oms/deadman.py`) watches the trading process
+(`deploy/live_trader.py`), which writes `live_money/heartbeat.json` on every
+step. The dead-man switch runs in the kill-switch process, with its own
 `.env.killswitch` and no broker key, reads that file and `deploy.json`, and
 during market hours on a session the book is armed for trips the kill switch
 when the heartbeat is two minutes old, once per session, with a Telegram
 message. It cannot square off: the process that could is the one that went
-quiet (S-019). The message says to square off by hand and the broker's 15:12
-auto square-off stays the last line until broker-side stops land (#125).
+quiet (S-019). The message says to square off by hand. Each position's stop at
+the broker (ADR-239) still limits its loss, and the broker's 15:12 auto
+square-off is the last line.
 
 **Containers.** `Dockerfile` builds one Python image; `docker-compose.yml`
-starts it as `api`, `scheduler` and `killswitch`, plus `web` from
+starts it as `api`, `scheduler`, `trader` and `killswitch`, plus `web` from
 `web/Dockerfile`. The repository is bind-mounted at `/app` so the research
 autopilot's commits land in the checkout, and data lives in a named volume
 through `EULERLAB_DATA_DIR=/data` (ADR-163). `docker compose up -d` on a VPS
@@ -4188,7 +4188,7 @@ token they use Angel One's (`broker/angel_check.quotes`, login by PIN and TOTP,
 no person needed) and record `quote_source`. Angel symbols map to tokens by
 scrip search, cached in `data/master/angel_nse_tokens.json`. `make angel-readonly`
 reads funds, orders, positions, a quote and the MIS list and sends nothing.
-`make angel-proof SYMBOL=SBIN CONFIRM=SEND` buys 1 share MIS through
+`make angel-proof SYMBOL=SBIN CONFIRM=SEND` buys 1 share MIS with a capped limit through
 `broker/smartapi.SmartAPIBroker` and sells it back; it refuses without
 `CONFIRM=SEND`, with the kill switch tripped, at weekends and outside 09:20–15:00
 IST, and writes the proof only when both legs complete.
@@ -4203,21 +4203,34 @@ deploy ends after it.
 Sizing: exposure = amount x leverage; names = min(10, exposure / ₹5,000),
 equal rupees a name. A small amount trades fewer names, never a bigger one.
 
-The API server's clock (`live_money.CLOCK`, every 20 s) does the day:
+The trading process does the day (`make live-trader`, `deploy/live_trader.py`,
+ADR-240): once a second while a book is armed for today, one broker login kept.
+Deploy is refused when it is not running.
 
 | When | Step | Fails closed when |
 |---|---|---|
 | evening, or before 09:20 | watchlist: the liquid 500 of the last session, less ETFs, ASM/GSM, trade-for-trade, under ₹100, or too dear for one share | data or ASM/GSM list missing |
-| 09:20-09:35 | Angel quotes; gap = open / previous close - 1; keep \|gap\| >= 3%, no non-administrative NSE filing since 15:30, spread <= 50 bps; largest gap first; MIS market order against the gap | NSE filings or quotes do not answer; kill switch tripped |
-| every minute | P&L = fill price vs last price, less estimated costs (S-059); at the loss cap trip the kill switch and close all | — |
+| 09:20-09:35 | Angel quotes; gap = open / previous close - 1; keep \|gap\| >= 3%, no non-administrative NSE filing since 15:30, spread <= 50 bps; largest gap first; MIS limit order 20 bps past the touch, against the gap; what is unfilled after 20 s is cancelled | NSE filings, quotes or tick sizes do not answer; kill switch tripped |
+| on each fill | a stop-limit at the broker where this name alone would lose the day's cap, at most 10% away | stop refused: the position is closed at once |
+| every 5 s | P&L = fills vs last price, less estimated costs (S-059); at the loss cap, or at any limit in `config/killswitch.yaml`, trip the kill switch and close all | — |
 | 15:10 | close every position this book holds at the broker; the deploy ends | — |
 
-Entries check the kill switch; exits do not, because closing is what a tripped
-switch wants. The broker's position book decides what is open. Client order
-ids are `hash(H-0194-live, session, symbol, seq)`; an exit retried takes the
-next `seq` for only what is still held. Clearing the switch is not on the
+**Orders (ADR-238, ADR-239).** Every order goes through the order manager with a
+journal of its own, `data/live_money/orders.jsonl`, written before the send.
+After a crash the trader asks Angel about each open order and carries on: an
+entry under way is finished, never started again. Entries check the kill
+switch; exits and stops do not, because closing is what a tripped switch wants.
+What is held is the book's own fills, and an exit never sells more than the
+broker shows. An exit cancels the stop first, never has two orders working at
+once, and is repriced wider every few seconds (50 to 200 bps past the touch)
+until flat. A switch tripped by anyone closes the book. Client order ids are
+`hash(H-0194-live, session, symbol, seq)`: 0 entry, 1 and up exits, 100 the stop.
+
+**One owner.** `live_money/trader.lock` is held by the trader. Kill trips the
+switch and the trader closes the book within seconds; with no trader running,
+the API takes the lock and closes it itself. Clearing the switch is not on the
 screen: it needs `KILLSWITCH_TOKEN`. Files: `data/live_money/deploy.json` and
-`data/live_money/<session>/{plan,open,watch,close,dry_run}.json`, `log.jsonl`.
+`data/live_money/<session>/{plan,ready,open,watch,close,dry_run}.json`, `log.jsonl`.
 
 ### The agents' memory in B2 (ADR-128)
 

@@ -722,3 +722,14 @@ Believed (ADR-227, T-4747): one run of `make topdown-ml TOP=250` on the Mac reco
 ## 2026-12-23 — tonight's stock ideas crashed on a macro date
 
 Believed (ADR-222): the India macro block beside the ideas is optional and never fails the list. True: `stock_research.india_macro` passed a plain date to `signals.snapshot`, which needs a time with a zone, so `make stock-research` stopped with `AttributeError` before it wrote the ideas. The only test covered the module being missing, not present. Fixed: the cutoff is the end of that day in India, so a figure released the next morning is not shown. Models saved by `REFIT=1` were written before the crash and are good.
+
+## 2026-12-24 — the real-money book could not have traded safely
+
+Believed (ADR-162, 2026-11-09): the H-0194 book was ready for real orders once funded. True: read end to end before the first deploy, it had six faults. No real order was found on record, so none cost money.
+
+1. It sent market orders, which Angel refuses from algos since April 2026 (research 288). Fixed: ADR-238.
+2. It named shares `SBIN`; Angel says `SBIN-EQ`. Orders would have been refused, and `book_positions` would have found nothing at the broker, so an exit would have reported "flat" with a position open.
+3. A crash during the entry left no record. After 09:35 the restart said "missed the entry" and ended the deploy, with the position open. Fixed: ADR-239.
+4. The kill switch's automatic limits (daily loss, rejections, position size) were called by tests and nothing else.
+5. Stop, or a new Deploy, while positions were open made the book forget them: nothing would have closed them at 15:10. Kill did the same if one exit failed.
+6. The order journal ignored a half-written last line but then wrote the next event onto it, which lost that event and made the journal unreadable one event later. Found while moving the book onto it; it affected paper books too, though none is known to have hit it.

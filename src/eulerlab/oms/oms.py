@@ -36,14 +36,15 @@ The OMS refuses to resolve it and reports it as a break for a human.
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from eulerlab.backtest.events import Order
 from eulerlab.costs.schedule import Side
 from eulerlab.oms import ems
-from eulerlab.oms.broker import BrokerAdapter, BrokerOrderView, BrokerUnreachable
+from eulerlab.oms.broker import BrokerAdapter, BrokerError, BrokerOrderView, BrokerUnreachable
 from eulerlab.oms.journal import Journal, JournalEntry
 from eulerlab.oms.killswitch import KillSwitch, KillSwitchTripped
 from eulerlab.oms.states import Event, OrderState, is_terminal, transition
@@ -107,11 +108,16 @@ class OMS:
         journal: Journal | None = None,
         governor: ems.Governor | None = None,
         kill_switch: KillSwitch | None = None,
+        absent_after: float | None = None,
     ) -> None:
         self.adapter = adapter
         self.journal = journal or Journal()
         self.governor = governor or ems.Governor()
         self.kill_switch = kill_switch or KillSwitch()
+        self.absent_after = absent_after
+        """Seconds a real broker's book may lag a send. Younger than this, an
+        order missing from the book proves nothing and stays `UNKNOWN`. `None`
+        for a broker that lists an order at once, such as the simulator."""
 
     # --- reading ------------------------------------------------------------
 
@@ -176,8 +182,22 @@ class OMS:
         self.journal.append(client_order_id, event, new_state, detail or {})
         return new_state
 
-    def submit(self, order: Order, *, price: float | None = None) -> OrderState:
+    def submit(
+        self,
+        order: Order,
+        *,
+        price: float | None = None,
+        trigger: float | None = None,
+        reduces: bool = False,
+        confirm: bool = True,
+    ) -> OrderState:
         """Place one order, at most once, ever.
+
+        `reduces=True` is for an order that only closes risk (an exit, or a
+        protective stop). It goes out with the kill switch tripped, because
+        closing is what a tripped switch wants. `trigger` makes it a stop.
+        `confirm=False` skips the look at the order book after the send, so a
+        batch goes out without waiting on it; the caller then uses `poll`.
 
         Returns the order's state afterwards. Raises only for conditions that
         must stop the whole batch — a tripped kill switch or a rate limit that
@@ -198,11 +218,14 @@ class OMS:
             "algo_id": order.algo_id,
             "price_hint": price,
         }
+        if trigger is not None:
+            intent_detail["trigger"] = trigger
         self.journal.append(order.client_order_id, Event.CREATED, OrderState.INTENT, intent_detail)
         state = OrderState.INTENT
 
         try:
-            self.kill_switch.require_clear()
+            if not reduces:
+                self.kill_switch.require_clear()
         except KillSwitchTripped:
             self._apply(
                 order.client_order_id,
@@ -220,7 +243,7 @@ class OMS:
             )
             raise
 
-        outcome = ems.send(self.adapter, order, price=price)
+        outcome = ems.send(self.adapter, order, price=price, trigger=trigger)
         detail: dict[str, object] = {
             "broker_order_id": outcome.broker_order_id,
             "detail": outcome.detail,
@@ -228,7 +251,7 @@ class OMS:
         }
         state = self._apply(order.client_order_id, state, outcome.event, detail)
 
-        if outcome.event is Event.SEND_OK and price is not None:
+        if confirm and outcome.event is Event.SEND_OK and price is not None:
             # The paper broker fills at once. A broker that works an order
             # would instead send an ack here and a fill later; the state
             # machine covers both and this call site does not need to care.
@@ -261,6 +284,89 @@ class OMS:
         except BrokerUnreachable:
             return None
 
+    # --- following a working order ------------------------------------------
+
+    def poll(self, client_order_id: str) -> BrokerOrderView | None:
+        """Ask the broker about one order and journal whatever changed.
+
+        `None` means no answer, or no trace of it. An order in `UNKNOWN` that
+        the broker does not list becomes unsent only once it is older than
+        `absent_after` and nothing contradicts that; until then it is left.
+        """
+        state = self.state(client_order_id)
+        if state is None:
+            return None
+        try:
+            view = self.adapter.query(client_order_id)
+        except BrokerUnreachable:
+            return None
+        if view is None:
+            if (
+                state is OrderState.UNKNOWN
+                and self.absent_after is not None
+                and not self._too_young(client_order_id)
+                and not self._has_fills(client_order_id)
+                and not self._sent_before(client_order_id, datetime.now(IST).date())
+            ):
+                self._apply(client_order_id, state, Event.QUERY_ABSENT, {})
+            return None
+        if is_terminal(state):
+            return view
+        for event in self._events(client_order_id, state, view):
+            state = self._apply(client_order_id, state, event, self._detail(client_order_id, view))
+        return view
+
+    def _events(
+        self, client_order_id: str, state: OrderState, view: BrokerOrderView
+    ) -> list[Event]:
+        """The events that take `state` to what `view` says. A part fill comes
+        first, so a cancelled order's filled shares are never lost."""
+        seen = max(
+            (
+                int(e.detail.get("filled_quantity", 0))
+                for e in self.journal.history(client_order_id)
+                if e.event in FILL_EVENTS
+            ),
+            default=0,
+        )
+        part = view.filled_quantity > seen
+        if state is OrderState.UNKNOWN:
+            if view.status == "cancelled" and part:
+                return [Event.QUERY_FOUND_PARTIAL, Event.CANCEL]
+            return [view.event()]
+        if view.status == "complete":
+            return [Event.FILL]
+        out = [Event.PARTIAL_FILL] if part else []
+        if view.status == "cancelled":
+            out.append(Event.CANCEL)
+        elif view.status == "rejected":
+            filled = part or state is OrderState.PARTIALLY_FILLED
+            out.append(Event.CANCEL if filled else Event.REJECT)
+        elif not out and state is OrderState.SENT:
+            out.append(Event.ACK)
+        return out
+
+    def _detail(self, client_order_id: str, view: BrokerOrderView) -> dict[str, object]:
+        detail: dict[str, object] = {
+            "broker_order_id": view.broker_order_id,
+            "status": view.status,
+            "filled_quantity": view.filled_quantity,
+            "average_price": view.average_price,
+            "reason": view.reason,
+        }
+        history = self.journal.history(client_order_id)
+        if view.filled_quantity and history:
+            for key in ("symbol", "side", "signal_day"):
+                detail[key] = history[0].detail.get(key)
+        return detail
+
+    def cancel(self, client_order_id: str) -> BrokerOrderView | None:
+        """Ask the broker to cancel, then report what it says. The answer may
+        still be "open": a cancel is a request, and the order can fill first."""
+        with contextlib.suppress(BrokerError):  # the poll below says what is true
+            self.adapter.cancel(client_order_id)
+        return self.poll(client_order_id)
+
     # --- recovery -----------------------------------------------------------
 
     def recover(self) -> ResolutionReport:
@@ -278,6 +384,14 @@ class OMS:
                 continue
             self._apply(client_order_id, state, Event.PROCESS_RESTART, {"was": state.value})
         return self.resolve_unknown()
+
+    def _too_young(self, client_order_id: str) -> bool:
+        """Sent so recently that the broker's book may not list it yet."""
+        history = self.journal.history(client_order_id)
+        if not history or not self.absent_after:
+            return False
+        age = datetime.now(UTC) - datetime.fromisoformat(history[0].at)
+        return age.total_seconds() < self.absent_after
 
     def _sent_before(self, client_order_id: str, today: date) -> date | None:
         """The IST day the order's intent was journaled, when before `today`."""
@@ -323,26 +437,19 @@ class OMS:
                     )
                     report.unresolved.append(client_order_id)
                     continue
+                if self._too_young(client_order_id):
+                    report.unresolved.append(client_order_id)
+                    continue
                 report.resolved[client_order_id] = self._apply(
                     client_order_id, OrderState.UNKNOWN, Event.QUERY_ABSENT, {}
                 )
                 continue
 
-            detail: dict[str, object] = {
-                "broker_order_id": view.broker_order_id,
-                "status": view.status,
-                "filled_quantity": view.filled_quantity,
-                "average_price": view.average_price,
-                "reason": view.reason,
-            }
-            history = self.journal.history(client_order_id)
-            if view.status in {"complete", "partial"} and history:
-                detail["symbol"] = history[0].detail.get("symbol")
-                detail["side"] = history[0].detail.get("side")
-                detail["signal_day"] = history[0].detail.get("signal_day")
-            report.resolved[client_order_id] = self._apply(
-                client_order_id, OrderState.UNKNOWN, view.event(), detail
-            )
+            state = OrderState.UNKNOWN
+            detail = self._detail(client_order_id, view)
+            for event in self._events(client_order_id, state, view):
+                state = self._apply(client_order_id, state, event, detail)
+            report.resolved[client_order_id] = state
         return report
 
     def history(self, client_order_id: str) -> list[JournalEntry]:

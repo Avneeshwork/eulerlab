@@ -4,8 +4,9 @@
                                         order book, positions, a quote and the intraday
                                         list; send nothing; write data/oms/angel_readonly.json
     make angel-proof SYMBOL=SBIN CONFIRM=SEND
-                                        the operator, at the screen: buy 1 share MIS at
-                                        market, wait for the fill, sell it back; write
+                                        the operator, at the screen: buy 1 share MIS with
+                                        a limit just past the ask, wait for the fill, sell
+                                        it back the same way; write
                                         data/oms/angel_proof.json (what readiness reads)
 
 **Why Angel as well as Kite.** Kite's token dies at 06:00 and its login needs a
@@ -46,7 +47,8 @@ TOKENS_FILE = data_path("master/angel_nse_tokens.json")
 QUOTE_BATCH = 50
 # ASSUMPTION: A-127 — getMarketData takes at most 50 tokens a request and its FULL
 # reply is {"data": {"fetched": [{tradingSymbol, symbolToken, ltp, open, close,
-# depth: {buy: [{price, quantity}], sell: [...]}}]}}; checked by angel-readonly.
+# depth: {buy: [{price, quantity}], sell: [...]}, lowerCircuit, upperCircuit}]}};
+# checked by angel-readonly.
 IST = timedelta(hours=5, minutes=30)
 
 
@@ -103,16 +105,24 @@ def _load_tokens(path: Path = TOKENS_FILE) -> dict[str, str]:
 
 
 def _save_tokens(
-    tokens: Mapping[str, str], path: Path = TOKENS_FILE, *, master_at: str | None = None
+    tokens: Mapping[str, str],
+    path: Path = TOKENS_FILE,
+    *,
+    master_at: str | None = None,
+    ticks: Mapping[str, float] | None = None,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     body: dict[str, Any] = {
         "tokens": dict(sorted(tokens.items())),
         "at": datetime.now(UTC).isoformat(),
     }
-    kept = master_at if master_at is not None else _read(path).get("master_at")
+    before = _read(path)
+    kept = master_at if master_at is not None else before.get("master_at")
     if kept:
         body["master_at"] = kept
+    sizes = ticks if ticks is not None else before.get("ticks")
+    if sizes:
+        body["ticks"] = dict(sorted(sizes.items()))
     path.write_text(json.dumps(body, indent=1), encoding="utf-8")
 
 
@@ -163,6 +173,42 @@ def master_tokens(rows: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     return {**be, **eq}
 
 
+def master_ticks(rows: Sequence[Mapping[str, Any]]) -> dict[str, float]:
+    """NSE cash symbol -> tick size in rupees, for the `-EQ` lines."""
+    # ASSUMPTION: A-218 — the master states `tick_size` in paise ("5.000000" is
+    # ₹0.05). From memory: the host was not reachable to check. The order path
+    # refuses a name whose quoted prices are not on the grid this gives.
+    out: dict[str, float] = {}
+    for row in rows:
+        name = str(row.get("symbol") or "")
+        if row.get("exch_seg") != "NSE" or not name.endswith("-EQ"):
+            continue
+        try:
+            paise = float(row.get("tick_size") or 0)
+        except (TypeError, ValueError):
+            continue
+        if paise > 0:
+            out[name[:-3]] = round(paise / 100, 4)
+    return out
+
+
+def ticks_for(
+    symbols: Sequence[str],
+    *,
+    path: Path | None = None,
+    master: Callable[[], Sequence[Mapping[str, Any]]] = download_master,
+) -> dict[str, float]:
+    """Today's tick sizes, from the scrip master, read again once a day."""
+    path = path or TOKENS_FILE
+    now = datetime.now(UTC)
+    if _master_stale(path, now) or not _read(path).get("ticks"):
+        rows = master()
+        tokens = {**_load_tokens(path), **master_tokens(rows)}
+        _save_tokens(tokens, path, master_at=now.isoformat(), ticks=master_ticks(rows))
+    known = _read(path).get("ticks") or {}
+    return {s: float(known[s]) for s in symbols if s in known}
+
+
 def _master_stale(path: Path, now: datetime) -> bool:
     stamp = _read(path).get("master_at")
     if not stamp:
@@ -200,8 +246,9 @@ def tokens_for(
     changed = False
     now = datetime.now(UTC)
     if missing and master is not None and _master_stale(path, now):
-        known.update(master_tokens(master()))
-        _save_tokens(known, path, master_at=now.isoformat())
+        rows = master()
+        known.update(master_tokens(rows))
+        _save_tokens(known, path, master_at=now.isoformat(), ticks=master_ticks(rows))
         missing = [s for s in symbols if s not in known]
     for s in missing[:SEARCH_LIMIT]:
         found = token_for(client, s)
@@ -234,7 +281,16 @@ def to_kite_row(row: Mapping[str, Any]) -> dict[str, Any]:
         "depth": {"buy": levels("buy"), "sell": levels("sell")},
         "source": "angel",
         "exchange_time": row.get("exchFeedTime"),
+        "lower_circuit_limit": row.get("lowerCircuit"),
+        "upper_circuit_limit": row.get("upperCircuit"),
     }
+
+
+def best(row: Mapping[str, Any], side: str) -> float | None:
+    """The best bid (`side="buy"`) or ask (`"sell"`) of a quote, or None."""
+    levels = ((row.get("depth") or {}).get(side)) or []
+    price = levels[0].get("price") if levels and isinstance(levels[0], dict) else None
+    return float(price) if isinstance(price, (int, float)) and price > 0 else None
 
 
 def parse_quotes(reply: Any, by_token: Mapping[str, str]) -> dict[str, dict[str, Any]]:
@@ -389,16 +445,22 @@ def proof(
     make_broker: Callable[[Any, Mapping[str, str]], Any] | None = None,
     timeout: float = 30.0,
     governor: Any | None = None,
+    ticks: Callable[[Sequence[str]], dict[str, float]] = ticks_for,
 ) -> dict[str, Any]:
-    """Buy 1 share MIS at market, wait for the fill, sell it back. Real money.
+    """Buy 1 share MIS, wait for the fill, sell it back. Real money.
+
+    Both legs are limits a little past the touch, like every live order
+    (ADR-238), and a leg that does not fill in time is cancelled.
 
     Each leg takes a slot in the machine's shared send window first, like
     every other live order, so the proof can never add to a burst from a
     live book running at the same moment.
     """
     from eulerlab.backtest.events import Order
+    from eulerlab.config import load_execution
     from eulerlab.costs.schedule import Side
     from eulerlab.oms import ems
+    from eulerlab.oms.limit_price import on_grid, through_touch
 
     if governor is None:
         governor = ems.live_governor()
@@ -421,12 +483,29 @@ def proof(
     token = token_for(client, symbol)
     if not token:
         return {"status": "refused", "why": f"no NSE equity token for {symbol}"}
+    tick = ticks([symbol]).get(symbol)
+    if not tick:
+        return {"status": "refused", "why": f"no tick size for {symbol}"}
     broker = make_broker(client, {symbol: token})
     day = (at + IST).date()
     legs: list[dict[str, Any]] = []
     for seq, side in enumerate((Side.BUY, Side.SELL)):
         if tripped():  # the operator may trip it between the legs
             break
+        reply = client.getMarketData("FULL", {"NSE": [token]})
+        quote = parse_quotes(reply, {token: symbol}).get(symbol) or {}
+        bid, ask = best(quote, "buy"), best(quote, "sell")
+        if not bid or not ask or not (on_grid(bid, tick) and on_grid(ask, tick)):
+            if not legs:
+                return {"status": "refused", "why": f"no quote for {symbol} on a {tick} tick"}
+            break
+        price = through_touch(
+            buy=side is Side.BUY,
+            bid=bid,
+            ask=ask,
+            tick=tick,
+            cap_bps=load_execution().exit_cap_bps,
+        )
         coid = client_order_id("angel-proof", at, symbol, seq)
         order = Order(
             client_order_id=coid,
@@ -437,8 +516,11 @@ def proof(
             quantity=1,
         )
         governor.acquire()
-        broker_id = broker.place(order)
+        broker_id = broker.place(order, price=price)
         view = _wait_fill(broker, coid, timeout)
+        if str(getattr(view, "status", "")).lower() not in DONE:
+            broker.cancel(coid)
+            view = _wait_fill(broker, coid, 5.0) or view
         status = str(getattr(view, "status", "unknown")).lower()
         legs.append(
             {
@@ -446,6 +528,7 @@ def proof(
                 "client_order_id": coid,
                 "broker_order_id": broker_id,
                 "status": status,
+                "limit": price,
                 "filled": getattr(view, "filled_quantity", None),
                 "average_price": getattr(view, "average_price", None),
                 "reason": getattr(view, "reason", ""),

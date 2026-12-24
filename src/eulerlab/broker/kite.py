@@ -115,12 +115,14 @@ class KiteBroker:
     # --- sending ----------------------------------------------------------
 
     def place(self, order: Order, *, price: float | None = None) -> str:
-        """Send a market order. Returns Kite's order id.
+        """Send a limit order. Returns Kite's order id.
 
-        `price` is accepted for protocol compatibility and ignored: the only
-        order type the engine models today is market-on-close, and inventing a
-        limit here would let the adapter trade differently from the backtest.
+        No price, no order: Kite refuses a plain market order (ADR-238). The
+        caller prices it past the touch (`oms/limit_price.py`), so it fills as a
+        market order would, up to the cap.
         """
+        if price is None or price <= 0:
+            raise BrokerRejected("not sent: a live order needs a limit price (ADR-238)")
         tag = order.client_order_id[:TAG_LIMIT]
         # Kite does not refuse a second order with the same tag, so the check
         # the OMS documents as its second line of defence is made here: look
@@ -148,7 +150,8 @@ class KiteBroker:
                 transaction_type="BUY" if order.side is Side.BUY else "SELL",
                 quantity=int(abs(order.quantity)),
                 product=self.product,
-                order_type="MARKET",
+                order_type="LIMIT",
+                price=price,
                 tag=tag,
             )
         except _NEVER_SENT as exc:

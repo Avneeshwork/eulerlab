@@ -317,7 +317,7 @@ Operator: "first fix infra related work then we make multiuser"; the platform is
 | T-4552 | Containers: one Python image for api, scheduler, killswitch; `web/Dockerfile`; `docker-compose.yml` with the repo bind-mounted and data in a volume; `.env.killswitch` for the watcher alone | DONE 2026-11-12 — `docker compose config` validates. Not built or run yet: no Docker daemon where this was written |
 | T-4553 | Operator: `docker compose build && docker compose up -d` on the Mac (Docker Desktop) or the VPS; then `make health` inside: `docker compose exec scheduler python -m eulerlab.health` | TODO. Operator |
 | T-4554 | Storage design: Postgres for state, object storage for data, one data-access layer enforcing `as_of` and `workspace_id` | DONE 2026-11-12 — ADR-165 (proposed). Implementation is issue #114, after #112 and #113 |
-| T-4555 | Broker-side stop at entry for every live position, so a dead process still leaves a stop (issue #125); until then the dead-man switch's message says square off by hand | TODO |
+| T-4555 | Broker-side stop at entry for every live position, so a dead process still leaves a stop (issue #125) | DONE 2026-12-24 — ADR-239, with T-4850 |
 | T-4556 | When the VPS exists: move the launchd jobs off the Mac (`make schedule ACTION=uninstall JOB=...` each) so one scheduler owns the table; register the VPS's static IP with Angel One | TODO. Operator, after T-4553 |
 | T-4557 | Postgres for state, first slice: `eulerlab.db` (optional setting, migrations, `append_log` that refuses edits), the trial ledger on it, `make db-migrate`, `make db-import`, a `postgres` service in compose | DONE 2026-11-12 — ADR-165; `uv run --extra db pytest tests/test_db.py` (11 tests; they start a throwaway Postgres or skip) |
 | T-4558 | `features/trials.py` (`trials.jsonl`) onto `append_log`: it also counts toward the noise bar | DONE 2026-11-12 — `trials.lines` is the one reader (agent budget, ledger fold-in); the census counts the stream; `make db-import` copies the file. `uv run --extra db pytest tests/test_db.py` (17 tests) |
@@ -345,8 +345,20 @@ Operator: trade H-0202 and H-0194 with real money on Angel One, enter an amount 
 |---|---|---|
 | T-4544 | Real-money book: sizing, watchlist, 09:20 entry, loss cap, 15:10 exit, kill button, workbench panel | DONE 2026-11-09 — `deploy/live_money.py`, Live & Risk → Deployment; `uv run pytest tests/test_live_money.py`; dry run on 9 Nov quotes sent nothing |
 | T-4545 | Read the first live day's Angel contract note and compare it with the panel's estimated P&L (S-059, A-131) | TODO, after the first live session |
-| T-4546 | First real order through Angel's API: confirm it is accepted without a static IP (A-133) | TODO, operator funds the account and deploys |
+| T-4546 | Operator: register a fixed IP address with Angel One and run the trader from it. API orders from any other address are refused (research 288) | TODO. Operator |
 | T-4547 | H-0202 not traded: its edge is the opening auction (19 bps gross from 09:20, longs 8 bps) and it repeats H-0194 | DONE 2026-11-09 — research 184 |
+
+### Order path made safe before the first real order (2026-12-24, ADR-238 to ADR-240, research 288)
+
+Operator, 2026-12-24: "₹1,000 stock pilot, options on paper".
+
+| ID | Task | Status |
+|---|---|---|
+| T-4850 | Capped limit orders, the order manager and its journal, a stop at the broker, the kill switch's limits, trading in its own process (`make live-trader`) | DONE 2026-12-24 — `uv run pytest tests/test_live_money.py tests/test_limit_price.py tests/test_broker_smartapi.py` |
+| T-4851 | Operator, on the Mac: `make live-trader` running, then Dry run on the Live tab after 09:20 on a session day. Picks must show; if every name is skipped for "tick", A-218 is wrong | TODO. Operator |
+| T-4852 | Operator: `make angel-proof SYMBOL=SBIN CONFIRM=SEND` from the fixed address (one share, real money), before the pilot | TODO. Operator, after T-4546 |
+| T-4853 | From the pilot's order rows: measure send time, fill time and slippage against the touch; set A-217 to A-220 from them | TODO, after 10 sessions |
+| T-4854 | Options on paper: H-0531 and H-0633 on live bid and ask, with contracts and several legs in the order path | TODO, next |
 
 ## The screener, likely movers and stock ideas in the brief (2026-11-08, research 182, ADR-156)
 

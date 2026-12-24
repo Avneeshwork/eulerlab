@@ -96,16 +96,25 @@ def _order(coid: str = "abc123", side: Side = Side.BUY, quantity: int = 10) -> O
 # --- the send -------------------------------------------------------------
 
 
+def test_every_order_is_a_limit_and_none_goes_without_a_price() -> None:
+    kite = FakeKite()
+    with pytest.raises(BrokerRejected, match="limit price"):
+        KiteBroker(kite).place(_order())
+    assert kite.sent == []
+    KiteBroker(kite).place(_order(), price=101.5)
+    assert (kite.sent[0]["order_type"], kite.sent[0]["price"]) == ("LIMIT", 101.5)
+
+
 def test_a_successful_send_returns_the_broker_id() -> None:
     kite = FakeKite()
-    assert KiteBroker(kite).place(_order()) == "240821000123"
+    assert KiteBroker(kite).place(_order(), price=100.0) == "240821000123"
 
 
 def test_the_client_order_id_travels_as_the_tag() -> None:
     """This is what lets `query` find our own order after a crash, with no
     local state surviving."""
     kite = FakeKite()
-    KiteBroker(kite).place(_order("deadbeef"))
+    KiteBroker(kite).place(_order("deadbeef"), price=100.0)
     assert kite.sent[0]["tag"] == "deadbeef"
 
 
@@ -117,7 +126,7 @@ def test_a_long_id_is_truncated_the_same_way_on_send_and_lookup() -> None:
     kite = FakeKite()
     broker = KiteBroker(kite)
 
-    broker.place(_order(long_id))
+    broker.place(_order(long_id), price=100.0)
     assert kite.sent[0]["tag"] == long_id[:TAG_LIMIT]
     kite.orders_rows = [{"tag": long_id[:TAG_LIMIT], "order_id": "1", "status": "OPEN"}]
 
@@ -132,7 +141,7 @@ def test_a_timeout_is_unreachable_not_rejected() -> None:
     double-send."""
     kite = FakeKite(raises=OSError("read timed out"))
     with pytest.raises(BrokerUnreachable):
-        KiteBroker(kite).place(_order())
+        KiteBroker(kite).place(_order(), price=100.0)
 
 
 def test_insufficient_funds_is_a_definite_rejection() -> None:
@@ -140,13 +149,13 @@ def test_insufficient_funds_is_a_definite_rejection() -> None:
     dropped'. Only the first is safe to treat as terminal."""
     kite = FakeKite(raises=RuntimeError("Insufficient funds for this order"))
     with pytest.raises(BrokerRejected):
-        KiteBroker(kite).place(_order())
+        KiteBroker(kite).place(_order(), price=100.0)
 
 
 def test_a_malformed_order_is_rejected_not_ambiguous() -> None:
     kite = FakeKite(raises=ValueError("quantity must be positive"))
     with pytest.raises(BrokerRejected):
-        KiteBroker(kite).place(_order())
+        KiteBroker(kite).place(_order(), price=100.0)
 
 
 def test_an_empty_order_id_is_ambiguous() -> None:
@@ -154,22 +163,22 @@ def test_an_empty_order_id_is_ambiguous() -> None:
     rejection — it is a question."""
     kite = FakeKite(order_id=None)
     with pytest.raises(BrokerUnreachable):
-        KiteBroker(kite).place(_order())
+        KiteBroker(kite).place(_order(), price=100.0)
 
 
 def test_the_product_defaults_to_intraday_not_delivery() -> None:
     """Trade's adapter hardcoded CNC, which silently turned every intraday
     signal into a delivery trade — different margin, no auto-square-off."""
     kite = FakeKite()
-    KiteBroker(kite).place(_order())
+    KiteBroker(kite).place(_order(), price=100.0)
     assert kite.sent[0]["product"] == "MIS"
 
 
 def test_side_maps_to_kite_transaction_type() -> None:
     kite = FakeKite()
     broker = KiteBroker(kite)
-    broker.place(_order(side=Side.BUY))
-    broker.place(_order(side=Side.SELL))
+    broker.place(_order(side=Side.BUY), price=100.0)
+    broker.place(_order(side=Side.SELL), price=100.0)
     assert [row["transaction_type"] for row in kite.sent] == ["BUY", "SELL"]
 
 
@@ -289,13 +298,13 @@ def test_a_tag_already_in_the_book_is_not_sent_again(status: str) -> None:
     it itself. `ems.send` reads this as "the original is fine"."""
     kite = FakeKite(orders_rows=[{"tag": "abc123", "order_id": "7", "status": status}])
     with pytest.raises(DuplicateOrder):
-        KiteBroker(kite).place(_order("abc123"))
+        KiteBroker(kite).place(_order("abc123"), price=100.0)
     assert kite.sent == []
 
 
 def test_a_rejected_order_with_the_same_tag_does_not_block_a_send() -> None:
     kite = FakeKite(orders_rows=[{"tag": "abc123", "order_id": "7", "status": "REJECTED"}])
-    assert KiteBroker(kite).place(_order("abc123")) == "240821000123"
+    assert KiteBroker(kite).place(_order("abc123"), price=100.0) == "240821000123"
     assert len(kite.sent) == 1
 
 
@@ -304,7 +313,7 @@ def test_an_unreadable_book_sends_nothing_and_says_so() -> None:
     order never left this process."""
     kite = FakeKite(orders_raises=OSError("read timed out"))
     with pytest.raises(BrokerRejected, match="not sent"):
-        KiteBroker(kite).place(_order())
+        KiteBroker(kite).place(_order(), price=100.0)
     assert kite.sent == []
 
 
@@ -313,7 +322,7 @@ def test_ems_reads_the_duplicate_as_the_original_landing() -> None:
     from eulerlab.oms.states import Event
 
     kite = FakeKite(orders_rows=[{"tag": "abc123", "order_id": "7", "status": "OPEN"}])
-    outcome = ems.send(KiteBroker(kite), _order("abc123"))
+    outcome = ems.send(KiteBroker(kite), _order("abc123"), price=100.0)
     assert outcome.event is Event.SEND_OK
     assert kite.sent == []
 

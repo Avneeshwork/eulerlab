@@ -43,6 +43,10 @@ class ExecutionConfig(_Strict):
     """
 
     max_orders_per_second: int = Field(default=5, gt=0, le=10)
+    # ASSUMPTION: A-217 — the three price caps are chosen by hand, not measured.
+    entry_cap_bps: float = Field(default=20.0, gt=0, le=200)
+    exit_cap_bps: float = Field(default=50.0, gt=0, le=200)
+    stop_slack_bps: float = Field(default=100.0, gt=0, le=500)
 
 
 class DeployConfig(_Strict):
