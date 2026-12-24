@@ -4,6 +4,8 @@
 **Blocked:** every agent, the nightly autopilot included, has been halted by the guardian since 2026-11-13 because `gates.py` changed in commit 09a0024. Only the operator can resume them (T-4596). Research 192 has the agent fund's first real-data numbers. Built 2026-11-14 (ADR-190): every model request kept in full (`make agent-replay`), and the autopilot researches with tools (screens on 2016-2023 only, each counted) before it writes; not yet run on real data (T-4617). Also built (ADR-191): agents define new signals as formulas that code checks for look-ahead and copies, measure IC and event studies before screening, and keep a research agenda across nights (`make agenda`). Weak signals can be combined into one walk-forward book (ADR-192, `make combine`), and every screened rule can be scored forward to measure the backtest haircut (ADR-193, `make forward-shadow`, not scheduled). HISTORY #91: the swing book would have dropped every swing after 2024-11-30 (no book affected yet); fixed. The engine can price fills with spread and impact (ADR-194, `make reprice`), off until calibrated. Screens price each fill once and run across cores (ADR-195). Agent evals keep every run and show the trend (ADR-197, `make agent-evals-trend`); the scout and engineer get their first baselines from `make agent-evals MODEL=1` (T-4595). Gap audit: issue #161.
 **Next:** build and start the containers (`docker compose up -d`, T-4553), then the regulatory research for a subscription platform (#112) and the multi-user design (#113). Also: live-price paper from the first session after the jobs are loaded (T-4525), then the pilot decision (T-4528).
 
+**2026-12-24:** Trade page (ADR-242, research 291): several live charts to split, resize, tab, float or open in their own window, with a watchlist, saved layouts, 40 drawing tools and 13 indicators.
+
 **2026-12-24:** live prices on the Charts page (ADR-241, research 290): Angel One for NSE, Delta Exchange for crypto, Dhan for options. Checked on the real Delta feed; Angel One and Dhan still need a run on the Mac in market hours (T-4862). No order can be sent from it.
 
 **2026-12-22:** five event-day intraday stock rules (ADR-235, research 242, `make event-day-rules`): all FAIL at 1x, so none was run at 4x. Best t 0.95 (shorting new listings at the anchor unlock, +26 bps net a trade); shorting QIP launches lost 40 bps. The six paper-rated scalps at 4x grow faster and fall further (H-0146: worst fall 13% to 44%).
@@ -234,7 +236,7 @@ what is open is in `TASKS.md`.*
   Launchd jobs were not loaded until 2026-11-01 (T-4356); on that
   evening the agents, daily feed, fundamentals and idea lab jobs were loaded.
 - **Workbench.** `make workbench` (or `make ui-fast` for the built UI):
-  Dashboard, Strategies, Charts, Options, Live & Risk, AI, Tools.
+  Dashboard, Strategies, Charts, Trade, Options, Live & Risk, AI, Tools.
 
 ---
 

@@ -45,7 +45,7 @@ class Tick:
             "k": self.key,
             "p": self.price,
             "t": int(self.event_time.timestamp() * 1000),
-            "r": int(self.knowledge_time.timestamp() * 1000),
+            "r": round(self.knowledge_time.timestamp() * 1000, 3),
         }
         optional = {
             "q": self.quantity or None,
