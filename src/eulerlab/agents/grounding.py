@@ -14,6 +14,9 @@ What is checked, in the answer outside its "Sources:" part:
 - **ids and paths** — `H-0001`, `ADR-084`, `T-4170`, `A-066`, `S-041`, and
   file paths ending .md, .yaml, .py or .json.
 
+A loss is held as -42.96 and said as "lost 42.96%": a figure without its minus counts only
+beside a word for a loss (ADR-267).
+
 Single digits are not checked: list numbers and "two of three" would make
 every answer fail, and a wrong single digit is the case this misses.
 """
@@ -25,7 +28,29 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-NUMBER = re.compile(r"(?<![\w.\-/])-?\d[\d,]*(?:\.\d+)?%?(?![\w])")
+NUMBER = re.compile(r"(?<![\w.\-/])-?\d(?:,?\d)*(?:\.\d+)?%?(?![\w])")
+MINUS = re.compile(r"(?<![\w%])[\u2011\u2012\u2013\u2212](?=[\u20b9$]?\d)")
+"""The dashes models write for a minus. Between two numbers a dash is a range."""
+INDEX_NAME = re.compile(
+    r"\b(nifty|midcap|smallcap|largemidcap|microcap|next|bse|nse) (?:30|50|100|150|200|250|400|500)\b"
+    r"(?![,.%]\d)",
+    re.IGNORECASE,
+)
+"""The 50 in "Nifty 50" is a name. It was called a made-up figure (ADR-267)."""
+_MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+DAY = re.compile(
+    rf"\b(?:(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? {_MONTH}|{_MONTH} (\d{{1,2}})(?:st|nd|rd|th)?)\b"
+    r"(?:,? (\d{4})\b)?",
+    re.IGNORECASE,
+)
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+LOSS = re.compile(
+    r"\b(?:los(?:s|ses|t|e|es|ing)|down|f[ae]ll\w*|dropp?\w*|declin\w*|worst|negative|minus|below"
+    r"|sold|sell\w*|outflows?|slip\w*|slump\w*|crash\w*|shed|gir\w+|nuksan|ghata)\b",
+    re.IGNORECASE,
+)
+NEAR = 80
+"""Characters either side of a figure in which the word for a loss must stand."""
 IDENT = re.compile(r"\b(?:H|ADR|T|A|S)-\d{3,4}\b")
 PATH = re.compile(r"\b[\w\-./]+\.(?:md|yaml|py|json)\b")
 SOURCES = re.compile(r"^\s*sources(?:\s*\([^)]*\))?\s*:", re.IGNORECASE | re.MULTILINE)
@@ -66,11 +91,13 @@ def _worth_checking(token: str) -> bool:
     return len(digits) >= 2
 
 
-def _supported(token: str, evidence_values: list[float]) -> bool:
+def _supported(token: str, evidence_values: list[float], *, loss: bool = False) -> bool:
     parsed = _value(token)
     if parsed is None:
         return True
     value, decimals, percent = parsed
+    if loss and value > 0 and _supported(f"-{token}", evidence_values):
+        return True
     candidates = [(value, decimals)] + ([(value / 100, decimals + 2)] if percent else [])
     for seen in evidence_values:
         for want, places in candidates:
@@ -79,20 +106,38 @@ def _supported(token: str, evidence_values: list[float]) -> bool:
     return False
 
 
+def without_held_days(text: str, pool: str) -> str:
+    """The text less each date the evidence holds as 2020-03-23, however it is written."""
+
+    def held(found: re.Match[str]) -> str:
+        day, month = found[1] or found[4], (found[2] or found[3]).lower()
+        iso = f"{_MONTHS.index(month) + 1:02d}-{int(day):02d}"
+        year = found[5] or r"\d{4}"
+        return " " if re.search(rf"\b{year}-{iso}\b", pool) else found[0]
+
+    return DAY.sub(held, text)
+
+
 def check(answer: str, evidence: Iterable[str], question: str = "") -> Grounding:
-    text = body_of(answer)
+    text = MINUS.sub("-", body_of(answer))
     pool = "\n".join([*evidence, question])
+    # A dash in the evidence may be a minus or only a dash, so both readings count.
+    pool = f"{pool}\n{signed}" if (signed := MINUS.sub("-", pool)) != pool else pool
     pool_lower = pool.lower()
     values = [p[0] for p in (_value(t) for t in NUMBER.findall(pool)) if p is not None]
     unsupported: list[str] = []
     checked = 0
     names = [*IDENT.findall(text), *PATH.findall(text)]
     bare = IDENT.sub(" ", PATH.sub(" ", text))
-    for token in NUMBER.findall(bare):
+    bare = without_held_days(INDEX_NAME.sub(r"\1", bare), pool)
+    for found in NUMBER.finditer(bare):
+        token = found[0]
         if not _worth_checking(token):
             continue
         checked += 1
-        if token not in pool and not _supported(token, values) and token not in unsupported:
+        around = bare[max(0, found.start() - NEAR) : found.end() + NEAR]
+        held = token in pool or _supported(token, values, loss=LOSS.search(around) is not None)
+        if not held and token not in unsupported:
             unsupported.append(token)
     for token in names:
         checked += 1

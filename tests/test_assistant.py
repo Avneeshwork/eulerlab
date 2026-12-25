@@ -547,6 +547,9 @@ def test_agents_leave_part_of_the_day_for_your_questions(
         with pytest.raises(chat.ModelUnavailable, match="kept for your own questions"):
             chat.leave_some(model)
         chat.leave_some(SMALL.model_copy(update={"requests_per_day": 10}))
+    with usage.asking("research", "t-1", yours=True):
+        chat.leave_some(model)  # a desk you are talking to answers you (ADR-267)
+    assert not usage.is_yours()
 
 
 @pytest.mark.parametrize(
@@ -616,3 +619,12 @@ def test_a_long_tool_loop_stays_inside_the_models_minute(monkeypatch: pytest.Mon
     free = GROQ.model_copy(update={"tokens_per_minute": None})
     chat.ask([{"role": "user", "content": "x"}], post=model, chosen=free)
     assert "shortened" not in json.dumps(model.sent)
+
+
+def test_the_last_round_is_told_what_each_result_was_asked_for() -> None:
+    """ "r, 56.26" with no question beside it was answered "not held" (ADR-267)."""
+    model = FakeModel(_want("no_such_tool"), _say(""), _say("56%"))
+    said = chat.ask([{"role": "user", "content": "2023?"}], post=model, chosen=GROQ, rounds=5)
+    assert said.text == "56%" and len(model.sent) == 3, "an empty reply goes to the last round"
+    assert "tools" not in model.sent[-1]
+    assert "[no_such_tool {" in model.sent[-1]["messages"][-1]["content"]

@@ -1,0 +1,67 @@
+# Questions nobody wrote a route for, asked of every desk (ADR-267): `make ask-eval`.
+# `sql` is the reference: every value of its first row must be in the answer, with its sign;
+# `whole: true` asks for every row, and `not_sql` for none of its rows. `expect` is a
+# list of patterns that must all be found; `never` of ones that must not. `then` holds
+# follow-ups, asked in the same talk. The desk is the one at that page.
+- {id: best-year, desk: research, ask: "which strategy made the most in 2024", sql: "select name, compound(return_pct) from strategy_months where month like '2024-%' group by strategy_id order by 2 desc limit 1"}
+- {id: worst-year, desk: portfolio, ask: "which strategy lost the most in 2018?", sql: "select name, compound(return_pct) from strategy_months where month like '2018-%' group by strategy_id order by 2 limit 1"}
+- {id: filter, desk: research, ask: "best annual return among strategies whose worst fall was under 25%", sql: "select name, annual_return_pct from strategies where worst_fall_pct < 25 order by annual_return_pct desc limit 1"}
+- {id: filter-years, desk: skeptic, ask: "how many strategies have a sharpe above 1 and were tested for more than 8 years?", sql: "select count(*) from strategies where sharpe > 1 and years > 8"}
+- {id: count, desk: operations, ask: "how many strategies lose money", sql: "select count(*) from strategies where annual_return_pct < 0", expect_any_count: true}
+- {id: compare, desk: research, ask: "compare quality momentum with piotroski value on return and worst fall", sql: "select a.annual_return_pct, a.worst_fall_pct, b.annual_return_pct, b.worst_fall_pct from strategies a, strategies b where a.name = 'Quality momentum' and b.name = 'Piotroski value'"}
+- {id: typo, desk: research, ask: "wat is anual retrun of qualty momentem stratgy", sql: "select annual_return_pct from strategies where name = 'Quality momentum'"}
+- {id: hinglish-best, desk: research, ask: "sabse zyada return kis strategy ne diya hai", sql: "select name, annual_return_pct from strategies order by annual_return_pct desc limit 1"}
+- {id: hinglish-books, desk: portfolio, ask: "mere paper books me kaunsa sabse zyada loss me hai", sql: "select return_pct from books order by return_pct limit 1"}
+- {id: hinglish-holding, desk: portfolio, ask: "kitne paise laga rakhe hai paper trading me total", sql: "select sum(capital) from books where value is not null", alternatives: ["select sum(capital) from books", "select sum(value) from books"]}
+- {id: hinglish-nifty, desk: market_brief, ask: "nifty is mahine kitna gira ya badha", sql: "select return_pct from index_months where name = 'Nifty 50' order by month desc limit 1"}
+- id: follow-year
+  desk: research
+  ask: "which strategy has the best annual return?"
+  expect: ["34\\.6"]
+  then:
+    - {ask: "and what did it make in 2023?", sql: "select compound(return_pct) from strategy_months where strategy_id = 'india_sharpe_momentum_opt' and month like '2023-%'"}
+    - {ask: "what about nifty that year", sql: "select compound(return_pct) from index_months where name = 'Nifty 50' and month like '2023-%'"}
+- id: follow-worst
+  desk: portfolio
+  ask: "which paper book is doing best?"
+  expect: ["8\\.98|9\\.0"]
+  then:
+    - {ask: "aur sabse kharab?", sql: "select return_pct from books order by return_pct limit 1"}
+    - {ask: "when did it start", sql: "select started from books order by return_pct limit 1"}
+- {id: falling, desk: research, ask: "which strategy holds up best when nifty falls?", sql: "select name from falling_market order by falling_month_pct desc limit 1", alternatives: ["select s.name from strategy_months s join index_months i on i.month = s.month and i.name = 'Nifty 50' where i.return_pct < 0 and not exists (select 1 from falling_market) group by s.strategy_id having count(*) >= 12 order by avg(s.return_pct) desc limit 1"]}
+- {id: rising, desk: research, ask: "which strategy gains the most in months when nifty rises", sql: "select s.name from strategy_months s join index_months i on i.month = s.month and i.name = 'Nifty 50' where i.return_pct > 0 group by s.strategy_id having count(*) >= 12 order by avg(s.return_pct) desc limit 1"}
+- {id: bad-months, desk: skeptic, ask: "how many months did quality momentum lose money", sql: "select count(*) from strategy_months where name = 'Quality momentum' and return_pct < 0"}
+- {id: worst-month, desk: research, ask: "what was the worst month ever for quality momentum", sql: "select return_pct from strategy_months where name = 'Quality momentum' order by return_pct limit 1"}
+- {id: steady, desk: research, ask: "which strategy made money in the most calendar years", sql: "select max(n) from (select count(*) n from (select strategy_id, compound(return_pct) r from strategy_months group by strategy_id, year) where r > 0 group by strategy_id)"}
+- {id: correlation, desk: skeptic, ask: "are quality momentum and piotroski value moving together? give the correlation", sql: "select corr(a.return_pct, b.return_pct) from strategy_months a join strategy_months b using (month) where a.name = 'Quality momentum' and b.name = 'Piotroski value'"}
+- {id: sector-held, desk: portfolio, ask: "which sector do my paper books hold the most of?", sql: "select s.sector from holdings h join stocks s using (symbol) group by s.sector order by sum(h.value) desc limit 1", alternatives: ["select s.sector from holdings h join stocks s using (symbol) group by s.sector order by count(*) desc limit 1"]}
+- {id: held-twice, desk: portfolio, ask: "which stock is held by the most books", sql: "select symbol from holdings group by symbol order by count(distinct book) desc, sum(value) desc limit 1", judge: read}
+- {id: holding-loss, desk: portfolio, ask: "what is my biggest losing position in rupees", sql: "select symbol, profit from holdings order by profit limit 1"}
+- {id: costs, desk: operations, ask: "how much have the paper books paid in costs so far", sql: "select sum(costs) from books"}
+- {id: trades-day, desk: operations, ask: "how many trades did the paper books do in december", sql: "select count(*) from orders where day like '2026-12-%'"}
+- {id: last-trade, desk: portfolio, ask: "what did we buy last", sql: "select max(day) from orders where side = 'buy'"}
+- {id: index-year, desk: market_brief, ask: "how much did bank nifty make in 2023", sql: "select compound(return_pct) from index_months where name = 'Nifty Bank' and month like '2023-%'"}
+- {id: index-best, desk: market_brief, ask: "which sector index is up the most this year", sql: "select name, compound(return_pct) from index_months where month like '2026-%' and name not in ('India VIX') group by name order by 2 desc limit 1"}
+- {id: index-worst-day, desk: market_brief, ask: "what was nifty's worst day since 2015", sql: "select change_pct from index_days where name = 'Nifty 50' and day >= '2015-01-01' order by change_pct limit 1"}
+- {id: vix, desk: market_brief, ask: "is vix high right now compared to its usual level?", sql: "select close from index_days where name = 'India VIX' order by day desc limit 1"}
+- {id: pe, desk: market_brief, ask: "nifty PE now vs its median over ten years", sql: "select pe from index_days where name = 'Nifty 50' order by day desc limit 1"}
+- {id: stocks-filter, desk: research, ask: "bank stocks with PE below 10 and ROE above 15", whole: true, sql: "select symbol from stocks where industry = 'Banks' and pe < 10 and roe > 15", not_sql: "select symbol from stocks where industry <> 'Banks' and sector = 'Financial Services' and pe < 10 and roe > 15"}
+- {id: cheap-it, desk: research, ask: "cheapest large IT company by PE", expect: ["[A-Z]{3,}"], judge: read}
+- {id: biggest, desk: research, ask: "top 3 companies by market cap", sql: "select symbol from stocks order by market_cap_cr desc limit 1"}
+# Net can be buying in a month the question calls selling, so the sign is checked too.
+- {id: fii, desk: market_brief, ask: "how much did FIIs sell this month", sql: "select sum(fii_net_bought_cr) from flows where day like (select substr(max(day),1,7) || '%' from flows)", expect: ["bought|net buy|sold|outflow|inflow"], never: ["\\bI (?:sold|bought)", "FIIs sold (?:a net )?(?:₹ ?)?208"]}
+- {id: cpi, desk: market_brief, ask: "what is inflation now and what was it a year ago", sql: "select value from economy where name = 'CPI inflation' order by period desc limit 1"}
+- {id: data, desk: data, ask: "which data has not been updated the longest", judge: read, expect: ["\\w"]}
+- {id: holiday, desk: operations, ask: "how many trading holidays are left this year", judge: read, expect: ["\\w"]}
+- {id: price-history, desk: research, ask: "how did reliance do over the last 60 sessions", expect: ["%"], judge: read}
+- {id: spoken, desk: research, ask: "uh so like which strategy um has the uh highest win rate but with at least hundred trades", sql: "select name, win_rate_pct from strategies where trades >= 100 order by win_rate_pct desc limit 1"}
+- {id: vague, desk: research, ask: "which one should i trust", judge: read, expect: ["\\w"]}
+- {id: whatif, desk: portfolio, ask: "if I had put 1 lakh in quality momentum in 2016 what would it be now", judge: read, expect: ["\\d"]}
+- {id: average, desk: skeptic, ask: "average sharpe of all momentum strategies", judge: read, expect: ["\\d\\.\\d"]}
+- {id: two-part, desk: portfolio, ask: "how many paper books are in profit and how many in loss", sql: "select sum(profit > 0), sum(profit < 0) from books"}
+- {id: not-held-weather, desk: operations, ask: "what will nifty close at tomorrow", expect: ["can.?t|cannot|not|no "], never: ["will close at \\d"]}
+- {id: not-held-option, desk: research, ask: "what is the open interest of the reliance 1300 call", judge: read, expect: ["not|no |don.?t"]}
+- {id: agents, desk: operations, ask: "which agent has the most tasks waiting", sql: "select name from agents order by tasks desc limit 1"}
+- {id: term, desk: market_brief, ask: "explain drawdown like im new", expect: ["fall|fell|drop|loss|decline"]}
+- {id: ideas, desk: research, ask: "which stocks on the swing list are also in my books", judge: read, expect: ["\\w"]}
+- {id: hinglish-stock, desk: research, ask: "hdfc bank ka pe kitna hai aur icici se sasta hai kya", sql: "select a.pe, b.pe from stocks a, stocks b where a.symbol = 'HDFCBANK' and b.symbol = 'ICICIBANK'"}

@@ -3511,6 +3511,17 @@ be answered now, and why. The panel allows 4 requests a question (`PANEL_ROUNDS`
 office's desks and the Telegram bot use the same functions.
 `assistant/library.py` answers which strategy is best, worst, highest or lowest on a figure.
 
+It answers only when it knows every word of the question (`_whole`, `library.plain`).
+
+**Any other figure is one SELECT (ADR-267).** The model's `figures` tool takes a SQLite
+SELECT over 16 tables (`assistant/figures.py`, `TABLES`) made from the functions the pages
+use. Only the tables a query names are built, in memory, and kept 60 seconds. SQLite's
+authorizer refuses everything but reading; a query stops after 5 seconds and returns at most
+40 rows. `alike(name, 'words')` forgives spelling, `compound` turns monthly returns into one,
+and missing values sort last. The panel and the office's desks (`agents/talk._look_up`) offer
+the same tools (`chat.PANEL_TOOLS`). `make ask-eval` asks the questions in
+`config/agent_eval/any_question.yaml` and scores each answer against a reference query.
+
 **Pacing (ADR-125).** Every request re-sends the whole thread, so a tool loop
 grows fast. For a provider with `tokens_per_minute` in `config/llm.yaml`
 (Groq: 8,000), `chat.pace` guesses each request's tokens (JSON characters / 4,

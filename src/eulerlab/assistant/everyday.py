@@ -6,7 +6,9 @@
                   direct()  either of them, when the question asks for the fact and no more
                   now_line()  the same clock facts, for a model's instructions
 
-`direct` is asked before any model: a model took 80 seconds and five searches to find
+`direct` answers only when it knows every word of the question. "Which strategy made the most
+in 2024" was read the best strategy of all years, because only "2024" was not understood
+(ADR-267). `direct` is asked before any model: a model took 80 seconds and five searches to find
 whether it was a holiday, and 20 to 30 to repeat a figure it had been handed. For a longer
 question `held` goes to the model, so it need not look, and is the answer itself when no
 model can be reached. Both give "" for anything they do not recognise. **A near miss is worse than
@@ -396,7 +398,7 @@ def _stock(text: str) -> str:
         r"^(?:what is |what's |whats )?(?:the )?(.+?)(?:'s)? (?:share |stock )?price\b", text
     )
     named = found[1] if found else ""
-    if _NOT_A_STOCK.search(named):
+    if _NOT_A_STOCK.search(named) or _THEN.search(text):
         return ""
     if not named:
         doing = re.search(r"^how (?:is|are|did) (.+?) (?:doing|do|trading|performing)\b", text)
@@ -532,13 +534,6 @@ def _luck(_: str) -> str:
 
 def _ranking(text: str) -> str:
     """The strategies at the asked end of the asked figure, and the paper books when none is."""
-    if library.in_a_market(text):
-        calm = library.answer("worst_fall")
-        return calm and (
-            "We hold no figure for how a strategy does in one kind of market, so I cannot rank "
-            "them on that. The nearest held is how far each once fell, over its whole test, "
-            f"good years and bad.\n{calm}"
-        )
     found = library.asked(text)
     if found is None:
         return ""
@@ -546,7 +541,7 @@ def _ranking(text: str) -> str:
     said = library.answer(by, worst)
     if said and not library.plain(text) and not _THINK.search(text):
         # The part that was not understood may be the part that matters.
-        return f"This may not be the figure you asked for: it is on {library.MEASURES[by].name}.\n{said}"
+        return ""
     if not said or by != "sharpe" or re.search(r"\bsharpe|risk", text):
         return said
     word = "worst" if worst else "best"
@@ -701,8 +696,35 @@ def held(question: str) -> str:
         return ranking
     for pattern, answer in _ROUTES:
         if re.search(pattern, text):
-            return _quietly(answer, text)
+            said = _quietly(answer, text)
+            return said if _whole(answer, text) else ""
     return _quietly(_stock, text) or _quietly(_term, text)
+
+
+_COMMON = (
+    r"which|what|whats|what's|who|how|is|are|am|was|were|has|have|had|with|the|a|an|my|our|your|i"
+    r"|we|you|me|of|in|by|on|to|at|for|and|or|show|tell|give|list|do|does|did|doing|done|today"
+    r"|now|right|currently|so far|there|any|anything|all|it|its|that|these|those|this|please|uh"
+    r"|um|overall|total|going|been|still|just"
+)
+_KNOWN = {
+    _books: r"paper|books?|portfolio|deployments?|p&l|pnl|profit|loss|losing|making|money|up|down"
+    r"|best|worst|most|least|trading|perform\w*|better|biggest|money|well|bad(?:ly)?",
+    _holdings: r"paper|books?|portfolio|positions?|holdings?|hold|holding|own|open|many|stocks?",
+    _data: r"data|datasets?|behind|late|stale|missing|up|date|fresh|everything",
+    _agents: r"agents?|office|team|fail\w*|stuck|work\w*|yesterday|everyone",
+}
+"""The words each of these answers takes in. Any other word may be the one that matters."""
+
+
+def _whole(answer: Callable[[str], str], text: str) -> bool:
+    """Whether an answer is about the whole question. "What have my books paid in costs" was
+    read the books' profit, because it held the word "books" (ADR-267)."""
+    if answer not in _KNOWN or _THINK.search(text):
+        # "Should I stop the worst book" is for a model, which needs to know the book.
+        return True
+    known = rf"\b(?:{_COMMON}|{_KNOWN[answer]})\b|[^\w\s]"
+    return not re.sub(known, " ", text).strip()
 
 
 _THINK = re.compile(
@@ -711,12 +733,19 @@ _THINK = re.compile(
     re.IGNORECASE,
 )
 """A question that wants thought about the fact, not the fact."""
+_THEN = re.compile(
+    r"\b(?:last|past|since|ago|over|yesterday|days?|sessions?|weeks?|months?|years?|high|low"
+    r"|average|target|20\d\d)\b"
+)
+"""A price at another time, or another figure of it, than the last one."""
 _RISK_NAMED = re.compile(
     r"\brisk[- ]adjusted\b|\briskiest\b|\b(?:least|lowest|most|highest) risky?\b"
 )
 """Here risk is the figure asked for."""
 _BLANK = re.compile(
-    r"^\W*(?:(?:it|this|that|the answer|the data) (?:is|are) )?not held\W*$", re.IGNORECASE
+    r"^\W*(?:(?:it|this|that|the answer|the data) (?:is|are) )?not held\W*(?:i looked for .*)?$"
+    r"|^the model returned nothing\b",
+    re.IGNORECASE,
 )
 
 
@@ -733,7 +762,7 @@ def direct(question: str) -> str:
     if len(text.split()) > LONGEST or (
         (
             _THINK.search(_RISK_NAMED.sub("", text))
-            or (library.asked(text) and not library.plain(text) and not library.in_a_market(text))
+            or (library.asked(text) and not library.plain(text))
         )
         and not re.search(f"{_WHY}|{_BETTER}|{_LISTED}", text)
     ):

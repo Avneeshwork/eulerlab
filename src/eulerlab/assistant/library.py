@@ -40,6 +40,10 @@ class Row:
     """Its stored return is at the official open or close, and its Sharpe was measured again
     at prices an order could get. So the two are not about the same trades."""
     costed: bool
+    market: str = ""
+    kind: str = ""
+    run: str = ""
+    """The stored run its figures come from."""
 
     @property
     def years(self) -> float:
@@ -80,13 +84,6 @@ _RETURN = (
     r"|los(?:s|ses|t|e|es)"
 )
 _WINS = r"win(?:s|ning|ners?)?|won|hit rate"
-_WHEN = re.compile(
-    r"\b(?:fall(?:s|ing)?|falling|bear(?:ish)?|bull(?:ish)?|ris(?:es?|ing)|crash\w*|sideways|choppy|volatile"
-    r"|flat|down|up|weak|recession)\b.*\b(?:markets?|times?|years?|months?)\b"
-    r"|\b(?:when|while|if|in|during)\b.*\b(?:markets?|nifty)\b.*"
-    r"\b(?:falls?|falling|down|crash\w*|ris\w+|up|flat|volatile)\b"
-)
-"""A kind of market. No stored figure says how a strategy did in one."""
 _ABOUT = re.compile(r"\bstrateg(?:y|ies)\b|\bcagr\b|\b(?:annual|yearly) returns?\b")
 _NOT = re.compile(
     r"\b(?:paper|live|books?|portfolio|deploy\w*|running|stocks?|sectors?|today|yesterday|week"
@@ -96,14 +93,14 @@ _NOT = re.compile(
 _PLAIN = (
     r"which|what|whats|what's|is|are|was|has|have|had|having|with|the|my|our|of|in|by|on|to|a|an"
     r"|and|me|show|tell|give|gives|gave|list|name|did|does|do|made|make|makes|got|get|gets|so far"
-    r"|ever|all|over|time|after|costs?|back ?test(?:ed|s)?|tested|rank(?:ed)?|\d+|library|ones?"
+    r"|ever|all|over|time|after|costs?|back ?test(?:ed|s)?|tested|rank(?:ed)?|\d{1,2}|library|ones?"
     r"|that|it|its|please|uh|um|rate|ratio|perform\w*|trading|strateg(?:y|ies)|till|until|now"
     r"|two|three|five|ten|number"
 )
 
 
 def plain(text: str) -> bool:
-    """Whether the question is the ranking and no more: "best for a falling market" is not."""
+    """Whether the question is the ranking and no more: "best in 2024" is not."""
     known = "|".join((_PLAIN, _BEST, _WORST, _MOST, _LEAST, _RISK, _FALL, _RETURN))
     known += rf"|{_WINS}|hit|trades?|traded|often|frequently"
     return not re.sub(rf"\b(?:{known})\b|[^\w\s]", " ", text).strip()
@@ -133,12 +130,6 @@ def asked(text: str) -> tuple[str, bool] | None:
     if _has(r"trades?|traded", text):
         return "trades", worst or least
     return "sharpe", worst or least
-
-
-def in_a_market(text: str) -> bool:
-    """Whether it asks for the best or worst strategy in one kind of market."""
-    good = _has("|".join((_BEST, _WORST, _MOST, "good", "suits?", "works?")), text)
-    return good and _has(r"strateg(?:y|ies)", text) and _WHEN.search(text) is not None
 
 
 def rows() -> tuple[float, list[Row]]:
@@ -176,7 +167,23 @@ def _row(item: dict[str, Any]) -> Row:
         nifty=table.get("nifty_return"),
         repriced=real.get("basis", "gated") != "gated",
         costed=result.get("cost_mode", "realistic") == "realistic",
+        market=str(item.get("asset_class") or ""),
+        kind=str(item.get("kind") or ""),
+        run=str(result.get("configuration") or ""),
     )
+
+
+def why_not(row: Row) -> str | None:
+    """Why its yearly return is not ranked with the others, or None when it is."""
+    if row.repriced:
+        return "stored at the official open or close, which an order does not get"
+    if not row.costed:
+        return "before costs"
+    if row.fall is not None and row.fall >= 1:
+        return "lost all its money at one point"
+    if row.years < LEAST_YEARS:
+        return f"tested for under {LEAST_YEARS:.0f} years"
+    return None
 
 
 def ranked(by: str, worst: bool = False) -> tuple[float, list[Row], list[Row]]:
@@ -186,8 +193,7 @@ def ranked(by: str, worst: bool = False) -> tuple[float, list[Row], list[Row]]:
     fair = [
         r
         for r in every
-        if getattr(r, measure.field) is not None
-        and (not measure.long or (r.comparable and r.years >= LEAST_YEARS))
+        if getattr(r, measure.field) is not None and (not measure.long or why_not(r) is None)
     ]
     fair.sort(key=lambda r: getattr(r, measure.field), reverse=measure.high != worst)
     return bar, fair, [r for r in every if r not in fair]

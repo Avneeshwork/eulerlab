@@ -206,3 +206,41 @@ def test_the_shipped_test_set_loads() -> None:
     ids = [c["id"] for c in spec["cases"]]
     assert len(ids) == len(set(ids)) >= 12
     assert any(c.get("not_held") for c in spec["cases"])
+
+
+@pytest.mark.parametrize(
+    ("answer", "loose"),
+    [
+        ("Bollinger lost the most in 2018, down 42.96%.", []),
+        ("The worst book is momentum, at \u201342.96 %.", []),
+        ("Its return in 2018 was \u221242.96%.", []),
+        ("2018 mein 42.96% gira.", []),
+        ("Bollinger made 42.96% in 2018.", ["42.96%"]),
+        ("Bollinger lost 43.96% in 2018, not 10\u201335.", ["43.96%", "10", "35"]),
+    ],
+)
+def test_a_loss_may_be_said_without_its_minus(answer: str, loose: list[str]) -> None:
+    found = grounding.check(answer, ["name | r\nBollinger | -42.96"], "who lost most in 2018?")
+    assert found.unsupported == loose
+
+
+def test_a_minus_reads_the_same_in_the_evidence() -> None:
+    for held in ("mean \u22121.4 bps", "mean -1.4 bps"):
+        for said in ("It made \u22121.4 bps.", "It made -1.4 bps."):
+            assert grounding.check(said, [held]).ok
+    assert grounding.check("The rule waits 25 days.", ["rule \u201325 days"]).ok
+
+
+@pytest.mark.parametrize(
+    ("answer", "loose"),
+    [
+        ("Nifty 50's worst day was 23 March 2020, down 12.98%.", []),
+        ("The worst day of the Nifty 50 was March 23rd, 2020: -12.98%.", []),
+        ("It was on 24 March 2020.", ["24"]),
+        ("Nifty is at 50.", ["50"]),
+        ("Nifty 50,000 is near.", ["50,000"]),
+    ],
+)
+def test_an_index_name_and_a_held_date_are_not_made_up(answer: str, loose: list[str]) -> None:
+    held = ["day | change_pct\n2020-03-23 | -12.98"]
+    assert [t.strip(".,") for t in grounding.check(answer, held).unsupported] == loose

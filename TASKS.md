@@ -2484,3 +2484,4 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4917 | Gemini Helium reads public papers; Rs 200 kept for the backup; credit and budget alerts; longer answers for Opus and Sonnet (ADR-264) | DONE 2026-12-25. `uv run pytest -q tests/test_public_reader.py` |
 | T-4918 | Read the free limit at aistudio.google.com/rate-limit into `config/llm.yaml` | OPEN — operator |
 | T-4919 | After two weeks of runs, compare cards drafted from Helium's notes with earlier ones | OPEN — from 2027-01-08 |
+| T-4932 | Agents work out any stored figure with one SELECT; ready answers only for questions they wholly understand; 55 unplanned questions scored (ADR-267) | DONE 2026-12-25. `uv run pytest -q tests/test_assistant_figures.py`; `make ask-eval` uses about 150 free requests, `ONLY=typo,falling` a few |

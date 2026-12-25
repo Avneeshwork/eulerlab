@@ -23,16 +23,24 @@ from eulerlab.paths import data_path
 
 LOG = data_path("derived/llm_usage.jsonl")
 _WHO: ContextVar[tuple[str, str]] = ContextVar("llm_caller", default=("assistant", ""))
+_YOURS: ContextVar[bool] = ContextVar("llm_yours", default=False)
 
 
 @contextmanager
-def asking(agent: str, run: str) -> Iterator[None]:
-    """Requests made inside the block are recorded as this agent's run."""
-    token = _WHO.set((agent, run))
+def asking(agent: str, run: str, *, yours: bool = False) -> Iterator[None]:
+    """Requests made inside the block are recorded as this agent's run. `yours`: you typed
+    the question, so it may use the requests kept for you (`chat.leave_some`)."""
+    who, own = _WHO.set((agent, run)), _YOURS.set(yours)
     try:
         yield
     finally:
-        _WHO.reset(token)
+        _WHO.reset(who)
+        _YOURS.reset(own)
+
+
+def is_yours() -> bool:
+    """Whether the operator typed the question being answered now."""
+    return _YOURS.get()
 
 
 def agent_run() -> tuple[str, str]:

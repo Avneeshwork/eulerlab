@@ -36,7 +36,7 @@ from typing import Any
 
 from eulerlab.agents import controls, grounding, log, office, runtime
 from eulerlab.agents.spec import CEO, all_effective, home
-from eulerlab.assistant import everyday
+from eulerlab.assistant import chat, everyday
 from eulerlab.filecache import FileMemo
 
 FILE = "talk.jsonl"
@@ -49,8 +49,8 @@ ASKS_A_DAY = 60
 
 SYSTEM = """You are {title} at a small quant research fund, sitting at your desk. The CEO has walked over and is talking to you.
 Your job: {job}
-Answer exactly what was asked, in the first sentence, in plain English, in at most 90 words. Say "I" for your own work. Do not report on your work unless asked about it. No headings, no lists, no jargon, no file names unless asked.
-Use only your records below, except that you may explain a common trading or finance term (a stop order, a dividend) from general knowledge, with no figures. When they do not hold the answer, say so and say who in the office or what might. Never guess a number.
+Answer exactly what was asked, in the first sentence, in plain English, in at most 90 words. Say "I" only for your own work: the books are the CEO's ("your books"), and FIIs, not you, buy and sell. Do not report on your work unless asked about it. No headings, no lists, no jargon, no file names unless asked.
+Use your records below for your own work, and the tools for everything else; you may explain a common trading or finance term (a stop order, a dividend) from general knowledge, with no figures. When neither holds the answer, say what is missing and give the nearest figure held. Never guess a number.
 This is a conversation: you cannot start work, change a limit or a task, or trade from it. If the CEO asks you to do something, say in one sentence how you would go about it, and that pressing "Give as instruction" puts it into your work."""
 
 Asker = Callable[[str, str], str]
@@ -123,8 +123,8 @@ def _last_runs(name: str, seen: dict[str, Any], root: Path) -> list[str]:
     return lines
 
 
-def records(name: str, root: Path | None = None) -> str:
-    """Everything the desk may answer from, as plain lines."""
+def records(name: str, root: Path | None = None, *, brief: bool = False) -> str:
+    """Everything the desk may answer from about itself, as plain lines. `brief`: who it is."""
     base = home(root)
     seen, whole = office.desk(name, base), office.view(base)
     now = datetime.now(runtime.IST)
@@ -136,6 +136,8 @@ def records(name: str, root: Path | None = None) -> str:
         "You may never: " + "; ".join(seen["never"]) if seen["never"] else "",
         "Your runs, newest first:\n" + ("\n".join(_last_runs(name, seen, base)) or "- none"),
     ]
+    if brief:
+        return "\n\n".join(parts[:3])
     if seen["runs"]:
         steps = [s["text"] for s in seen["runs"][0]["steps"][-12:]]
         parts.append("Steps of your newest run today:\n" + "\n".join(f"- {s}" for s in steps))
@@ -238,14 +240,30 @@ def own(name: str, question: str, root: Path | None = None) -> str:
     return plain(name, root)
 
 
-def _model(name: str, provider: str, chat_id: str) -> Asker:
+def _look_up(
+    name: str, provider: str, chat_id: str, system: str, turns: list[dict[str, str]]
+) -> tuple[str, list[str]]:
+    """The desk's answer, and what its lookups returned.
+
+    A desk could only read its own records, so a question about anything else on a page
+    was "not held" (ADR-267). It looks things up as the panel does now."""
     from eulerlab.llm import usage
 
-    def ask(system: str, user: str) -> str:
-        with usage.asking(name, chat_id):
-            return runtime.model_asker(provider)(system, user, None)
-
-    return ask
+    with usage.asking(name, chat_id, yours=True):
+        try:
+            said = chat.ask_any(turns, first=chat.selected_provider(name=provider), system=system)
+        except chat.Refused as exc:
+            backup = runtime.backup_for(provider) if exc.outage else ""
+            if not backup:
+                raise
+            said = chat.ask(
+                turns,
+                chosen=chat.selected_provider(name=backup),
+                system=system,
+                rounds=chat.PANEL_ROUNDS,
+                tool_names=chat.PANEL_TOOLS,
+            )
+    return said.text, said.evidence
 
 
 def ask(
@@ -269,27 +287,38 @@ def ask(
     ours = known or mine_own or everyday.held(question)
     answer, why, spoken = "", "" if known else _no_model(name, base), ""
     if not known and not why:
-        held = records(name, base)
+        # What the desk is doing now is long, and says nothing about a strategy or a stock.
+        lately = [r["text"] for r in before[-4:] if r["by"] == CEO]
+        about = any(ABOUT_DESK.search(everyday.bare(t)) for t in [*lately, question])
+        held = records(name, base, brief=not about)
         if ours:
             held += f"\n\nWhat our data says about this question:\n{ours}"
         talk = "\n".join(f"{'CEO' if r['by'] == CEO else 'You'}: {r['text']}" for r in before)
-        user = "\n\n".join(
+        system = "\n\n".join(
             [
+                SYSTEM.format(title=spec.title, job=spec.job.strip()),
+                chat.LOOKING_UP,
+                runtime.SHARED_RULES,
+                everyday.now_line(),
                 runtime.untrusted("your records", held),
-                f"Earlier in this talk:\n{talk}" if talk else "",
-                f"The CEO says: {question}",
             ]
         )
-        system = (
-            SYSTEM.format(title=spec.title, job=spec.job.strip()) + "\n\n" + runtime.SHARED_RULES
-        )
-        provider = runtime.resolve_provider(runtime.routed_provider(spec))
+        found: list[str] = []
         try:
-            said = (asker or _model(name, provider, mine["id"]))(system, user).strip()
+            if asker is not None:
+                said = asker(system, f"{talk}\nCEO: {question}").strip()
+            else:
+                turns = [
+                    {"role": "user" if r["by"] == CEO else "assistant", "content": r["text"]}
+                    for r in [*before, {"by": CEO, "text": question}]
+                ]
+                provider = runtime.resolve_provider(runtime.routed_provider(spec))
+                said, found = _look_up(name, provider, mine["id"], system, turns)
+                said = said.strip()
         except Exception as exc:
             why = f"no model could answer: {str(exc)[:160]}"
         else:
-            loose = grounding.check(said, [held, talk], question).unsupported
+            loose = grounding.check(said, [held, talk, *found], question).unsupported
             if everyday.blank(said):
                 why = "I looked and did not find it in our stored results" if said else ""
                 why = why or "the model sent an empty answer"

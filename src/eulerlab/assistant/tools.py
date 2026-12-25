@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from eulerlab.assistant import figures
 from eulerlab.paths import data_path
 
 MAX_CHARS = 3500
@@ -268,6 +269,10 @@ def _search_knowledge(args: Mapping[str, Any]) -> str:
     return "\n".join(
         f"{h['kind']} · {h['path']} — {h['title']}\n  {h['snippet'][:220]}" for h in hits
     )
+
+
+def _figures(args: Mapping[str, Any]) -> str:
+    return figures.query(str(args.get("sql") or ""))
 
 
 def _claim_record(args: Mapping[str, Any]) -> str:
@@ -547,6 +552,9 @@ def _text(name: str, description: str, required: bool = False) -> dict[str, Any]
 
 
 TOOLS: dict[str, Tool] = {
+    "figures": Tool(
+        figures.ABOUT, _text("sql", "One SQLite SELECT, naming its columns.", True), _figures
+    ),
     "deployments": Tool(
         "Every paper or live deployment: mode, strategy, equity, return, last day traded.",
         _NONE,
