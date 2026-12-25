@@ -11,3 +11,11 @@
 **Changes ADR-245 and ADR-251.** Both let a desk or page give its own words when no model answered, whatever the question was.
 
 **The same day, after 14 questions on the operator's Mac with the live model.** Four answers were wrong and three took over 20 seconds to repeat a figure they had been handed. The model invented a luck bar of 0, said no list of picks was held, and named weak breadth as the cause of a fall. So a plain question our data answers whole now gets that at once (`everyday.direct`); the luck bar, stocks on more than one list and "why did the market fall" were added; a cause is never stated, only what moved and what headlines said; and a common trading term may be explained from general knowledge, without figures. Questions that want thought (why, should, compare) still go to the model.
+
+**Third pass, the same day.** All four failures were right on a second run on the Mac. What it still got wrong is fixed: a headline is quoted only when its date, direction and figures fit the session (publishers put new dates on old stories); a price on a closed day is the "last price", not "now"; a term comes with how to read it; and a question about improving a strategy must start from what was tried here, and say that a change is one more trial.
+
+"My worst strategy" was named by the model from an archived one, and by a paper book the time before. The best and worst strategies and books are now worked out by code, as the Library page counts them, and handed to it.
+
+Given the right strategy, the model still advised changes "proven" by cards that had failed. So how to improve the worst or best strategy is answered by code: its Sharpe, its gap to the luck bar, the closest ideas tried, and that a change is another trial. `claim_record` now gives each card's Sharpe at fills an order could get beside the first screen's flattering one, for every agent that uses it.
+
+Where only some of a card's trades have minute bars, the answer and `claim_record` say how many. Cards are read again only when a file changes, so the answer takes 0.2 s, not 4.

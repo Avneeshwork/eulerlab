@@ -103,7 +103,9 @@ def test_a_year_with_no_list_is_not_claimed_to_be_open() -> None:
 
 
 def test_a_term_is_explained_only_by_its_own_page() -> None:
-    assert everyday.held("What does Sharpe mean?").startswith("Sharpe ratio: ")
+    sharpe = everyday.held("What does Sharpe mean?")
+    assert sharpe.startswith("Sharpe ratio: ") and "Higher is better" in sharpe
+    assert "**" not in sharpe and "It does not tell you: Drawdown size" in sharpe
     assert everyday.held("what is implied volatility?").startswith("Implied volatility")
     assert everyday.held("What is VaR?").startswith("Value at risk")
     assert everyday.held("What does open interest tell me?") == ""
@@ -130,9 +132,18 @@ def _closes(monkeypatch: pytest.MonkeyPatch) -> None:
         for name, to in moves.items()
     }
     monkeypatch.setattr(market_context, "indices", lambda: rows)
+    at = "2026-12-24T10:30:00+00:00"
     told = [
-        {"title": "Nifty falls as IT slides", "publisher": "a.com", "topics": ["Markets"]},
-        {"title": "New SEBI rule", "publisher": "b.com", "topics": ["Markets"]},
+        {"title": title, "publisher": "a.com", "topics": ["Markets"], "at": when}
+        for title, when in (
+            ("Nifty falls as IT slides", at),
+            ("Sensex, Nifty fall 1% before Christmas", at),
+            ("New SEBI rule", at),
+            ("Sensex, Nifty fall nearly 3 percent", at),
+            ("Sensex jumps, Nifty reclaims 24,000", at),
+            ("Nifty falls below 25,700", at),
+            ("Nifty falls again", "2026-12-23T10:30:00+00:00"),
+        )
     ]
     monkeypatch.setattr(headlines.HEADLINES, "latest", lambda: {"items": told})
 
@@ -149,7 +160,10 @@ def test_why_the_market_moved_claims_no_cause(monkeypatch: pytest.MonkeyPatch) -
     said = everyday.direct("Why did Nifty fall on Thursday?")
     assert said.startswith("No data here proves why") and "-1.00% on the day" in said
     assert "Best sectors: Auto +2.00%, Bank +1.00%. Worst: IT -3.00%, FMCG -2.00%." in said
-    assert "Nifty falls as IT slides (a.com)" in said and "SEBI" not in said
+    assert said.split("(their words, not checked):\n")[1].splitlines() == [
+        "- Nifty falls as IT slides (a.com)",
+        "- Sensex, Nifty fall 1% before Christmas (a.com)",
+    ], "the session's date, its direction and its size"
     for other in ("Why did Nifty fall on Monday?", "Why did the market fall last month?"):
         assert everyday.held(other) == "", "these figures are of the last session only"
 
@@ -160,12 +174,21 @@ def test_how_is_the_market_starts_with_open_or_shut(monkeypatch: pytest.MonkeyPa
     assert said.startswith("The market is closed today") and "Nifty 50: 99.00" in said
 
 
+def test_a_price_on_a_holiday_is_not_called_now(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eulerlab import telegram_words
+
+    _closes(monkeypatch)
+    monkeypatch.setattr(telegram_words, "_names", lambda: {"INFY": "Infosys Limited"})
+    monkeypatch.setattr(telegram_words, "price", lambda _: "INFY\nNow 1,500.00 · angel")
+    assert everyday.direct("What is the price of infosys?") == "INFY\nLast price 1,500.00 · angel"
+
+
 def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> None:
     from eulerlab.api import server
 
     def row(title: str, sharpe: float, verdict: str, **more: Any) -> dict[str, Any]:
         table = {"verdict": verdict, "period": ["2016-01-01", "2026-01-01"]}
-        return {"title": title, "sharpe": sharpe, "table": table, **more}
+        return {"id": title[:6], "title": title, "sharpe": sharpe, "table": table, **more}
 
     rows = [
         row("H-0001 · Gap", 1.9, "beats_bar"),
@@ -176,6 +199,48 @@ def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> N
     said = everyday.direct("Which strategies beat the luck bar?")
     assert said.startswith("1 of 2 backtested strategies beat the luck bar, a Sharpe of 1.55.")
     assert "- Gap: Sharpe 1.90" in said and "Dead" not in said
+    rows.append(row("Put away", -9.0, "loses", archived=True))
+    worst = everyday.direct("What is my worst strategy?")
+    assert worst.startswith(
+        "The worst of the 2 backtested strategies on the Library page is Momentum: Sharpe 1.20."
+    )
+    assert everyday.direct("Why is my worst strategy losing?") == "", "a model explains"
+    assert everyday.held("Why is my worst strategy losing?") == worst, "but not which one"
+
+
+def test_improving_a_strategy_is_not_left_to_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eulerlab.api import server
+    from eulerlab.research import knowledge, realistic_sharpe
+
+    table = {"verdict": "loses", "period": ["2016-01-01", "2026-01-01"]}
+    row = {"id": "H-0001", "title": "H-0001 · Gap", "sharpe": -1.5, "table": table}
+    monkeypatch.setattr(server, "fleet", lambda: {"bar": 1.5, "strategies": [row]})
+    line = {"path": "", "verdict": "", "why": "net Sharpe 1.03", "claim": "", "paper": ""}
+    near = [
+        {**line, "card": card, "title": title, "outcome": outcome}
+        for card, title, outcome in [
+            ("H-0001", "Gap", "passed"),
+            ("H-0002", "Gap that recovers.", "failed"),
+            ("H-0003", "Gap never priced", "passed"),
+        ]
+    ]
+    monkeypatch.setattr(knowledge, "tried_near", lambda *_, **__: near)
+    fills = {
+        card: realistic_sharpe.Figure(id=card, sharpe=-0.53, basis="gated", label="", window="")
+        for card in ("H-0001", "H-0002")
+    }
+    fills["H-0002"].coverage = 0.6
+    monkeypatch.setattr(realistic_sharpe, "load", lambda: fills)
+    said = everyday.direct("How would I improve my worst strategy?")
+    assert said.startswith("I would not adjust it. Your worst strategy is Gap: Sharpe -1.50, ")
+    assert "3.00 below the luck bar" in said and "another trial" in said
+    assert "- Gap that recovers: Sharpe -0.53 (priced on 60% of its trades), dropped by" in said
+    assert "never priced" not in said, "no figure at real fills, so nothing to say"
+    assert everyday.direct("my worst strategy, how do I improve it?") == said
+    assert everyday.direct("Should I change to my best strategy?") == ""
+
+    record = knowledge.answer("tried_near", "gap")
+    assert "SHARPE TO QUOTE, at fills an order could get: -0.53" in record
 
 
 def test_stocks_on_more_than_one_list(monkeypatch: pytest.MonkeyPatch) -> None:
