@@ -51,13 +51,13 @@ class ExecutionConfig(_Strict):
 
 
 class ManualTradingConfig(_Strict):
-    """Limits on paper orders placed by hand from the chart (ADR-249)."""
+    """How paper orders placed by hand from the chart behave (ADR-249). The limits
+    on them are the operator's, set on the page (ADR-262)."""
 
-    # ASSUMPTION: A-227 — the limits are chosen by hand; A-228 — Delta's rupee rate.
-    daily_loss_limit: float = Field(gt=0)
-    max_position_value: float = Field(gt=0)
+    # ASSUMPTION: A-227 — ten seconds is late; A-228 — Delta's rupee rate.
     late_after_s: float = Field(gt=0, le=60)
     square_off: time
+    crypto_money: float = Field(gt=0)
     usd_inr: float = Field(gt=0)
 
 

@@ -118,6 +118,7 @@ def test_a_delta_quote_shows_the_line_is_alive_without_faking_a_trade(
     assert sent["payload"]["channels"] == [
         {"name": "trades", "symbols": ["BNBUSD"]},
         {"name": "ob_l1", "symbols": ["BNBUSD"]},
+        {"name": "mark_price", "symbols": ["MARK:BNBUSD"]},
     ]
     assert feed.problem("DELTA:NOPE") == "Delta Exchange does not list NOPE"
     assert [t.price for t in got] == [463.62]
@@ -126,7 +127,11 @@ def test_a_delta_quote_shows_the_line_is_alive_without_faking_a_trade(
         '{"ap":"463.530","as":"419","bp":"463.500","bs":"85","lts":1798122377137077,'
         '"sy":"BNBUSD","ts":1798122377169214,"type":"ob_l1"}'
     )
+    # Copied on 2026-12-25, with this coin's name and a price near its own.
+    mark = '{"p":"463.51481342","sy":"MARK:BNBUSD","ts":1798190669681911,"type":"mark_price"}'
+    assert feed.read(mark) == []  # an old quote stays old
     [quote] = feed.read(book)
+    assert quote.mark == 463.51481342
     assert (quote.price, quote.quantity, quote.event_time) == (463.62, 0.0, got[0].event_time)
     assert (quote.bids, quote.asks) == (((463.5, 85.0),), ((463.53, 419.0),))
     trade = (

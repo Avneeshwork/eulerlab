@@ -11,7 +11,7 @@ import { onOrders } from './liveStream';
 
 export type Side = 'buy' | 'sell';
 export type Kind = 'now' | 'limit' | 'stop';
-export type Role = 'entry' | 'close' | 'stop' | 'target';
+export type Role = 'entry' | 'close' | 'stop' | 'target' | 'liquidation';
 export type Product = 'intraday' | 'delivery' | 'carry';
 
 export type PaperOrder = {
@@ -33,6 +33,7 @@ export type PaperOrder = {
   reason: string;
   lot: number;
   tick: number;
+  leverage: number;
 };
 export type PaperPosition = {
   key: string;
@@ -45,7 +46,15 @@ export type PaperPosition = {
   tick: number;
   mark: number;
   expired: boolean;
+  /** Rupees set aside for it. */
+  margin: number;
+  /** Delta's fair price at which it closes this; null for shares and options. */
+  liquidation: number | null;
+  /** Rupees of funding received (or paid, below zero) since it opened. */
+  funding: number;
 };
+/** Yours to set, in rupees at full value; null is no limit. */
+export type Limits = { loss: number | null; order: number | null; position: number | null; orders: number | null };
 export type PaperBook = {
   ok: true;
   version: number;
@@ -54,13 +63,15 @@ export type PaperBook = {
   done: PaperOrder[];
   /** Today's rupees, without what open positions have made since they opened. */
   settled: number;
-  limit: number;
+  limits: Limits;
   stopped: boolean;
   killed: string;
+  /** The paper Delta wallet, in rupees. `margin` counts waiting orders too. */
+  wallet: { money: number; margin: number; free: number };
   notes: { id: string; at: string; text: string; tone: string }[];
 };
 export type Terms =
-  | { ok: true; key: string; tick: number; lot: number; multiplier: number; rate: number; products: Product[] }
+  | { ok: true; key: string; tick: number; lot: number; multiplier: number; rate: number; products: Product[]; leverages: number[]; maintenance: number }
   | { ok: false; error: string };
 export type Listed = Extract<Terms, { ok: true }>;
 
@@ -72,6 +83,7 @@ export type Draft = {
   product: Product;
   /** In lots: shares, option lots or Delta contracts. */
   lots: number;
+  leverage: number;
   price: number | null;
   stop: number | null;
   target: number | null;
@@ -139,7 +151,7 @@ export function say(text: string, tone = '') {
 }
 
 /** Do something to the book. False, and the reason on the page, if refused. */
-export async function act(what: 'order' | 'move' | 'protect' | 'cancel' | 'close' | 'close-all' | 'settle', body: object): Promise<boolean> {
+export async function act(what: 'order' | 'move' | 'protect' | 'cancel' | 'close' | 'close-all' | 'settle' | 'limits', body: object): Promise<boolean> {
   try {
     await take(api.paperAct(what, body));
     return true;
@@ -151,7 +163,7 @@ export async function act(what: 'order' | 'move' | 'protect' | 'cancel' | 'close
 }
 
 /** One press, one order: the ticket makes a request sent twice count once. */
-export const place = (order: { key: string; side: Side; quantity: number; kind: Kind; product: Product; price?: number; stop?: number; target?: number }) =>
+export const place = (order: { key: string; side: Side; quantity: number; kind: Kind; product: Product; leverage: number; price?: number; stop?: number; target?: number }) =>
   act('order', { ticket: crypto.randomUUID(), ...order });
 
 export const setDraft = (draft: Draft | null) => set({ draft });
@@ -178,25 +190,33 @@ export function termsOf(key: string): Promise<Terms> {
 // --- the size last used on each symbol --------------------------------------------------
 
 const SIZES = 'eulerlab.trade.sizes';
+const LEVERAGES = 'eulerlab.trade.leverages';
 const PRODUCT = 'eulerlab.trade.product';
-function sizes(): Record<string, number> {
+function numbers(name: string): Record<string, number> {
   try {
-    return JSON.parse(window.localStorage.getItem(SIZES) ?? '{}') as Record<string, number>;
+    return JSON.parse(window.localStorage.getItem(name) ?? '{}') as Record<string, number>;
   } catch {
     return {};
   }
 }
-export const lotsOf = (key: string) => {
-  const kept = sizes()[key];
-  return Number.isInteger(kept) && kept > 0 ? kept : 1;
-};
-export function keepLots(key: string, lots: number) {
+function keepNumber(name: string, key: string, value: number) {
   try {
-    window.localStorage.setItem(SIZES, JSON.stringify({ ...sizes(), [key]: lots }));
+    window.localStorage.setItem(name, JSON.stringify({ ...numbers(name), [key]: value }));
   } catch {
     /* not remembered */
   }
 }
+export const lotsOf = (key: string) => {
+  const kept = numbers(SIZES)[key];
+  return Number.isInteger(kept) && kept > 0 ? kept : 1;
+};
+export const keepLots = (key: string, lots: number) => keepNumber(SIZES, key, lots);
+/** The leverage last used on a coin; none is borrowed until you choose to. */
+export function leverageOf({ key, leverages }: Listed): number {
+  const kept = numbers(LEVERAGES)[key];
+  return Number.isInteger(kept) && kept >= 1 && kept <= Math.max(1, ...leverages) ? kept : 1;
+}
+export const keepLeverage = (key: string, leverage: number) => keepNumber(LEVERAGES, key, leverage);
 export function productOf({ products }: Listed): Product {
   try {
     const kept = window.localStorage.getItem(PRODUCT);

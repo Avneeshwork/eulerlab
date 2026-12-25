@@ -7,8 +7,10 @@ import urllib.error
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
+from typing import Any
 
 from eulerlab.config import load_manual_trading
+from eulerlab.costs.delta_exchange import GST_RATE
 from eulerlab.costs.router import dp_charges, fill_cost
 from eulerlab.costs.schedule import Segment, Side
 from eulerlab.ingest import delta
@@ -43,6 +45,19 @@ class Instrument:
     rate: float = 1.0
     """Rupees for one unit of the price's currency."""
     fund: bool = False
+    leverages: tuple[int, ...] = ()
+    """Delta's own choices for this coin, smallest first. Empty: bought in full."""
+    maintenance: float = 0.0
+    """Share of a position's value that must be left, or Delta closes it."""
+    liquidation_fee: float = 0.0
+    """Share of the value Delta charges for closing it, before GST."""
+    margin_flat_to: float = 0.0
+    """Dollars of value up to which these terms hold. Above it Delta asks for more."""
+    funding_s: int = 0
+    """Seconds between funding payments."""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "leverages", tuple(self.leverages))  # a list, from a file
 
     @property
     def venue(self) -> str:
@@ -71,6 +86,10 @@ class Instrument:
             )
         return charge * self.rate
 
+    def liquidation_charge(self, price: float, quantity: int) -> float:
+        """What Delta takes for closing a position itself, in rupees with GST."""
+        return self.value(price, quantity) * self.liquidation_fee * (1 + float(GST_RATE))
+
 
 _LOCK = threading.Lock()
 
@@ -92,11 +111,24 @@ def _coin(symbol: str, _day: date) -> Instrument:
     ):
         msg = f"{symbol} is not a dollar perpetual, the only Delta contract traded here"
         raise NotTradable(msg)
+    return coin(symbol, listed)
+
+
+def coin(symbol: str, listed: dict[str, Any]) -> Instrument:
+    """Delta's own terms for one perpetual. A missing one is an error, not a guess."""
+    specs = listed["product_specs"]
+    most = int(float(str(listed["default_leverage"])))
+    offered = {int(x) for x in listed["ui_config"].get("leverage_slider_values") or ()}
     return Instrument(
         key=f"DELTA:{symbol}",
         tick=float(str(listed["tick_size"])),
         multiplier=float(str(listed["contract_value"])),
         rate=load_manual_trading().usd_inr,
+        leverages=tuple(sorted({1, most} | {x for x in offered if 1 <= x <= most})),
+        maintenance=float(str(listed["maintenance_margin"])) / 100,
+        liquidation_fee=float(specs["isolated_liq_penalty_factor"]),
+        margin_flat_to=float(str(listed["max_leverage_notional"])),
+        funding_s=int(specs["rate_exchange_interval"]),
     )
 
 
