@@ -25,21 +25,16 @@ Stops and targets are set only when the operator asks. Delta holds them.
 from __future__ import annotations
 
 import contextlib
-import json
-import os
 import secrets
 import threading
 import time
-import traceback
-from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
-from eulerlab import constitution, disk
-from eulerlab.backtest.events import Order, client_order_id
+from eulerlab import constitution
 from eulerlab.broker.delta_account import (
     ACCOUNTS,
     STOP,
@@ -53,35 +48,22 @@ from eulerlab.broker.delta_account import (
     priced,
 )
 from eulerlab.broker.delta_account import role as role_of
-from eulerlab.config import load_execution, load_manual_trading
 from eulerlab.costs.schedule import Side
 from eulerlab.live.ticks import IST, utc_now
-from eulerlab.manual.book import CLOSE, ENTRY, TARGET, Limits, ManualBook, Refused
+from eulerlab.manual.book import CLOSE, ENTRY, TARGET, ManualBook, Refused
 from eulerlab.manual.book import STOP as STOP_ROLE
 from eulerlab.manual.instruments import CARRY, Instrument, NotTradable, coin
+from eulerlab.manual.real import Asked, RealBook
 from eulerlab.oms import ems
 from eulerlab.oms.broker import BrokerError
-from eulerlab.oms.journal import Journal
-from eulerlab.oms.killswitch import KillSwitch, KillSwitchTripped
+from eulerlab.oms.killswitch import KillSwitch
 from eulerlab.oms.limit_price import through_touch, to_tick
-from eulerlab.oms.oms import OMS
 from eulerlab.oms.states import OrderState
 
-PHRASE = "REAL MONEY"
 TESTED = "check-1.json"
 """The number goes up when the way orders are sent changes, so the test is run again."""
-# ASSUMPTION: A-242 — the waits below are chosen by hand, not measured.
-EVERY_S = 2.0
-"""Between readings of the account while it is in use."""
-STALE_S = 10.0
-"""An account not read for this long takes no new order."""
-IN_USE_S = 30.0
-"""With no page asking and nothing open, reading stops after this long."""
-PASS_S = 60.0
 MONEY_S = 30.0
 """Between readings of the wallet's payments when nothing has changed."""
-ABSENT_S = 20.0
-"""An order Delta does not list may still be on its way until this old."""
 TRADING = frozenset(
     {
         "pnl",
@@ -99,20 +81,6 @@ TRADING = frozenset(
 
 
 @dataclass(frozen=True)
-class Asked:
-    """One order as the operator asked for it."""
-
-    key: str
-    side: str
-    quantity: int
-    kind: str
-    price: float | None = None
-    stop: float | None = None
-    target: float | None = None
-    leverage: int = 1
-
-
-@dataclass(frozen=True)
 class Coin:
     inst: Instrument
     product: int
@@ -122,7 +90,6 @@ class Coin:
 class Reading:
     """The account as Delta last described it."""
 
-    at: float = 0.0
     positions: list[dict[str, Any]] = field(default_factory=list)
     orders: list[dict[str, Any]] = field(default_factory=list)
     done: list[dict[str, Any]] = field(default_factory=list)
@@ -132,7 +99,9 @@ class Reading:
     """Both in dollars."""
 
 
-class AccountBook:
+class AccountBook(RealBook):
+    who = "Delta"
+
     def __init__(
         self,
         name: Name,
@@ -145,81 +114,29 @@ class AccountBook:
         now: Callable[[], datetime] = utc_now,
         changed: Callable[[], None] = lambda: None,
     ) -> None:
-        self.name = name
-        self.strategy = strategy or f"manual-{name}"
-        self.root = root
-        self.now = now
         self.client = client or DeltaClient(ACCOUNTS[name])
         self.broker = DeltaBroker(self.client)
-        self.caps = load_execution()
-        self.config = load_manual_trading()
-        self._tell = changed
-        self.version = 0
-        self.problem = ""
-        self.notes: deque[dict[str, Any]] = deque(maxlen=30)
+        super().__init__(
+            name,
+            root=root,
+            strategy=strategy or f"manual-{name}",
+            broker=self.broker,
+            kill_switch=kill_switch,
+            governor=governor,
+            now=now,
+            changed=changed,
+        )
         self.reading = Reading()
-        self._lock = threading.RLock()
-        self._bell = threading.Event()
-        self._wanted = 0.0
-        self._until: datetime | None = None
-        self._passes: dict[str, tuple[Asked, float]] = {}
         self._coins: dict[str, tuple[str, Coin]] = {}
         self._paid: dict[str, dict[str, Any]] = {}
         self._paid_at = 0.0
         self._catch_up = 1
         """Readings left that also ask for history and payments, which can lag."""
-        root.mkdir(parents=True, exist_ok=True)
-        saved = self._read()
-        self.tickets: dict[str, dict[str, Any]] = saved.get("tickets", {})
-        self.limits = Limits(**saved.get("limits", {}))
-        self.day: dict[str, Any] = saved.get("day", {})
-        self.oms = OMS(
-            self.broker,
-            journal=Journal(root / "orders.jsonl"),
-            governor=governor or ems.live_governor(),
-            kill_switch=kill_switch,
-            absent_after=ABSENT_S,
-        )
         self._history: dict[int, dict[str, Any]] = {}
         self._history_lock = threading.Lock()
-        self._recovered = False
         self._is_isolated = False
         self.tested = root.parent / "delta-demo" / TESTED
         """Written by `account_check` once every step has passed on the demo account."""
-
-    # --- its own files ------------------------------------------------------------------
-
-    def _read(self) -> dict[str, Any]:
-        path = self.root / "book.json"
-        return dict(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else {}
-
-    def _save(self) -> None:
-        body = {"tickets": self.tickets, "limits": asdict(self.limits), "day": self.day}
-        tmp = self.root / "book.tmp"
-        with tmp.open("w", encoding="utf-8") as handle:
-            json.dump(body, handle)
-            handle.flush()
-            os.fsync(handle.fileno())
-        tmp.replace(self.root / "book.json")
-
-    def _did(self, what: str, **fields: Any) -> None:
-        """Everything changed at Delta besides new orders, which have the journal.
-        Written before it is asked for."""
-        line = {"at": self.now().isoformat(), "what": what, **fields}
-        with (self.root / "changes.jsonl").open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(line) + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-
-    def _changed(self) -> None:
-        self.version += 1
-        self._tell()
-
-    def _say(self, text: str, tone: str = "") -> None:
-        at = self.now().isoformat()
-        self.notes.append(
-            {"id": f"{self.name}-{at}-{len(text)}", "at": at, "text": text, "tone": tone}
-        )
 
     # --- the switch -----------------------------------------------------------------------
 
@@ -232,45 +149,21 @@ class AccountBook:
                 out.append("a passed test on the demo account (make delta-demo-check)")
         return out
 
+    def _readable(self) -> bool:
+        return not self.client.account.missing()
+
     @property
     def on(self) -> bool:
-        """Whether something new may be opened. The demo account always may."""
-        if self.name == "demo":
-            return True
-        return self._until is not None and self.now() < self._until
+        """The demo account always may open something new."""
+        return self.name == "demo" or super().on
 
     def switch_on(self, phrase: str) -> None:
-        constitution.refuse_agents("live_account", "switch real money on")
         if self.name != "real":
             raise Refused("The demo account has no switch")
-        if phrase != PHRASE:
-            raise Refused(f"Type {PHRASE} to switch real money on")
-        if missing := self.missing():
-            raise Refused(f"Still needed: {', '.join(missing)}")
-        with self._lock:
-            self._no_switch()
-            if disk.free_gb(self.root) < disk.TRADE_GB:
-                raise Refused("The disk is almost full, and every order must be written down first")
-            self.refresh()
-            if self.problem:
-                raise Refused(self.problem)
-            self._no_loss()
-            self._isolated()
-            local = self.now().astimezone(IST)
-            self._until = (local + timedelta(days=1)).replace(
-                hour=0, minute=0, second=0, microsecond=0
-            )
-            self._did("switched on", until=self._until.isoformat())
-            self._changed()
+        super().switch_on(phrase)
 
-    def switch_off(self, why: str = "by you") -> None:
-        with self._lock:
-            if self._until is None:
-                return
-            self._until = None
-            self._passes.clear()
-            self._did("switched off", why=why)
-            self._changed()
+    def _before_on(self) -> None:
+        self._isolated()
 
     def _isolated(self) -> None:
         """So that one position cannot use up the whole wallet. The page says that
@@ -279,20 +172,7 @@ class AccountBook:
         self._ask(self.client.isolate)
         self._is_isolated = True
 
-    def _no_switch(self) -> None:
-        if self.oms.kill_switch.is_tripped():
-            raise Refused(
-                f"The kill switch is on: {self.oms.kill_switch.reason()}. You can still close"
-            )
-
     # --- reading Delta ------------------------------------------------------------------------
-
-    def _ask[T](self, run: Callable[..., T], *args: Any, **kwargs: Any) -> T:
-        """Delta's answer, or its reason in words for the page."""
-        try:
-            return run(*args, **kwargs)
-        except BrokerError as exc:
-            raise Refused(str(exc)) from exc
 
     def coin(self, symbol: str) -> Coin:
         """This account's terms for a coin, asked for once a day. Yesterday's
@@ -323,18 +203,6 @@ class AccountBook:
     def terms(self, key: str) -> Instrument:
         return self._coin(key).inst
 
-    def refresh(self) -> None:
-        """Read the account again. Afterwards `problem` says why it could not be."""
-        with self._lock:
-            before = self._shape()
-            try:
-                self._look()
-                self.problem = ""
-            except (BrokerError, NotTradable) as exc:
-                self.problem = str(exc)
-            if self._shape() != before:
-                self._changed()
-
     def _shape(self) -> Any:
         r = self.reading
         marks = r.marks if self.name == "demo" else None
@@ -355,7 +223,6 @@ class AccountBook:
         orders = self.client.working()
         wallet = _dollars(self.client.balances())
         fresh = Reading(
-            at=time.monotonic(),
             positions=[p for p in positions if self._ours(p)],
             orders=[o for o in orders if self._ours(o)],
             balance=float(wallet.get("balance") or 0),
@@ -372,12 +239,13 @@ class AccountBook:
             self._read_payments()
         self._catch_up = max(0, self._catch_up - 1)
         self._settle_orders(fresh)
+        first, self.read_at = not self.read_at, time.monotonic()
         self.reading = fresh
         self._roll()
         if self.day.get("open") != bool(positions or orders):
             self.day["open"] = bool(positions or orders)
             self._save()
-        if old.at:
+        if not first:
             self._announce(old, fresh)
         self._enforce()
 
@@ -418,9 +286,6 @@ class AccountBook:
             self._say(f"{lead}{word} {size} {o['product_symbol']} at {at:,.10g}")
 
     # --- the day's result ------------------------------------------------------------------------
-
-    def _midnight(self) -> datetime:
-        return self.now().astimezone(IST).replace(hour=0, minute=0, second=0, microsecond=0)
 
     def _read_payments(self) -> None:
         start = self._midnight().timestamp()
@@ -480,13 +345,6 @@ class AccountBook:
                 self._drop(row)
                 self.reading.orders.remove(row)
 
-    def _no_loss(self) -> None:
-        if self.day.get("stopped"):
-            raise Refused(
-                f"Your loss limit of ₹{self.limits.loss or 0:,.0f} a day is reached. "
-                "You can still close, or change the limit"
-            )
-
     # --- opening: review, then place -------------------------------------------------------------
 
     def review(self, asked: Asked) -> dict[str, Any]:
@@ -498,8 +356,6 @@ class AccountBook:
             if not reduces and not self._is_isolated:
                 self._isolated()  # the losses worked out below hold for nothing else
             inst, price = terms.inst, asked.price or 0.0
-            token = secrets.token_urlsafe(16)
-            self._passes[token] = (asked, time.monotonic() + PASS_S)
             way = 1 if asked.side == Side.BUY.value else -1
             day = self.now().astimezone(IST).date()
             fee = inst.cost(Side(asked.side), price, asked.quantity, day, CARRY)
@@ -510,7 +366,7 @@ class AccountBook:
                 most = min(margin, inst.value(abs(price - asked.stop), asked.quantity))
             alone = not reduces and self._held(asked.key) is None
             return {
-                "pass": token,
+                "pass": self._give_pass(asked),
                 "asked": asdict(asked),
                 "reduces": reduces,
                 "value": inst.value(price, asked.quantity),
@@ -530,9 +386,7 @@ class AccountBook:
         with self._lock:
             if ticket in self.tickets:
                 return str(self.tickets[ticket]["id"])
-            asked, until = self._passes.pop(token, (None, 0.0))
-            if asked is None or time.monotonic() > until:
-                raise Refused("That review is too old. Look at the order again")
+            asked = self._spend_pass(token)
             self._begin()
             terms = self._coin(asked.key)
             fresh, reduces = self._check(asked, terms)
@@ -544,11 +398,6 @@ class AccountBook:
             if fresh.kind == "now" and self.oms.state(coid) is OrderState.CANCELLED:
                 self._say("The price moved away, so not all of the order filled.", "bad")
             return coid
-
-    def _begin(self) -> None:
-        self.refresh()
-        if self.problem:
-            raise Refused(self.problem)
 
     def _held(self, key: str) -> dict[str, Any] | None:
         symbol = key.partition(":")[2]
@@ -593,35 +442,11 @@ class AccountBook:
             self._check_size(terms, way, asked.quantity, price)
         return replace(asked, price=price, stop=stop, target=target), reduces
 
-    def _check_open(self) -> None:
-        if not self.on:
-            raise Refused("Real money is switched off. You can still close")
-        self._no_switch()
-        self._no_loss()
-        if self.reading.at < time.monotonic() - STALE_S:
-            raise Refused("Delta has not answered for a while, so new orders wait")
-        if self.oms.unresolved():
-            raise Refused(
-                "Delta has not said yet what became of your last order, so new ones wait. "
-                "You can still close"
-            )
-
-    def _check_count(self) -> None:
-        most = self.limits.orders
-        today = self._midnight().date().isoformat()
-        sent = sum(t["day"] == today and not t["reduces"] for t in self.tickets.values())
-        if most is not None and sent >= most:
-            raise Refused(f"Your limit of {most} new orders a day is reached")
-
     def _check_size(
         self, terms: Coin, way: int, quantity: int, price: float, besides: int = 0
     ) -> None:
         """Against the operator's limits, and the value Delta's margin terms hold to."""
         inst, symbol = terms.inst, terms.inst.key.partition(":")[2]
-        order, most = self.limits.order, self.limits.position
-        worth = inst.value(price, quantity)
-        if order is not None and worth > order:
-            raise Refused(f"That order is worth ₹{worth:,.0f}. Your limit is ₹{order:,.0f}")
         held = self._held(inst.key)
         now = max(0, int(held["size"]) * way) if held else 0
         waiting = sum(
@@ -633,10 +458,7 @@ class AccountBook:
             and o["id"] != besides
         )
         total = inst.value(price, now + waiting + quantity)
-        if most is not None and total > most:
-            raise Refused(
-                f"That would make ₹{total:,.0f} in one symbol. Your limit is ₹{most:,.0f}"
-            )
+        self._check_worth(inst.value(price, quantity), total)
         if total > inst.margin_flat_to * inst.rate:
             raise Refused(
                 f"Above ${inst.margin_flat_to:,.0f} in this coin Delta asks for more margin, "
@@ -670,17 +492,8 @@ class AccountBook:
         self._ask(self.client.set_leverage, terms.product, asked.leverage)
 
     def _submit(self, ticket: str, asked: Asked, terms: Coin, *, reduces: bool) -> str:
-        day = self._midnight().date()
-        seq = sum(t["key"] == asked.key for t in self.tickets.values())
-        coid = client_order_id(self.strategy, day, asked.key, seq)
-        self.tickets[ticket] = {
-            "id": coid,
-            "key": asked.key,
-            "day": day.isoformat(),
-            "reduces": reduces,
-        }
-        self._save()
-        order = Order(coid, self.strategy, day, asked.key, Side(asked.side), asked.quantity)
+        order = self._write_ticket(ticket, asked, reduces=reduces)
+        coid = order.client_order_id
         market = asked.kind == "market"
         price, trigger = None if market else asked.price, None
         if asked.kind == "stop" and asked.price is not None:
@@ -698,24 +511,12 @@ class AccountBook:
             target=asked.target,
         )
         try:
-            state = self.oms.submit(
-                order, price=price, trigger=trigger, reduces=reduces, confirm=False
-            )
-        except KillSwitchTripped as exc:
-            raise Refused(f"The kill switch is on: {self.oms.kill_switch.reason()}") from exc
-        except ems.RateLimitExceeded as exc:
-            raise Refused("Too many orders in one second. Try again") from exc
+            self._hand_over(order, price=price, trigger=trigger, reduces=reduces)
         finally:
             self.broker.asks.pop(coid, None)
-        if state is OrderState.REJECTED:
-            raise Refused(str(self.oms.history(coid)[-1].detail.get("detail")))
         self._catch_up = 3
         self.refresh()
-        if self.oms.state(coid) is OrderState.UNKNOWN:
-            raise Refused(
-                "Delta did not answer, so the order may or may not be there. "
-                "It is being looked up. Do not send it again"
-            )
+        self._known(coid)
         if not reduces:
             self._as_asked(coid, asked)
         return coid
@@ -919,15 +720,6 @@ class AccountBook:
             if failed:
                 raise Refused(". ".join(failed))
 
-    def set_limits(self, limits: Limits) -> None:
-        with self._lock:
-            self.limits = limits
-            self.day["stopped"] = False
-            self._save()
-            if self.reading.at:
-                self._enforce()
-            self._changed()
-
     def closed(self) -> list[dict[str, Any]]:
         """Every closed trade, or closed part of one, that Delta still lists, newest
         first. Funding is not in it: Delta keeps that by payment, not by trade."""
@@ -971,42 +763,6 @@ class AccountBook:
             )
         return out[::-1]
 
-    # --- the thread ---------------------------------------------------------------------------------------
-
-    def want(self) -> None:
-        """A page is looking at this account."""
-        self._wanted = time.monotonic()
-        if not self.reading.at:
-            self._bell.set()
-
-    def step(self) -> None:
-        if self._until is not None and not self.on:
-            self.switch_off("the day ended")
-            self._say("Real money switched itself off for the night.")
-        # `open` is remembered, so after a restart the account is watched at once.
-        busy = self.day.get("open") or self.oms.in_flight() or (self.name == "real" and self.on)
-        wanted = time.monotonic() - self._wanted < IN_USE_S
-        if (busy or wanted) and not self.client.account.missing():
-            self.refresh()
-            today = self._midnight().date().isoformat()
-            if self.day.get("seen") != today and not self.problem:
-                with self._lock:
-                    self.day["seen"] = today
-                    self._save()
-
-    def run(self, stop: threading.Event) -> None:
-        said = ""
-        while not stop.is_set():
-            self._bell.wait(EVERY_S)
-            self._bell.clear()
-            try:
-                self.step()
-            except Exception as exc:  # one bad answer must not end the watching
-                self.problem = f"The account could not be read: {type(exc).__name__}"
-                if str(exc) != said:
-                    said = str(exc)
-                    traceback.print_exc()
-
     # --- what the page shows --------------------------------------------------------------------------------
 
     def view(self) -> dict[str, Any]:
@@ -1035,7 +791,7 @@ class AccountBook:
                 "until": self._until.isoformat() if self._until and self.on else None,
                 "missing": missing,
                 "problem": self.problem,
-                "read": bool(r.at),
+                "read": bool(self.read_at),
                 "unsure": len(self.oms.unresolved()),
             },
         }

@@ -21,9 +21,11 @@ from eulerlab.broker import delta_account, http
 from eulerlab.broker.delta_account import ACCOUNTS, DEMO_HOST, DeltaClient, Refusal, priced
 from eulerlab.deploy import delta_stop
 from eulerlab.llm import usage
-from eulerlab.manual import account, account_check, desk
-from eulerlab.manual.account import PHRASE, TESTED, AccountBook, Asked
+from eulerlab.manual import account_check, desk
+from eulerlab.manual import real as real_book
+from eulerlab.manual.account import TESTED, AccountBook
 from eulerlab.manual.book import Limits, Refused
+from eulerlab.manual.real import PHRASE, Asked
 from eulerlab.oms.broker import BrokerUnreachable
 from eulerlab.oms.ems import Governor
 from eulerlab.oms.killswitch import KillSwitch
@@ -511,7 +513,7 @@ def test_a_pass_works_once_and_not_for_long(
     with pytest.raises(Refused, match="too old"):
         demo.place("ticket-twice", said["pass"])
     said = demo.review(Asked(KEY, "buy", 1, "now", leverage=10))
-    monkeypatch.setattr(account, "PASS_S", -1)
+    monkeypatch.setattr(real_book, "PASS_S", -1)
     late = demo.review(Asked(KEY, "buy", 1, "now", leverage=10))
     with pytest.raises(Refused, match="too old"):
         demo.place("ticket-late", late["pass"])

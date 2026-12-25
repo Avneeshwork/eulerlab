@@ -24,9 +24,10 @@ from eulerlab.broker.delta_account import ACCOUNTS, DeltaClient
 from eulerlab.broker.http import send as over_the_net
 from eulerlab.deploy.delta_stop import empty
 from eulerlab.live.ticks import utc_now
-from eulerlab.manual.account import TESTED, TRADING, AccountBook, Asked
+from eulerlab.manual.account import TESTED, TRADING, AccountBook
 from eulerlab.manual.book import Refused
 from eulerlab.manual.desk import folder_of, switch_of
+from eulerlab.manual.real import Asked
 from eulerlab.oms.broker import BrokerError
 from eulerlab.oms.ems import Governor
 
