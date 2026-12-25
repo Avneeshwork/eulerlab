@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from eulerlab import paths
-from eulerlab.assistant import ask_eval, chat, figures, library, tools
+from eulerlab.assistant import ask_eval, chat, everyday, figures, hindi, library, tools
 
 STRATEGIES = {
     # id, name, annual, fall
@@ -295,3 +295,52 @@ def test_the_whole_test_is_not_taken_for_one_year() -> None:
     )
     assert "about the whole test" in said and "WHERE year = 2024" in said
     assert "whole test" not in figures.query("select name, tested_from from strategies")
+
+
+def _year(monkeypatch: pytest.MonkeyPatch) -> None:
+    def rows(i: str, name: str, pct: float, months: int = 12) -> figures.Rows:
+        return [(i, name, f"2024-{m:02d}", 2024, pct) for m in range(1, months + 1)]
+
+    held = {
+        "strategy_months": [
+            *rows("a", "Quality momentum", 2.0),
+            *rows("b", "Piotroski value", 1.0),
+            *rows("c", "Ten good months", 9.0, 10),
+        ],
+        "index_months": [("Nifty 50", m, y, 0.5) for _i, _n, m, y, _p in rows("x", "x", 0.0)],
+    }
+    for name, those in held.items():
+        monkeypatch.setitem(figures._BUILT, (name, False), (time.monotonic(), those))
+    monkeypatch.setattr(library, "rows", lambda: (1.5, []))
+
+
+@pytest.mark.parametrize(
+    ("question", "first"),
+    [
+        (
+            "which strategy made the most in 2024",
+            "Best strategy of 2024: Quality momentum, +26.82%",
+        ),
+        ("worst strategy in 2024", "Worst strategy of 2024: Piotroski value, +12.68%"),
+        ("2024 me sabse acchi strategy kaunsi thi", "2024 ki sabse achhi strategy: Quality"),
+        ("2024 में सबसे अच्छी स्ट्रैटेजी कौन सी थी?", "2024 की सबसे अच्छी स्ट्रैटेजी: Quality"),
+    ],
+)
+def test_one_year_is_ranked_by_that_year(
+    monkeypatch: pytest.MonkeyPatch, question: str, first: str
+) -> None:
+    _year(monkeypatch)
+    said = everyday.direct(question, hindi.language(question))
+    assert said.startswith(first)
+    assert "Ten good months" not in said and "+6.17%" in said
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["best strategy in 2024 when nifty fell", "safest strategy in 2024", "best strategy in 2031"],
+)
+def test_what_one_year_cannot_answer_goes_to_the_model(
+    monkeypatch: pytest.MonkeyPatch, question: str
+) -> None:
+    _year(monkeypatch)
+    assert everyday.direct(question) == ""

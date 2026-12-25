@@ -603,8 +603,43 @@ def _luck(_: str) -> str:
     )
 
 
+_YEAR = re.compile(r"\b(?:20\d\d|last year)\b")
+
+
+def _year_ranking(text: str) -> str:
+    """The best or worst strategies of one calendar year.
+
+    The free model gave the best of 2024 with the return of its whole test, twice (ADR-270).
+    """
+    from eulerlab.assistant import figures
+
+    years = _YEAR.findall(text)
+    rest = _YEAR.sub(" ", text)
+    found = library.asked(rest)
+    if len(years) != 1 or found is None or not library.plain(rest):
+        return ""
+    by, worst = found
+    if by != "annual_return" and (by != "sharpe" or re.search(r"\bsharpe|risk", rest)):
+        return ""
+    year = date.today().year - 1 if years[0] == "last year" else int(years[0])
+    ran, nifty = figures.in_year(year)
+    if not ran:
+        return ""
+    shown = (ran[::-1] if worst else ran)[:3]
+    lines = [
+        f"{'Worst' if worst else 'Best'} strategy of {year}: {shown[0][0]}, {shown[0][1]:+.2f}% "
+        f"after costs, of the {len(ran)} backtested over that whole year.",
+        *([f"Nifty 50 made {nifty:+.2f}% in {year}."] if nifty is not None else []),
+        *(f"{i}. {name}: {made:+.2f}%" for i, (name, made) in enumerate(shown[1:], start=2)),
+        "This is a backtest, and one year is too short to choose a strategy by.",
+    ]
+    return "\n".join(lines)
+
+
 def _ranking(text: str) -> str:
     """The strategies at the asked end of the asked figure, and the paper books when none is."""
+    if _YEAR.search(text):
+        return _year_ranking(text)
     found = library.asked(text)
     if found is None:
         return ""
@@ -901,7 +936,7 @@ def _direct(question: str) -> str:
     if len(text.split()) > LONGEST or (
         (
             _THINK.search(_RISK_NAMED.sub("", text))
-            or (library.asked(text) and not library.plain(text))
+            or (library.asked(text) and not library.plain(_YEAR.sub(" ", text)))
         )
         and not re.search(f"{_WHY}|{_BETTER}|{_LISTED}|{_RISER}", text)
     ):

@@ -468,6 +468,26 @@ def _rows(name: str) -> Rows:
     return held[1]
 
 
+def in_year(year: int) -> tuple[list[tuple[str, float]], float | None]:
+    """Each strategy tested in all 12 months of the year with what it made in percent, best
+    first, and what Nifty 50 made."""
+    names: dict[str, str] = {}
+    made: dict[str, _Compound] = {}
+    for one, name, _month, when, pct in _rows("strategy_months"):
+        if when == year:
+            names[str(one)] = str(name)
+            made.setdefault(str(one), _Compound()).step(pct)
+    whole = [(names[i], c.finalize() or 0.0) for i, c in made.items() if len(c.seen) == 12]
+    nifty = _Compound()
+    for name, _month, when, pct in _rows("index_months"):
+        if name == "Nifty 50" and when == year:
+            nifty.step(pct)
+    return (
+        sorted(whole, key=lambda r: r[1], reverse=True),
+        nifty.finalize() if len(nifty.seen) == 12 else None,
+    )
+
+
 class _Median:
     def __init__(self) -> None:
         self.seen: list[float] = []
