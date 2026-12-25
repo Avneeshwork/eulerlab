@@ -229,3 +229,18 @@ def test_a_minus_reads_the_same_in_the_evidence() -> None:
         for said in ("It made \u22121.4 bps.", "It made -1.4 bps."):
             assert grounding.check(said, [held]).ok
     assert grounding.check("The rule waits 25 days.", ["rule \u201325 days"]).ok
+
+
+@pytest.mark.parametrize(
+    ("answer", "loose"),
+    [
+        ("Nifty 50's worst day was 23 March 2020, down 12.98%.", []),
+        ("The worst day of the Nifty 50 was March 23rd, 2020: -12.98%.", []),
+        ("It was on 24 March 2020.", ["24"]),
+        ("Nifty is at 50.", ["50"]),
+        ("Nifty 50,000 is near.", ["50,000"]),
+    ],
+)
+def test_an_index_name_and_a_held_date_are_not_made_up(answer: str, loose: list[str]) -> None:
+    held = ["day | change_pct\n2020-03-23 | -12.98"]
+    assert [t.strip(".,") for t in grounding.check(answer, held).unsupported] == loose

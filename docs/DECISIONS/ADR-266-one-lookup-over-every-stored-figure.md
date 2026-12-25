@@ -13,6 +13,6 @@
 
 **One definition of a falling market.** The `falling_market` table reads the figures research 300 stores (`make falling-market`), with its rules for who is ranked, so a query and the Library give one answer.
 
-**A loss may be said without its minus.** The number check threw away "lost 42.96%" because the figure held was -42.96. It now accepts that beside a word for a loss, and nowhere else.
+**What the first 24 questions on the operator's Mac found** (gpt-oss-20b, 25 December: 14 right). Three right answers were thrown away by the number check: it took the 50 in "Nifty 50" and the 23 in "23 March 2020" for made-up figures, and "lost 4,289" for one, because -4,288.68 was held. It now reads index names, held dates, and a loss said beside a word for a loss. An average over no rows came back as one empty row, which looked like an answer; it now says what the column holds. A count over two strategies with like names says so. Two wrong answers had passed: the scorer now checks signs, and whole lists where a list was asked for.
 
 **What the model is sent (changes ADR-245).** A desk's chat now carries lookups, and its results go to the same approved, zero-retention hosts as the panel's. Gemini is not one of them: it reads published papers only.

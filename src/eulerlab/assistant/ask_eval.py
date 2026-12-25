@@ -7,7 +7,8 @@
 
 Each question goes the way a real one does: our own data first, then a model with
 its lookups. A case with `sql` passes when every value of the reference's first row is in the
-answer; `expect` patterns must all be there and `never` ones must not. `judge: read` marks a
+answer, with its sign (`whole`: of every row; `not_sql`: and none of those rows); `expect`
+patterns must all be there and `never` ones must not. `judge: read` marks a
 case a person should read as well. It uses the free allowance: two to four requests a question.
 Nothing is written to the desks' talks; answers go to data/agents/eval/.
 """
@@ -26,33 +27,42 @@ from typing import Any
 
 import yaml
 
+from eulerlab.agents import grounding
 from eulerlab.assistant import everyday, figures
 
 CASES = Path("config/agent_eval/any_question.yaml")
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
-def _first_row(sql: str) -> list[str]:
-    lines = figures.query(sql).splitlines()
-    return [v.strip() for v in lines[1].split(" | ")] if len(lines) > 1 and "|" in lines[0] else (
-        [lines[1].strip()] if len(lines) > 1 else []
-    )  # fmt: skip
+def _rows(sql: str) -> list[list[str]]:
+    """A reference query's rows, without its heading or notes."""
+    lines = [ln for ln in figures.query(sql).splitlines() if not ln.startswith("Note:")]
+    if not lines or lines[0].startswith(("No row matched", "That SELECT failed", "Name a table")):
+        return []
+    lines = lines[1:] if " rows in all. " in lines[0] else lines
+    return [[v.strip() for v in ln.split(" | ")] for ln in lines[1:]]
 
 
 def _holds(answer: str, value: str) -> bool:
-    """Whether the answer has this value: a number to its own rounding, or most of a name."""
-    plain = answer.replace("\u2011", "-").replace("\u2212", "-")
+    """Whether the answer has this value: a number to its own rounding and with its sign, or
+    most of a name."""
+    plain = grounding.MINUS.sub("-", answer).replace("\u2011", "-")
+    if re.fullmatch(r"\d{4}-\d\d-\d\d", value):
+        return value in plain or grounding.without_held_days(plain, value) != plain
     try:
-        want = abs(float(value))
+        want = float(value)
     except ValueError:
         return value.lower() in plain.lower() or figures.alike(plain, value) >= 0.6
-    for token in NUMBER.findall(plain):
-        got = float(token.replace(",", ""))
-        places = len(token.partition(".")[2])
-        if abs(got - want) <= 0.5 * 10**-places + 1e-9:
-            return True
+    for found in NUMBER.finditer(plain):
+        got = float(found[0].replace(",", ""))
+        places = len(found[0].partition(".")[2])
         # 10.55 lakh for 1,055,473.
-        if any(abs(got * unit - want) <= 0.006 * want for unit in (1e3, 1e5, 1e7)):
+        same = abs(got - abs(want)) <= 0.5 * 10**-places + 1e-9 or any(
+            abs(got * unit - abs(want)) <= 0.006 * abs(want) for unit in (1e3, 1e5, 1e7)
+        )
+        around = plain[max(0, found.start() - grounding.NEAR) : found.end() + grounding.NEAR]
+        minus = plain[: found.start()].rstrip("\u20b9$ ").endswith("-")
+        if same and (want >= 0 or minus or grounding.LOSS.search(around)):
             return True
     return want == 0 and re.search(r"\b(?:no|none|zero|not)\b", plain.lower()) is not None
 
@@ -61,10 +71,15 @@ def score(case: Mapping[str, Any], answer: str) -> list[str]:
     """What is wrong with an answer. Empty when it passes."""
     wrong = []
     asked = [s for s in [case.get("sql"), *case.get("alternatives", [])] if s]
-    if asked and not case.get("no_sql"):
-        rows = [_first_row(sql) for sql in asked]
-        if not any(row and all(_holds(answer, v) for v in row) for row in rows):
-            wrong.append(f"expected {' or '.join(' | '.join(r) for r in rows)}")
+    if asked:
+        # `whole`: every row of the list must be there, not only the first.
+        kept = [_rows(sql)[: None if case.get("whole") else 1] for sql in asked]
+        if not any(rows and all(_holds(answer, v) for row in rows for v in row) for rows in kept):
+            shown = " or ".join("; ".join(" | ".join(r) for r in rows) for rows in kept)
+            wrong.append(f"expected {shown}")
+    if case.get("not_sql"):
+        extra = [r[0] for r in _rows(str(case["not_sql"])) if r[0] in answer]
+        wrong += [f"has {', '.join(extra)}"] if extra else []
     wrong += [
         f"no {p!r}" for p in case.get("expect", []) if not re.search(p, answer, re.IGNORECASE)
     ]

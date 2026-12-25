@@ -83,6 +83,7 @@ _ZDR_MODELS_TTL = 600
 
 LOOKING_UP = """- For any figure, about strategies, books, holdings, trades, stocks, indices, flows, the economy, data or agents, send `figures` one SELECT that works out the whole answer, comparisons included. If it fails or finds nothing, fix it and try once more.
 - The question may be misspelled, spoken, or part Hindi. Work out what was meant. A short follow-up ("and the worst?", "2023 mein?") keeps the subject of the talk so far. When two readings are likely, answer the likelier one and say which it is.
+- Give a lookup's figures as they are, and say loss, fall or sold for one below zero. Nobody can know a future price: say so.
 - Answer in English, or in Hindi in English letters when that is how they asked.
 """
 """How to read a question and look its answer up: the panel's rules and every desk's."""
@@ -946,6 +947,7 @@ def ask(
     thread: list[dict[str, Any]] = [{"role": "system", "content": system}, *turns]
     used: list[dict[str, Any]] = []
     evidence: list[str] = []
+    silent = False
     for round_number in range(rounds):
         payload: dict[str, Any] = {
             "model": chosen.model,
@@ -954,7 +956,7 @@ def ask(
             "max_tokens": chosen.max_tokens,
         }
         # The last round gets no tools, so it must answer with what it has.
-        if round_number < rounds - 1:
+        if round_number < rounds - 1 and not silent:
             payload["tools"] = offered
         elif round_number:
             # With its own tool calls in the thread, gpt-oss-120b called one
@@ -972,6 +974,11 @@ def ask(
         calls = message.get("tool_calls") or []
         if not calls:
             text = str(message.get("content") or "").strip()
+            if not text and used and round_number < rounds - 1:
+                # It looked things up and then wrote nothing. Asked again it does the same,
+                # so it goes to the last round, which has the results and no tools.
+                silent = True
+                continue
             return Answer(
                 text or "The model returned nothing. Ask again.",
                 chosen.name,

@@ -356,11 +356,13 @@ TABLES: dict[str, Table] = {
         ),
         "one row a backtested strategy, after costs, over its whole test and never one year; "
         "worst_fall_pct is positive, 39 means it once "
-        "fell 39%; a NULL annual return has its reason in why_unreliable",
+        "fell 39%; a NULL annual return has its reason in why_unreliable; a style such as "
+        "momentum is in the name, not in kind",
         _strategies,
     ),
     "strategy_months": Table(
-        ("id", "name", "month", "return_pct"), "backtest by month, 2024-03", _strategy_months
+        ("id", "name", "month", "return_pct"), "backtest by month, 2024-03; join several with compound, never sum",
+        _strategy_months
     ),
     "falling_market": Table(
         (
@@ -395,7 +397,7 @@ TABLES: dict[str, Table] = {
     ),
     "index_days": Table(
         ("name", "day", "close", "change_pct", "pe", "pb", "dividend_yield"),
-        "'Nifty 50', 'Nifty Bank', 'India VIX' and the sector indices",
+        "'Nifty 50', 'Nifty Bank' (never Bank Nifty), 'India VIX' and the sector indices",
         _index_days,
     ),
     "index_months": Table(("name", "month", "return_pct"), "the same by month", _index_months),
@@ -404,7 +406,8 @@ TABLES: dict[str, Table] = {
             "symbol", "company", "sector", "industry", "price", "day_change_pct", "market_cap_cr",
             "pe", "roce", "roe", "dividend_yield", "turnover_cr",
         ),
-        "NSE stocks at the last close",
+        "NSE stocks at the last close; sector is broad ('Financial Services'), industry is narrow "
+        "('Banks')",
         _stocks,
     ),
     "stock_ideas": Table(
@@ -412,7 +415,7 @@ TABLES: dict[str, Table] = {
         "the Ideas page, list is 'long term' or 'swing'",
         _stock_ideas,
     ),
-    "flows": Table(("day", "fii_net_cr", "dii_net_cr"), "FII and DII cash buying", _flows),
+    "flows": Table(("day", "fii_net_cr", "dii_net_cr"), "net cash flow: above 0 they bought more than they sold", _flows),
     "economy": Table(
         ("topic", "name", "unit", "period", "value"), "CPI, GDP, repo rate and so on", _economy
     ),
@@ -589,6 +592,38 @@ def nulls_last(sql: str) -> str:
     return "".join(out).rstrip()
 
 
+MATCHED = re.compile(
+    r"\bname\s+like\s+'([^']*)'|\balike\(\s*(?:\w+\.)?name\s*,\s*'([^']*)'\s*\)", re.IGNORECASE
+)
+SUMMED = re.compile(r"\b(?:count|sum|avg|min|max|compound|median|stdev|corr)\s*\(", re.IGNORECASE)
+
+
+def _mixed(sql: str, names: list[str]) -> str:
+    """A note when one figure was worked out over several names. "Quality momentum" also
+    matched a blend that holds some of it, and its losing months were added in."""
+    if not SUMMED.search(sql) or re.search(r"\bgroup\s+by\b", sql, re.IGNORECASE):
+        return ""
+    for like, words in MATCHED.findall(sql):
+        pattern = re.escape(like.lower()).replace("%", ".*").replace("_", ".")
+        for name in names:
+            columns = TABLES[name].columns
+            if "name" not in columns:
+                continue
+            held = {str(r[columns.index("name")]) for r in _rows(name)}
+            hit = sorted(
+                n
+                for n in held
+                if (alike(n, words) > 0.6 if words else re.fullmatch(pattern, n.lower()))
+            )
+            if len(hit) > 1:
+                shown = "; ".join(f"'{n[:80]}'" for n in hit[:5])
+                return (
+                    f"This is over {len(hit)} names together: {shown}. If one was asked for, "
+                    "ask again with name = that one."
+                )
+    return ""
+
+
 def _nothing(sql: str, names: list[str]) -> str:
     """No row matched: the values the text columns it filtered on really hold."""
     hints = []
@@ -651,7 +686,10 @@ def query(sql: str) -> str:
     finally:
         base.close()
     notes = [f"Note: {e}." for e in empty]
-    if not found:
+    if mixed := _mixed(sql, names):
+        notes.append(f"Note: {mixed}")
+    # A sum or an average over no rows is one empty row, which looked like an answer.
+    if all(v is None for row in found for v in row):
         return "\n".join([_nothing(sql, names), *notes])
     lines = [" | ".join(heads)]
     for row in found[:MAX_ROWS]:

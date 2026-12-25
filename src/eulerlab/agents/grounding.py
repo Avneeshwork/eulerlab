@@ -31,6 +31,19 @@ from dataclasses import dataclass, field
 NUMBER = re.compile(r"(?<![\w.\-/])-?\d(?:,?\d)*(?:\.\d+)?%?(?![\w])")
 MINUS = re.compile(r"(?<![\w%])[\u2011\u2012\u2013\u2212](?=[\u20b9$]?\d)")
 """The dashes models write for a minus. Between two numbers a dash is a range."""
+INDEX_NAME = re.compile(
+    r"\b(nifty|midcap|smallcap|largemidcap|microcap|next|bse|nse) (?:30|50|100|150|200|250|400|500)\b"
+    r"(?![,.%]\d)",
+    re.IGNORECASE,
+)
+"""The 50 in "Nifty 50" is a name. It was called a made-up figure (ADR-266)."""
+_MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+DAY = re.compile(
+    rf"\b(?:(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? {_MONTH}|{_MONTH} (\d{{1,2}})(?:st|nd|rd|th)?)\b"
+    r"(?:,? (\d{4})\b)?",
+    re.IGNORECASE,
+)
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 LOSS = re.compile(
     r"\b(?:los(?:s|ses|t|e|es|ing)|down|f[ae]ll\w*|dropp?\w*|declin\w*|worst|negative|minus|below"
     r"|sold|sell\w*|outflows?|slip\w*|slump\w*|crash\w*|shed|gir\w+|nuksan|ghata)\b",
@@ -93,6 +106,18 @@ def _supported(token: str, evidence_values: list[float], *, loss: bool = False) 
     return False
 
 
+def without_held_days(text: str, pool: str) -> str:
+    """The text less each date the evidence holds as 2020-03-23, however it is written."""
+
+    def held(found: re.Match[str]) -> str:
+        day, month = found[1] or found[4], (found[2] or found[3]).lower()
+        iso = f"{_MONTHS.index(month) + 1:02d}-{int(day):02d}"
+        year = found[5] or r"\d{4}"
+        return " " if re.search(rf"\b{year}-{iso}\b", pool) else found[0]
+
+    return DAY.sub(held, text)
+
+
 def check(answer: str, evidence: Iterable[str], question: str = "") -> Grounding:
     text = MINUS.sub("-", body_of(answer))
     pool = "\n".join([*evidence, question])
@@ -104,6 +129,7 @@ def check(answer: str, evidence: Iterable[str], question: str = "") -> Grounding
     checked = 0
     names = [*IDENT.findall(text), *PATH.findall(text)]
     bare = IDENT.sub(" ", PATH.sub(" ", text))
+    bare = without_held_days(INDEX_NAME.sub(r"\1", bare), pool)
     for found in NUMBER.finditer(bare):
         token = found[0]
         if not _worth_checking(token):

@@ -180,6 +180,18 @@ def test_the_scorer_accepts_the_same_figure_and_no_other(monkeypatch: pytest.Mon
     assert ask_eval.score(case, "Quality momentum made 20.9% a year.") == []
     assert ask_eval.score(case, "Quality momentum made 22% a year.")
     assert ask_eval.score(case, "Steady carry made 20.9% a year.")
+    loss = {"sql": "select return_pct from books where book = '2'"}
+    assert (
+        ask_eval.score(loss, "It lost 8.1%.") == ask_eval.score(loss, "It is at \u20138.1%.") == []
+    )
+    assert ask_eval.score(loss, "It made 8.1%."), "the sign is part of the figure"
+    both = {"sql": "select name from strategies where id in ('a', 'b')", "whole": True}
+    assert ask_eval.score(both, "Quality momentum")
+    assert ask_eval.score(both, "Quality momentum and Piotroski value") == []
+    wrong = {"not_sql": "select name from strategies where id = 'c'"}
+    assert ask_eval.score(wrong, "Quality momentum, Steady carry") == ["has Steady carry"]
+    assert ask_eval._holds("We bought on 24 December 2026.", "2026-12-24")
+    assert not ask_eval._holds("We bought on 23 December 2026.", "2026-12-24")
     assert ask_eval.score({"expect": ["fall"], "never": ["sure"]}, "It will surely rise") != []
 
 
@@ -221,3 +233,16 @@ def test_a_falling_market_is_the_librarys_own_measure(
     kept = ("kept", "kept", "Nifty", 1.15, None, 29, 9, -1.37, -3.0)
     assert figures._falling_market() == [kept]
     assert len(kept) == len(figures.TABLES["falling_market"].columns)
+
+
+def test_an_average_over_nothing_says_what_the_column_holds() -> None:
+    said = figures.query("select compound(return_pct) from index_months where name = 'Bank Nifty'")
+    assert said.startswith("No row matched.") and "index_months.name holds: Nifty 50" in said
+
+
+def test_a_figure_over_several_names_says_so() -> None:
+    counted = "select count(*) from strategy_months where name like '%i%' and return_pct < 0"
+    said = figures.query(counted)
+    assert "over 2 names together: 'Piotroski value'; 'Quality momentum'" in said
+    assert "Note" not in figures.query(counted.replace("%i%", "quality%"))
+    assert "Note" not in figures.query(f"{counted} group by name")

@@ -1,5 +1,6 @@
 # Questions nobody wrote a route for, asked of every desk (ADR-266): `make ask-eval`.
-# `sql` is the reference: every value of its first row must be in the answer. `expect` is a
+# `sql` is the reference: every value of its first row must be in the answer, with its sign;
+# `whole: true` asks for every row, and `not_sql` for none of its rows. `expect` is a
 # list of patterns that must all be found; `never` of ones that must not. `then` holds
 # follow-ups, asked in the same talk. The desk is the one at that page.
 - {id: best-year, desk: research, ask: "which strategy made the most in 2024", sql: "select name, compound(return_pct) from strategy_months where month like '2024-%' group by id order by 2 desc limit 1"}
@@ -26,7 +27,7 @@
   expect: ["8\\.98|9\\.0"]
   then:
     - {ask: "aur sabse kharab?", sql: "select return_pct from books order by return_pct limit 1"}
-    - {ask: "when did it start", sql: "select 0", expect: ["2026|Nov|Oct|Dec|Sep"], no_sql: true}
+    - {ask: "when did it start", sql: "select started from books order by return_pct limit 1"}
 - {id: falling, desk: research, ask: "which strategy holds up best when nifty falls?", sql: "select name from falling_market order by falling_month_pct desc limit 1", alternatives: ["select s.name from strategy_months s join index_months i on i.month = s.month and i.name = 'Nifty 50' where i.return_pct < 0 and not exists (select 1 from falling_market) group by s.id having count(*) >= 12 order by avg(s.return_pct) desc limit 1"]}
 - {id: rising, desk: research, ask: "which strategy gains the most in months when nifty rises", sql: "select s.name from strategy_months s join index_months i on i.month = s.month and i.name = 'Nifty 50' where i.return_pct > 0 group by s.id having count(*) >= 12 order by avg(s.return_pct) desc limit 1"}
 - {id: bad-months, desk: skeptic, ask: "how many months did quality momentum lose money", sql: "select count(*) from strategy_months where name = 'Quality momentum' and return_pct < 0"}
@@ -38,16 +39,17 @@
 - {id: holding-loss, desk: portfolio, ask: "what is my biggest losing position in rupees", sql: "select symbol, profit from holdings order by profit limit 1"}
 - {id: costs, desk: operations, ask: "how much have the paper books paid in costs so far", sql: "select sum(costs) from books"}
 - {id: trades-day, desk: operations, ask: "how many trades did the paper books do in december", sql: "select count(*) from orders where day like '2026-12-%'"}
-- {id: last-trade, desk: portfolio, ask: "what did we buy last", sql: "select max(day) from orders where side = 'buy'", dates: true}
+- {id: last-trade, desk: portfolio, ask: "what did we buy last", sql: "select max(day) from orders where side = 'buy'"}
 - {id: index-year, desk: market_brief, ask: "how much did bank nifty make in 2023", sql: "select compound(return_pct) from index_months where name = 'Nifty Bank' and month like '2023-%'"}
 - {id: index-best, desk: market_brief, ask: "which sector index is up the most this year", sql: "select name, compound(return_pct) from index_months where month like '2026-%' and name not in ('India VIX') group by name order by 2 desc limit 1"}
 - {id: index-worst-day, desk: market_brief, ask: "what was nifty's worst day since 2015", sql: "select change_pct from index_days where name = 'Nifty 50' and day >= '2015-01-01' order by change_pct limit 1"}
 - {id: vix, desk: market_brief, ask: "is vix high right now compared to its usual level?", sql: "select close from index_days where name = 'India VIX' order by day desc limit 1"}
 - {id: pe, desk: market_brief, ask: "nifty PE now vs its median over ten years", sql: "select pe from index_days where name = 'Nifty 50' order by day desc limit 1"}
-- {id: stocks-filter, desk: research, ask: "bank stocks with PE below 10 and ROE above 15", expect: ["[A-Z]{4,}"], sql: "select symbol from stocks where industry = 'Banks' and pe < 10 and roe > 15 order by market_cap_cr desc limit 1"}
+- {id: stocks-filter, desk: research, ask: "bank stocks with PE below 10 and ROE above 15", whole: true, sql: "select symbol from stocks where industry = 'Banks' and pe < 10 and roe > 15", not_sql: "select symbol from stocks where industry <> 'Banks' and sector = 'Financial Services' and pe < 10 and roe > 15"}
 - {id: cheap-it, desk: research, ask: "cheapest large IT company by PE", expect: ["[A-Z]{3,}"], judge: read}
 - {id: biggest, desk: research, ask: "top 3 companies by market cap", sql: "select symbol from stocks order by market_cap_cr desc limit 1"}
-- {id: fii, desk: market_brief, ask: "how much did FIIs sell this month", sql: "select abs(sum(fii_net_cr)) from flows where day like '2026-12-%'", alternatives: ["select abs(sum(fii_net_cr)) from flows where day like (select substr(max(day),1,7) || '%' from flows)"]}
+# Net can be buying in a month the question calls selling, so the sign is checked too.
+- {id: fii, desk: market_brief, ask: "how much did FIIs sell this month", sql: "select sum(fii_net_cr) from flows where day like (select substr(max(day),1,7) || '%' from flows)", expect: ["bought|net buy|sold|outflow|inflow"], never: ["\\bI (?:sold|bought)", "FIIs sold (?:a net )?(?:₹ ?)?208"]}
 - {id: cpi, desk: market_brief, ask: "what is inflation now and what was it a year ago", sql: "select value from economy where name = 'CPI inflation' order by period desc limit 1"}
 - {id: data, desk: data, ask: "which data has not been updated the longest", judge: read, expect: ["\\w"]}
 - {id: holiday, desk: operations, ask: "how many trading holidays are left this year", judge: read, expect: ["\\w"]}

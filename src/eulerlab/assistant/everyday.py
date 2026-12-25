@@ -745,7 +745,8 @@ _RISK_NAMED = re.compile(
 )
 """Here risk is the figure asked for."""
 _BLANK = re.compile(
-    r"^\W*(?:(?:it|this|that|the answer|the data) (?:is|are) )?not held\W*(?:i looked for .*)?$",
+    r"^\W*(?:(?:it|this|that|the answer|the data) (?:is|are) )?not held\W*(?:i looked for .*)?$"
+    r"|^the model returned nothing\b",
     re.IGNORECASE,
 )
 
