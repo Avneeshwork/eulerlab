@@ -6,34 +6,21 @@ import { useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { fmt } from '@/lib/chartBars';
 import { act, type Limits, type PaperOrder, type PaperPosition } from '@/lib/paper';
-import { digitsOf, leverOf, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
+import { digitsOf, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
 import { usePaper, useProfits } from '@/lib/usePaper';
+import { TwoPress } from '@/components/terminal/ui';
 import { Bots } from './Bots';
+import { ClosedTrades, when } from './ClosedTrades';
 import { WHOSE } from './MoneyBar';
+import { OpenTrades } from './OpenTrades';
+import { PriceCell } from './PriceCell';
 import { Safety } from './Safety';
 
-type Tab = 'positions' | 'orders' | 'done' | 'bots' | 'limits' | 'safety';
+type Tab = 'positions' | 'orders' | 'closed' | 'done' | 'bots' | 'limits' | 'safety';
 const NONE: PaperPosition[] = [];
 const ROLES = { entry: '', close: 'Close', stop: 'Stop', target: 'Target', liquidation: 'Liquidated:' };
-const clock = (at: string) => new Date(at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
 const priceOf = (price: number, tick: number) => fmt(price, Math.max(2, digitsOf(tick)));
-
-function Settle({ position }: { position: PaperPosition }) {
-  const [price, setPrice] = useState('');
-  return (
-    <form
-      className="tstrip-settle"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (price.trim() && Number(price) >= 0) void act('settle', { key: position.key, price: Number(price) });
-      }}
-    >
-      <input className="tframe" inputMode="decimal" aria-label="Settlement price" placeholder="Expired at" title="What the option was worth at expiry; 0 if nothing" value={price} onChange={(event) => setPrice(event.target.value)} />
-      <button type="submit">Settle</button>
-    </form>
-  );
-}
 
 const LIMITS: [keyof Limits, string, string][] = [
   ['loss', 'Loss in one day (₹)', 'After charges, counting open positions. New orders stop until tomorrow; closing always works'],
@@ -86,32 +73,15 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
   const [tab, setTab] = useState<Tab>('positions');
   const [open, setOpen] = useState(true);
   const today = useRef<HTMLElement | null>(null);
-  const cells = useRef(new Map<string, { price: HTMLElement | null; made: HTMLElement | null }>());
   const positions = book?.positions ?? NONE;
   const settled = book?.settled ?? 0;
   useProfits(positions, (made) => {
-    let sum = settled;
-    for (const { key, tick } of positions) {
-      const [rupee, price] = made.get(key) ?? [0, 0];
-      sum += rupee;
-      const row = cells.current.get(key);
-      if (row?.price) row.price.textContent = priceOf(price, tick);
-      if (row?.made) {
-        row.made.textContent = rupeeMove(rupee);
-        row.made.dataset.way = rupee >= 0 ? 'up' : 'down';
-      }
-    }
+    const sum = [...made.values()].reduce((all, [rupee]) => all + rupee, settled);
     if (today.current) {
       today.current.textContent = rupeeMove(sum);
       today.current.dataset.way = sum > 0 ? 'up' : sum < 0 ? 'down' : '';
     }
   });
-  const cell = (key: string, part: 'price' | 'made') => (node: HTMLElement | null) => {
-    const row = cells.current.get(key) ?? { price: null, made: null };
-    row[part] = node;
-    cells.current.set(key, row);
-  };
-  const crypto = positions.some((p) => p.liquidation !== null);
   const orders = book?.orders ?? [];
   const done = book?.done ?? [];
   const pick = (next: Tab) => {
@@ -119,9 +89,10 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
     setTab(next);
   };
   const tabs: [Tab, string][] = [
-    ['positions', `Positions ${positions.length || ''}`],
+    ['positions', `Open trades ${positions.length || ''}`],
     ['orders', `Waiting orders ${orders.length || ''}`],
-    ['done', 'History'],
+    ['closed', 'Closed trades'],
+    ['done', 'All orders'],
     ['bots', 'Bots'],
     ['limits', 'Limits'],
     ['safety', book?.killed ? 'Safety: killed' : 'Safety'],
@@ -158,67 +129,48 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
           ))}
         </div>
         {(positions.length > 0 || orders.length > 0) && (
-          <button type="button" className="tframe" title="Cancel every waiting order and close every position now" onClick={() => void act('close-all', {})}>
+          <TwoPress className="tframe" title="Cancel every waiting order and close every trade now" sure="Press again to close" onSure={() => void act('close-all', {})}>
             Close everything
-          </button>
+          </TwoPress>
         )}
         <button type="button" className="ttrade-toggle" aria-label={open ? 'Hide the list' : 'Show the list'} aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
         </button>
       </div>
       {open && (
-        <div className="tstrip-rows" data-tall={tab === 'bots' || tab === 'safety' || undefined}>
+        <div className="tstrip-rows" data-tall={(tab !== 'limits' && tab !== 'orders' && tab !== 'positions') || positions.length + orders.length > 1 || undefined}>
           {tab === 'bots' && <Bots />}
           {tab === 'safety' && book && <Safety book={book} money={money} onLimits={() => setTab('limits')} />}
           {tab === 'limits' && book && <LimitsForm key={JSON.stringify(book.limits)} limits={book.limits} />}
-          {tab === 'positions' &&
-            (positions.length ? (
-              <table>
-                <thead>
-                  <tr><th>Symbol</th><th>Side</th><th>Size</th><th>Average</th><th>Price now</th>{crypto && <><th>Margin</th><th>Liquidation</th><th>Funding</th></>}<th>Profit</th><th /></tr>
-                </thead>
-                <tbody>
-                  {positions.map((p) => (
-                    <tr key={p.key}>
-                      <td>{name(p.key)}</td>
-                      <td data-way={p.quantity > 0 ? 'up' : 'down'}>{p.quantity > 0 ? 'Long' : 'Short'}</td>
-                      <td>{sizeOf(p.key, p.quantity, p.lot)}</td>
-                      <td>{priceOf(p.average, p.tick)}</td>
-                      <td ref={cell(p.key, 'price')} />
-                      {crypto && (
-                        <>
-                          <td>{p.liquidation === null ? '' : `${rupees(p.margin)} · ${leverOf(p)}`}</td>
-                          <td>{p.liquidation === null ? '' : priceOf(p.liquidation, p.tick)}</td>
-                          <td>{p.liquidation === null ? '' : p.funding ? rupeeMove(p.funding) : 'none yet'}</td>
-                        </>
-                      )}
-                      <td ref={cell(p.key, 'made')} />
-                      <td>{p.expired ? <Settle position={p} /> : <button type="button" onClick={() => void act('close', { key: p.key })}>Close</button>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p>No open positions. Click the plus beside the price scale, or use the ticket.</p>
-            ))}
+          {tab === 'positions' && <OpenTrades positions={positions} orders={orders} money={money} onOpen={onOpen} />}
+          {tab === 'closed' && book && <ClosedTrades key={money} money={money} version={`${money} ${book.version} ${positions.length}`} onOpen={onOpen} />}
           {tab === 'orders' &&
             (orders.length ? (
               <table>
                 <thead>
-                  <tr><th>Symbol</th><th>Order</th><th>Size</th><th>Filled</th><th>Price</th><th>Sent</th><th /></tr>
+                  <tr><th>Symbol</th><th>Order</th><th>Size</th><th>Filled</th><th>Price</th><th>Stop</th><th>Target</th><th>Sent</th><th /></tr>
                 </thead>
                 <tbody>
-                  {orders.map((o) => (
-                    <tr key={o.id}>
-                      <td>{name(o.key)}</td>
-                      <td data-way={o.side === 'buy' ? 'up' : 'down'}>{what(o)}</td>
-                      <td>{sizeOf(o.key, o.quantity, o.lot)}</td>
-                      <td>{o.filled ? sizeOf(o.key, o.filled, o.lot) : ''}</td>
-                      <td>{how(o)}</td>
-                      <td>{clock(o.at)}</td>
-                      <td><button type="button" onClick={() => void act('cancel', { id: o.id })}>Cancel</button></td>
-                    </tr>
-                  ))}
+                  {orders.map((o) => {
+                    const move = (part: object) => act('move', { id: o.id, ...part });
+                    const guard = (role: 'stop' | 'target') =>
+                      o.role === 'entry' ? (
+                        <PriceCell label={role === 'stop' ? 'Stop' : 'Target'} value={o[role]} tick={o.tick} onSave={(price) => move({ [role]: price })} onRemove={() => move({ clear: [role] })} />
+                      ) : null;
+                    return (
+                      <tr key={o.id}>
+                        <td>{name(o.key)}</td>
+                        <td data-way={o.side === 'buy' ? 'up' : 'down'}>{what(o)}<small>{o.role === 'entry' ? 'Opens or adds' : 'Closes the trade'}</small></td>
+                        <td>{sizeOf(o.key, o.quantity, o.lot)}</td>
+                        <td>{o.filled ? sizeOf(o.key, o.filled, o.lot) : ''}</td>
+                        <td>{o.kind === 'now' ? 'at the market' : <PriceCell label="Price" value={o.price} tick={o.tick} note={o.kind === 'limit' ? 'or better' : 'once it trades there'} onSave={(price) => move({ price })} />}</td>
+                        <td>{guard('stop')}</td>
+                        <td>{guard('target')}</td>
+                        <td>{when(o.at)}</td>
+                        <td><button type="button" onClick={() => void act('cancel', { id: o.id })}>Cancel</button></td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             ) : (
@@ -233,7 +185,7 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
                 <tbody>
                   {done.map((o) => (
                     <tr key={o.id}>
-                      <td>{clock(o.at)}</td>
+                      <td>{when(o.at)}</td>
                       <td>{name(o.key)}</td>
                       <td data-way={o.side === 'buy' ? 'up' : 'down'}>{what(o)}</td>
                       <td>{sizeOf(o.key, o.quantity, o.lot)}</td>

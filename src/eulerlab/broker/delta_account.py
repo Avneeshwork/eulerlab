@@ -203,6 +203,20 @@ class DeltaClient:
             query["product_ids"] = product
         return list(self.call("GET", "/v2/orders/history", query=query))
 
+    def finished_before(self, known: set[int]) -> list[dict[str, Any]]:
+        """Finished orders not in `known`, newest first, up to twenty pages back."""
+        out: list[dict[str, Any]] = []
+        after = None
+        for _ in range(20):
+            query = {"page_size": PAGE} | ({"after": after} if after else {})
+            reply = self.call("GET", "/v2/orders/history", query=query, page=True)
+            fresh = [r for r in reply.get("result") or [] if int(r["id"]) not in known]
+            out += fresh
+            after = (reply.get("meta") or {}).get("after")
+            if not fresh or not after:
+                break
+        return out
+
     def _pages(self, path: str, query: dict[str, Any]) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         after = None
@@ -301,6 +315,37 @@ def moment(stamp: Any) -> float:
     if text.isdigit():
         return int(text) / 1e6
     return datetime.fromisoformat(text).timestamp()
+
+
+def closing(row: dict[str, Any], paid_in: float = 0.0) -> dict[str, Any] | None:
+    """What a finished order closed, in dollars, in the names the paper book uses. None
+    when it only opened. `paid_in` is the fee for getting in, which Delta counts apart."""
+    told = row.get("meta_data") or {}
+    if not told.get("avg_exit_price"):
+        return None
+    parts = told.get("exit_price_with_size") or []
+    kind = role(row)
+    return {
+        "id": str(row["id"]),
+        "way": "long" if row["side"] == "sell" else "short",
+        "quantity": sum(int(p["size"]) for p in parts) or int(row["size"]),
+        "entry": float(told["entry_price"]),
+        "exit": float(told["avg_exit_price"]),
+        "closed": ended(row),
+        "how": "liquidation"
+        if row.get("stop_order_type") == "liquidation_order"
+        else "close"
+        if kind == "entry"
+        else kind,
+        "reason": "",
+        "made": float(told.get("pnl") or 0),
+        "costs": float(row.get("paid_commission") or 0) + paid_in,
+        "margin": sum(float(p["margin"]) for p in told.get("fills_pnl_with_margin") or []),
+    }
+
+
+def ended(row: dict[str, Any]) -> float:
+    return moment(row.get("updated_at") or row.get("created_at"))
 
 
 def priced(price: float, tick: float) -> str:

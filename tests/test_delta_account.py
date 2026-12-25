@@ -230,9 +230,22 @@ class FakeDelta:
         order["state"] = "closed" if not order["unfilled_size"] else order["state"]
         was = self.size
         self.size += way * size
-        self.pay("commission", -size * price * 0.001 * 0.0005)
+        fee = size * price * 0.001 * 0.0005
+        order["paid_commission"] = str(float(order.get("paid_commission") or 0) + fee)
+        order["updated_at"] = datetime.now(UTC).isoformat()
+        self.pay("commission", -fee)
         if was * way < 0:
-            self.pay("pnl", -way * size * (price - self.entry) * 0.001)
+            made = -way * size * (price - self.entry) * 0.001
+            order["meta_data"] = {
+                "entry_price": str(self.entry),
+                "avg_exit_price": str(price),
+                "exit_price_with_size": [{"price": str(price), "size": str(size)}],
+                "fills_pnl_with_margin": [
+                    {"margin": str(size * self.entry * 0.001 / self.lever), "pnl": str(made)}
+                ],
+                "pnl": str(made),
+            }
+            self.pay("pnl", made)
         else:
             self.entry = (self.entry * abs(was) + price * size) / abs(self.size)
         if not self.size:
@@ -594,6 +607,27 @@ def test_the_kill_switch_cancels_what_could_open_and_keeps_the_stop(
     assert exchange.size == 3
     real.close(KEY)
     assert exchange.size == 0
+
+
+def test_closed_trades_come_from_deltas_own_record(exchange: FakeDelta, demo: AccountBook) -> None:
+    send(demo, quantity=4)
+    exchange.moves_to(51_000)
+    send(demo, side="sell", quantity=1)
+    demo.protect(KEY, "stop", 50_500)
+    exchange.moves_to(50_400)
+    stopped, part = demo.closed()
+    assert (part["way"], part["quantity"], part["how"]) == ("long", 1, "close")
+    assert (part["entry"], part["exit"]) == (50_000, 51_000)
+    assert part["made"] == pytest.approx(1_000 * 0.001 * 85)
+    # Its own fee, and a quarter of what getting in cost.
+    assert part["costs"] == pytest.approx((51_000 + 50_000) * 0.001 * 0.0005 * 85)
+    assert part["net"] == pytest.approx(part["made"] - part["costs"])
+    assert part["margin"] == pytest.approx(5 * 85)
+    assert (stopped["quantity"], stopped["how"], stopped["funding"]) == (3, "stop", None)
+    assert stopped["opened"] == part["opened"] < part["closed"] <= stopped["closed"]
+    before = len(exchange.calls)
+    assert demo.closed() == [stopped, part]
+    assert len(exchange.calls) == before + 1  # only what is new is asked for
 
 
 def test_changing_one_guard_of_a_waiting_order_keeps_the_other(

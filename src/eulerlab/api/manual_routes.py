@@ -94,6 +94,12 @@ def view() -> dict[str, Any]:
     return _book().view()
 
 
+@router.get("/closed")
+def closed() -> dict[str, Any]:
+    """Every closed trade, asked for only while the list is open."""
+    return {"trades": _book().closed()}
+
+
 @router.get("/instrument")
 def terms(key: str) -> dict[str, Any]:
     """What the order ticket needs to know about a symbol."""
@@ -251,6 +257,14 @@ def _done(name: Name, run: Callable[[AccountBook], object]) -> dict[str, Any]:
 @router.get("/delta/{name}/book")
 def account_view(name: Name) -> dict[str, Any]:
     return _account(name).view()
+
+
+@router.get("/delta/{name}/closed")
+def account_closed(name: Name) -> dict[str, Any]:
+    try:
+        return {"trades": _account(name).closed()}
+    except Refused as exc:
+        raise _said(exc) from exc
 
 
 @router.get("/delta/{name}/instrument")

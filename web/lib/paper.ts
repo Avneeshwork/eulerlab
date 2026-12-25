@@ -57,6 +57,8 @@ export type PaperPosition = {
   liquidation: number | null;
   /** Rupees of funding received (or paid, below zero) since it opened. */
   funding: number;
+  /** When it was opened; null when the exchange does not say. */
+  opened: string | null;
   /** Priced by its own exchange: the demo one is not the live chart's. */
   own?: boolean;
 };
