@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import subprocess
 import wave
 from array import array
 from collections.abc import Callable
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from fastapi import HTTPException
@@ -300,7 +302,12 @@ def test_the_mac_reads_what_you_have_not_and_such_a_video_is_a_draft(
     assert store.next_video(plan, tmp_path).name == "luck-v2.mp4"
     solid = plan.model_copy(update={"style": "3d"})
     (tmp_path / "luck" / "luck-v2-3d-draft.mp4").touch()
-    assert store.next_video(solid, tmp_path).name == "luck-v3-3d.mp4", "one count for both styles"
+    assert store.next_video(solid, tmp_path).name == "luck-v3-3d.mp4", "one count for every style"
+    king = plan.model_copy(update={"style": "royal"})
+    assert store.next_video(king, tmp_path, draft=True).name == "luck-v3-royal-draft.mp4"
+    (tmp_path / "luck" / "luck-v3-royal-draft.mp4").touch()
+    assert [p.name for p in store.finished(plan, tmp_path)][-1] == "luck-v3-royal-draft.mp4"
+    assert store.next_video(plan, tmp_path).name == "luck-v4.mp4"
     _take(store.take(plan, plan.shots[1], tmp_path), 1.0)
     assert store.guided(plan, tmp_path) == 1, "your take always wins"
 
@@ -315,3 +322,10 @@ def test_effects_stay_inside_their_shot(scene: str) -> None:
     shot = film_plan.Shot.model_validate({"say": "x", "scene": scene, "labels": ["a", "b", "c"]})
     for long in (2.2, 9.0):
         assert all(0 <= at < long for at, _, _ in sound.cues(shot, long, first=False))
+
+
+def test_the_page_offers_every_style_there_is() -> None:
+    page = (Path(__file__).parents[1] / "web/lib/film.ts").read_text()
+    offered = re.search(r"STYLES = \{(.+?)\}", page)
+    assert offered
+    assert set(re.findall(r"'?(\w+)'?: '", offered[1])) == set(get_args(film_plan.Style))
