@@ -47,7 +47,7 @@ Verify: `uv run pytest -q tests/test_live_feed.py`; then `make workbench` and op
 | T-4862 | In market hours on the Mac: open a stock, an index and an option; check price against the broker's app, the badge's delay, and that paper jobs stay logged in (A-221, A-222) | TODO. Operator with the thread |
 | T-4863 | Step 2: Trade page with several resizable charts, saved layouts, more drawing tools and indicators (ADR-244) | DOING. Built and tried on the real Delta feed; waits for the operator to try it on the Mac |
 | T-4880 | Bar replay, and price alerts to Telegram: in the plan's tool list, left out of step 2 | TODO |
-| T-4864 | Step 3: paper orders from the chart (ADR-249) | DOING. Built; tried on made-up prices and the real Delta feed. Open: the pull request |
+| T-4864 | Step 3: paper orders from the chart (ADR-249) | DONE 2026-12-25 (PR 190). Tried on made-up prices and the real Delta feed; NSE in market hours is T-4881 |
 | T-4881 | In market hours on the Mac: a paper trade in a share and an option; compare the fill with the broker's app, and the charges with a contract note | TODO. Operator |
 | T-4882 | Set `daily_loss_limit` and `max_position_value` in `config/manual_trading.yaml` | TODO. Operator |
 | T-4865 | Step 4: chosen strategies' signals on the chart | TODO |
