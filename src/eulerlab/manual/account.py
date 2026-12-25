@@ -11,7 +11,8 @@ limits, and what the day began with.
 - The real account is switched off until the operator types `PHRASE`. That lasts
   until midnight, lives in memory only, and ends with a restart or when the
   operator's own loss limit is reached. Switched off, nothing new can be opened;
-  closing, cancelling and moving a stop always work.
+  closing, cancelling and moving a stop always work. Moving the price of an order
+  that would open something counts as opening.
 - An order that opens anything takes two presses: `review` works out what it
   means and gives a pass, `place` spends it. The pass fits that one order.
 - No agent or strategy may switch it on or place an order.
@@ -558,6 +559,7 @@ class AccountBook:
         reduces = have < 0
         if not reduces:
             self._check_open()
+            self._check_count()
             if asked.leverage not in range(1, max(inst.leverages) + 1):
                 raise Refused(f"Delta allows up to {max(inst.leverages)}x here")
         price, last = asked.price, None
@@ -594,6 +596,8 @@ class AccountBook:
                 "Delta has not said yet what became of your last order, so new ones wait. "
                 "You can still close"
             )
+
+    def _check_count(self) -> None:
         most = self.limits.orders
         today = self._midnight().date().isoformat()
         sent = sum(t["day"] == today and not t["reduces"] for t in self.tickets.values())
@@ -758,6 +762,7 @@ class AccountBook:
             if price is not None:
                 fields = {level: priced(at, inst.tick)}
                 if role == ENTRY:
+                    self._check_open()  # a new price can fill at once; it is no new order
                     self._check_size(terms, way, int(row["unfilled_size"]), at, besides=number)
                     if level == "stop_price":
                         sign = 1 if way > 0 else -1

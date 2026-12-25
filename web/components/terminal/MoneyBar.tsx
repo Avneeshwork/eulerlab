@@ -16,7 +16,7 @@ const PHRASE = 'REAL MONEY';
 const CHOICES: [Money, string][] = [
   ['paper', 'Pretend money, filled here at live prices'],
   ['demo', "Pretend money at Delta's own demo exchange, which has its own prices"],
-  ['real', 'Your Delta Exchange account'],
+  ['real', 'Your Delta Exchange account. Opening this reads it with your key; no order can open until you switch it on'],
 ];
 
 export function PickMoney() {
@@ -74,7 +74,7 @@ export function MoneyBar() {
         <span>Switched off. Still needed: {missing.join(', ')}</span>
       ) : (
         <>
-          <span>Switched off. You can still close and cancel</span>
+          <span>Switched off: your account is only read, with your key. You can still close and cancel</span>
           <SwitchOn />
         </>
       )}
