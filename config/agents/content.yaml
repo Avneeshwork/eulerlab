@@ -16,12 +16,18 @@ never:
 needs_approval: true
 options:
   # ASSUMPTION: A-226 — you are not registered with SEBI. Tell a lawyer, not this file, if you are.
+  # Added to posts, threads and articles. A video carries its banner on every frame instead.
   closing: "For education only. This is not investment advice, and I am not registered with SEBI."
+  # ASSUMPTION: A-236 — the macOS voice that reads lines you have not recorded, as a guide while you work. Apple's
+  # licence does not let it be published, so such a video is saved as "-draft". "" for none.
+  mac_voice: Tara
   voice: "First person, plain English, short sentences. Calm and honest about mistakes. No hype, no emojis, no hashtags beyond three at the end."
   audience: "people in India learning how markets, backtests and trading systems really work"
+  # Where finished 3D videos are saved on this computer (ADR-257). Nothing uploads them.
+  videos: ~/Movies/EulerLab-videos
   # Stories using more of these words are told first.
   words: [market, price, trade, trading, option, options, volatility, backtest, strategy, risk, cost, index, nifty, futures, data, signal, volume, holiday, expiry, history]
-  # What each weekday's draft is. form: post, thread, article or script. kind: explainer, lesson, research or build.
+  # What each weekday's draft is. form: post, thread, article, script or long. kind: explainer, lesson, research or build.
   week:
     monday: {form: post, kind: explainer}
     tuesday: {form: thread, kind: lesson}

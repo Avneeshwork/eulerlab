@@ -69,15 +69,15 @@ function hairOf(kind: number, c: THREE.Color): THREE.BufferGeometry[] {
 export class Person {
   readonly root = new THREE.Group();
   readonly folder: THREE.Mesh;
-  private readonly body = new THREE.Group();
-  private readonly head = new THREE.Group();
-  private readonly eyes: THREE.Mesh;
-  private readonly mouth: THREE.Mesh;
-  private readonly arms: [THREE.Group, THREE.Group][];
-  private readonly legs: [THREE.Group, THREE.Group][];
+  protected readonly body = new THREE.Group();
+  protected readonly head = new THREE.Group();
+  protected readonly eyes: THREE.Mesh;
+  protected readonly mouth: THREE.Mesh;
+  protected readonly arms: [THREE.Group, THREE.Group][];
+  protected readonly legs: [THREE.Group, THREE.Group][];
   private pose: Pose = 'idle';
   private stand = 0;
-  private readonly phase: number;
+  protected readonly phase: number;
 
   constructor(name: string, p: Palette, paint: Paints) {
     const { hair, skin, shirt } = look(name);

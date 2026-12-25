@@ -15,6 +15,8 @@ from eulerlab.scheduler import IST
 @pytest.fixture
 def data_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv(paths.ENV_VAR, str(tmp_path))
+    # How full this computer is must not decide a test.
+    monkeypatch.setattr("eulerlab.disk.free_gb", lambda _p: 50.0)
     return tmp_path
 
 

@@ -2,6 +2,7 @@
 // surfaces as a compile error rather than as `undefined` in the UI.
 
 import type { DraftState, Form } from './content';
+import type { Direction, Reel } from './film';
 import type { Signal, StrategyChoice, StrategyTrades } from './marks';
 import type { PaperBook, Terms } from './paper';
 
@@ -3265,6 +3266,37 @@ export type ContentResponse = {
   last: { at: string; status: string; summary: string } | null;
   drafts: ContentDraft[];
   week: { day: string; weekday: string; form: Form; kind: string; title: string }[];
+};
+
+/** The 3D video of a script (ADR-257): `/api/agents/content/film/{draft}`. */
+export type FilmResponse = {
+  ok: boolean;
+  refused: string;
+  stale: boolean;
+  by: string;
+  reel: Reel | null;
+  job: { running: boolean; done: number; total: number; error: string; path: string } | null;
+  busy: boolean;
+  videos: { name: string; path: string; mb: number }[];
+  free_gb: number;
+};
+const film = (draft: string, rest = '') => `/api/agents/content/film/${encodeURIComponent(draft)}${rest}`;
+type Done = { ok: boolean; error?: string };
+
+export const filmApi = {
+  read: (draft: string) => get<FilmResponse>(film(draft)),
+  shots: (draft: string, shots: Direction[]) => post<Done>(film(draft, '/shots'), { shots }),
+  make: (draft: string) => post<Done>(film(draft, '/make'), {}),
+  stop: (draft: string) => post<Done>(film(draft, '/stop'), {}),
+  removeTake: (draft: string, shot: number) => post<Done>(film(draft, `/voice/${shot}/remove`), {}),
+  record: async (draft: string, shot: number, sound: Blob): Promise<Done> => {
+    const response = await fetch(film(draft, `/voice/${shot}`), { method: 'POST', body: sound });
+    toLogin(response);
+    if (!response.ok) throw new Error(`The recording was not kept (${response.status})`);
+    return (await response.json()) as Done;
+  },
+  takeUrl: (draft: string, shot: number, take: string) => film(draft, `/voice/${shot}?take=${take}`),
+  videoUrl: (draft: string, name: string) => film(draft, `/video/${encodeURIComponent(name)}`),
 };
 
 export const agentsApi = {

@@ -8,6 +8,7 @@
 import { Check, Copy, PenLine } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
+import { FilmDesk } from '@/components/terminal/FilmDesk';
 import { Skeleton } from '@/components/terminal/Skeleton';
 import { ago } from '@/lib/aiFlow';
 import { agentsApi } from '@/lib/api';
@@ -166,6 +167,7 @@ function Editor({ draft, onChange }: { draft: ContentDraft; onChange: () => void
         )}
         {error ? <span className="ct-bad">{error}</span> : note && <span className="tfine">{note}</span>}
       </div>
+      {(draft.form === 'script' || draft.form === 'long') && draft.state !== 'dismissed' && <FilmDesk draft={draft} unsaved={changed} />}
       {draft.facts && (
         <details>
           <summary>What it was written from</summary>

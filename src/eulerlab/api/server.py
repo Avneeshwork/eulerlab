@@ -77,6 +77,7 @@ from eulerlab.api import (
     company_routes,
     deploy_routes,
     fii_dii_routes,
+    film_routes,
     fyers_routes,
     india_macro_routes,
     kite_routes,
@@ -226,6 +227,7 @@ app.include_router(fyers_routes.router)
 app.include_router(risk_routes.router)
 app.include_router(agent_routes.router)
 app.include_router(office_routes.router)
+app.include_router(film_routes.router)
 app.include_router(fii_dii_routes.router)
 app.include_router(india_macro_routes.router)
 app.include_router(auth_routes.router)

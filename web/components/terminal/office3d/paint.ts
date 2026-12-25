@@ -35,7 +35,7 @@ export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingCon
 }
 
 /** The same numbers every time, so the floorboards do not change between visits. */
-function dice(seed: number): () => number {
+export function dice(seed: number): () => number {
   let n = seed;
   return () => {
     n = (n * 16807) % 2147483647;

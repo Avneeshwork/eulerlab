@@ -4094,6 +4094,41 @@ place. The same check (less the source check) runs on your edit and only warns: 
 last word is yours. Your edits and posted marks are lines in
 `data/agents/content/drafts.jsonl`; the approval is the inbox's.
 
+### 3D videos of a script (ADR-257)
+
+```
+a short or long video script ─► film/plan.py: cut into shots of about 22 words; the words are the script's own
+                       │   the model picks scene, gesture, title, labels (one request per 25 shots)
+                       │   content_rules checks each; a bad one gets the fixed direction
+                       ▼
+   data/agents/content/films/<draft>/plan.json  +  voice/<hash of the line>.wav (your takes)
+                       │
+     film/store.py reel(): frames = the voice + 0.5 s, or words / 2.5 a second with none
+                       ├─► the page: FilmDesk ─► studio/film.ts draw(frame)   (preview)
+                       └─► film/render.py: hidden Chrome at /studio ─► the same draw(frame)
+                                 ─► JPEG to 127.0.0.1 ─► ffmpeg with the sound ─► one .mp4
+```
+
+A picture depends on its frame number alone, so the preview and the video cannot
+differ. Mouths follow the loudness of the voice. A take is filed under the words
+it says: edit one line and only that line needs saying again. A film refuses a
+script that breaks a rule, has no route that sends it anywhere, keeps no frames,
+never overwrites a finished video, and stops before the disk has under 3 GB free.
+One film is made at a time. The screens must be running, since Chrome opens
+their `/studio` page.
+
+A `script` draft becomes a Short, 1080 by 1920. A `long` draft becomes a widescreen
+video, 1920 by 1080, up to 160 shots. Its `[names in brackets]` are chapters: shown on
+the picture, and listed with their times to paste under the video. To have enough to
+say, a long draft takes the three nearest stories in the project's records as well.
+Making a video takes about as long as the video itself.
+
+`film/sound.py` mixes each shot: the voice, a music loop and small effects timed to
+the object's moves. The voice is your take; where there is none, `render.speak` has
+a macOS voice read the line, twice or more until two readings are equally long. A
+video with any macOS voice in it is saved as `-draft.mp4`: Apple does not allow those
+voices to be published (A-236). Another computer than a Mac makes it with music only.
+
 ### When a model does not answer (ADR-242)
 
 ```
