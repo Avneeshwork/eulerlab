@@ -51,7 +51,9 @@ Verify: `uv run pytest -q tests/test_live_feed.py`; then `make workbench` and op
 | T-4864 | Step 3: paper orders from the chart (ADR-249) | DONE 2026-12-25 (PR 190). Tried on made-up prices and the real Delta feed; NSE in market hours is T-4881 |
 | T-4881 | In market hours on the Mac: a paper trade in a share and an option; compare the fill with the broker's app, and the charges with a contract note | TODO. Operator |
 | T-4882 | Set `daily_loss_limit` and `max_position_value` in `config/manual_trading.yaml` | TODO. Operator |
-| T-4865 | Step 4: chosen strategies' signals on the chart | TODO |
+| T-4865 | Step 4: chosen strategies' signals on the chart (ADR-253) | DOING. Built; tried on made-up trades and on the real Delta feed. Open: the pull request |
+| T-4883 | In market hours on the Mac: tick the four NSE minute rules on a share; compare one day's live signals with that rule's paper run the next day | TODO. Operator with the thread |
+| T-4884 | Live signals for the research rules (`H-` cards), one at a time. Today they show past and paper trades only | TODO |
 | T-4866 | Step 5: real orders through the order path of PR 184, off until the operator switches it on | TODO |
 
 ## New minute-level ideas for Indian stocks and crypto (2026-12-22, ADR-231, research 238)

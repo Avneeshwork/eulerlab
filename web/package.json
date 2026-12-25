@@ -8,7 +8,7 @@
     "start": "next start -H 127.0.0.1 -p 3000",
     "typecheck": "tsc --noEmit",
     "lint": "next lint",
-    "test": "node --test --experimental-strip-types lib/indicators.test.ts lib/bars.test.ts lib/live.test.ts lib/poll.test.ts lib/placePopover.test.ts lib/aiFlow.test.ts lib/office.test.ts lib/floorPlan.test.ts lib/plainReason.test.ts lib/content.test.ts lib/studies.test.ts lib/liveStream.test.ts lib/drawings.test.ts lib/turns.test.ts lib/paperMath.test.ts lib/rooms.test.ts lib/pageAnswer.test.ts lib/books.test.ts lib/strategyDesk.test.ts lib/timeChart.test.ts"
+    "test": "node --test --experimental-strip-types lib/indicators.test.ts lib/bars.test.ts lib/live.test.ts lib/poll.test.ts lib/placePopover.test.ts lib/aiFlow.test.ts lib/office.test.ts lib/floorPlan.test.ts lib/plainReason.test.ts lib/content.test.ts lib/studies.test.ts lib/liveStream.test.ts lib/drawings.test.ts lib/turns.test.ts lib/paperMath.test.ts lib/marks.test.ts lib/rooms.test.ts lib/pageAnswer.test.ts lib/books.test.ts lib/strategyDesk.test.ts lib/timeChart.test.ts"
   },
   "dependencies": {
     "dockview-react": "8.11.1",

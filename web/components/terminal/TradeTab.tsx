@@ -22,6 +22,7 @@ import {
 } from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
 import { ChevronDown, Columns2, Crosshair, ExternalLink, List, Maximize2, Minimize2, PictureInPicture2, Plus, ReceiptIndianRupee, Rows2, Trash2, type LucideIcon } from 'lucide-react';
+import { readPicks } from '@/lib/marks';
 import { readStudies } from '@/lib/studies';
 import { ownOf, symbolName } from '@/lib/symbols';
 import { LINKS, PRESETS, readNow, readSaved, readWatch, writeNow, writeSaved, writeWatch, type Preset } from '@/lib/workspace';
@@ -40,7 +41,7 @@ function readParams(saved: Partial<Params> | undefined): Params {
   return {
     symbol: typeof saved?.symbol === 'string' && ownOf(saved.symbol) ? saved.symbol : 'NSE:NIFTY 50',
     link: LINKS.find((link) => link === saved?.link) ?? '',
-    settings: { frame: settings ? readFrame(settings.frame) : '5', studies: readStudies(settings?.studies), log: Boolean(settings?.log) },
+    settings: { frame: settings ? readFrame(settings.frame) : '5', studies: readStudies(settings?.studies), log: Boolean(settings?.log), strategies: readPicks(settings?.strategies) },
   };
 }
 const paramsOf = (panel: IDockviewPanel | undefined) => readParams(panel?.params as Partial<Params> | undefined);
