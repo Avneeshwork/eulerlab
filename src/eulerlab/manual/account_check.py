@@ -152,12 +152,18 @@ class Check:
         book.move(number, price=last * 0.96)
         self.step(
             "its price moves and the stop stays",
-            true=abs(shown()["price"] / last - 0.96) < 1e-4 and bool(shown()["stop"]),
+            true=self.waits(
+                lambda: abs(shown().get("price", 0) / last - 0.96) < 1e-4 and bool(shown()["stop"])
+            ),
         )
         book.move(number, stop=last * 0.94)
         self.step(
             "its stop moves and the target stays",
-            true=abs(shown()["stop"] / last - 0.94) < 1e-4 and shown()["target"] == target,
+            true=self.waits(
+                lambda: (
+                    abs(shown().get("stop", 0) / last - 0.94) < 1e-4 and shown()["target"] == target
+                )
+            ),
         )
         book.cancel(number)
         self.step("it cancels", true=self.waits(lambda: not shown()))
