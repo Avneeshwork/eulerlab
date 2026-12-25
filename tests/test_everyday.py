@@ -138,7 +138,7 @@ def _closes(monkeypatch: pytest.MonkeyPatch) -> None:
 
     class Friday(datetime):
         @classmethod
-        def now(cls, tz: Any = None) -> datetime:
+        def now(cls, tz: Any = None) -> Any:
             return CHRISTMAS
 
     monkeypatch.setattr(everyday, "datetime", Friday)
