@@ -621,7 +621,7 @@ def _year_ranking(text: str) -> str:
     by, worst = found
     if by != "annual_return" and (by != "sharpe" or re.search(r"\bsharpe|risk", rest)):
         return ""
-    year = date.today().year - 1 if years[0] == "last year" else int(years[0])
+    year = datetime.now(IST).year - 1 if years[0] == "last year" else int(years[0])
     ran, nifty = figures.in_year(year)
     if not ran:
         return ""
