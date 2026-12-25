@@ -1,5 +1,9 @@
 /* The microphone and the reading buttons (ADR-258). */
-.vo { display: inline-flex; flex-shrink: 0; }
+.vo { display: inline-flex; flex-shrink: 0; align-items: center; gap: 2px; }
+.terminal .vo-tongue { min-width: 30px; height: 24px; padding: 0 6px; border: 1px solid var(--rule-2); border-radius: 12px; background: var(--surface-solid); color: var(--ink-2); font-size: 12px; line-height: 1; font-weight: 600; cursor: pointer; }
+.terminal .vo-tongue:hover:not(:disabled) { border-color: var(--brand); background: var(--surface-solid); color: var(--brand); }
+.terminal .vo-tongue:disabled { background: var(--surface-solid); color: var(--ink-4); cursor: default; }
+.terminal .vo-tongue:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .terminal .vo-mic, .terminal .vo-aloud {
   display: grid;
   place-items: center;

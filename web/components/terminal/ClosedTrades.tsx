@@ -9,11 +9,12 @@ import { fmt } from '@/lib/chartBars';
 import type { Money } from '@/lib/paper';
 import { digitsOf, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
+import { isShares } from '@/lib/whose';
 import { csvOf, heldFor, sumUp, within, type ClosedTrade, type Period } from '@/lib/trades';
 
 const PERIODS: [Period, string][] = [['today', 'Today'], ['week', '7 days'], ['month', '30 days'], ['all', 'All']];
 const HOW = { close: 'You', entry: 'You', stop: 'Stop', target: 'Target', liquidation: 'Liquidated' };
-export const when = (at: string) => new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+export const when = (at: string) => !at ? '' : new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
 const way = (value: number) => (value > 0 ? 'up' : value < 0 ? 'down' : undefined);
 
 function save(trades: ClosedTrade[], money: Money) {
@@ -77,7 +78,7 @@ export function ClosedTrades({ money, version, onOpen }: { money: Money; version
           <thead>
             <tr>
               <th>Closed</th><th>Trade</th><th>Size</th><th>Entry</th><th>Exit</th><th>Held</th><th>Closed by</th>
-              <th title={money === 'paper' ? 'In and out, with taxes' : 'In and out. Funding is not in it: Delta keeps that in the wallet, not by trade'}>Charges</th>
+              <th title={money === 'paper' || isShares(money) ? 'In and out, with taxes' : 'In and out. Funding is not in it: Delta keeps that in the wallet, not by trade'}>Charges</th>
               {money === 'paper' && <th>Funding</th>}
               <th title="After charges. The percentage is of the money set aside">Result</th>
             </tr>
@@ -106,7 +107,7 @@ export function ClosedTrades({ money, version, onOpen }: { money: Money; version
           </tbody>
         </table>
       ) : (
-        <p>{trades.length ? 'Nothing closed in this period.' : 'No closed trades yet. Each one stays here once you close it.'}</p>
+        <p>{trades.length ? 'Nothing closed in this period.' : isShares(money) ? 'No closed trades yet. What fills while the workbench runs is kept here; your broker’s statement is the full record.' : 'No closed trades yet. Each one stays here once you close it.'}</p>
       )}
     </>
   );

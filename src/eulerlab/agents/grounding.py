@@ -46,7 +46,9 @@ DAY = re.compile(
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 LOSS = re.compile(
     r"\b(?:los(?:s|ses|t|e|es|ing)|down|f[ae]ll\w*|dropp?\w*|declin\w*|worst|negative|minus|below"
-    r"|sold|sell\w*|outflows?|slip\w*|slump\w*|crash\w*|shed|gir\w+|nuksan|ghata)\b",
+    r"|sold|sell\w*|outflows?|slip\w*|slump\w*|crash\w*|shed|gir\w*|nuks?aa?n|ghaa?t\w+|nee?che|bech\w*|bik\w*|nikal\w*|doob\w*)\b"
+    # No word edges in Hindi: Python does not count its vowel signs as letters.
+    r"|गिर|नुकसान|नुक़सान|घाट|माइनस|नीचे|बेच|बिक|निकाल|डूब|लुढ़क|खोय|खोए",
     re.IGNORECASE,
 )
 NEAR = 80
@@ -118,8 +120,36 @@ def without_held_days(text: str, pool: str) -> str:
     return DAY.sub(held, text)
 
 
+_SCALE = re.compile(
+    r"\s?(?:(lakhs?|lacs?|लाख)|(crores?|cr\b|करोड़)|(thousand|hazaa?r|हज़ार|हज़ार|हजार))",
+    re.IGNORECASE,
+)
+_SCALES = (1e5, 1e7, 1e3)
+_HINDI_MONTHS = tuple(
+    zip(
+        ("जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"),
+        _MONTHS,
+        strict=True,
+    )
+)  # fmt: skip
+
+
+def _in_english(text: str) -> str:
+    """Hindi month names in English, so that a date is read as one."""
+    text = text.replace("फ़रवरी", "फरवरी").replace("म्बर", "ंबर")
+    for hindi, english in _HINDI_MONTHS:
+        text = text.replace(hindi, english)
+    return text
+
+
+def _scaled(value: str, scale: re.Match[str], seen: list[float]) -> bool:
+    """Whether "7.6 lakh" is the evidence's 760,664."""
+    size = next(s for s, said in zip(_SCALES, scale.groups(), strict=True) if said)
+    return _supported(value, [v / size for v in seen if abs(v) >= size / 10])
+
+
 def check(answer: str, evidence: Iterable[str], question: str = "") -> Grounding:
-    text = MINUS.sub("-", body_of(answer))
+    text = _in_english(MINUS.sub("-", body_of(answer)))
     pool = "\n".join([*evidence, question])
     # A dash in the evidence may be a minus or only a dash, so both readings count.
     pool = f"{pool}\n{signed}" if (signed := MINUS.sub("-", pool)) != pool else pool
@@ -136,7 +166,10 @@ def check(answer: str, evidence: Iterable[str], question: str = "") -> Grounding
             continue
         checked += 1
         around = bare[max(0, found.start() - NEAR) : found.end() + NEAR]
-        held = token in pool or _supported(token, values, loss=LOSS.search(around) is not None)
+        loss = LOSS.search(around) is not None
+        held = token in pool or _supported(token, values, loss=loss)
+        if not held and (scale := _SCALE.match(bare, found.end())):
+            held = _scaled(token, scale, values) or (loss and _scaled(f"-{token}", scale, values))
         if not held and token not in unsupported:
             unsupported.append(token)
     for token in names:

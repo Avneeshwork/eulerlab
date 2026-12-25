@@ -468,6 +468,26 @@ def _rows(name: str) -> Rows:
     return held[1]
 
 
+def in_year(year: int) -> tuple[list[tuple[str, float]], float | None]:
+    """Each strategy tested in all 12 months of the year with what it made in percent, best
+    first, and what Nifty 50 made."""
+    names: dict[str, str] = {}
+    made: dict[str, _Compound] = {}
+    for one, name, _month, when, pct in _rows("strategy_months"):
+        if when == year:
+            names[str(one)] = str(name)
+            made.setdefault(str(one), _Compound()).step(pct)
+    whole = [(names[i], c.finalize() or 0.0) for i, c in made.items() if len(c.seen) == 12]
+    nifty = _Compound()
+    for name, _month, when, pct in _rows("index_months"):
+        if name == "Nifty 50" and when == year:
+            nifty.step(pct)
+    return (
+        sorted(whole, key=lambda r: r[1], reverse=True),
+        nifty.finalize() if len(nifty.seen) == 12 else None,
+    )
+
+
 class _Median:
     def __init__(self) -> None:
         self.seen: list[float] = []
@@ -602,6 +622,10 @@ ALIKE = re.compile(r"\balike\(\s*(?:\w+\.)?(\w+)\s*,\s*'((?:[^']|\'\')*)'\s*\)",
 LIKE = re.compile(r"((?:\w+\.)?name)\s+like\s+'%?((?:[^'%_]|\'\')+)%?'", re.IGNORECASE)
 
 
+MONTH_NUMBER = re.compile(r"((?:\b\w+\.)?\bmonth) *= *'?(\d{1,2})'?(?![\d-])", re.IGNORECASE)
+"""`month = 12`, though the column holds 2026-12: a model lost two lookups to it."""
+
+
 def _meant(words: str, values: Iterable[str]) -> set[str]:
     """The values meant by these words: the closest, and of those the one named just so.
 
@@ -628,6 +652,7 @@ def _resolve(sql: str, names: list[str]) -> tuple[str, dict[str, set[str]]]:
         return f"alike({found[1]}, '{found[2]}') > 0.6"
 
     sql = LIKE.sub(spoken, sql)
+    sql = MONTH_NUMBER.sub(lambda m: f"substr({m[1]}, 6, 2) = '{int(m[2]):02d}'", sql)
     meant: dict[str, set[str]] = {}
     for column, words in ALIKE.findall(sql):
         words = words.replace("''", "'")
@@ -657,6 +682,10 @@ def _nothing(sql: str, names: list[str]) -> str:
                     f"{name}.{column} has {len(values)} values; try alike({column}, '...') > 0.6"
                 )
     return "No row matched.\n" + "\n".join(hints)
+
+
+OVER_A_YEAR = re.compile(r"\btested_(?:from|to)\b\W{1,6}'?(20\d\d)", re.IGNORECASE)
+"""Asked for the best of 2024, a model took the best of all years among those tested then."""
 
 
 def query(sql: str) -> str:
@@ -716,6 +745,12 @@ def query(sql: str) -> str:
         if len(those) > 1:
             shown = "; ".join(f"'{v[:80]}'" for v in sorted(those)[:5])
             notes.append(f"Note: '{words}' matched {len(those)}: {shown}. Say so, or name one.")
+    if "strategy_months" not in names and (year := OVER_A_YEAR.search(sql)):
+        notes.append(
+            "Note: the strategies table is about the whole test, not one year. For one year ask: "
+            f"SELECT name, compound(return_pct) r FROM strategy_months WHERE year = {year[1]} "
+            "GROUP BY strategy_id ORDER BY r DESC LIMIT 3"
+        )
     # A sum or an average over no rows is one empty row, which looked like an answer.
     if all(v is None for row in found for v in row):
         return "\n".join([_nothing(sql, names), *notes])

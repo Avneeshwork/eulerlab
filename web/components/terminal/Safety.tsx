@@ -8,6 +8,7 @@ import { TwoPress } from '@/components/terminal/ui';
 import { api } from '@/lib/api';
 import { act, refresh, say, type Money, type PaperBook } from '@/lib/paper';
 import { rupees } from '@/lib/paperMath';
+import { isReal, isShares, whoOf } from '@/lib/whose';
 
 type Row = { name: string; now: string; tone?: 'up' | 'down'; opens: string; held: string; button?: ReactNode };
 
@@ -16,14 +17,16 @@ async function kill() {
     const done = await api.kill('operator pressed the kill switch on the Trade page');
     say(done.closing ? `Kill switch on. Gap fade bot: ${done.closing}` : 'Kill switch on. No new orders', 'bad');
   } catch (problem) {
-    say(problem instanceof Error ? problem.message : 'The kill switch did not answer. Run make delta-stop', 'bad');
+    say(problem instanceof Error ? problem.message : 'The kill switch did not answer. Run make delta-stop, or make broker-stop', 'bad');
   }
   refresh();
 }
 
 function rowsOf(book: PaperBook, money: Money, onLimits: () => void): Row[] {
   const { limits, killed, stopped, account } = book;
-  const real = money === 'real';
+  const real = isReal(money);
+  const shares = isShares(money);
+  const noKey = money === 'real' && account?.missing.some((one) => one.startsWith('Delta_Stop'));
   const rows: Row[] = [];
   if (real && account)
     rows.push({
@@ -56,26 +59,26 @@ function rowsOf(book: PaperBook, money: Money, onLimits: () => void): Row[] {
       ),
     });
   rows.push({
-    name: 'Close everything',
+    name: shares ? 'Close today’s trades' : 'Close everything',
     now: `${book.positions.length} open, ${book.orders.length} waiting`,
     opens: 'Waiting ones are cancelled. You can send new ones after',
-    held: money === 'paper' ? 'All your paper positions close' : 'All close at the market price',
-    button: (book.positions.length > 0 || book.orders.length > 0) && <TwoPress className="" sure="Press again to close" onSure={() => void act('close-all', {})}>Close everything</TwoPress>,
+    held: money === 'paper' ? 'All your paper positions close' : shares ? 'Same-day trades close. Delivery shares are never sold' : 'All close at the market price',
+    button: (book.positions.length > 0 || book.orders.length > 0) && <TwoPress className="" sure="Press again to close" onSure={() => void act('close-all', {})}>{shares ? 'Close them' : 'Close everything'}</TwoPress>,
   });
   if (money !== 'paper')
     rows.push({
       name: 'Emergency stop',
-      now: real && account?.missing.some((one) => one.startsWith('Delta_Stop')) ? 'Its own key is missing' : 'In Terminal',
-      tone: real && account?.missing.some((one) => one.startsWith('Delta_Stop')) ? 'down' : undefined,
+      now: noKey ? 'Its own key is missing' : 'In Terminal',
+      tone: noKey ? 'down' : undefined,
       opens: real ? 'All cancelled, and the kill switch goes on' : 'All cancelled',
-      held: 'Everything in the account closes, even if this page is stuck',
-      button: <code>make delta-stop{real ? '' : ' ACCOUNT=demo'}</code>,
+      held: shares ? 'Same-day trades close, even if this page is stuck. Delivery shares are never sold' : 'Everything in the account closes, even if this page is stuck',
+      button: <code>{shares ? `make broker-stop BROKER=${money}` : `make delta-stop${real ? '' : ' ACCOUNT=demo'}`}</code>,
     });
   rows.push({
     name: 'Stops and targets',
     now: 'Only the ones you set',
     opens: '',
-    held: money === 'paper' ? 'Work only while the workbench runs' : 'Delta holds them, so they work with this Mac off',
+    held: money === 'paper' ? 'Work only while the workbench runs' : shares ? `${whoOf(money)} holds the stop. The target works only while the workbench runs. Both end when the market closes` : 'Delta holds them, so they work with this Mac off',
   });
   return rows;
 }

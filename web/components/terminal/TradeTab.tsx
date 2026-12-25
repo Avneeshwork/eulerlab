@@ -7,7 +7,7 @@
  * use the buttons on each one; a chart can also open in its own window. The
  * arrangement, and each chart's symbol, candles, indicators and scale, are
  * saved in this browser as you go. Orders placed here are paper (ADR-249)
- * unless you choose a Delta account at the foot of the page (ADR-265).
+ * unless you choose an account in the order panel (ADR-265, ADR-281).
  */
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';

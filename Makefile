@@ -132,6 +132,8 @@ help:
 	@echo "  make kill-status  is the kill switch tripped, and why"
 	@echo "  make delta-stop   cancel and close everything on the real Delta account"
 	@echo "  make delta-demo-check  try every kind of order on Delta's demo account"
+	@echo "  make broker-check BROKER=dhan   read a broker account once (zerodha, angel)"
+	@echo "  make broker-stop  cancel orders and close same-day trades at the Indian brokers"
 	@echo "  make kill-stop REASON=\"...\"   stop trading now"
 	@echo "  make paper [FEATURE=... DAYS=n SLIPPAGE=25]"
 	@echo "                    run a strategy through the OMS against a paper broker"
@@ -954,6 +956,15 @@ delta-demo-check:
 
 delta-stop:
 	@uv run python -m eulerlab.deploy.delta_stop --account $(or $(ACCOUNT),real)
+
+# The Indian brokers by hand (ADR-281). The check only reads. The stop cancels every
+# order that could open something and closes same-day trades; it never sells holdings.
+.PHONY: broker-check broker-stop
+broker-check:
+	@uv run python -m eulerlab.manual.broker_check --broker $(or $(BROKER),dhan)
+
+broker-stop:
+	@uv run python -m eulerlab.deploy.broker_stop --broker $(or $(BROKER),all)
 
 kill-status:
 	@uv run python -m eulerlab.oms.killswitch

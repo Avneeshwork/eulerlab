@@ -6,6 +6,8 @@
 
 **2026-12-25:** paper books that could not trade (ADR-271): 12 of the 14 deleted books lacked price history or never saw new disclosures. Both are fixed, a book with no trade is no longer promoted, and the page says so. No book was restarted (T-4952).
 
+**2026-12-25:** Indian shares and ETFs from the Trade page with real money, at Dhan, Zerodha or Angel One (ADR-281, research 310), **switched off, tested only against pretend brokers**. Each broker first needs its fixed internet address, `make broker-check BROKER=...`, and one supervised share in market hours (T-4945, T-4942). Steps: `docs/RUNBOOKS/share-real-money.md`.
+
 **2026-12-25:** Gemini, free, answers your typed and spoken questions first, and stands behind Groq for the agents (ADR-269). Google may keep and read what it is sent; trading accounts, live books, logins and keys are kept back in code, and those questions go to Groq.
 
 **2026-12-25:** agents carry on with the second free model halfway through a job, and share Groq's tokens a day as well as its requests (ADR-268). Their timers on the Mac are still not loaded, so nothing runs by itself yet (T-4870).

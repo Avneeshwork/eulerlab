@@ -1817,6 +1817,23 @@ cross margin, it is cancelled while it waits, and what filled gets its stop at o
 (research 299). Keys are read from `.env` as it is now (`env.current`), so a
 corrected one works without a restart.
 
+**Indian shares at Dhan, Zerodha or Angel One (ADR-281).**
+`/api/manual/shares/{dhan|zerodha|angel}/*` goes to `manual/shares.py`, one
+`ShareBook` for each broker. It and Delta's `AccountBook` are both a `RealBook`
+(`manual/real.py`): the typed switch, `review` then `place`, the limits, the loss
+limit, the kill switch. `broker/shares.py` turns each broker's own words into one
+shape. Positions, holdings, orders and money are read from the broker; prices are
+from Angel One's live feed. After an entry fills, its stop is sent to the broker as
+a stop order for that day, for the size the broker itself shows. The target is
+watched here, since two resting sales could both fill: when it is reached the stop
+is cancelled, seen gone, and only then the shares are sold. Both end at the close.
+A stop the broker refuses shows as NO STOP on the page. Today's result = closed
+trades after charges + (price now - entry) x the shares opened today. Shares held
+from before count only as profit on their own row. "Close today's trades" and
+`make broker-stop` never sell delivery shares. `make broker-check BROKER=...` reads
+the account and must pass before its switch works. The page asks `ShareBook` for
+charges at that broker's own rates. No order has reached any of the three yet (S-086).
+
 **Open and closed trades (ADR-266).** One closed trade is one closing order.
 Result = (exit - entry) x contracts closed x contract size, less its own fee, less
 the fee for getting in x contracts closed / contracts held, plus on paper its
@@ -3524,6 +3541,18 @@ and missing values sort last. The panel and the office's desks (`agents/talk._lo
 the same tools (`chat.PANEL_TOOLS`). `make ask-eval` asks the questions in
 `config/agent_eval/any_question.yaml` and scores each answer against a reference query.
 
+**Hindi and Hinglish (ADR-270).** `assistant/hindi.py` says which language a question is in
+(`language`, `of_talk` for a whole talk), puts its everyday words into English (`english`) so
+that `everyday` and `talk.own` can match it, and says our fixed answers in Devanagari or
+Hinglish (`say`). An answer with no fixed form goes to the model as facts, and `chat.ask` ends
+its instructions with the language to answer in (`rule`). `telegram_words.named_like` finds a
+misheard or Hindi company name by initials, words, spelling and sound. `everyday.unclear`
+answers a noise or a cut-off sentence.
+A question our data does not hold goes to the public web: the `web` tool (`assistant/web.py`)
+returns dated headlines and Wikipedia openings, and `ask_any` asks once more when a reply says
+only that it is not held. The panel's questions and answers are kept in
+`data/agents/panel_talk.jsonl`.
+
 **Pacing (ADR-125).** Every request re-sends the whole thread, so a tool loop
 grows fast. For a provider with `tokens_per_minute` in `config/llm.yaml`
 (Groq: 8,000), `chat.pace` guesses each request's tokens (JSON characters / 4,
@@ -3562,7 +3591,9 @@ says the sound may go to the browser's maker, and waits for a yes. On a desk
 and in the chat the question is asked when the speaker stops; in the office the
 words fill the box and wait. Answers are read by a voice installed on this
 computer or not at all. Speaking a question turns reading on for later answers,
-until it is switched off.
+until it is switched off. The button beside the microphone picks English or Hindi
+(`setTongue`), and Hindi script is read by a Hindi voice (ADR-270). A question ends
+after a pause of 1.8 seconds (`PAUSE`), not at the first breath.
 
 
 ## Five intraday microstructure rules (research 133)

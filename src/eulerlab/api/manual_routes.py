@@ -1,22 +1,26 @@
 """Orders from the chart. The paper ones cannot reach a broker (ADR-249); those under
-`/delta/` go to a Delta account, demo or real (ADR-265)."""
+`/delta/` go to a Delta account, demo or real (ADR-265), and those under `/shares/`
+to Dhan, Zerodha or Angel One (ADR-281)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast, get_args
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.broker.delta_account import Name
+from eulerlab.broker.shares import Name as Broker
 from eulerlab.costs.schedule import Side
 from eulerlab.live.ticks import IST
 from eulerlab.manual import desk
-from eulerlab.manual.account import AccountBook, Asked
+from eulerlab.manual.account import AccountBook
 from eulerlab.manual.book import Limits, ManualBook, Refused
 from eulerlab.manual.instruments import Instrument, NotTradable, instrument
+from eulerlab.manual.real import Asked
+from eulerlab.manual.shares import ShareBook
 
 router = APIRouter(prefix="/api/manual")
 
@@ -56,8 +60,13 @@ class Change(_Body):
     clear: tuple[Literal["stop", "target"], ...] = ()
 
 
+Way = Literal["intraday", "delivery"]
+"""Which of two positions in one share. Asked for only at a real Indian broker."""
+
+
 class Guard(_Body):
     key: str
+    product: Way | None = None
     role: Literal["stop", "target"]
     price: Price | None = None
     """None removes it."""
@@ -78,6 +87,7 @@ class Which(_Body):
 
 class Symbol(_Body):
     key: str
+    product: Way | None = None
 
 
 class Settle(_Body):
@@ -214,7 +224,7 @@ def settle(body: Settle) -> dict[str, Any]:
     return _book().view()
 
 
-# --- a Delta account: demo or real money (ADR-265) --------------------------------------
+# --- an account at a broker: Delta (ADR-265), or Dhan, Zerodha, Angel One (ADR-281) ------
 # Under /api/manual/, so only the operator's own workspace reaches it.
 
 
@@ -227,6 +237,7 @@ class NewReview(_Body):
     stop: Price | None = None
     target: Price | None = None
     leverage: int = Field(default=1, ge=1, le=1000)
+    product: Literal["intraday", "delivery", "carry"] = "carry"
 
 
 class Reviewed(_Body):
@@ -238,15 +249,30 @@ class Phrase(_Body):
     phrase: str = Field(max_length=40)
 
 
-def _account(name: Name) -> AccountBook:
+Account = Name | Broker
+Where = Literal["delta", "shares"]
+
+
+def _account(where: Where, name: Account) -> AccountBook | ShareBook:
     try:
-        return desk.delta(name)
+        if where == "delta" and name in get_args(Name):
+            return desk.delta(cast(Name, name))
+        if where == "shares" and name in get_args(Broker):
+            return desk.broker(cast(Broker, name))
     except desk.NotRunning as exc:
         raise HTTPException(503, str(exc)) from exc
+    raise HTTPException(404, "no such account")
 
 
-def _done(name: Name, run: Callable[[AccountBook], object]) -> dict[str, Any]:
-    book = _account(name)
+def _which(book: AccountBook | ShareBook, body: Guard | Symbol) -> tuple[Any, ...]:
+    """Delta has one position in a coin, so there is nothing to choose."""
+    return (body.product,) if isinstance(book, ShareBook) else ()
+
+
+def _done(
+    where: Where, name: Account, run: Callable[[AccountBook | ShareBook], object]
+) -> dict[str, Any]:
+    book = _account(where, name)
     try:
         run(book)
     except (Refused, NotTradable) as exc:
@@ -254,78 +280,98 @@ def _done(name: Name, run: Callable[[AccountBook], object]) -> dict[str, Any]:
     return book.view()
 
 
-@router.get("/delta/{name}/book")
-def account_view(name: Name) -> dict[str, Any]:
-    return _account(name).view()
+@router.get("/{where}/{name}/book")
+def account_view(where: Where, name: Account) -> dict[str, Any]:
+    return _account(where, name).view()
 
 
-@router.get("/delta/{name}/closed")
-def account_closed(name: Name) -> dict[str, Any]:
+@router.get("/{where}/{name}/closed")
+def account_closed(where: Where, name: Account) -> dict[str, Any]:
     try:
-        return {"trades": _account(name).closed()}
+        return {"trades": _account(where, name).closed()}
     except Refused as exc:
         raise _said(exc) from exc
 
 
-@router.get("/delta/{name}/instrument")
-def account_terms(name: Name, key: str) -> dict[str, Any]:
+@router.get("/shares/{name}/cost")
+def account_cost(
+    name: Broker, key: str, side: Literal["buy", "sell"], quantity: int, price: float, product: Way
+) -> dict[str, Any]:
+    """As `cost`, with this broker's own charges."""
+    if quantity <= 0 or price <= 0:
+        raise HTTPException(400, "nothing to work out a cost for")
+    try:
+        book = desk.broker(name)
+        here = book.cost(key, side, quantity, price, product)
+        back = book.cost(key, "sell" if side == "buy" else "buy", quantity, price, product)
+    except desk.NotRunning as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except (Refused, NotTradable) as exc:
+        raise _said(exc) from exc
+    return {"cost": here, "round_trip": here + back, "value": price * quantity}
+
+
+@router.get("/{where}/{name}/instrument")
+def account_terms(where: Where, name: Account, key: str) -> dict[str, Any]:
     """As `terms`, from the account's own exchange: the demo one differs."""
     try:
-        return _terms(_account(name).terms(key))
+        return _terms(_account(where, name).terms(key))
     except (Refused, NotTradable) as exc:
         return {"ok": False, "error": str(exc)}
 
 
-@router.post("/delta/{name}/on")
-def account_on(name: Name, body: Phrase) -> dict[str, Any]:
-    return _done(name, lambda b: b.switch_on(body.phrase))
+@router.post("/{where}/{name}/on")
+def account_on(where: Where, name: Account, body: Phrase) -> dict[str, Any]:
+    return _done(where, name, lambda b: b.switch_on(body.phrase))
 
 
-@router.post("/delta/{name}/off")
-def account_off(name: Name) -> dict[str, Any]:
-    return _done(name, lambda b: b.switch_off())
+@router.post("/{where}/{name}/off")
+def account_off(where: Where, name: Account) -> dict[str, Any]:
+    return _done(where, name, lambda b: b.switch_off())
 
 
-@router.post("/delta/{name}/review")
-def account_review(name: Name, body: NewReview) -> dict[str, Any]:
+@router.post("/{where}/{name}/review")
+def account_review(where: Where, name: Account, body: NewReview) -> dict[str, Any]:
     """The first press. Sends nothing."""
     try:
-        return _account(name).review(Asked(**body.model_dump()))
+        return _account(where, name).review(Asked(**body.model_dump()))
     except (Refused, NotTradable) as exc:
         raise _said(exc) from exc
 
 
-@router.post("/delta/{name}/order")
-def account_order(name: Name, body: Reviewed) -> dict[str, Any]:
+@router.post("/{where}/{name}/order")
+def account_order(where: Where, name: Account, body: Reviewed) -> dict[str, Any]:
     """The second press. This sends the order."""
-    return _done(name, lambda b: b.place(body.ticket, body.token))
+    return _done(where, name, lambda b: b.place(body.ticket, body.token))
 
 
-@router.post("/delta/{name}/move")
-def account_move(name: Name, body: Change) -> dict[str, Any]:
-    return _done(name, lambda b: b.move(body.id, **body.model_dump(exclude={"id"})))
+@router.post("/{where}/{name}/move")
+def account_move(where: Where, name: Account, body: Change) -> dict[str, Any]:
+    return _done(where, name, lambda b: b.move(body.id, **body.model_dump(exclude={"id"})))
 
 
-@router.post("/delta/{name}/protect")
-def account_protect(name: Name, body: Guard) -> dict[str, Any]:
-    return _done(name, lambda b: b.protect(body.key, body.role, body.price))
+@router.post("/{where}/{name}/protect")
+def account_protect(where: Where, name: Account, body: Guard) -> dict[str, Any]:
+    return _done(
+        where, name, lambda b: b.protect(body.key, body.role, body.price, *_which(b, body))
+    )
 
 
-@router.post("/delta/{name}/cancel")
-def account_cancel(name: Name, body: Which) -> dict[str, Any]:
-    return _done(name, lambda b: b.cancel(body.id))
+@router.post("/{where}/{name}/cancel")
+def account_cancel(where: Where, name: Account, body: Which) -> dict[str, Any]:
+    return _done(where, name, lambda b: b.cancel(body.id))
 
 
-@router.post("/delta/{name}/close")
-def account_close(name: Name, body: Symbol) -> dict[str, Any]:
-    return _done(name, lambda b: b.close(body.key))
+@router.post("/{where}/{name}/close")
+def account_close(where: Where, name: Account, body: Symbol) -> dict[str, Any]:
+    return _done(where, name, lambda b: b.close(body.key, *_which(b, body)))
 
 
-@router.post("/delta/{name}/close-all")
-def account_close_all(name: Name) -> dict[str, Any]:
-    return _done(name, lambda b: b.close_all())
+@router.post("/{where}/{name}/close-all")
+def account_close_all(where: Where, name: Account) -> dict[str, Any]:
+    return _done(where, name, lambda b: b.close_all())
 
 
-@router.post("/delta/{name}/limits")
-def account_limits(name: Name, body: NewLimits) -> dict[str, Any]:
-    return _done(name, lambda b: b.set_limits(Limits(**body.model_dump())))
+@router.post("/{where}/{name}/limits")
+def account_limits(where: Where, name: Account, body: NewLimits) -> dict[str, Any]:
+    return _done(where, name, lambda b: b.set_limits(Limits(**body.model_dump())))

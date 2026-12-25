@@ -15,15 +15,13 @@ import hashlib
 import hmac
 import json
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
-from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal
 
 from eulerlab.backtest.events import Order
+from eulerlab.broker.http import USER_AGENT, Send, send
 from eulerlab.env import current
 from eulerlab.ingest import delta
 from eulerlab.oms.broker import (
@@ -35,8 +33,6 @@ from eulerlab.oms.broker import (
 
 Name = Literal["demo", "real"]
 DEMO_HOST = "https://cdn-ind.testnet.deltaex.org"
-USER_AGENT = "eulerlab/1.0"
-TIMEOUT_S = 10.0
 PAGE = 100
 
 
@@ -89,30 +85,10 @@ def _words(code: str, context: dict[str, Any]) -> str:
     return known.get(code, f"Delta refused it: {code.replace('_', ' ')}")
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:
-        return None
-
-
-Answer = tuple[int, str]
-Send = Callable[[str, str, dict[str, str], bytes | None], Answer]
-"""(method, address, headers, body) to (status, text). Raises `OSError` when
-there was no whole answer."""
-
-
-def _send(method: str, address: str, headers: dict[str, str], body: bytes | None) -> Answer:
-    request = urllib.request.Request(address, data=body, headers=headers, method=method)
-    try:
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=TIMEOUT_S) as reply:
-            return reply.status, reply.read().decode("utf-8")
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.read().decode("utf-8", "replace")
-
-
 class DeltaClient:
     """Signed requests to one account."""
 
-    def __init__(self, account: Account, *, send: Send = _send) -> None:
+    def __init__(self, account: Account, *, send: Send = send) -> None:
         self.account = account
         self._send = send
 

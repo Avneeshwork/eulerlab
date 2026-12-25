@@ -179,10 +179,11 @@ export function BrokerLogins() {
   };
   return (
     <div className="bl">
+      <p className="tfine">Orders also need this computer&apos;s fixed internet address registered at the broker: docs/RUNBOOKS/share-real-money.md. Reading does not.</p>
       <DailyLogin
         name="Zerodha"
         logo="zerodha.svg"
-        gives="Minute prices for Indian shares and indices"
+        gives="Your orders and shares there, and minute prices"
         info="Zerodha ends every login at 6 AM. To skip the pasting, set your Kite app's redirect address to http://localhost:3000/api/kite/callback and this card turns green by itself."
         sample="https://…?request_token=…"
         read={kiteStatus}
@@ -200,7 +201,7 @@ export function BrokerLogins() {
       <Card
         name="Angel One"
         logo="angelone.png"
-        gives="Live prices and charts for shares and indices"
+        gives="Live prices and charts, and your orders and shares there"
         info="It signs in by itself from the PIN and code seed in .env, the first time a live price is needed each day."
         state={held?.angel ?? null}
         failed={failed}
@@ -219,7 +220,7 @@ export function BrokerLogins() {
       <Card
         name="Dhan"
         logo="dhan.png"
-        gives="Live option chains and option charts"
+        gives="Live option chains, and your orders and shares there"
         info="Dhan gives the token on its own website. Paste it into the .env file as Dhan_token. It is not typed here, so it never passes through the browser."
         state={held?.dhan ?? null}
         failed={failed}

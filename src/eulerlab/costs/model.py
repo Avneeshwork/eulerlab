@@ -44,17 +44,21 @@ class Brokerage:
     """
 
     delivery_pct: Decimal = Decimal(0)
+    delivery_cap: Decimal | None = None
     intraday_pct: Decimal = Decimal("0.0003")
     intraday_cap: Decimal = Decimal(20)
     futures_pct: Decimal = Decimal("0.0003")
     futures_cap: Decimal = Decimal(20)
     options_flat: Decimal = Decimal(20)
+    minimum: Decimal = Decimal(0)
+    """On an order for shares, when the percentage comes to less."""
 
     def charge(self, segment: Segment, turnover: Decimal) -> Decimal:
         if segment is Segment.EQUITY_DELIVERY:
-            return turnover * self.delivery_pct
+            fee = max(turnover * self.delivery_pct, self.minimum)
+            return fee if self.delivery_cap is None else min(fee, self.delivery_cap)
         if segment is Segment.EQUITY_INTRADAY:
-            return min(turnover * self.intraday_pct, self.intraday_cap)
+            return min(max(turnover * self.intraday_pct, self.minimum), self.intraday_cap)
         if segment is Segment.FUTURES:
             return min(turnover * self.futures_pct, self.futures_cap)
         return self.options_flat
