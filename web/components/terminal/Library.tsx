@@ -15,7 +15,7 @@
  * would be a picture of a run that did not happen.
  */
 
-import { Archive, ArchiveRestore, BookOpen } from 'lucide-react';
+import { Archive, ArchiveRestore, BookOpen, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { ASSET_CLASSES, assetClassLabel, homeMarket } from '@/lib/assetClasses';
@@ -26,7 +26,7 @@ import { SourceNote } from '@/components/terminal/SourceNote';
 import { SweepPanel } from '@/components/terminal/SweepPanel';
 import { TuningPanel } from '@/components/terminal/TuningPanel';
 import { WalkPanel } from '@/components/terminal/WalkPanel';
-import { Bar, Info, Move } from '@/components/terminal/ui';
+import { Bar, Info, Move, TwoPress } from '@/components/terminal/ui';
 import { api, headlineSharpe } from '@/lib/api';
 import { currencySymbol, money } from '@/lib/money';
 import { useSay } from '@/lib/desk';
@@ -342,6 +342,14 @@ export function Library({
     [onRefresh]
   );
 
+  const remove = async (ids: string[]) => {
+    setFailure('');
+    const answer = await api.deleteStrategies(ids).catch((error) => ({ ok: false as const, error: String(error) }));
+    if (!answer.ok) return setFailure(answer.error);
+    setNote(`Deleted ${ids.length} ${ids.length === 1 ? 'strategy' : 'strategies'} for good.`);
+    return onRefresh();
+  };
+
   const backtest = useCallback(
     async (ids: string[]) => {
       setFailure('');
@@ -637,6 +645,17 @@ export function Library({
                       >
                         {showArchived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                       </button>
+                      {showArchived && strategy.archived && (
+                        <TwoPress
+                          sure="Delete for good?"
+                          className="ticon sm"
+                          label={`Delete ${strategy.title}`}
+                          title="Delete from every list for good, with its stopped paper books. Its trials stay counted."
+                          onSure={() => void remove([strategy.id])}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                        </TwoPress>
+                      )}
                     </td>
                   </tr>
                 );

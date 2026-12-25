@@ -13,6 +13,9 @@ everything it needs and nothing another deployment can touch:
 - `KILL_SWITCH` — this deployment's switch; tripping it stops only this one
 - `state.json` — the latest run's book, written by `runner.run`
 
+A stopped paper book can be deleted for good (ADR-252). Its folder goes; one line in
+`deleted.jsonl` keeps what it returned, so a poor record cannot be made to vanish.
+
 A paper deployment and a live one differ only in the broker adapter. Live is
 not enabled: the Kite adapter has never been run against the real API
 (T-3336), and the operator has not yet set the live safety limits.
@@ -23,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -130,6 +134,37 @@ def set_status(deployment: Deployment, status: Status, reason: str = "") -> Depl
     updated = deployment.model_copy(update={"status": status, "status_reason": reason})
     save(updated)
     return updated
+
+
+DELETED = "deleted.jsonl"
+
+
+def delete(deployment: Deployment) -> dict[str, Any]:
+    """Remove a finished paper book for good, keeping one line of what it did."""
+    if deployment.mode != "paper":
+        raise ValueError("a live deployment's records are never deleted")
+    if deployment.status == "active":
+        raise ValueError("stop the book first")
+    folder = deployment.folder
+    if folder.parent != root() or not (folder / "deployment.json").exists():
+        raise ValueError("no such deployment")
+    state = read_state(deployment) or {}
+    line = {
+        "id": deployment.id,
+        "strategy_id": deployment.strategy_id,
+        "capital": deployment.capital,
+        "start": deployment.start.isoformat(),
+        "traded_through": state.get("traded_through"),
+        "total_return": state.get("total_return"),
+        "status": deployment.status,
+        "deleted_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    with (folder.parent / DELETED).open("a", encoding="utf-8") as log:
+        log.write(json.dumps(line, sort_keys=True) + "\n")
+        log.flush()
+        os.fsync(log.fileno())
+    shutil.rmtree(folder)
+    return line
 
 
 def read_state(deployment: Deployment) -> dict[str, Any] | None:

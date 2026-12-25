@@ -88,7 +88,7 @@ export const PAGE_AGENTS: Record<string, PageAgent[]> = {
       key: GRADE_KEY,
     },
   ],
-  instruments: [
+  settings: [
     {
       name: 'data',
       role: 'Grades the price panel and the instrument master each morning and evening.',

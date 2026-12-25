@@ -43,7 +43,11 @@ export function useCandles({ symbol, assetClass, days, live, frame }: {
     if (!wantDaily || haveDaily) return undefined;
     let current = true;
     const keep = (rows: Bar[], note: string) => current && setDaily({ of: name, rows, note, done: true });
-    if (assetClass === 'live') keep([], '');
+    if (assetClass === 'live')
+      // What the server kept from last time is drawn at once; the venue's newest follow.
+      (live ? api.liveRecent(live, DAILY, 0, true) : Promise.reject(new Error('no live venue')))
+        .then((r) => keep(r.ok ? (r.bars as Bar[]) : [], ''))
+        .catch(() => keep([], ''));
     else
       api
         // Split-adjusted, as a backtest reads them. Raw NIFTYBEES fell 90% on
@@ -56,7 +60,7 @@ export function useCandles({ symbol, assetClass, days, live, frame }: {
     return () => {
       current = false;
     };
-  }, [name, symbol, assetClass, days, wantDaily, haveDaily]);
+  }, [name, symbol, assetClass, live, days, wantDaily, haveDaily]);
 
   // Days the archive does not have yet, from the live venue; again after the
   // stream reconnects (`opened`).
@@ -65,10 +69,13 @@ export function useCandles({ symbol, assetClass, days, live, frame }: {
     if (!live || !wantDaily || !haveDaily) return undefined;
     let current = true;
     api
-      .liveRecent(live, DAILY, last ? dayKey(last) : 0)
+      .liveRecent(live, DAILY, last && assetClass !== 'live' ? dayKey(last) : 0)
       .then((r) => {
         if (!current) return;
-        const fresh = (r.ok ? (r.bars as Bar[]) : []).filter((bar) => bar.time > last);
+        const bars = r.ok ? (r.bars as Bar[]) : [];
+        // Drawn from the venue alone: its answer replaces what was kept from last time.
+        if (assetClass === 'live' && bars.length) return setDaily((d) => ({ ...d, rows: bars, note: 'from the live venue' }));
+        const fresh = bars.filter((bar) => bar.time > last);
         if (fresh.length) setDaily((d) => ({ ...d, rows: [...d.rows, ...fresh], note: d.rows.length ? d.note : 'from the live venue' }));
         else if (!last) setDaily((d) => ({ ...d, note: d.note || (r.error ?? 'no daily candles') }));
       })
@@ -76,7 +83,7 @@ export function useCandles({ symbol, assetClass, days, live, frame }: {
     return () => {
       current = false;
     };
-  }, [live, wantDaily, haveDaily, last, opened]);
+  }, [live, assetClass, wantDaily, haveDaily, last, opened]);
 
   /** The venue's own candles since a display key. Intraday only. */
   const official = useCallback(
@@ -106,6 +113,12 @@ export function useCandles({ symbol, assetClass, days, live, frame }: {
           rows = r.bars.map(({ time, open, high, low, close, volume }) => ({ key: Number(time), open, high, low, close, volume }));
           note = `${r.source} · to ${r.last} IST`;
           keep(rows, note, false);
+        }
+      }
+      if (live && assetClass === 'live') {
+        const kept = await api.liveRecent(live, minutes, 0, true).catch(() => null);
+        if (kept?.ok && kept.bars.length) {
+          keep(kept.bars.map(({ time, open, high, low, close, volume }) => ({ key: Number(time), open, high, low, close, volume })), 'from the live venue', false);
         }
       }
       if (live && current) {

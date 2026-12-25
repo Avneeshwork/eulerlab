@@ -9,88 +9,95 @@
   --ec-muted: var(--ink-3, #8c8a80);
   --ec-ink: var(--mc-a, #2a78d6);
   --ec-band: color-mix(in srgb, var(--clear, #15803d) 14%, transparent);
-  --ec-radius: 10px;
+  --ec-radius: 18px;
 }
 
 .ec-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.ec-body { display: grid; gap: 16px; }
+.ec-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .ec-empty { color: var(--ec-muted); }
 .ec-mute { color: var(--ec-muted); }
 .ec-good { color: var(--ec-good); }
 .ec-bad { color: var(--ec-bad); }
-.ec-group { margin: 4px 0 8px; font-size: var(--t-small, 12.5px); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ec-muted); }
 
 /* --- regime tiles ---------------------------------------------------------- */
 .ec-regime { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .ec-tile {
   border: 1px solid var(--ec-line);
   border-radius: var(--ec-radius);
-  padding: 12px 14px;
+  padding: 14px 16px;
   display: grid;
+  align-content: start;
   gap: 4px;
   min-width: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
 }
 .ec-tile b { font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.ec-tile-k { font-size: var(--t-micro, 11px); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ec-muted); font-weight: 600; }
-.ec-tile-v { font-size: var(--t-small, 12.5px); }
-.ec-tile-f { font-size: var(--t-micro, 11px); color: var(--ec-muted); font-variant-numeric: tabular-nums; }
+.ec-tile-k { font-size: 13px; color: var(--ec-muted); font-weight: 600; }
+.ec-tile-v { font-size: 13px; }
+.ec-tile-f { font-size: 12px; color: var(--ec-muted); font-variant-numeric: tabular-nums; }
 .ec-tile.ec-above b { color: var(--ec-bad); }
 .ec-tile.ec-below b { color: var(--ec-warn); }
 .ec-gauge { position: relative; height: 8px; border-radius: 999px; background: var(--ec-line); margin: 4px 0; }
 .ec-gauge-band { position: absolute; top: 0; bottom: 0; background: var(--ec-good); opacity: 0.35; border-radius: 999px; }
 .ec-gauge-dot { position: absolute; top: -3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--ec-ink); border: 2px solid var(--panel, #fff); }
 
-/* --- signal cards ---------------------------------------------------------- */
-.ec-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+/* --- the chart to work with ------------------------------------------------ */
+.ec-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; scroll-margin-top: 84px; }
+.ec-explorer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.ec-explorer > header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.ec-explorer > header .ui-seg { margin-left: auto; }
+.ec-step { display: inline-flex; align-items: center; gap: 6px; }
+.ec-step select { font-size: 15px; font-weight: 600; }
+.ec-beside { display: inline-flex; align-items: center; gap: 8px; color: var(--ec-muted); font-size: 13px; }
+.ec-explorer > footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; font-size: 13px; line-height: 1.5; color: var(--ec-muted); }
+.ec-explorer > footer > span:first-child { flex: 1 1 420px; max-width: 90ch; }
+
+/* --- the numbers, each one press from the chart ---------------------------- */
+.ec-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 10px; margin-top: 12px; }
 .ec-card {
-  border: 1px solid var(--ec-line);
-  border-radius: var(--ec-radius);
-  padding: 10px 12px;
   display: grid;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
+  padding: 12px 14px 10px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--ec-line);
+  border-radius: 16px;
 }
-.ec-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 600; font-size: var(--t-small, 12.5px); }
+.ec-card[data-empty] { align-content: start; opacity: 0.7; }
+button.ec-card, button.ec-tile { cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+button.ec-card:hover, button.ec-tile:hover { border-color: color-mix(in srgb, var(--ec-ink) 45%, var(--ec-line)); transform: translateY(-1px); }
+button.ec-card[aria-pressed='true'], button.ec-tile[aria-pressed='true'] { border-color: var(--ec-ink); box-shadow: inset 0 0 0 1px var(--ec-ink); }
+.ec-card-k { font-size: 13px; color: var(--ec-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ec-big { font-size: 20px; font-variant-numeric: tabular-nums; }
-.ec-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: var(--t-micro, 11px); font-variant-numeric: tabular-nums; }
+.ec-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 12px; font-variant-numeric: tabular-nums; }
 .ec-delta { display: inline-flex; gap: 2px; white-space: nowrap; }
 .ec-delta i { font-style: normal; }
-.ec-line { width: 100%; height: 40px; display: block; }
-.ec-line polyline { fill: none; stroke: var(--ec-ink); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
-.ec-line .ec-band { fill: var(--ec-band); }
-.ec-line .ec-zero { stroke: var(--ec-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.ec-line-empty { border-bottom: 1px dashed var(--ec-line); }
-.ec-sectors { font-size: var(--t-micro, 11px); color: var(--ec-muted); line-height: 1.35; }
+.ec-under { display: grid; grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .ec-under { grid-template-columns: minmax(0, 1fr); } }
 
 /* --- releases due ---------------------------------------------------------- */
 .ec-cal { list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 4px; }
-.ec-cal li { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; font-size: var(--t-small, 12.5px); font-variant-numeric: tabular-nums; }
+.ec-cal li { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ec-cal time { font-weight: 600; }
+.ec-cal button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.ec-cal button:hover { color: var(--ec-ink); text-decoration: underline; text-underline-offset: 3px; }
 
 /* --- release-day moves ----------------------------------------------------- */
 .ec-moves { display: grid; gap: 8px; padding: 10px 12px; }
-.ec-move { display: grid; grid-template-columns: 150px minmax(80px, 1fr) 52px; gap: 4px 10px; align-items: center; font-size: var(--t-small, 12.5px); }
+.ec-move { display: grid; grid-template-columns: 150px minmax(80px, 1fr) 52px; gap: 4px 10px; align-items: center; font-size: 13px; }
 .ec-move-k { font-weight: 600; }
-.ec-move > .ec-mute, .ec-move > .ec-dir { grid-column: 1 / -1; font-size: var(--t-micro, 11px); }
+.ec-move > .ec-mute, .ec-move > .ec-dir { grid-column: 1 / -1; font-size: 12px; }
 .ec-dir { display: flex; flex-wrap: wrap; gap: 10px; color: var(--ec-muted); font-variant-numeric: tabular-nums; }
 .ec-bar { position: relative; height: 10px; background: var(--ec-line); border-radius: 999px; overflow: hidden; }
 .ec-bar span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ec-ink); opacity: 0.7; border-radius: 999px; }
 .ec-bar span.ec-hot { background: var(--ec-warn); opacity: 0.9; }
 .ec-bar i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink, #1c1c1c); opacity: 0.6; }
-
-/* --- Overview line --------------------------------------------------------- */
-.ec-backdrop {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  align-items: baseline;
-  font-size: var(--t-small, 12.5px);
-  padding: 8px 12px;
-  border: 1px solid var(--ec-line);
-  border-radius: var(--ec-radius);
-  font-variant-numeric: tabular-nums;
-}
-.ec-open { margin-left: auto; background: none; border: 0; padding: 0; color: var(--ec-ink); cursor: pointer; font: inherit; }
 
 @media (max-width: 480px) {
   .ec-move { grid-template-columns: 1fr 52px; }
@@ -98,28 +105,7 @@
   .ec-cal li { grid-template-columns: 90px 1fr; }
   .ec-cal li .ec-mute { display: none; }
 }
-.ec-refresh { margin-left: auto; font: inherit; font-size: var(--t-micro, 11px); padding: 2px 8px; border: 1px solid var(--ec-line, currentColor); border-radius: 4px; background: transparent; color: var(--ec-muted); cursor: pointer; }
-.ec-refresh:disabled { opacity: 0.6; cursor: default; }
-.ec-move > .ec-sector-moves { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--t-micro, 11px); color: var(--ec-muted); font-variant-numeric: tabular-nums; }
+.ec-refresh { margin-left: auto; }
+.ec-move > .ec-sector-moves { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--ec-muted); font-variant-numeric: tabular-nums; }
 .ec-sector-moves .ec-hot { color: var(--ec-ink, inherit); font-weight: 600; }
 
-/* --- interactive history (ADR-226) ---------------------------------------- */
-.ec-card { min-width: 0; }
-.ec-chart { display: grid; gap: 2px; min-width: 0; }
-.ec-chart-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 18px; }
-.ec-read { font-size: 11px; color: var(--ec-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ec-read b { color: var(--ec-ink); }
-.ec-read-rest b { color: inherit; }
-.ec-ranges { display: flex; gap: 3px; flex: none; }
-.ec-ranges button { font: inherit; font-size: 10px; padding: 0 6px; line-height: 16px; border: 1px solid var(--ec-line); border-radius: 999px; background: transparent; color: var(--ec-muted); cursor: pointer; }
-.ec-ranges button.ec-on { color: var(--ec-ink); border-color: var(--ec-ink); }
-.ec-plot { position: relative; min-width: 0; overflow: hidden; height: 72px; touch-action: pan-y; cursor: crosshair; outline: none; }
-.ec-plot:focus-visible { box-shadow: 0 0 0 2px var(--ec-ink); border-radius: 4px; }
-.ec-plot svg { display: block; overflow: visible; }
-.ec-plot polyline { fill: none; stroke: var(--ec-ink); stroke-width: 1.6; stroke-linejoin: round; }
-.ec-plot .ec-band { fill: var(--ec-band); }
-.ec-plot .ec-zero { stroke: var(--ec-line); stroke-width: 1; }
-.ec-plot .ec-dot { fill: var(--ec-ink); opacity: 0.8; }
-.ec-plot .ec-dot-on { fill: var(--ec-ink); stroke: var(--surface, #fff); stroke-width: 1.5; }
-.ec-plot .ec-cross { stroke: var(--ec-muted); stroke-width: 1; stroke-dasharray: 2 2; }
-.ec-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--ec-muted); font-variant-numeric: tabular-nums; }

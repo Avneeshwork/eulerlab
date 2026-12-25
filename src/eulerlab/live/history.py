@@ -2,21 +2,25 @@
 
 Also how a finished candle is corrected. A live feed is a series of samples, so a
 candle built from it can miss a brief high or low; the chart asks here again
-just after each candle closes and takes the venue's figures.
+just after each candle closes and takes the venue's figures. What was already given is
+kept (`shelf`), so a chart opens at once and only the newest day is asked for again.
 """
 
 from __future__ import annotations
 
 import json
+import threading
+import time
 import urllib.request
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from eulerlab.ingest import delta
 from eulerlab.intraday import store
 from eulerlab.intraday.tweezer import Candle
-from eulerlab.live import options
+from eulerlab.live import options, shelf
 from eulerlab.live.feeds import AngelSession, FeedError
 from eulerlab.live.ticks import IST, display_key, utc_now
 
@@ -37,6 +41,12 @@ ANGEL = {
 DELTA = {1: "1m", 5: "5m", 15: "15m", 30: "30m", 60: "1h", 240: "4h", DAY: "1d"}
 DELTA_PAGE = 2000
 """Candles Delta returns in one reply at most (its API page, research 290)."""
+ANGEL_GAP_S = 1.0
+"""Seconds between candle requests to Angel One. Three charts asking together had one
+refused 7 times in 8 (operator's Mac, 2026-12-25); 1 s holds (`angel_minute`)."""
+ANGEL_TRIES = 3
+_angel_turn = threading.Lock()
+_angel_last = [0.0]
 DHAN_DAYS = 89
 """Dhan serves 90 days of minute candles a request."""
 DHAN_CANDLES = "https://api.dhan.co/v2/charts/intraday"
@@ -58,36 +68,52 @@ def _wire(candles: Iterable[Candle], minutes: int) -> list[dict[str, Any]]:
     ]
 
 
+def _angel_waits() -> None:
+    """One request at a time, `ANGEL_GAP_S` apart."""
+    with _angel_turn:
+        time.sleep(max(0.0, _angel_last[0] + ANGEL_GAP_S - time.monotonic()))
+        _angel_last[0] = time.monotonic()
+
+
 def _angel(symbol: str, minutes: int, start: datetime, session: AngelSession) -> list[Candle]:
     from eulerlab.broker.smartapi import SmartAPIBroker
+    from eulerlab.oms.broker import BrokerUnreachable
 
     line = session.lines([symbol]).get(symbol)
     if line is None:
         msg = f"Angel One does not list {symbol}"
         raise FeedError(msg)
     broker = SmartAPIBroker(session.client(), symbol_tokens={})
-    rows = broker.candles(
-        symbol_token=line[1],
-        exchange=line[0],
-        start=start,
-        end=utc_now(),
-        interval=ANGEL[minutes],
-    )
+    for attempt in range(1, ANGEL_TRIES + 1):
+        _angel_waits()
+        try:
+            rows = broker.candles(
+                symbol_token=line[1],
+                exchange=line[0],
+                start=start,
+                end=utc_now(),
+                interval=ANGEL[minutes],
+            )
+            break
+        except BrokerUnreachable as exc:
+            # The words of its "exceeding access rate" page; anything else is final.
+            if attempt == ANGEL_TRIES or "access" not in str(exc).lower():
+                raise
     out = [Candle(datetime.fromisoformat(str(r[0])), *(float(x) for x in r[1:6])) for r in rows]
     return store.resample(out, 240) if minutes == 240 else out
 
 
 def _delta(symbol: str, minutes: int, start: datetime) -> list[Candle]:
-    out: list[Candle] = []
-    at, end = int(start.timestamp()), int(utc_now().timestamp())
+    begin, end = int(start.timestamp()), int(utc_now().timestamp())
     page = DELTA_PAGE * minutes * 60
-    while at < end:
+
+    def one(at: int) -> list[Candle]:
         rows, error = delta.candles(
             symbol, resolution=DELTA[minutes], start=at, end=min(at + page - 1, end)
         )
         if error:
             raise FeedError(f"Delta Exchange: {error}")
-        out += [
+        return [
             Candle(
                 datetime.fromtimestamp(r["time"], UTC),
                 r["open"],
@@ -98,8 +124,10 @@ def _delta(symbol: str, minutes: int, start: datetime) -> list[Candle]:
             )
             for r in rows
         ]
-        at += page
-    return out
+
+    # Side by side: five pages one after another were 1.5 s of a 1.7 s open.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        return [c for some in pool.map(one, range(begin, end, page)) for c in some]
 
 
 def _dhan(key: str, minutes: int, start: datetime) -> list[Candle]:
@@ -140,21 +168,30 @@ def _dhan(key: str, minutes: int, start: datetime) -> list[Candle]:
 
 
 def recent(
-    key: str, minutes: int, session: AngelSession, *, since: datetime | None = None
+    key: str,
+    minutes: int,
+    session: AngelSession,
+    *,
+    since: datetime | None = None,
+    held: bool = False,
 ) -> list[dict[str, Any]]:
-    """Candles for `key`, oldest first, up to now. `since` asks for less."""
+    """Candles for `key`, oldest first, up to now. `since` asks for less; `held` gives
+    what is kept from last time without asking the venue."""
     if minutes not in MINUTES:
         raise FeedError(f"minutes must be one of {MINUTES}")
-    start = utc_now() - timedelta(days=DAYS[minutes])
-    if since is not None:
-        start = max(start, since)
+    oldest = utc_now() - timedelta(days=DAYS[minutes])
+    start = oldest if since is None else max(oldest, since)
+    if held:
+        return _wire(shelf.held(key, minutes, start), minutes)
     venue, _, symbol = key.partition(":")
-    if venue == "NSE":
-        candles = _angel(symbol, minutes, start, session)
-    elif venue == "DELTA":
-        candles = _delta(symbol, minutes, start)
-    elif venue == "OPT":
-        candles = _dhan(key, minutes, start)
-    else:
+
+    def fetch(at: datetime) -> list[Candle]:
+        if venue == "NSE":
+            return _angel(symbol, minutes, at, session)
+        if venue == "DELTA":
+            return _delta(symbol, minutes, at)
+        if venue == "OPT":
+            return _dhan(key, minutes, at)
         raise FeedError(f"no live feed for {key}")
-    return _wire(candles, minutes)
+
+    return _wire(shelf.candles(key, minutes, start, fetch, oldest=oldest), minutes)

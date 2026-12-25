@@ -81,6 +81,8 @@ function ModelPicker({ selection, status, choose }: ReturnType<typeof useResearc
 type Section = 'overview' | 'rules' | 'flags' | 'strategies';
 type StatusFilter = '' | Paper['status'];
 
+/** The long side of A4 on screen: 297 mm at 96 dots an inch. */
+const A4_PX = 1123;
 /** Below this width the two columns stack and the page scrolls as usual. */
 const TWO_COLUMNS = '(min-width: 901px)';
 
@@ -390,9 +392,9 @@ export function ResearchLibrary({
 
   useSay('research', papers && sayPapers(papers, counts));
 
-  // The library is exactly as tall as the window below its own top edge, so
-  // the page never scrolls: only the list of papers does, and the paper being
-  // read stays where it is.
+  // The paper is a sheet of A4, not whatever the window has left over: that was 400 px
+  // on a laptop, four lines of a summary (2026-12-25). The page scrolls to its foot, and
+  // a section longer than the sheet scrolls inside it.
   const ready = papers !== null && editing === null;
   useLayoutEffect(() => {
     const el = frame.current;
@@ -404,7 +406,7 @@ export function ResearchLibrary({
         return;
       }
       const top = el.getBoundingClientRect().top + window.scrollY;
-      el.style.height = `${Math.max(420, window.innerHeight - top - 16)}px`;
+      el.style.height = `${Math.max(A4_PX, window.innerHeight - top - 16)}px`;
     };
     fit();
     window.addEventListener('resize', fit);
