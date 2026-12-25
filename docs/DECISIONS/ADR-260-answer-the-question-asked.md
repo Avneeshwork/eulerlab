@@ -17,3 +17,5 @@
 "My worst strategy" was named by the model from an archived one, and by a paper book the time before. The best and worst strategies and books are now worked out by code, as the Library page counts them, and handed to it.
 
 Given the right strategy, the model still advised changes "proven" by cards that had failed. So how to improve the worst or best strategy is answered by code: its Sharpe, its gap to the luck bar, the closest ideas tried, and that a change is another trial. `claim_record` now gives each card's Sharpe at fills an order could get beside the first screen's flattering one, for every agent that uses it.
+
+Where only some of a card's trades have minute bars, the answer and `claim_record` say how many. Cards are read again only when a file changes, so the answer takes 0.2 s, not 4.

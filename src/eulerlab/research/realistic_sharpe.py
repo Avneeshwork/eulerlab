@@ -58,6 +58,13 @@ class Figure(BaseModel):
     gate_sharpe: float | None = None
     gate_window: str = ""
     verdict: str = ""
+    """The gate's answer on 15 November. The ledger holds later ones (T-4645 moved 24)."""
+
+    def share(self) -> str:
+        """How many of its trades were priced, when not all: only those with minute bars."""
+        if self.coverage is None or self.coverage >= 0.95:
+            return ""
+        return f" (priced on {self.coverage:.0%} of its trades)"
 
 
 def path() -> Path:

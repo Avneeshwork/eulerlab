@@ -591,13 +591,15 @@ def _improve(text: str) -> str:
     ][:4]
     lines = [
         f"- {str(r['title']).rstrip('.')}: Sharpe {filled[r['card']].sharpe:.2f}"
+        + filled[r["card"]].share()
         + (", dropped by our checks" if r["outcome"] == "failed" else "")
         for r in near
     ]
     return "\n".join(
         [
             f"I would not adjust it. Your {'worst' if worst else 'best'} strategy is {title}: "
-            f"Sharpe {sharpe:.2f}, which is {gap} the luck bar of {bar:.2f}.",
+            f"Sharpe {sharpe:.2f}{filled[own].share() if own in filled else ''}, "
+            f"which is {gap} the luck bar of {bar:.2f}.",
             "Changing a rule after seeing its result mostly fits it to luck, and every change "
             "counts as another trial, which raises the bar for all of them.",
             *(["The closest ideas already tried here:", *lines] if lines else []),
