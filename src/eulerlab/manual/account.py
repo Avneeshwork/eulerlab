@@ -375,7 +375,7 @@ class AccountBook:
             self._save()
         if old.at:
             self._announce(old, fresh)
-        self._enforce_limit()
+        self._enforce()
 
     def _ours(self, row: dict[str, Any]) -> bool:
         """Dollar perpetuals only: options and spot are not traded or shown here."""
@@ -455,19 +455,21 @@ class AccountBook:
         )
         return paid * self.config.usd_inr - float(self.day.get("floating", 0.0))
 
-    def _enforce_limit(self) -> None:
-        loss = self.limits.loss
-        if loss is None:
-            return
-        if not self.day.get("stopped"):
-            if self._settled() + self._floating() > -loss:
-                return
+    def _enforce(self) -> None:
+        """The loss limit and the kill switch: nothing waiting may still open."""
+        loss, killed = self.limits.loss, self.oms.kill_switch.is_tripped()
+        if killed:
+            self.switch_off("the kill switch is on")
+        over = loss is not None and self._settled() + self._floating() <= -loss
+        if over and not self.day.get("stopped"):
             self.day["stopped"] = True
             self._save()
             self.switch_off("the loss limit was reached")
             self._say(
                 "Your loss limit for today is reached. New orders are off until tomorrow.", "bad"
             )
+        if not killed and not self.day.get("stopped"):
+            return
         # At every reading, so one that would not cancel is tried again.
         for row in [o for o in self.reading.orders if role_of(o) == ENTRY]:
             with contextlib.suppress(Refused):
@@ -919,7 +921,7 @@ class AccountBook:
             self.day["stopped"] = False
             self._save()
             if self.reading.at:
-                self._enforce_limit()
+                self._enforce()
             self._changed()
 
     # --- the thread ---------------------------------------------------------------------------------------

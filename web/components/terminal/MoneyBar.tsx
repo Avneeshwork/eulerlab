@@ -54,6 +54,7 @@ function SwitchOn() {
 export function MoneyBar() {
   const money = usePaper((s) => s.money);
   const account = usePaper((s) => s.book?.account);
+  const killed = usePaper((s) => s.book?.killed);
   if (money === 'paper') return null;
   const missing = account?.missing ?? [];
   return (
@@ -65,6 +66,8 @@ export function MoneyBar() {
         <span>{account.problem}</span>
       ) : money === 'demo' ? (
         <span>{missing.length ? `Still needed: ${missing.join(', ')}` : "Pretend money at Delta's demo exchange. Its prices differ a little from the chart"}</span>
+      ) : killed ? (
+        <span>The kill switch is on: no new orders. You can still close and cancel</span>
       ) : account.on ? (
         <>
           <span>Orders go to your Delta account. Switches itself off at midnight</span>

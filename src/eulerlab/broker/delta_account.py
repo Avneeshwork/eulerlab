@@ -14,7 +14,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import os
 import time
 import urllib.error
 import urllib.parse
@@ -25,7 +24,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from eulerlab.backtest.events import Order
-from eulerlab.env import load_env
+from eulerlab.env import current
 from eulerlab.ingest import delta
 from eulerlab.oms.broker import (
     BrokerOrderView,
@@ -50,8 +49,7 @@ class Account:
     """The names in `.env`, never the values."""
 
     def missing(self) -> list[str]:
-        load_env()
-        return [n for n in (self.key, self.secret) if not os.environ.get(n, "").strip()]
+        return [n for n in (self.key, self.secret) if not current(n)]
 
 
 ACCOUNTS: dict[Name, Account] = {
@@ -78,7 +76,7 @@ def _words(code: str, context: dict[str, Any]) -> str:
         "immediate_liquidation": "Delta says that position would be closed at once by its margin",
         "max_leverage_exceeded": "Delta does not allow that much leverage here",
         "out_of_bankruptcy": "Delta says that price is past where the margin runs out",
-        "invalid_api_key": "Delta does not know this key",
+        "invalid_api_key": "Delta does not know this key. Copy it from your Delta Exchange India account into .env",
         "Signature Mismatch": "Delta says the secret does not match the key",
         "SignatureExpired": "Delta says the request came late. Check this computer's clock",
         "UnauthorizedApiAccess": "Delta says this key may not do that. It needs trading allowed",
@@ -170,10 +168,10 @@ class DeltaClient:
             msg = f"{' and '.join(missing)} not set in .env"
             raise Refusal(msg, {}, 0)
         at = str(int(time.time()))
-        secret = os.environ[self.account.secret].strip().encode()
+        secret = current(self.account.secret).encode()
         signature = hmac.new(secret, (method + at + path + text).encode(), hashlib.sha256)
         return {
-            "api-key": os.environ[self.account.key].strip(),
+            "api-key": current(self.account.key),
             "timestamp": at,
             "signature": signature.hexdigest(),
         }

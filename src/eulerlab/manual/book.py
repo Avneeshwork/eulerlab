@@ -562,7 +562,7 @@ class ManualBook:
 
     def _check_open(self, key: str) -> None:
         """Whether anything new can be opened now, whatever the order."""
-        self._enforce_limit()
+        self._enforce()
         if self.day.get("stopped"):
             raise Refused(
                 f"Your loss limit of ₹{self.limits.loss or 0:,.0f} a day is reached. "
@@ -939,7 +939,7 @@ class ManualBook:
         with self._lock:
             self.limits = limits
             self.day["stopped"] = False
-            self._enforce_limit()
+            self._enforce()
             self._changed()
 
     def close_all(self) -> None:
@@ -984,7 +984,7 @@ class ManualBook:
         """Once a second: the clock's work, not a price's."""
         with self._lock:
             self._roll()
-            self._enforce_limit()
+            self._enforce()
             now = self.now()
             local = now.astimezone(IST)
             for coid, plan in self._working(None, ENTRY, CLOSE):
@@ -1025,7 +1025,12 @@ class ManualBook:
                 self.close(key, why=plan.reason or "stop hit", tries=plan.tries + 1)
                 return
 
-    def _enforce_limit(self) -> None:
+    def _enforce(self) -> None:
+        """The loss limit and the kill switch: nothing waiting may still open."""
+        if (waiting := self._working(None, ENTRY)) and self.oms.kill_switch.is_tripped():
+            for coid, _ in waiting:
+                self._drop(coid, "the kill switch is on")
+            self._changed()
         loss = self.limits.loss
         if loss is None or self.day.get("stopped") or self.today() > -loss:
             return

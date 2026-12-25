@@ -149,7 +149,7 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 .tomenu button:disabled { opacity: 0.45; cursor: default; }
 .tomenu small { font-weight: 400; }
 
-.tkt { flex: none; width: 232px; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; background: var(--surface-solid); border: 1px solid var(--rule); border-radius: var(--r-sm); font-size: 12px; }
+.tkt { flex: none; width: 256px; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; background: var(--surface-solid); border: 1px solid var(--rule); border-radius: var(--r-sm); font-size: 12px; }
 .tkt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--rule); }
 .tkt-none { padding: 10px; color: var(--ink-3); }
 .tkt-body { display: grid; gap: 8px; padding: 10px; }
@@ -172,6 +172,15 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 .tkt-go { display: grid; padding: 8px; border: 0; border-radius: 7px; background: var(--side); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .tkt-go:disabled { opacity: 0.45; cursor: default; }
 .tkt-go small { font-weight: 400; }
+.tkt-balance { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; align-items: baseline; margin: 8px 10px 0; padding: 8px 10px; border-radius: 7px; background: var(--rule); color: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tkt-balance b { color: var(--ink); font-size: 15px; }
+.tkt-balance i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--used), var(--rule-2) var(--used)); }
+.tkt-balance .tkt-old { grid-column: 1 / -1; color: var(--caveat); }
+.tkt-shares { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.tkt-shares button { height: 24px; padding: 0; border: 1px solid var(--rule-2); border-radius: 5px; background: none; color: var(--ink-3); font: inherit; font-size: 11px; cursor: pointer; }
+.tkt-shares button:hover:not(:disabled) { color: var(--ink); border-color: var(--ink-4); }
+.tkt-shares button:disabled { opacity: 0.45; cursor: default; }
+.tkt-why:empty { display: none; }
 .tkt-why { margin: 0; min-height: 32px; color: var(--ink-3); line-height: 16px; }
 .tkt-depth { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 6px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .tkt-level { position: relative; display: flex; justify-content: space-between; width: 100%; padding: 2px 5px; border: 0; background: linear-gradient(to left, color-mix(in srgb, var(--level) 16%, transparent) var(--share, 0%), transparent var(--share, 0%)); color: var(--ink-3); font: inherit; font-size: 11px; cursor: pointer; }
@@ -184,6 +193,10 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 .tstrip-head .mkttoggle { margin: 0 0 0 auto; }
 .tstrip-today { display: inline-block; min-width: 70px; font-variant-numeric: tabular-nums; }
 .tstrip-rows { height: 118px; overflow-y: auto; border-top: 1px solid var(--rule); }
+.tstrip-rows[data-tall] { height: min(210px, 26vh); }
+.tstrip td.tstrip-bot { max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+.tstrip-sum a { color: var(--accent); }
+.tstrip .tsafety td { white-space: normal; }
 .tstrip-rows > p { margin: 0; padding: 12px; color: var(--ink-3); }
 .tstrip table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .tstrip th { position: sticky; top: 0; z-index: 1; background: var(--surface-solid); color: var(--ink-4); font-weight: 400; }
@@ -191,6 +204,7 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 .tstrip tbody tr:hover { background: var(--rule); }
 /* Clear of the assistant's button in the corner. */
 .tstrip td:last-child { padding-right: 72px; text-align: right; }
+.tstrip .tstrip-bots td:last-child { text-align: left; }
 .tstrip-done td:last-child { text-align: left; }
 .tstrip td > button:not(.tstrip-name), .tstrip-settle button { padding: 2px 10px; border: 1px solid var(--rule-2); border-radius: 5px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
 .tstrip-name { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
@@ -228,7 +242,9 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 /* Whose money (ADR-265). Real money must never be mistaken for paper. */
 .tpaper[data-money='demo'] { border-color: var(--accent); color: var(--accent); }
 .tpaper[data-money='real'] { border: 1px solid var(--down); background: var(--down); color: #fff; }
-.tstrip-head .tmoney { margin: 0; }
+.tkt > .tmoney, .tkt-balance { flex: none; }
+.tkt > .tmoney { display: flex; margin: 8px 10px 0; }
+.tkt > .tmoney button { flex: 1; padding: 4px 2px; white-space: nowrap; }
 .tmoney button.on[data-money='real'] { background: var(--down); color: #fff; }
 .tmoneybar { flex: none; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; min-height: 32px; padding: 4px 12px; border: 1px solid var(--accent); border-radius: var(--r-sm); background: var(--surface-solid); font-size: 12px; }
 .tmoneybar[data-money='real'] { border-color: var(--down); }

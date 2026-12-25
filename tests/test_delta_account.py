@@ -4,6 +4,7 @@ its own orders, positions and wallet."""
 from __future__ import annotations
 
 import json
+import os
 import time
 import urllib.parse
 from collections.abc import Iterator
@@ -285,7 +286,7 @@ LISTED = {
 
 @pytest.fixture(autouse=True)
 def _keys(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(delta_account, "load_env", dict)
+    monkeypatch.setattr(delta_account, "current", lambda n: os.environ.get(n, ""))
     for one in (*ACCOUNTS.values(), delta_account.STOP):
         monkeypatch.setenv(one.key, f"key-of-{one.key}")
         monkeypatch.setenv(one.secret, "not-a-secret")
@@ -580,6 +581,21 @@ def test_an_order_on_cross_margin_does_not_stay(exchange: FakeDelta, demo: Accou
         send(demo)
 
 
+def test_the_kill_switch_cancels_what_could_open_and_keeps_the_stop(
+    exchange: FakeDelta, real: AccountBook
+) -> None:
+    real.switch_on(PHRASE)
+    send(real, stop=48_000)
+    send(real, kind="limit", price=49_000)
+    real.oms.kill_switch.trip("test")
+    real.refresh()
+    assert not real.on
+    assert [o["role"] for o in real.view()["orders"]] == ["stop"]
+    assert exchange.size == 3
+    real.close(KEY)
+    assert exchange.size == 0
+
+
 def test_changing_one_guard_of_a_waiting_order_keeps_the_other(
     exchange: FakeDelta, demo: AccountBook
 ) -> None:
@@ -600,8 +616,8 @@ def test_changing_one_guard_of_a_waiting_order_keeps_the_other(
     ("change", "why"),
     [
         (lambda b: b.switch_off(), "switched off"),
-        (lambda b: b.oms.kill_switch.trip("test"), "kill switch"),
-        (lambda b: b.day.update(stopped=True), "loss limit"),
+        (lambda b: b.oms.kill_switch.trip("test"), "no longer waiting"),
+        (lambda b: b.day.update(stopped=True), "no longer waiting"),
     ],
 )
 def test_a_waiting_entry_cannot_be_moved_when_nothing_may_open(
@@ -613,7 +629,10 @@ def test_a_waiting_entry_cannot_be_moved_when_nothing_may_open(
     change(real)
     with pytest.raises(Refused, match=why):
         real.move(number, price=50_100)
-    assert (exchange.size, real.view()["orders"][0]["price"]) == (0, 45_000)
+    assert exchange.size == 0
+    if why == "no longer waiting":
+        return
+    assert real.view()["orders"][0]["price"] == 45_000
     real.move(number, stop=44_500)
     assert real.view()["orders"][0]["stop"] == 44_500
     real.cancel(number)

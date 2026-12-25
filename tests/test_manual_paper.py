@@ -286,6 +286,15 @@ def test_the_kill_switch_stops_entries_but_not_a_close(market: Market) -> None:
     assert market.held() == 0
 
 
+def test_the_kill_switch_cancels_a_waiting_entry_and_keeps_the_stop(market: Market) -> None:
+    market.order("buy", 10, stop=95.0)
+    market.order("buy", 10, kind="limit", price=90.0)
+    market.book.oms.kill_switch.trip("test")
+    market.book.step()
+    assert [o["role"] for o in market.book.view()["orders"]] == ["stop"]
+    assert market.held() == 10
+
+
 def test_there_is_no_limit_until_the_operator_sets_one(market: Market) -> None:
     market.order("buy", 60_000)  # ₹60,00,000
     market.price(50.0)

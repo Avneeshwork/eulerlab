@@ -13,6 +13,7 @@
 | The page or program says | Do this |
 |---|---|
 | Add … to the key's allowed addresses | Your internet address changed. Add the new one at Delta, to every key |
+| Delta does not know this key | The key in `.env` is not one of your Delta Exchange India account: it was deleted, or made on the demo or global site. Check too that no name is in `.env` twice; the last one counts |
 | Delta did not answer | Look at Delta's app. Stops already placed are held by Delta and still work |
 | May or may not be there | Do not send it again. It is being looked up; new orders wait until it is known |
 | Delta does not hold a stop for this kind of order | The order was cancelled. Send it without the stop, and set the stop once it fills |

@@ -45,6 +45,14 @@ export function bookTotals(books: Book[]): { trading: number; waiting: number; s
   return { ...count, put, made, back: put ? made / put : 0 };
 }
 
+/** What a book made on its last traded day, in rupees, without money put in or taken out. */
+export function lastDay(state: { curve?: [string, number][]; flows?: { amount: number; applied_day?: string }[] }): { day: string; made: number } | null {
+  const [before, last] = (state.curve ?? []).slice(-2);
+  if (!last) return null;
+  const moved = (state.flows ?? []).filter((flow) => flow.applied_day === last[0]).reduce((sum, flow) => sum + flow.amount, 0);
+  return { day: last[0], made: last[1] - before[1] - moved };
+}
+
 const rupees = (value: number) => `${value < 0 ? '−' : ''}₹${Math.abs(Math.round(value)).toLocaleString('en-IN')}`;
 const pct = (value: number) => `${value < 0 ? '−' : '+'}${Math.abs(value * 100).toFixed(1)}%`;
 

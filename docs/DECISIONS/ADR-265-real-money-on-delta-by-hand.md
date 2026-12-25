@@ -12,6 +12,7 @@
 - **Agents and strategies cannot** switch it on or place an order (`constitution.refuse_agents`).
 - **A lost answer** leaves the order `UNKNOWN`. It is looked up by our own number, never sent again, and new orders wait until it is known.
 - **Keys.** Each account ties one address to its own key names. Redirects are refused.
+- **The kill switch** cancels waiting entries, switches real money off and leaves positions with their stops. It has a button on the page; clearing it stays in the terminal.
 - **Emergency stop.** `make delta-stop`, a separate program with its own key. It closes everything in the account, whoever opened it.
 - **Not used:** Delta's `heartbeat` orders, which would cancel stops when we go quiet.
 - **Refused for now:** options, orders above Delta's flat margin limit, and turning a position round in one order.
