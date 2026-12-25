@@ -827,3 +827,5 @@ Believed: with the tab asking every five minutes (ADR-226) and the nightly run f
 ## 2026-12-25 — a page answered a question nobody asked
 
 **Believed:** when no model answers, the page's closest sentence is a fair answer, and a desk's report on itself is better than silence (ADR-245, ADR-251). **True:** "is market closed today" was answered with the notes on the trend and VIX, because one shared word was enough to be closest. A wrong answer in a confident voice is worse than "I can't answer that". The model behind it was not told the date, so it searched the documents for it. `docs/RUNBOOKS` had no case for it because nothing had failed. Fixed in ADR-260. No number is affected.
+
+**Also believed:** `claim_record` tells an agent how a tried idea did. **True:** it gave only the first screen's Sharpe, at the official open or close. H-0198 read 1.03 there and is -0.53 at fills an order could get, so losing cards were offered as proof of an improvement. Each line now leads with the figure at real fills, where one is held.
