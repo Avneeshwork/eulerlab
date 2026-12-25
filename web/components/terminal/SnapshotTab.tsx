@@ -534,10 +534,9 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
         />
       ) : null}
 
-      {/* Overview: what is on your desk, the live market with its news, the pulse (ADR-258).
-          The rest is a tab away: valuation and rotation under Sectors, highs and lows
+      {/* Overview: the live market with its news, the pulse, then what is on your desk
+          (ADR-258; the desk moved to the bottom at the operator's word, 2026-12-25). The rest is a tab away: valuation and rotation under Sectors, highs and lows
           under Stocks. */}
-      {india('overview') && <TodayDesk />}
       {india('overview') &&
         (ctx ? (
           <>
@@ -547,6 +546,7 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
         ) : (
           <Skeleton label="Reading the market context" />
         ))}
+      {india('overview') && <TodayDesk />}
       {india('sectors') && ctx && <SectorRotation ctx={ctx} />}
 
       {/* --- band 2: the map — India only ------------------------------------
