@@ -98,6 +98,9 @@ def assistant_chat(request: ChatRequest) -> dict[str, Any]:
         if held:
             return _ours(held, str(exc))
         return {"ok": False, "error": everyday.cannot(str(exc))}
+    if everyday.blank(answer.text):
+        why = "I looked and did not find it in our stored results"
+        return _ours(held, why) if held else {"ok": False, "error": everyday.cannot(why)}
     return {
         "ok": True,
         "text": answer.text,

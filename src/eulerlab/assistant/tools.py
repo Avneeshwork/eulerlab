@@ -154,6 +154,15 @@ def _library_result(strategy_id: str) -> str:
 def _results(args: Mapping[str, Any]) -> str:
     wanted = str(args.get("strategy_id") or "").strip()
     out: list[str] = []
+    if not wanted:
+        # Without an id this listed old intraday runs, with no annual return in any of
+        # them, so the model told the operator it was "not held" (ADR-260).
+        from eulerlab.assistant import library
+
+        by = str(args.get("rank_by") or "annual_return").strip()
+        if by not in library.MEASURES:
+            return f"rank_by must be one of: {', '.join(library.MEASURES)}."
+        return library.answer(by, args.get("worst_first") is True, show=15) or "No stored results."
     for name in RESULT_FILES:
         path = DERIVED / f"{name}.jsonl"
         if not path.exists():
@@ -163,24 +172,14 @@ def _results(args: Mapping[str, Any]) -> str:
             if not line.strip():
                 continue
             row = json.loads(line)
-            if wanted and row.get("strategy_id") != wanted:
+            if row.get("strategy_id") != wanted:
                 continue
             latest[(str(row.get("strategy_id")), str(row.get("symbol")))] = row
-        for row in latest.values():
-            if wanted:
-                out.append(f"{name}: {json.dumps(_slim(row), default=str)}")
-            else:
-                out.append(
-                    f"{name}: {row.get('strategy_id')} on {row.get('symbol')}: "
-                    f"net {row.get('net_pnl', row.get('winner_oos_pnl'))}, "
-                    f"Sharpe {row.get('sharpe', row.get('winner_oos_sharpe'))}"
-                )
-    if wanted:
-        library = _library_result(wanted)
-        if library:
-            out.insert(0, f"library (latest daily run): {library}")
+        out += [f"{name}: {json.dumps(_slim(row), default=str)}" for row in latest.values()]
+    if stored := _library_result(wanted):
+        out.insert(0, f"library (latest daily run): {stored}")
     if not out:
-        return f"No stored result for '{wanted}'." if wanted else "No stored results."
+        return f"No stored result for '{wanted}'. Call this with rank_by to see what is held."
     return "\n".join(out)
 
 
@@ -573,8 +572,24 @@ TOOLS: dict[str, Tool] = {
         _strategies,
     ),
     "strategy_results": Tool(
-        "Stored backtest and walk-forward results. Without an id, one line per result.",
-        _text("strategy_id", "A strategy id from `strategies`, for the full numbers."),
+        "Stored backtest and walk-forward results. With rank_by and no id: the first 15 of the "
+        "Library page's strategies in that order, each with its annual return after costs, worst "
+        "fall, Sharpe, win rate, trades and test period; use it for any question about which "
+        "strategies did best or worst.",
+        {
+            "type": "object",
+            "properties": {
+                "strategy_id": {
+                    "type": "string",
+                    "description": "A strategy id from `strategies`, for the full numbers.",
+                },
+                "rank_by": {
+                    "type": "string",
+                    "enum": ["annual_return", "worst_fall", "win_rate", "trades", "sharpe"],
+                },
+                "worst_first": {"type": "boolean"},
+            },
+        },
         _results,
     ),
     "study": Tool(

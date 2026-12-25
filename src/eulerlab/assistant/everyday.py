@@ -22,6 +22,7 @@ import re
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, time, timedelta
 
+from eulerlab.assistant import library
 from eulerlab.ingest import holidays
 from eulerlab.last_seen import IST
 
@@ -30,7 +31,7 @@ OPENS, CLOSES = time(9, 15), time(15, 30)
 
 CAN = (
     "market hours and holidays, index levels, a stock's price, how your paper books are "
-    "doing, why a stock is on a list, which data is behind, what the agents did and what a "
+    "doing, which strategy did best or worst, why a stock is on a list, which data is behind, what the agents did and what a "
     "term means"
 )
 """What is still answered with no model, for the reply that says a question was not."""
@@ -42,7 +43,7 @@ _HELLO = re.compile(
     r"^(?:\s*(?:hello|hi|hey|namaste|good (?:morning|afternoon|evening)|ok(?:ay)?|so|please"
     r"|(?:can|could|would|will) you(?: please)?(?= (?:tell|say|check|show|explain))"
     r"|(?:tell|show) me|say|check|i want to know|do you know"
-    r"|(?:tara|kabir|ved|noor|arjun|dev|meera|zoya)\b)[\s,.!]*)+",
+    r"|(?:tara|kabir|ved|noor|arjun|dev|meera|zoya))\b[\s,.!]*)+",
     re.IGNORECASE,
 )
 
@@ -64,7 +65,8 @@ _WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "su
 
 
 def bare(question: str) -> str:
-    """The question without its greeting and "can you tell me"."""
+    """The question without its greeting and "can you tell me". Whole words only: "Highest
+    annual return" lost its "Hi" and nothing knew what a "ghest" was (ADR-260)."""
     return " ".join(_HELLO.sub("", question).split()).rstrip(" ?.!")
 
 
@@ -511,34 +513,11 @@ def _inbox(_: str) -> str:
     return "\n".join([head, *lines, *more, "Decide them on the Office page."])
 
 
-def _ranked() -> tuple[float, list[tuple[float, str, bool, str]]]:
-    """The luck bar, and (Sharpe, title, beats it, id) for each strategy on the Library page
-    that has been backtested, best first."""
-    from eulerlab.api import server
-
-    found = server.fleet()
-    ran = [
-        (
-            float((s.get("realistic") or {}).get("sharpe", s.get("sharpe")) or 0),
-            re.sub(r"^H-[0-9]+ · ", "", str(s["title"])),
-            s["table"]["verdict"] == "beats_bar",
-            str(s["id"]),
-        )
-        for s in found["strategies"]
-        if s["table"]["verdict"] != "not_run"
-        # What the page puts away (`isAway` in web/lib/strategyDesk.ts) is not counted.
-        and not s.get("archived")
-        and (s.get("kind") == "builder" or s["table"]["period"][0])
-        and str(s.get("gate_verdict") or "").upper() != "KILL"
-    ]
-    return float(found["bar"]), sorted(ran, key=lambda r: -r[0])
-
-
 def _luck(_: str) -> str:
     """Which strategies beat the luck bar, as the Library page counts them."""
-    bar, ran = _ranked()
-    beat = [r for r in ran if r[2]]
-    lines = [f"- {title}: Sharpe {sharpe:.2f}" for sharpe, title, *_ in (beat or ran)[:5]]
+    bar, ran, _left = library.ranked("sharpe")
+    beat = [r for r in ran if r.beats]
+    lines = [f"- {r.title}: Sharpe {r.sharpe:.2f}" for r in (beat or ran)[:5]]
     more = [f"and {len(beat) - 5} more"] if len(beat) > 5 else []
     count = f"{len(beat)} of {len(ran)}" if beat else f"None of the {len(ran)}"
     return "\n".join(
@@ -551,23 +530,17 @@ def _luck(_: str) -> str:
     )
 
 
-def _extremes(text: str) -> str:
-    """The worst or best strategies in the Library, and the paper book at the same end."""
-    bar, ran = _ranked()
-    if not ran:
+def _ranking(text: str) -> str:
+    """The strategies at the asked end of the asked figure, and the paper books when none is."""
+    found = library.asked(text)
+    if found is None:
         return ""
-    worst = re.search(r"\b(?:worst|weakest)\b", text) is not None
-    shown = (ran[::-1] if worst else ran)[:3]
+    by, worst = found
+    said = library.answer(by, worst)
+    if not said or by != "sharpe" or re.search(r"\bsharpe|risk", text):
+        return said
     word = "worst" if worst else "best"
-    return "\n".join(
-        [
-            f"The {word} of the {len(ran)} backtested strategies on the Library page is "
-            f"{shown[0][1]}: Sharpe {shown[0][0]:.2f}.",
-            *(f"Then {title}: Sharpe {sharpe:.2f}" for sharpe, title, *_ in shown[1:]),
-            f"The luck bar is {bar:.2f}. Among paper books, still running:",
-            _books(word),
-        ]
-    )
+    return f"{said}\nAmong paper books, still running:\n{_books(word)}"
 
 
 def _improve(text: str) -> str:
@@ -577,11 +550,11 @@ def _improve(text: str) -> str:
     """
     from eulerlab.research import knowledge, realistic_sharpe
 
-    bar, ran = _ranked()
+    worst = re.search(r"\b(?:worst|weakest)\b", text) is not None
+    bar, ran, _ = library.ranked("sharpe", worst)
     if not ran:
         return ""
-    worst = re.search(r"\b(?:worst|weakest)\b", text) is not None
-    sharpe, title, _, own = ran[-1 if worst else 0]
+    sharpe, title, own = ran[0].sharpe, ran[0].title, ran[0].id
     gap = f"{abs(sharpe - bar):.2f} {'above' if sharpe >= bar else 'below'}"
     filled = realistic_sharpe.load()
     near = [
@@ -679,7 +652,6 @@ _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
     (r"\bstrateg\w+\b.*\b(?:beat|above|clear|pass)\w*\b.*\b(?:luck|bar)\b", _luck),
     (_BETTER, _improve),
     (r"\b(?:on|in) (?:more than one|both|two) (?:of the )?(?:lists?|models)\b", _ideas),
-    (r"\b(?:worst|weakest|best|top|strongest) (?:\w+ )?strateg\w+\b", _extremes),
     (r"\bneeds? my\b|\bmy (?:decision|approval)\b|\binbox\b|\bwaiting for me\b", _inbox),
     (rf"{_MINE}|\bwhich (?:paper )?book\b|\bam i (?:up|down|making|losing)\b", _books),
     (r"\b(?:positions?|holdings?)\b|\bwhat (?:do i|am i) (?:hold|own|holding)\b", _holdings),
@@ -715,6 +687,8 @@ def held(question: str) -> str:
     text = bare(question).lower()
     if not text:
         return f"Hello. Ask me about {CAN}."
+    if not re.search(f"{_WHY}|{_BETTER}", text) and (ranking := _quietly(_ranking, text)):
+        return ranking
     for pattern, answer in _ROUTES:
         if re.search(pattern, text):
             return _quietly(answer, text)
@@ -727,6 +701,18 @@ _THINK = re.compile(
     re.IGNORECASE,
 )
 """A question that wants thought about the fact, not the fact."""
+_RISK_NAMED = re.compile(
+    r"\brisk[- ]adjusted\b|\briskiest\b|\b(?:least|lowest|most|highest) risky?\b"
+)
+"""Here risk is the figure asked for."""
+_BLANK = re.compile(
+    r"^\W*(?:(?:it|this|that|the answer|the data) (?:is|are) )?not held\W*$", re.IGNORECASE
+)
+
+
+def blank(said: str) -> bool:
+    """A model's reply that only says "not held". It told the operator nothing (ADR-260)."""
+    return not said.strip() or _BLANK.match(said) is not None
 
 
 def direct(question: str) -> str:
@@ -735,7 +721,11 @@ def direct(question: str) -> str:
     if known := sure(question):
         return known
     if len(text.split()) > LONGEST or (
-        _THINK.search(text) and not re.search(f"{_WHY}|{_BETTER}|{_LISTED}", text)
+        (
+            _THINK.search(_RISK_NAMED.sub("", text))
+            or (library.asked(text) and not library.plain(text))
+        )
+        and not re.search(f"{_WHY}|{_BETTER}|{_LISTED}", text)
     ):
         return ""
     return held(question)
