@@ -53,7 +53,7 @@ ACCOUNT = re.compile(
 the page. "Current account deficit" and "operating margin" are not accounts."""
 
 BROKERS = re.compile(
-    r"\b(?:zerodha|kite|dhan|fyers|upstox|groww|angel ?one|smart ?api|angel broking|angel (?:mein|me|account)"
+    r"\b(?:zerodha|kite|dhan|fyers|upstox|groww|angel(?! (?:invest|tax|fund|round))|smart ?api"
     r"|delta (?:exchange|india|mein|me)|interactive brokers|ibkr)\b"
     r"|जेरोधा|जीरोधा|काइट|धन ऐप|फायर्स|अपस्टॉक्स|ग्रो ऐप|एंजेल|एंजल|डेल्टा",
     re.IGNORECASE,
@@ -63,15 +63,19 @@ BROKERS = re.compile(
 OWN = re.compile(
     r"\b(?:i|we)(?: am|'m| have|'ve)? (?:own|hold|holding|bought|sold|invested|put in|earned|lost)\b"
     r"|\bi(?: have|'ve)(?: got)?\b.{0,30}(?:₹|\brs\b|\d|lakh|crore|rupee|share|stock|lots?\b)"
+    r"|\b(?:i|we) (?:\w+ )?(?:put|got|made|paid|deposited|withdrew|owe)\b"
+    r"|\bam i (?:\w+ )?(?:up|down|in (?:profit|loss|the)|making|losing)\b"
+    r"|\b(?:cash|money|balance|funds?) (?:is |are )?left\b"
+    r"|\b(?:kitna|check|show|current) balance\b|\bbalance (?:kitna|kya|check|batao|dikha\w*)\b"
+    r"|\bkitn[aei] pais[ae] (?:laga|lage|bach|hai)|\bpais[ae] kitn[aei]\b|\bmaine\b|\bmujhe kitn[aei]\b"
     r"|\b(?:do|did|have) (?:i|we) (?:own|hold|have|buy|sell|make|lose|earn|bought|sold|made|lost)\b"
     r"|\bmy (?:\w+ )?(?:money|cash|savings?|salary|income|tax(?:es)?|loans?|shares?|stocks?|portfolio"
-    r"|investments?|capital|profits?|loss(?:es)?|login|pin|pan|bank|demat|net worth|username)\b"
-    r"|\b(?:mere|mera|meri|mujhe|hamare|hamara|apne|apna|apni) (?:\w+ ){0,2}(?:paas|pas|paisa|paise"
+    r"|investments?|capital|profits?|loss(?:es)?|gains?|earnings|login|pin|pan|bank|demat|net worth|username|2fa|client|code)\b"
+    r"|\b(?:mere|mera|meri|mujhe|hamare|hamara|apne|apna|apni) (?:\w+ ){0,4}(?:paas|pas|paisa|paise|profit|loss|ghata|kamai|client|code|number"
     r"|shares?|stocks?|portfolio|munafa|nuksaan|nuksan|fayda|nivesh|invest\w*|login|pin|pan)\b"
-    r"|\bmaine\b.{0,40}\b(?:kharid\w*|bech\w*|lagay\w*|invest\w*|buy|sell)\b"
-    r"|(?:मेर[ाीे]|मुझे|हमार[ाीे]|अपन[ाीे])\s+(?:\S+\s+){0,2}(?:पास|पैस|शेयर|स्टॉक|पोर्टफोलियो|निवेश"
-    r"|मुनाफ|नुकसान|फायद|लॉगिन|पिन|पैन)"
-    r"|मैंने.{0,40}(?:खरीद|बेच|लगाय|निवेश)",
+    r"|(?:मेर[ाीे]|मुझे|हमार[ाीे]|अपन[ाीे])\s+(?:\S+\s+){0,4}(?:पास|पैस|शेयर|स्टॉक|पोर्टफोलियो|निवेश"
+    r"|मुनाफ|नुकसान|फायद|घाट|कमा|प्रॉफिट|लॉस|नंबर|कोड|लॉगिन|पिन|पैन)"
+    r"|मैंने|मैने|मुझे कितन|खाता नंबर|पैस[ाे] (?:बच|लग)",
     re.IGNORECASE,
 )
 """Your own money, shares or login, in English, Hinglish and Hindi. "My paper book" is not."""
