@@ -390,6 +390,7 @@ class DeltaFeed(SocketFeed):
         if not known:
             return []
         channels = [{"name": name, "symbols": known} for name in ("trades", "ob_l1")]
+        channels.append({"name": "mark_price", "symbols": [f"MARK:{name}" for name in known]})
         kind = "subscribe" if on else "unsubscribe"
         return [json.dumps({"type": kind, "payload": {"channels": channels}})]
 
@@ -400,7 +401,7 @@ class DeltaFeed(SocketFeed):
             refused = [c["error"] for c in row["channels"] if c.get("error")]
             if refused:
                 raise FeedError(f"Delta Exchange: {refused[0]}")
-        last = self._last.get(f"DELTA:{row.get('sy')}")
+        last = self._last.get(f"DELTA:{str(row.get('sy')).removeprefix('MARK:')}")
         if last is None:
             return []
         if kind == "trades":
@@ -411,6 +412,10 @@ class DeltaFeed(SocketFeed):
                 event_time=datetime.fromtimestamp(row["t"] / 1e6, UTC),
                 knowledge_time=utc_now(),
             )
+        elif kind == "mark_price":
+            # Goes out with the next quote: a mark does not make an old quote fresh.
+            self._last[last.key] = replace(last, mark=float(row["p"]))
+            return []
         elif kind == "ob_l1":
             # The price and its time stay the last trade's: a quote is not a trade.
             tick = replace(

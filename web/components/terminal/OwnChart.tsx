@@ -33,7 +33,7 @@ import { token } from '@/lib/tokens';
 import { useTheme } from '@/lib/useTheme';
 import { leaveTurns, takeTurn } from '@/lib/turns';
 import { useCandles } from '@/lib/useCandles';
-import { place as placeOrder, lotsOf, paperState, productOf } from '@/lib/paper';
+import { place as placeOrder, leverageOf, lotsOf, paperState, productOf } from '@/lib/paper';
 import { sizeOf } from '@/lib/paperMath';
 import { useLive } from '@/lib/useLive';
 import { useStrategies } from '@/lib/useStrategies';
@@ -530,14 +530,15 @@ export function OwnChart({
                     const draft = paperState().draft;
                     const mine = draft?.key === live ? draft : null;
                     const quantity = (mine?.lots || lotsOf(live)) * terms.lot;
+                    const leverage = mine?.leverage ?? leverageOf(terms);
                     return (
                       <button
                         key={side}
                         type="button"
                         data-side={side}
                         disabled={fresh.tone !== 'live'}
-                        title={`Paper ${side} ${sizeOf(live, quantity, terms.lot)} now`}
-                        onClick={() => void placeOrder({ key: live, side, quantity, kind: 'now', product: mine?.product ?? productOf(terms) })}
+                        title={`Paper ${side} ${sizeOf(live, quantity, terms.lot)}${terms.leverages.length > 1 ? ` at ${leverage}x` : ''} now`}
+                        onClick={() => void placeOrder({ key: live, side, quantity, kind: 'now', product: mine?.product ?? productOf(terms), leverage })}
                       >
                         {side === 'buy' ? 'Buy' : 'Sell'} <b />
                       </button>

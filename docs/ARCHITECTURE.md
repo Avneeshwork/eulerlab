@@ -1788,6 +1788,16 @@ less its total at Indian midnight. The live price stream also says when the book
 has changed; the page then fetches it once and shares it (`web/lib/paper.ts`).
 On the chart, `TradeLayer.tsx` draws each order as a line you can drag.
 
+**Leverage on paper crypto (ADR-261).** `manual/instruments.py` reads each coin's
+terms from Delta. Margin = value / leverage, set aside from a paper wallet:
+free = `crypto_money` + crypto profit taken - charges + funding - margin held and
+waiting. Liquidation price = average x (1 - w x (margin / value - maintenance)),
+w = 1 for a long and -1 for a short; the position closes when Delta's mark price
+(`Tick.mark`) gets there. Exit is no worse than average x (1 - w x margin / value),
+and the charge is cut to what is left, so the loss is the margin at most. Funding
+= -rate x contracts held x contract size x mark price x rupee rate, booked once
+for each funding time by a separate thread that asks Delta what was paid.
+
 ## 7.1 The strategy builder
 
 Tools → Strategy Builder (`web/components/terminal/StrategyBuilder.tsx`,

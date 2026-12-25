@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from eulerlab.costs.schedule import Side
 from eulerlab.live.ticks import IST
 from eulerlab.manual import desk
-from eulerlab.manual.book import ManualBook, Refused
+from eulerlab.manual.book import Limits, ManualBook, Refused
 from eulerlab.manual.instruments import NotTradable, instrument
 
 router = APIRouter(prefix="/api/manual")
@@ -41,6 +41,7 @@ class NewOrder(_Body):
     product: Literal["intraday", "delivery", "carry"] | None = None
     stop: Price | None = None
     target: Price | None = None
+    leverage: int = Field(default=1, ge=1, le=1000)
 
 
 class Change(_Body):
@@ -56,6 +57,15 @@ class Guard(_Body):
     role: Literal["stop", "target"]
     price: Price | None = None
     """None removes it."""
+
+
+class NewLimits(_Body):
+    """None means no limit."""
+
+    loss: Price | None
+    order: Price | None
+    position: Price | None
+    orders: int | None = Field(ge=1, le=100_000)
 
 
 class Which(_Body):
@@ -95,6 +105,8 @@ def terms(key: str) -> dict[str, Any]:
         "multiplier": inst.multiplier,
         "rate": inst.rate,
         "products": inst.products,
+        "leverages": inst.leverages,
+        "maintenance": inst.maintenance,
     }
 
 
@@ -128,7 +140,7 @@ def place(body: NewOrder) -> dict[str, Any]:
             body.side,
             body.quantity,
             body.kind,
-            **body.model_dump(include={"price", "product", "stop", "target"}),
+            **body.model_dump(include={"price", "product", "stop", "target", "leverage"}),
         )
     except (Refused, NotTradable) as exc:
         raise _said(exc) from exc
@@ -171,6 +183,12 @@ def close(body: Symbol) -> dict[str, Any]:
 @router.post("/close-all")
 def close_all() -> dict[str, Any]:
     _book().close_all()
+    return _book().view()
+
+
+@router.post("/limits")
+def limits(body: NewLimits) -> dict[str, Any]:
+    _book().set_limits(Limits(**body.model_dump()))
     return _book().view()
 
 

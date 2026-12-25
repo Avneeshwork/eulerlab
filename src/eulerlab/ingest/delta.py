@@ -188,6 +188,26 @@ def product(symbol: str) -> dict[str, object] | None:
     return result if isinstance(result, dict) else None
 
 
+def funding_paid(symbol: str, at: int) -> tuple[float, float] | None:
+    """What was paid at one funding time (epoch seconds): (share of the position's
+    value, fair price then). Longs pay shorts when it is above zero. None while
+    Delta has not published it.
+
+    ASSUMPTION: A-238 — Delta's funding candle that opens at a funding time is
+    the rate paid then, in percent.
+    """
+    found = []
+    for series, resolution in (("FUNDING", "1h"), ("MARK", "1m")):
+        rows, problem = candles(f"{series}:{symbol}", resolution=resolution, start=at, end=at + 59)
+        if problem:
+            raise ValueError(problem)
+        row = next((r for r in rows if int(r["time"]) == at), None)
+        if row is None:
+            return None
+        found.append(row["open"])
+    return found[0] / 100, found[1]
+
+
 def last_trade(symbol: str) -> tuple[float, float] | None:
     """(price, epoch seconds) of the newest trade, or None when Delta lists no such
     contract or it has never traded. Network errors are raised."""

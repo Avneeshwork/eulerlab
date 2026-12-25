@@ -19,7 +19,7 @@ import traceback
 from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
 from typing import Any, TextIO
@@ -27,6 +27,7 @@ from typing import Any, TextIO
 from eulerlab.backtest.events import Order, client_order_id
 from eulerlab.config import ManualTradingConfig, load_execution, load_manual_trading
 from eulerlab.costs.schedule import Side
+from eulerlab.ingest import delta
 from eulerlab.live.hub import Hub, Watcher
 from eulerlab.live.ticks import IST, Tick, market_open, utc_now
 from eulerlab.manual.exchange import PaperExchange
@@ -42,6 +43,10 @@ ROOT = data_path("manual")
 STRATEGY = "manual-paper"
 KINDS = ("now", "limit", "stop")
 ENTRY, CLOSE, STOP, TARGET = "entry", "close", "stop", "target"
+LIQUIDATION = "liquidation"
+"""Delta closing a position because its margin is nearly gone."""
+FUNDING_WAIT_S = 120
+"""How long after a funding time Delta is asked what was paid."""
 CHASE_S = 3.0
 """A close not filled this long is priced again, further from the market, as the
 live pilot does."""
@@ -49,6 +54,19 @@ live pilot does."""
 
 class Refused(RuntimeError):
     """The order was not taken, in words for the operator."""
+
+
+@dataclass
+class Limits:
+    """Set by the operator on the page, in rupees at full value. None: no limit."""
+
+    loss: float | None = None
+    """In one day, after costs, counting open positions."""
+    order: float | None = None
+    position: float | None = None
+    """In one symbol."""
+    orders: int | None = None
+    """New ones in one day. Orders that close are not counted."""
 
 
 @dataclass
@@ -71,6 +89,9 @@ class Plan:
     armed: bool = False
     tries: int = 0
     reason: str = ""
+    leverage: int = 1
+    charge: float | None = None
+    """Rupees this order cost, when it is not the usual charge."""
 
 
 @dataclass
@@ -80,6 +101,24 @@ class Position:
     quantity: int = 0
     average: float = 0.0
     opened: str = ""
+    margin: float = 0.0
+    """Rupees set aside for it. The most it can lose, apart from funding."""
+
+    def _against(self, spare: float) -> float:
+        """The price at which only `spare`, a share of its value, is left."""
+        way = 1 if self.quantity > 0 else -1
+        room = self.margin / self.inst.value(self.average, abs(self.quantity))
+        return self.average * (1 - way * (room - spare))
+
+    @property
+    def liquidation(self) -> float | None:
+        """Delta's fair price at which it closes this. None when nothing is borrowed."""
+        return self._against(self.inst.maintenance) if self.inst.leverages else None
+
+    @property
+    def bankruptcy(self) -> float:
+        """Where the margin is all gone."""
+        return self._against(0.0)
 
 
 @dataclass
@@ -90,6 +129,8 @@ class Ledger:
     realised: float = 0.0
     costs: float = 0.0
     """Both in rupees, since the book began."""
+    coins: float = 0.0
+    """The part of the two that is crypto."""
 
 
 class ManualBook:
@@ -101,6 +142,7 @@ class ManualBook:
         config: ManualTradingConfig | None = None,
         kill_switch: KillSwitch | None = None,
         look_up: Callable[[str], Instrument] = instrument,
+        funding_paid: Callable[[str, int], tuple[float, float] | None] = delta.funding_paid,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
         self.hub = hub
@@ -108,6 +150,7 @@ class ManualBook:
         self.config = config or load_manual_trading()
         self.caps = load_execution()
         self.look_up = look_up
+        self.funding_paid = funding_paid
         self.now = now
         self.version = 0
         self.notes: deque[dict[str, Any]] = deque(maxlen=30)
@@ -124,6 +167,11 @@ class ManualBook:
         }
         self.day: dict[str, Any] = saved.get("day", {})
         self._marked: dict[str, float] = saved.get("marks", {})
+        self.limits = Limits(**saved.get("limits", {}))
+        self.funding: list[dict[str, Any]] = saved.get("funding", [])
+        """Each payment to or from a position, oldest first."""
+        self._funded: dict[str, int] = saved.get("funded", {})
+        """The last funding time dealt with, by symbol."""
         self.exchange = PaperExchange(root / "exchange.json", self._fresh)
         self.oms = OMS(
             self.exchange, journal=Journal(root / "orders.jsonl"), kill_switch=kill_switch
@@ -147,6 +195,9 @@ class ManualBook:
             "plans": {coid: asdict(plan) for coid, plan in self.plans.items()},
             "day": self.day,
             "marks": self._marked,
+            "funding": self.funding,
+            "funded": self._funded,
+            "limits": asdict(self.limits),
         }
         tmp = self.root / "book.tmp"
         with tmp.open("w", encoding="utf-8") as handle:
@@ -214,9 +265,15 @@ class ManualBook:
             side = Side(plan.side)
             day = datetime.fromisoformat(plan.at).astimezone(IST).date()
             # Costed on the whole order so far: a broker's fee is per order.
-            cost = plan.inst.cost(side, average, total, day, plan.product)
+            cost = (
+                plan.inst.cost(side, average, total, day, plan.product)
+                if plan.charge is None
+                else plan.charge
+            )
             seen[entry.client_order_id] = (total, average, cost)
             out.costs += cost - paid
+            if plan.inst.venue == "DELTA":
+                out.coins -= cost - paid
             price = (average * total - had_average * had) / (total - had)
             signed = (total - had) * (1 if side is Side.BUY else -1)
             self._book(out, plan, signed, price, entry.at)
@@ -230,15 +287,23 @@ class ManualBook:
         if held.quantity * signed < 0:
             closed = min(abs(signed), abs(held.quantity))
             way = 1 if held.quantity > 0 else -1
-            out.realised += way * held.inst.value(price - held.average, closed)
+            made = way * held.inst.value(price - held.average, closed)
+            out.realised += made
+            if held.inst.venue == "DELTA":
+                out.coins += made
+            held.margin *= 1 - closed / abs(held.quantity)
             held.quantity += closed * (1 if signed > 0 else -1)
             signed -= closed * (1 if signed > 0 else -1)
         if signed:
             if not held.quantity:
-                held.inst, held.product, held.opened, held.average = plan.inst, plan.product, at, 0
+                held.inst, held.product, held.opened = plan.inst, plan.product, at
+                held.average = held.margin = 0.0
+            elif plan.inst.leverages:
+                held.inst = plan.inst  # opened before Delta's margin terms were kept
             total = abs(held.quantity) + abs(signed)
             held.average = (held.average * abs(held.quantity) + price * abs(signed)) / total
             held.quantity += signed
+            held.margin += plan.inst.value(price, abs(signed)) / plan.leverage
         if not held.quantity:
             del out.positions[key]
 
@@ -253,7 +318,28 @@ class ManualBook:
             p.inst.value(self._mark(key, p) - p.average, p.quantity)
             for key, p in book.positions.items()
         )
-        return book.realised - book.costs + floating
+        return book.realised - book.costs + self._funding() + floating
+
+    def _funding(self, key: str | None = None, since: str = "") -> float:
+        """Rupees of funding received, less what was paid."""
+        return sum(
+            float(f["rupees"])
+            for f in self.funding
+            if (key is None or f["key"] == key) and f["at"] >= since
+        )
+
+    def wallet(self, besides: str = "") -> dict[str, float]:
+        """The paper Delta wallet, in rupees. As at Delta with isolated margin,
+        what open positions have made or lost so far is not counted."""
+        book = self.ledger()
+        money = self.config.crypto_money + book.coins + self._funding()
+        margin = sum(p.margin for p in book.positions.values() if p.inst.venue == "DELTA")
+        waiting = sum(
+            p.inst.value(p.price, p.quantity - self._filled(c)) / p.leverage
+            for c, p in self._working(None, ENTRY)
+            if p.inst.venue == "DELTA" and c != besides
+        )
+        return {"money": money, "margin": margin + waiting, "free": money - margin - waiting}
 
     def _roll(self) -> None:
         """Start the day's profit from zero at Indian midnight."""
@@ -394,6 +480,7 @@ class ManualBook:
         product: str | None = None,
         stop: float | None = None,
         target: float | None = None,
+        leverage: int = 1,
     ) -> str:
         """Take an order. The same `ticket` twice is one order."""
         inst = self.look_up(key)  # may ask the network: before the lock
@@ -409,6 +496,11 @@ class ManualBook:
             )
             product = held.product if held else product or inst.products[0]
             self._check(inst, side, quantity, kind, product)
+            if leverage != 1 and leverage not in range(1, max(inst.leverages, default=1) + 1):
+                most = max(inst.leverages, default=1)
+                raise Refused(
+                    f"Delta allows up to {most}x here" if most > 1 else "No leverage here"
+                )
             if not reduces:
                 self._check_open(inst.key)
             if kind == "now":
@@ -418,6 +510,7 @@ class ManualBook:
             price = self._to_grid(price, inst)
             if not reduces:
                 self._check_entry(inst, way, quantity, kind, price, product)
+                self._check_money(inst, way, quantity, price, leverage, product)
                 stop, target = (
                     None if p is None else self._to_grid(p, inst) for p in (stop, target)
                 )
@@ -435,6 +528,7 @@ class ManualBook:
                     at=self.now().isoformat(),
                     stop=None if reduces else stop,
                     target=None if reduces else target,
+                    leverage=leverage,
                 ),
                 reduces=reduces,
             )
@@ -470,8 +564,20 @@ class ManualBook:
         """Whether anything new can be opened now, whatever the order."""
         self._enforce_limit()
         if self.day.get("stopped"):
-            limit = self.config.daily_loss_limit
-            raise Refused(f"Today's loss limit of ₹{limit:,.0f} is reached. You can still close")
+            raise Refused(
+                f"Your loss limit of ₹{self.limits.loss or 0:,.0f} a day is reached. "
+                "You can still close, or change the limit"
+            )
+        if self.limits.orders is not None:
+            today = self.now().astimezone(IST).date()
+            sent = sum(
+                p.role == ENTRY
+                and not p.ticket.endswith("+")
+                and datetime.fromisoformat(p.at).astimezone(IST).date() == today
+                for p in self.plans.values()
+            )
+            if sent >= self.limits.orders:
+                raise Refused(f"Your limit of {self.limits.orders} new orders a day is reached")
         if not self._open(key):
             raise Refused("The market is closed")
         if self._fresh(key) is None:
@@ -500,7 +606,16 @@ class ManualBook:
     def _check_worth(
         self, inst: Instrument, way: int, quantity: int, price: float, besides: str = ""
     ) -> None:
-        """What is held, waiting and asked for, together, against the limit."""
+        """This order, and what is held, waiting and asked for together, against
+        the operator's limits."""
+        order, most = self.limits.order, self.limits.position
+        if order is not None and inst.value(price, quantity) > order:
+            raise Refused(
+                f"That order is worth ₹{inst.value(price, quantity):,.0f}. "
+                f"Your limit is ₹{order:,.0f}"
+            )
+        if most is None:
+            return
         held = self.ledger().positions.get(inst.key)
         waiting = sum(
             p.quantity - self._filled(c)
@@ -509,10 +624,41 @@ class ManualBook:
         )
         now = max(0, held.quantity * way) if held else 0
         worth = inst.value(price, now + waiting + quantity)
-        if worth > self.config.max_position_value:
+        if worth > most:
             raise Refused(
-                f"That would make ₹{worth:,.0f} in one symbol. "
-                f"The limit is ₹{self.config.max_position_value:,.0f}"
+                f"That would make ₹{worth:,.0f} in one symbol. Your limit is ₹{most:,.0f}"
+            )
+
+    def _check_money(
+        self,
+        inst: Instrument,
+        way: int,
+        quantity: int,
+        price: float,
+        leverage: int,
+        product: str,
+        besides: str = "",
+    ) -> None:
+        """Whether the paper Delta wallet can put up the margin and the fee."""
+        if inst.venue != "DELTA":
+            return
+        held = self.ledger().positions.get(inst.key)
+        have = held.quantity * way if held else 0
+        opens = quantity + min(0, have)
+        worth = inst.value(price, max(0, have) + opens)
+        if worth > inst.margin_flat_to * inst.rate:
+            raise Refused(
+                f"Above ${inst.margin_flat_to:,.0f} in this coin Delta asks for more margin, "
+                "which the paper book does not work out"
+            )
+        side = Side.BUY if way > 0 else Side.SELL
+        day = self.now().astimezone(IST).date()
+        need = inst.value(price, opens) / leverage + inst.cost(side, price, quantity, day, product)
+        free = self.wallet(besides)["free"]
+        if need > free:
+            raise Refused(
+                f"That needs ₹{need:,.0f} of margin and fee. "
+                f"The paper crypto wallet has ₹{max(0.0, free):,.0f} free"
             )
 
     @staticmethod
@@ -568,6 +714,7 @@ class ManualBook:
                 if plan.kind == "stop" and way * (at - tick.price) <= 0:
                     raise Refused("The price has already passed that level")
                 self._check_worth(inst, way, left, at, besides=coid)
+                self._check_money(inst, way, left, at, plan.leverage, plan.product, coid)
             if not self._drop(coid, "moved"):
                 self._after(coid)
                 self._changed()
@@ -614,7 +761,15 @@ class ManualBook:
                 raise Refused("It filled before it could be cancelled")
             self._changed()
 
-    def close(self, key: str, *, why: str = "closed by you", tries: int = 0) -> None:
+    def close(
+        self,
+        key: str,
+        *,
+        why: str = "closed by you",
+        tries: int = 0,
+        role: str = CLOSE,
+        charge: float | None = None,
+    ) -> None:
         """Get out at the market. Works when prices are late: the order then
         waits for the first price. Orders waiting to open more stay."""
         with self._lock:
@@ -636,12 +791,13 @@ class ManualBook:
                     side=side,
                     quantity=abs(held.quantity),
                     kind="now",
-                    role=CLOSE,
+                    role=role,
                     product=held.product,
                     price=price,
                     at=self.now().isoformat(),
                     tries=tries,
                     reason=why,
+                    charge=charge,
                 ),
                 reduces=True,
             )
@@ -653,18 +809,138 @@ class ManualBook:
             held = self.ledger().positions.get(key)
             if held is None or not self._expired(key):
                 raise Refused("Only an expired option is settled by hand")
-            price = max(self._to_grid(price, held.inst), held.inst.tick)
-            level = ((price, float(abs(held.quantity))),)
-            now = self.now()
-            self._settling = Tick(key, price, now, now, bids=level, asks=level)
+            self._close_at(held, price, why="settled at expiry")
+
+    def _close_at(self, held: Position, price: float, **how: Any) -> None:
+        """Close a whole position at a price somebody else decided."""
+        key = held.inst.key
+        price = max(self._to_grid(price, held.inst), held.inst.tick)
+        level = ((price, float(abs(held.quantity))),)
+        now = self.now()
+        self._settling = Tick(key, price, now, now, bids=level, asks=level)
+        try:
+            self.close(key, **how)
+        finally:
+            self._settling = None
+
+    def _liquidate(self, tick: Tick) -> None:
+        """Close a position as Delta does once its fair price reaches the
+        liquidation price: at the market, but never past the price where the margin
+        is gone, which is what the exchange takes the rest at. The charge comes out
+        of what is left, so the loss is never more than the margin."""
+        held = self.ledger().positions.get(tick.key)
+        level = held.liquidation if held else None
+        if held is None or level is None or tick.mark is None:
+            return  # a lone trade far from the fair price liquidates nobody
+        way = 1 if held.quantity > 0 else -1
+        if way * (tick.mark - level) > 0:
+            return
+        for coid, _ in self._working(tick.key, ENTRY):
+            self._drop(coid, "the position was liquidated")
+        shown = tick.bids if way > 0 else tick.asks
+        # ASSUMPTION: A-239 — all of it fills at the best price shown.
+        price = way * max(way * (shown[0][0] if shown else tick.price), way * held.bankruptcy)
+        size = abs(held.quantity)
+        side = Side.SELL if way > 0 else Side.BUY
+        usual = held.inst.cost(side, price, size, self.now().astimezone(IST).date(), held.product)
+        left = held.margin + way * held.inst.value(price - held.average, size)
+        charge = min(usual + held.inst.liquidation_charge(price, size), max(0.0, left))
+        self._close_at(held, price, why="liquidated", role=LIQUIDATION, charge=charge)
+        name = tick.key.partition(":")[2]
+        self._say(f"{name} was liquidated at {price:,.10g}: its margin ran out", "bad")
+        self._changed()
+
+    # --- funding ---------------------------------------------------------------------------------
+
+    def _held_at(self, key: str, at: int) -> int:
+        """What was held at one moment, from the journal."""
+        filled: dict[str, int] = {}
+        for entry in self.oms.journal.read():
+            plan = self.plans.get(entry.client_order_id)
+            if plan is None or plan.inst.key != key or entry.event not in FILL_EVENTS:
+                continue
+            if datetime.fromisoformat(entry.at).timestamp() < at:
+                way = 1 if plan.side == Side.BUY.value else -1
+                filled[entry.client_order_id] = way * int(entry.detail["filled_quantity"])
+        return sum(filled.values())
+
+    def funding_due(self) -> list[tuple[Instrument, int]]:
+        """Funding times that have passed with a position open and are not in the
+        book yet, including any while the workbench was off."""
+        with self._lock:
+            now = self.now().timestamp() - FUNDING_WAIT_S
+            coins = {p.inst.key: p.inst for p in self.plans.values() if p.inst.funding_s}
+            out = []
+            for key, inst in coins.items():
+                began = min(p.at for p in self.plans.values() if p.inst.key == key)
+                last = self._funded.get(key) or int(datetime.fromisoformat(began).timestamp())
+                nothing_yet = True
+                for at in range(
+                    (last // inst.funding_s + 1) * inst.funding_s, int(now) + 1, inst.funding_s
+                ):
+                    if self._held_at(key, at):
+                        out.append((inst, at))
+                        nothing_yet = False
+                    elif nothing_yet:
+                        self._funded[key] = at
+            return out
+
+    def pay_funding(self) -> None:
+        """Ask Delta what was paid, and book it. Asks the network, so not under the lock."""
+        done: set[str] = set()
+        problem: Exception | None = None
+        for inst, at in self.funding_due():
+            if inst.key in done:
+                continue
             try:
-                self.close(key, why="settled at expiry")
-            finally:
-                self._settling = None
+                paid = self.funding_paid(inst.key.partition(":")[2], at)
+            except Exception as exc:  # one coin's trouble must not hold up the others
+                paid, problem = None, exc
+            if paid is None:
+                done.add(inst.key)  # in order, so a later one never hides an earlier
+                continue
+            rate, price = paid
+            with self._lock:
+                quantity = self._held_at(inst.key, at)
+                rupees = -rate * inst.value(price, quantity)
+                self.funding.append(
+                    {
+                        "key": inst.key,
+                        "at": datetime.fromtimestamp(at, UTC).isoformat(),
+                        "rate": rate,
+                        "price": price,
+                        "quantity": quantity,
+                        "rupees": rupees,
+                    }
+                )
+                self._funded[inst.key] = at
+                self._changed()
+        if problem:
+            raise problem
+
+    def _keep_funding(self, stop: threading.Event) -> None:
+        said = ""
+        while not stop.wait(20.0):
+            try:
+                self.pay_funding()
+                said = ""
+            except Exception as exc:  # asked again in 20 seconds, and nothing is lost
+                if str(exc) != said:
+                    said = str(exc)
+                    traceback.print_exc()
 
     def _expired(self, key: str) -> bool:
         today = self.now().astimezone(IST).date().isoformat()
         return key.startswith("OPT:") and key.split(":")[2] < today
+
+    def set_limits(self, limits: Limits) -> None:
+        """Takes effect at once: a day stopped by the old loss limit is looked at
+        again under the new one."""
+        with self._lock:
+            self.limits = limits
+            self.day["stopped"] = False
+            self._enforce_limit()
+            self._changed()
 
     def close_all(self) -> None:
         with self._lock:
@@ -702,6 +978,7 @@ class ManualBook:
                     self._say(f"{lead}{word} {plan.quantity} {name} at {view.average_price:,.10g}")
             if changed:
                 self._changed()
+            self._liquidate(tick)
 
     def step(self) -> None:
         """Once a second: the clock's work, not a price's."""
@@ -749,12 +1026,13 @@ class ManualBook:
                 return
 
     def _enforce_limit(self) -> None:
-        if self.day.get("stopped") or self.today() > -self.config.daily_loss_limit:
+        loss = self.limits.loss
+        if loss is None or self.day.get("stopped") or self.today() > -loss:
             return
         self.day["stopped"] = True
         for coid, _ in self._working(None, ENTRY):
             self._drop(coid, "today's loss limit was reached")
-        self._say("Today's loss limit is reached. New orders are off until tomorrow.", "bad")
+        self._say("Your loss limit for today is reached. New orders are off until tomorrow.", "bad")
         self._changed()
 
     # --- what the page shows ------------------------------------------------------------------------
@@ -788,6 +1066,7 @@ class ManualBook:
                     "reason": plan.reason,
                     "lot": plan.inst.lot,
                     "tick": plan.inst.tick,
+                    "leverage": plan.leverage,
                 }
                 (done if is_terminal(state) else orders).append(row)
             positions = [
@@ -800,6 +1079,9 @@ class ManualBook:
                     "lot": p.inst.lot,
                     "tick": p.inst.tick,
                     "mark": self._mark(key, p),
+                    "margin": p.margin,
+                    "liquidation": p.liquidation,
+                    "funding": self._funding(key, p.opened),
                     "expired": self._expired(key),
                 }
                 for key, p in book.positions.items()
@@ -810,8 +1092,12 @@ class ManualBook:
                 "positions": positions,
                 "orders": orders,
                 "done": [d for d in done if d["reason"] not in ("moved", "replaced")][-60:][::-1],
-                "settled": book.realised - book.costs - float(self.day.get("opening", 0.0)),
-                "limit": self.config.daily_loss_limit,
+                "settled": book.realised
+                - book.costs
+                + self._funding()
+                - float(self.day.get("opening", 0.0)),
+                "wallet": self.wallet(),
+                "limits": asdict(self.limits),
                 "stopped": bool(self.day.get("stopped")),
                 "killed": self.oms.kill_switch.reason()
                 if self.oms.kill_switch.is_tripped()
@@ -823,6 +1109,9 @@ class ManualBook:
 
     def run(self, stop: threading.Event) -> None:
         """Follow the prices of everything in play, whether or not a page is open."""
+        threading.Thread(
+            target=self._keep_funding, args=(stop,), daemon=True, name="manual-funding"
+        ).start()
         watcher: Watcher | None = None
         said = ""
         while not stop.is_set():

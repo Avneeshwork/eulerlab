@@ -5,14 +5,14 @@
 import { useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { fmt } from '@/lib/chartBars';
-import { act, type PaperOrder, type PaperPosition } from '@/lib/paper';
-import { digitsOf, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
+import { act, type Limits, type PaperOrder, type PaperPosition } from '@/lib/paper';
+import { digitsOf, leverOf, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
 import { usePaper, useProfits } from '@/lib/usePaper';
 
-type Tab = 'positions' | 'orders' | 'done';
+type Tab = 'positions' | 'orders' | 'done' | 'limits';
 const NONE: PaperPosition[] = [];
-const ROLES = { entry: '', close: 'Close', stop: 'Stop', target: 'Target' };
+const ROLES = { entry: '', close: 'Close', stop: 'Stop', target: 'Target', liquidation: 'Liquidated:' };
 const clock = (at: string) => new Date(at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
 const priceOf = (price: number, tick: number) => fmt(price, Math.max(2, digitsOf(tick)));
 
@@ -28,6 +28,50 @@ function Settle({ position }: { position: PaperPosition }) {
     >
       <input className="tframe" inputMode="decimal" aria-label="Settlement price" placeholder="Expired at" title="What the option was worth at expiry; 0 if nothing" value={price} onChange={(event) => setPrice(event.target.value)} />
       <button type="submit">Settle</button>
+    </form>
+  );
+}
+
+const LIMITS: [keyof Limits, string, string][] = [
+  ['loss', 'Loss in one day (₹)', 'After charges, counting open positions. New orders stop until tomorrow; closing always works'],
+  ['order', 'One order (₹)', 'At full value, not the margin'],
+  ['position', 'One symbol (₹)', 'Everything held and waiting in it, at full value'],
+  ['orders', 'New orders in one day', 'Orders that close a position are not counted'],
+];
+
+function LimitsForm({ limits }: { limits: Limits }) {
+  const [typed, setTyped] = useState(() => Object.fromEntries(LIMITS.map(([name]) => [name, limits[name]?.toString() ?? ''])));
+  const [saved, setSaved] = useState(false);
+  const read = (name: keyof Limits) => (typed[name].trim() ? Number(typed[name].replace(/,/g, '')) : null);
+  const wrong = LIMITS.some(([name]) => {
+    const value = read(name);
+    return value !== null && !(value > 0 && Number.isFinite(value) && (name !== 'orders' || Number.isInteger(value)));
+  });
+  return (
+    <form
+      className="tstrip-limits"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!wrong) void act('limits', Object.fromEntries(LIMITS.map(([name]) => [name, read(name)]))).then(setSaved);
+      }}
+    >
+      {LIMITS.map(([name, label, title]) => (
+        <label key={name} title={title}>
+          {label}
+          <input
+            className="tframe"
+            inputMode="decimal"
+            placeholder="No limit"
+            value={typed[name]}
+            onChange={(event) => {
+              setSaved(false);
+              setTyped({ ...typed, [name]: event.target.value });
+            }}
+          />
+        </label>
+      ))}
+      <button type="submit" className="tframe" disabled={wrong}>Save limits</button>
+      <span className="tfine" role="status">{wrong ? 'Use numbers above zero, or leave a box empty' : saved ? 'Saved' : 'Empty means no limit'}</span>
     </form>
   );
 }
@@ -63,6 +107,8 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
     row[part] = node;
     cells.current.set(key, row);
   };
+  const wallet = book?.wallet;
+  const crypto = positions.some((p) => p.liquidation !== null);
   const orders = book?.orders ?? [];
   const done = book?.done ?? [];
   const pick = (next: Tab) => {
@@ -73,6 +119,7 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
     ['positions', `Positions ${positions.length || ''}`],
     ['orders', `Waiting orders ${orders.length || ''}`],
     ['done', 'History'],
+    ['limits', 'Limits'],
   ];
   const what = (o: PaperOrder) => `${ROLES[o.role]} ${o.side === 'buy' ? 'Buy' : 'Sell'}`.trim();
   const how = (o: PaperOrder) => (o.kind === 'now' ? 'at the market' : `${o.kind} ${priceOf(o.price, o.tick)}`);
@@ -89,9 +136,20 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
         <span>
           Today <b className="tstrip-today" ref={today} />
         </span>
-        <span className="tfine" title="Counts open positions and charges. Set in config/manual_trading.yaml">
-          {problem || (book && (book.stopped ? `Loss limit of ${rupees(book.limit)} reached: no new orders today` : `Stops at −${rupees(book.limit)}`))}
-        </span>
+        {problem ? (
+          <span className="tfine">{problem}</span>
+        ) : (
+          book && (
+            <button type="button" className="tstrip-limit" data-none={book.limits.loss === null || undefined} title="Set or change your limits" onClick={() => pick('limits')}>
+              {book.limits.loss === null ? 'No loss limit set' : book.stopped ? `Loss limit of ${rupees(book.limits.loss)} reached: no new orders today` : `Stops at −${rupees(book.limits.loss)}`}
+            </button>
+          )
+        )}
+        {wallet && (
+          <span className="tfine" title="Pretend money for crypto. Margin is set aside from it; profit, charges and funding go in and out">
+            Crypto wallet {rupees(wallet.money)}, {rupees(wallet.free)} free
+          </span>
+        )}
         <div className="mkttoggle">
           {tabs.map(([value, label]) => (
             <button key={value} type="button" className={open && tab === value ? 'on' : ''} onClick={() => pick(value)}>
@@ -110,11 +168,12 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
       </div>
       {open && (
         <div className="tstrip-rows">
+          {tab === 'limits' && book && <LimitsForm key={JSON.stringify(book.limits)} limits={book.limits} />}
           {tab === 'positions' &&
             (positions.length ? (
               <table>
                 <thead>
-                  <tr><th>Symbol</th><th>Side</th><th>Size</th><th>Average</th><th>Price now</th><th>Profit</th><th /></tr>
+                  <tr><th>Symbol</th><th>Side</th><th>Size</th><th>Average</th><th>Price now</th>{crypto && <><th>Margin</th><th>Liquidation</th><th>Funding</th></>}<th>Profit</th><th /></tr>
                 </thead>
                 <tbody>
                   {positions.map((p) => (
@@ -124,6 +183,13 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
                       <td>{sizeOf(p.key, p.quantity, p.lot)}</td>
                       <td>{priceOf(p.average, p.tick)}</td>
                       <td ref={cell(p.key, 'price')} />
+                      {crypto && (
+                        <>
+                          <td>{p.liquidation === null ? '' : `${rupees(p.margin)} · ${leverOf(p)}`}</td>
+                          <td>{p.liquidation === null ? '' : priceOf(p.liquidation, p.tick)}</td>
+                          <td>{p.liquidation === null ? '' : p.funding ? rupeeMove(p.funding) : 'none yet'}</td>
+                        </>
+                      )}
                       <td ref={cell(p.key, 'made')} />
                       <td>{p.expired ? <Settle position={p} /> : <button type="button" onClick={() => void act('close', { key: p.key })}>Close</button>}</td>
                     </tr>
