@@ -49,6 +49,9 @@ def scrub(text: str, values: list[str] | None = None) -> str:
     for value in secrets() if values is None else values:
         if len(value) >= MIN_LENGTH:
             text = text.replace(value, MARK)
-        else:  # a PIN, but not the same digits inside a longer number
-            text = re.sub(rf"(?<![\w.,]){re.escape(value)}(?![\w]|[.,]\d)", MARK, text)
+        else:  # a PIN, but not the same digits inside a longer number.
+            # In JSON a line break is the two letters \n, which the PIN may follow.
+            text = re.sub(
+                rf"(?:(?<![\w.,])|(?<=\\[nrt])){re.escape(value)}(?![\w]|[.,]\d)", MARK, text
+            )
     return text

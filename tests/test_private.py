@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -71,6 +72,21 @@ ACCOUNTS = [
     "maine kal 200 Reliance kharide",
     "मेरे पास कितने शेयर हैं?",
     "मैंने कल रिलायंस के शेयर खरीदे",
+    "mera profit kitna hai aaj?",
+    "paise kitne bache hain?",
+    "how much cash is left in Angel?",
+    "balance kitna hai",
+    "my 2fa code",
+    "how much am I up this month?",
+    "am I in profit today?",
+    "I put 50000 in Infosys last week",
+    "kitna paisa laga hua hai abhi?",
+    "aaj kitna kamaya maine?",
+    "mere 200 Reliance ke shares ka kya karun?",
+    "मैंने कितना कमाया?",
+    "मुझे कितना घाटा हुआ?",
+    "खाता नंबर 123456789 है",
+    "mera client code A123456 hai",
 ]
 OPEN = [
     "what is nifty's PE",
@@ -85,6 +101,12 @@ OPEN = [
     "what does cash balance mean for a company",
     "why did you drop H-0198",
     "which stocks should I look at",
+    "mera paper book ka profit kitna hai?",
+    "mujhe momentum samjhao",
+    "Reliance ne kitna profit kiya?",
+    "what is Reliance's balance sheet",
+    "मुझे निफ्टी के बारे में बताओ",
+    "show me angel tax rules",
     "mera paper book kaisa chal raha hai?",
     "मेरी पेपर बुक कैसी चल रही है?",
     "momentum risky kyun hai? simple hindi mein samjhao",
@@ -168,6 +190,9 @@ def test_a_short_pin_is_removed_and_the_same_digits_in_a_figure_are_not(tmp_path
     text = '{"pin": "4821", "price": 14821.50, "level": 4821.5, "n": 4822}'
     want = '{"pin": "[redacted]", "price": 14821.50, "level": 4821.5, "n": 4822}'
     assert redact.scrub(text, redact.secrets(env)) == want
+    for before in ("\n", "\t", " ", "pin:"):
+        sent = redact.scrub(json.dumps({"content": f"a{before}4821\nb"}), redact.secrets(env))
+        assert "4821" not in sent, repr(before)
 
 
 @pytest.mark.parametrize(
