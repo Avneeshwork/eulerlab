@@ -2964,6 +2964,20 @@ the 8 warnings are real gaps such as CPI for April-May 2020, never published), a
 large revision. These are signals only: they condition trades in stocks and
 index ETFs.
 
+**On release day (ADR-259).** `india_macro/on_time.py` (`make india-macro-due`,
+job `economy`, every half hour from 08:05 to 23:35) compares the newest period
+held of eleven headline series with the release calendar. A number that should
+be out and is not held is asked for: from 16:00 for CPI, IIP and GDP, noon for
+WPI, 10:00 on a policy day, 16:30 on Fridays for RBI's weekly release. Asks are
+half an hour apart for six hours, then 2 h, 6 h and a day. `--again` lets
+MoSPI, PPAC and RBI be asked twice in a day: a changed answer lands as
+`..._pages-2.jsonl` beside the first (`Landing.write_if_new`), an unchanged one
+lands nothing. At 09:00 the day after its due date (three days for the daily
+power report) a missing number is late: one Telegram message, and the page
+marks it. After 20:30 every source is asked once plainly. State is
+`on_time.state.json`; it takes the `feed` lock and skips the look when another
+data run holds it. `DRY=1` says what is missing and asks nobody.
+
 **On the dashboard (ADR-225, ADR-226).** `/api/india-macro` (`india_macro/dashboard.py`,
 kept until a store file changes and at most five minutes; `?fresh=1` rebuilds) answers as of the request: four regime tiles (CPI against
 RBI's 2-6% band, A-171; growth; repo, real repo and credit against deposits;
@@ -3233,7 +3247,7 @@ waits a day to show the drawdown.
 
 ## Scheduled jobs
 
-The job table is `eulerlab.jobs`: fourteen jobs, each with its IST time, its
+The job table is `eulerlab.jobs`: 18 jobs, each with its IST time, its
 command (a Makefile target) and the reason for that time. Two things read it.
 On the Mac, `tools/schedule_daily.py` writes each job as a launchd plist
 (`make schedule JOB=...`). On a server, `eulerlab.scheduler` runs the table as
@@ -3242,6 +3256,7 @@ one process (`make scheduler`, ADR-164); the section after the table says how.
 | Job | When | Runs |
 |---|---|---|
 | `com.eulerlab.daily` | 19:30 every day | `tools/daily_guard.sh` (`make daily`, and a message if it fails) |
+| `com.eulerlab.economy` | every half hour, 08:05 to 23:35 | `make india-macro-due` (ADR-259) |
 | `com.eulerlab.fundamentals` | 10:00 on Sunday | `make fundamentals-update` |
 | `com.eulerlab.gapsignal` | 15:20 Monday to Friday | `make gap-signal SCHEDULED=1` |
 | `com.eulerlab.agentspreopen` | 08:45 Monday to Friday | `make agents-preopen` (data, operations, pre-open brief) |

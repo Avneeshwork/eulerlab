@@ -42,6 +42,8 @@ class Job:
     why_then: str
     hours: tuple[int, ...] = ()
     """When set, one run at `minute` past each of these hours, every day."""
+    minutes: tuple[int, ...] = ()
+    """With `hours`: every minute past the hour to run at, in place of `minute` alone."""
     catch_up: bool = True
     """Run a missed slot late (within `scheduler.GRACE`), or skip it and say so."""
 
@@ -301,6 +303,24 @@ JOBS = {
             "22:00 added the same day (HISTORY #77): NSE sometimes publishes the F&O bhavcopy\n"
             "after the 19:30 nightly run, and the 22:00 run, past the 21:00 'due tonight' cut,\n"
             "re-runs it the same night instead of waiting for 06:00."
+        ),
+    ),
+    "economy": Job(
+        name="economy",
+        label="com.eulerlab.economy",
+        command="cd {repo} && make india-macro-due",
+        hour=8,
+        minute=5,
+        weekdays=(),
+        hours=tuple(range(8, 24)),
+        minutes=(5, 35),
+        log="economy",
+        what="make india-macro-due, every half hour from 08:05 to 23:35",
+        why_then=(
+            "Official numbers come out at 10:00 (RBI policy), noon (WPI), 16:00 (CPI, IIP, GDP),\n"
+            "17:00 (core sector, RBI weekly) and 20:00 (GST). Half-hourly looks hold each one\n"
+            "within the hour (ADR-259). A look with nothing due reads local files and asks\n"
+            "nobody. Launchd runs one look on wake for all those slept through."
         ),
     ),
     "halt-watch": Job(

@@ -1753,7 +1753,11 @@ export type IndiaMacro =
         external: { reserves_usd_bn: number | null; reserves_3m_usd_bn: number | null; trend: string };
       };
       groups: MacroGroup[];
+      /** Past their due time and not held: `late` from 09:00 the next day. */
+      overdue: { release: string; period: string; due: string; signal: string; status: 'late' | 'waiting' }[];
       upcoming: { release: string; period: string; due: string; signal: string }[];
+      /** The half-hourly release job (ADR-259): its last look, and the sources that did not answer. */
+      checks: { at: string | null; problems: string[] };
       release_moves: {
         generated_at: string;
         window: [string, string];

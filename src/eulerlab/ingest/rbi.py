@@ -453,9 +453,14 @@ def capture(
     *,
     today: date,
     first: tuple[int, int] = FIRST_MONTH,
+    again: bool = False,
     log: Callable[[str], None] = print,
 ) -> dict[str, int]:
-    """Land listings, new WSS and MPC pages and today's home page. Counts by kind."""
+    """Land listings, new WSS and MPC pages and today's home page. Counts by kind.
+
+    `again` reads the recent listings even when they landed today, and lands a
+    listing a second time only when it named a release not held (ADR-259).
+    """
     counts = {"lists": 0, "wss": 0, "mpc": 0, "mpcsched": 0, "home": 0, "failed": 0}
     held = {(day, seg) for day, seg in landing.entries()}
     held_segments = {seg for _, seg in held}
@@ -479,7 +484,8 @@ def capture(
         seg = f"pr-list-{year:04d}-{month:02d}"
         if seg in held_segments and (year, month) not in recent:
             continue
-        if (today_iso, seg) in held:
+        listed_today = (today_iso, seg) in held
+        if listed_today and not again:
             continue
         try:
             if entry_page is None:
@@ -497,6 +503,7 @@ def capture(
         # page that failed is fetched again on the next run (its month is not
         # yet held); pages already held are not.
         complete = True
+        new = 0
         for prid, title in items:
             kind = (
                 "wss"
@@ -524,8 +531,9 @@ def capture(
             _land(landing, day, f"{kind}-{prid}", link, page, rows=1, inner=kind)
             held_prids.add(prid)
             counts[kind] += 1
-        if complete:
-            _land(landing, today, seg, PRESS, body, rows=len(items))
+            new += 1
+        if complete and (new or not listed_today):
+            _land(landing, today, seg, PRESS, body, rows=len(items), again=listed_today)
             counts["lists"] += 1
         log(
             f"  {seg}: {len(items)} releases{'' if complete else ' (a page failed; month retried next run)'}"
@@ -551,8 +559,10 @@ def _land(
     *,
     rows: int,
     inner: str = "",
+    again: bool = False,
 ) -> None:
-    landing.write(
+    write = landing.write_if_new if again else landing.write
+    write(
         trade_date=day,
         segment=segment,
         file_format="page",
@@ -766,6 +776,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--from", dest="first", default=f"{FIRST_MONTH[0]}-{FIRST_MONTH[1]:02d}", help="YYYY-MM"
     )
     parser.add_argument("--no-build", action="store_true")
+    parser.add_argument(
+        "--again", action="store_true", help="read the listings even if landed today"
+    )
     parser.add_argument("--rebuild", action="store_true", help="read every landing again")
     parser.add_argument(
         "--build-only", action="store_true", help="no requests; build from what is landed"
@@ -794,7 +807,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(f"  schedules landed: {found}")
     counts = (
-        capture(HttpClient(), landing, today=today, first=first, log=lambda s: print(s, flush=True))
+        capture(
+            HttpClient(),
+            landing,
+            today=today,
+            first=first,
+            again=args.again,
+            log=lambda s: print(s, flush=True),
+        )
         if not args.build_only
         else {"failed": 0}
     )

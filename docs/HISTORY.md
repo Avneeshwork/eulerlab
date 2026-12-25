@@ -819,3 +819,7 @@ Each was reproduced on a scratch copy, with a fake broker.
 - **"Everything that matters is in B2."** Order journals, paper books and commits made only on the Mac were not. Nothing at all had been sent since 15 December, because the job that sends it was off, and no screen said so.
 
 No result or backtest number changes.
+
+## 2026-12-25 — the Economy tab kept itself current, its numbers did not (ADR-259)
+
+Believed: with the tab asking every five minutes (ADR-226) and the nightly run fetching, a release shows up soon after it is out. True: the nightly run asked once at 19:30, and nights were missed. November's CPI, due 14 December, landed on the 15th; the September quarter's GDP, due 30 November, on 5 December. A morning run also hid that afternoon's IIP, GDP, fuel and RBI weekly release, because a source that had landed that day was not asked again. No value was wrong. The landing-time stamps of those numbers are later than their release, which errs late.

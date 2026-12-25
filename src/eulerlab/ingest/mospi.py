@@ -388,14 +388,17 @@ def held_segments(landing: Landing) -> dict[str, date]:
 
 
 def plan(
-    query: Query, held: dict[str, date], *, today: date, backfill: bool
+    query: Query, held: dict[str, date], *, today: date, backfill: bool, again: bool = False
 ) -> list[tuple[int, int] | None]:
-    """The months (or `[None]` for a whole query) this run should fetch."""
+    """The months (or `[None]` for a whole query) this run should fetch.
+
+    `again` asks for an open query even when it landed today: a morning run
+    must not hide the 16:00 release (ADR-259)."""
     if not query.monthly:
         last = held.get(query.name)
         if last is None:
             return [None]
-        if query.closed or last == today:
+        if query.closed or (last == today and not again):
             return []
         if query.every_days and (today - last).days < query.every_days:
             return []
@@ -414,7 +417,7 @@ def plan(
         newest = max(have)
         wanted = {m for m in missing if m > newest}
         wanted |= set(sorted(have)[-(REVISION_MONTHS + 1) :])
-    return [m for m in months if m in wanted and held.get(segment(query, m)) != today]
+    return [m for m in months if m in wanted and (again or held.get(segment(query, m)) != today)]
 
 
 def capture(
@@ -424,15 +427,18 @@ def capture(
     today: date,
     names: Sequence[str] = (),
     backfill: bool = False,
+    again: bool = False,
     log: bool = True,
 ) -> dict[str, int]:
-    """Fetch and land what `plan` asks for. Counts of landed, empty and failed."""
+    """Fetch and land what `plan` asks for. Counts of landed, empty and failed.
+
+    With `again`, an answer already held is not landed a second time."""
     counts = {"landed": 0, "empty": 0, "failed": 0}
     held = held_segments(landing)
     for query in QUERIES:
         if names and query.name not in names:
             continue
-        for month in plan(query, held, today=today, backfill=backfill):
+        for month in plan(query, held, today=today, backfill=backfill, again=again):
             seg = segment(query, month)
             try:
                 bodies = fetch_pages(fetcher, query, month)
@@ -444,7 +450,8 @@ def capture(
             if not bodies:
                 counts["empty"] += 1
                 continue
-            landing.write(
+            write = landing.write_if_new if again else landing.write
+            entry = write(
                 trade_date=today,
                 segment=seg,
                 file_format="pages",
@@ -454,6 +461,10 @@ def capture(
                 inner_name=query.name,
                 suffix="jsonl",
             )
+            if entry is None:
+                if log:
+                    print(f"  {seg}: unchanged")
+                continue
             counts["landed"] += 1
             if log:
                 print(f"  {seg}: {len(bodies)} page(s)")
@@ -475,6 +486,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--landing", type=Path, default=DEFAULT_LANDING)
     parser.add_argument("--backfill", action="store_true", help="every month not yet held")
     parser.add_argument("--only", nargs="*", default=[], help="query names, e.g. cpi_2024")
+    parser.add_argument(
+        "--again", action="store_true", help="ask even if it landed today; land only what differs"
+    )
     parser.add_argument("--no-build", action="store_true", help="land only; skip the store build")
     parser.add_argument(
         "--rebuild", action="store_true", help="rebuild the store from every landing"
@@ -492,7 +506,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.build_only:
         fetcher = Fetcher(MospiTransport(), FetchPolicy())
         print(f"== MoSPI ({today}{', backfill' if args.backfill else ''}) ==", flush=True)
-        counts = capture(fetcher, landing, today=today, names=args.only, backfill=args.backfill)
+        counts = capture(
+            fetcher, landing, today=today, names=args.only, backfill=args.backfill, again=args.again
+        )
         print(
             f"  landed {counts['landed']}, not yet published {counts['empty']}, failed {counts['failed']}"
         )
