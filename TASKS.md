@@ -411,6 +411,17 @@ Operator, 2026-12-24: "₹1,000 stock pilot, options on paper".
 | T-4853 | From the pilot's order rows: measure send time, fill time and slippage against the touch; set A-217 to A-220 from them | TODO, after 10 sessions |
 | T-4854 | Options on paper: H-0531 and H-0633 on live bid and ask, with contracts and several legs in the order path | TODO, next |
 
+### Security and resilience audit (2026-12-25, ADR-255)
+
+Operator, 2026-12-25: "run security and infra resilience audit test and fix issues".
+
+| ID | Task | Status |
+|---|---|---|
+| T-4895 | Operator, on the Mac: `make agents-backup` once, then `make health`. Nothing has been sent since 15 December | TODO. Operator |
+| T-4896 | On the Mac: let the engineering agent make one small fix, to prove the sandbox lets the checks and the commit through (S-083) | TODO |
+| T-4897 | Look up how many refused logins Angel One allows before it locks an account, and set `REFUSED_S` from it (A-233) | TODO, before the pilot |
+| T-4898 | `orjson` has no fixed release yet; `autobahn` waits on Zerodha's library; `transformers` 5 needs its own test (S-083). Look again with `uvx pip-audit` | TODO, monthly |
+
 ## The screener, likely movers and stock ideas in the brief (2026-11-08, research 182, ADR-156)
 
 Operator: a brief with daily picks and likely big movers, long-term and swing screeners for retail use, more than 20% a year, chosen top down (sectors, industries, stocks).

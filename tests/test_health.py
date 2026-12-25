@@ -207,3 +207,25 @@ def test_no_live_price_session_in_a_week_is_red(tmp_path: Path) -> None:
     assert health.live_shadow(now, tmp_path)["status"] == "bad"
     (tmp_path / "2026-11-27" / "result.json").write_text(_json.dumps({"status": "ok"}))
     assert health.live_shadow(now, tmp_path)["why"].startswith("1 of 2")
+
+
+# --- room and backups (ADR-255) ---------------------------------------------------------
+
+
+def test_a_nearly_full_disk_is_red(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("eulerlab.disk.free_gb", lambda _p: 3.0)
+    body = health.summary(at("2026-11-12T12:00"))
+    assert "disk" in body["red"] and body["disk"]["why"] == "3.0 GB free"
+
+
+def test_books_that_were_never_backed_up_or_not_lately_are_red(data_dir: Path) -> None:
+    now = at("2026-11-12T12:00")
+    (data_dir / "deployments/x").mkdir(parents=True)
+    (data_dir / "deployments/x/deployment.json").write_text("{}")
+    assert health.backup(now)["status"] == "bad"
+    (data_dir / "backup").mkdir()
+    stamp = data_dir / "backup/last.json"
+    stamp.write_text(json.dumps({"at": "2026-11-11T14:00:00+00:00"}))
+    assert health.backup(now)["status"] == "ok"
+    stamp.write_text(json.dumps({"at": "2026-11-09T14:00:00+00:00"}))
+    assert health.backup(now)["status"] == "bad"

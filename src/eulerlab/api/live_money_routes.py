@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.deploy import live_money as lm
 from eulerlab.deploy.live_desk import AngelReader
+from eulerlab.oms import deadman
 
 router = APIRouter(prefix="/api/live-money")
 _DRY = threading.Lock()
@@ -95,6 +96,10 @@ def deploy(body: DeployRequest) -> dict[str, Any]:
     if not lm.trader()["alive"]:
         raise HTTPException(
             400, "the trading process is not running: start `make live-trader`, then deploy"
+        )
+    if not deadman.watching():
+        raise HTTPException(
+            400, "the dead-man switch is not running: start `make live-trader`, then deploy"
         )
     result = lm.arm(_settings(body), body.confirm)
     if result.get("status") != "armed":

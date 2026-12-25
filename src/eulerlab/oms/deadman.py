@@ -56,6 +56,25 @@ def state_path() -> Path:
     return data_path("oms/deadman.json")
 
 
+def beat(now: datetime | None = None) -> None:
+    """This watcher's own sign of life. A live session is not armed without it."""
+    path = data_path("oms/deadman_beat.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    at = (now or datetime.now(IST)).isoformat(timespec="seconds")
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"at": at}) + "\n")
+    tmp.replace(path)
+
+
+def watching(now: datetime | None = None) -> bool:
+    """Is a watcher running? It beats every `EVERY` seconds."""
+    try:
+        at = datetime.fromisoformat(str(_read(data_path("oms/deadman_beat.json"))["at"]))
+    except (KeyError, ValueError):
+        return False
+    return (now or datetime.now(IST)) - at < STALE
+
+
 def _read(path: Path) -> dict[str, Any]:
     try:
         return dict(json.loads(path.read_text()))
@@ -114,12 +133,12 @@ def check(
         f"{'never' if age is None else f'{age}s ago'}. Positions may be open: square off by hand."
     )
     switch.trip(why, by="deadman")
+    send(f"KILL SWITCH TRIPPED. {why}")  # before the note below, which a full disk refuses
     state_path().parent.mkdir(parents=True, exist_ok=True)
     state_path().write_text(
         json.dumps({"tripped_for": today.isoformat(), "at": now.isoformat(timespec="seconds")})
         + "\n"
     )
-    send(f"KILL SWITCH TRIPPED. {why}")
     return Verdict(armed, in_hours, age, stale, True, why)
 
 
@@ -133,6 +152,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     print(f"deadman: watching {book_dir()} every {args.every:g}s, stale after {STALE}")
     while True:
+        try:
+            beat()
+        except OSError as exc:  # the look below matters more
+            print(f"deadman: no heartbeat written: {exc}", file=sys.stderr)
         try:
             verdict = check()
             if verdict.tripped:

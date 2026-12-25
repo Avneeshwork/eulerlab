@@ -7,6 +7,8 @@ thing: the order manager, its journal and the desk.
 
 from __future__ import annotations
 
+import errno
+import os
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -14,7 +16,9 @@ from typing import Any
 
 import pytest
 
+from eulerlab import disk
 from eulerlab.backtest.events import Order
+from eulerlab.broker.angel_check import AngelError
 from eulerlab.costs.schedule import Side
 from eulerlab.deploy import live_money as lm
 from eulerlab.deploy.live_desk import LiveDesk, book_lock
@@ -699,3 +703,124 @@ def test_a_silent_trader_reads_as_not_running(tmp_path: Path) -> None:
     old = (lm.now_ist() - timedelta(minutes=5)).isoformat()
     lm.write(tmp_path / "heartbeat.json", {"at": old, "last": "holding"})
     assert not lm.trader(tmp_path)["alive"]
+
+
+# --- lost files, a full disk and refused logins (ADR-255) ---------------------------------------
+
+
+def _tick(tmp_path: Path, desk: Desk, hour: int, minute: int) -> str:
+    at = datetime(2026, 11, 10, hour, minute, tzinfo=IST)
+    return lm.tick(at, root=tmp_path, desk_factory=lambda: desk)
+
+
+def _damage(path: Path, how: str) -> None:
+    body = path.read_text()
+    if how == "gone":
+        path.unlink()
+    else:
+        path.write_text("" if how == "empty" else body[: len(body) // 2])
+
+
+@pytest.mark.parametrize("how", ["empty", "half", "gone"])
+def test_a_lost_record_of_the_positions_is_rebuilt_and_they_are_closed(
+    tmp_path: Path, switch: KillSwitch, how: str
+) -> None:
+    desk, _ = _open(tmp_path, switch)
+    held, orders = desk.positions(), len(desk.broker.book)
+    _damage(lm.day_dir(DAY, tmp_path) / "open.json", how)
+    assert lm.holding(tmp_path)  # so Stop and Deploy still refuse
+    assert _tick(tmp_path, desk, 11, 0) == "watched"
+    assert desk.positions() == held and len(desk.broker.book) == orders  # nothing sent twice
+    assert sorted(desk.broker.working()) == sorted(held)  # each still has its stop
+    assert _tick(tmp_path, desk, 15, 10) == "exited"
+    assert desk.positions() == {} and desk.broker.working() == []
+
+
+@pytest.mark.parametrize("how", ["empty", "half", "gone"])
+def test_a_lost_deploy_file_closes_what_is_open(
+    tmp_path: Path, switch: KillSwitch, how: str
+) -> None:
+    desk, _ = _open(tmp_path, switch)
+    _damage(tmp_path / "deploy.json", how)
+    assert _tick(tmp_path, desk, 11, 0) == "stopped"
+    assert desk.positions() == {} and desk.broker.working() == []
+    assert _tick(tmp_path, desk, 11, 1) == "idle"
+
+
+def test_a_damaged_deploy_file_before_the_entry_trades_nothing(
+    tmp_path: Path, switch: KillSwitch
+) -> None:
+    _armed(tmp_path)
+    desk = Desk(FakeBroker(), switch, tmp_path)
+    _damage(tmp_path / "deploy.json", "half")
+    assert _tick(tmp_path, desk, 9, 20) == "idle" and desk.broker.sent == []
+
+
+def test_a_disk_that_does_not_answer_is_not_an_empty_book(
+    tmp_path: Path, switch: KillSwitch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk, _ = _open(tmp_path, switch)
+
+    def broken(_path: Path) -> dict[str, Any]:
+        raise PermissionError("not now")
+
+    monkeypatch.setattr(lm, "load", broken)
+    with pytest.raises(PermissionError):
+        _tick(tmp_path, desk, 11, 0)
+    monkeypatch.undo()
+    assert lm.read(tmp_path / "deploy.json")["status"] == "armed"
+
+
+def test_no_live_session_on_an_almost_full_disk(
+    tmp_path: Path, switch: KillSwitch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(disk, "free_gb", lambda _p: 0.4)
+    at = datetime(2026, 11, 9, 14, 0, tzinfo=IST)
+    assert "disk" in lm.arm(settings(), "DEPLOY", at=at, root=tmp_path)["why"]
+    desk, _ = _open(tmp_path, switch)
+    assert desk.broker.sent == [] and _file(tmp_path, "open")["status"] == "disk almost full"
+
+
+def test_a_full_disk_gives_up_its_reserve_and_the_exit_goes_out(
+    tmp_path: Path, switch: KillSwitch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The disk is full until the reserve is deleted: every durable write fails."""
+    desk, _ = _open(tmp_path, switch)
+    trader = Trader(root=tmp_path, make_desk=lambda: desk)
+    trader.reserve.keep()
+    real = os.fsync
+
+    def fsync(fd: int) -> None:
+        if trader.reserve.path.exists():
+            raise OSError(errno.ENOSPC, "No space left on device")
+        real(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    at = datetime(2026, 11, 10, 15, 10, tzinfo=IST)
+    trader.step(at)
+    assert not trader.reserve.path.exists() and desk.positions() != {}
+    trader.step(at)
+    assert trader.last == "exited" and desk.positions() == {}
+    Journal(tmp_path / "orders.jsonl")  # still readable
+
+
+def test_a_refused_login_is_not_tried_again_at_once(
+    tmp_path: Path, switch: KillSwitch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    desk, _ = _open(tmp_path, switch)
+    tries: list[float] = []
+    now = [1000.0]
+
+    def refuse() -> LiveDesk:
+        tries.append(now[0])
+        if len(tries) < 3:
+            raise AngelError("Invalid totp")
+        return desk
+
+    monkeypatch.setattr("eulerlab.deploy.live_trader.time.monotonic", lambda: now[0])
+    trader = Trader(root=tmp_path, make_desk=refuse)
+    for _ in range(30):
+        trader.step(datetime(2026, 11, 10, 11, 0, tzinfo=IST))
+        assert lm.trader(tmp_path)["alive"]  # waiting is not dead
+        now[0] += 5
+    assert tries == [1000.0, 1030.0, 1090.0]

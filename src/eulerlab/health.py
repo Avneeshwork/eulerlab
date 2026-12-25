@@ -25,6 +25,8 @@ where it should be:
   one session in fifteen was measured before the evening plan was fixed;
 - **models** (2026-11-28): whether the last autopilot night got any model to
   answer. "No model answered" is red: the autopilot then writes fixed rules.
+- **disk** and **backup** (ADR-255): room left, and when everything last
+  reached the bucket.
 
 `summary()` is what `GET /api/health` returns under `ops`; `main()` prints it
 and exits 1 when anything is red, so a cron line or a container health check
@@ -41,7 +43,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from eulerlab import scheduler
+from eulerlab import disk, scheduler
 from eulerlab.jobs import JOBS
 from eulerlab.oms import deadman
 from eulerlab.oms.killswitch import KillSwitch
@@ -63,7 +65,11 @@ PARTS = (
     "paper_books",
     "live_shadow",
     "models",
+    "disk",
+    "backup",
 )
+BACKUP_WITHIN = timedelta(hours=48)
+# ASSUMPTION: A-234 — two missed evenings, chosen by hand.
 LIVE_SHADOW_DAYS = 7
 # ASSUMPTION: A-164 — these words in a waiting book's reason mean its run failed.
 FAILED_RUN = ("the study did not run", "Error", "error:")
@@ -156,6 +162,8 @@ def summary(now: datetime | None = None) -> dict[str, Any]:
     parts["paper_books"] = paper_books()
     parts["live_shadow"] = live_shadow(now)
     parts["models"] = models(agents_root)
+    parts["disk"] = disk_room()
+    parts["backup"] = backup(now)
     red = [k for k in PARTS if parts[k]["status"] == "bad"]
     red += [f"job {j['job']}" for j in jobs if j["status"] == "bad"]
     red += [f"agent {a['agent']}" for a in parts["agent_runs"] if a["status"] == "bad"]
@@ -281,6 +289,23 @@ def live_shadow(now: datetime, root: Path | None = None) -> dict[str, Any]:
         "status": status,
         "why": f"{ok} of {tried} sessions measured in {LIVE_SHADOW_DAYS} days",
     }
+
+
+def disk_room() -> dict[str, Any]:
+    left = disk.free_gb(data_path())
+    low = left < disk.LOW_GB
+    return {"status": "bad" if low else "ok", "why": f"{left:.1f} GB free"}
+
+
+def backup(now: datetime) -> dict[str, Any]:
+    """When everything last reached the bucket. Never is red once there is a book to lose."""
+    stamp = _read(data_path("backup/last.json")).get("at")
+    age = _age(str(stamp), now) if stamp else None
+    if age is None:
+        books = any(data_path("deployments").glob("*/deployment.json"))
+        return {"status": "bad" if books else "ok", "why": "never; run `make agents-backup`"}
+    late = age > BACKUP_WITHIN.total_seconds()
+    return {"status": "bad" if late else "ok", "why": f"{age / 3600:.0f} h ago"}
 
 
 def models(root: Path) -> dict[str, Any]:

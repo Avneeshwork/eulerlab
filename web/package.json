@@ -15,7 +15,7 @@
     "lightweight-charts": "^5.2.1",
     "lightweight-charts-drawing": "0.12.2",
     "lucide-react": "^0.460.0",
-    "next": "15.5.28",
+    "next": "15.5.31",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "three": "^0.188.0"
@@ -26,7 +26,7 @@
     "@types/react-dom": "18.3.0",
     "@types/three": "^0.188.0",
     "eslint": "^8.57.1",
-    "eslint-config-next": "15.5.28",
+    "eslint-config-next": "15.5.31",
     "typescript": "5.5.3"
   },
   "overrides": {

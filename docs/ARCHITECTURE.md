@@ -2238,8 +2238,25 @@ The remaining top-level modules. Small, and load-bearing in the way plumbing is:
 | `notify` | telling the operator when an unattended job fails |
 | `jobs`, `scheduler` | the job table, and the process that runs it on a server (ADR-164) |
 | `health` | one page: is the scheduler, the live book's clock and the kill switch alive |
+| `disk` | room on the disk, and the reserve that lets a live book close on a full one (ADR-255) |
 | `oms/deadman` | trips the kill switch when an armed live book's clock goes quiet |
 | `schemas` | **stub.** Not the order schema — that lives in `oms/` |
+
+**Who may ask the API (ADR-255).** `api/origin.py` checks every request before
+anything else. The host it names must be this machine, or be listed in
+`EULERLAB_ALLOWED_HOSTS`, and a browser must not say it comes from another site.
+The two broker login callbacks may, because the broker sends the browser there.
+No other site can show the workbench inside its own page.
+
+**Code a model wrote (ADR-255).** The engineering agent's fixes are checked with
+no broker key in the environment. New code that reaches for the system, the
+network or a key is refused before it runs. On a Mac the checks and the commit
+also run in the system's sandbox (S-083).
+
+**Backups (ADR-255).** `make agents-backup` sends what no download can replace
+to the private bucket: orders, paper books, agent memory, and one file with the
+commits and edits GitHub lacks. `make daily-run` ends with it. `make health` is
+red after 48 hours without one.
 
 **Where data lives.** Every module used to spell `Path("data/landing/...")`
 itself: 328 literals in 201 files, each one an assumption that the process runs
@@ -4450,7 +4467,8 @@ equal rupees a name. A small amount trades fewer names, never a bigger one.
 
 The trading process does the day (`make live-trader`, `deploy/live_trader.py`,
 ADR-240): once a second while a book is armed for today, one broker login kept.
-Deploy is refused when it is not running.
+Deploy is refused when it is not running, or when the dead-man switch beside it
+is not (both start with `make live-trader`), or with under 1 GB free (ADR-255).
 
 | When | Step | Fails closed when |
 |---|---|---|
@@ -4459,6 +4477,16 @@ Deploy is refused when it is not running.
 | on each fill | a stop-limit at the broker where this name alone would lose the day's cap, at most 10% away | stop refused: the position is closed at once |
 | every 5 s | P&L = fills vs last price, less estimated costs (S-059); at the loss cap, or at any limit in `config/killswitch.yaml`, trip the kill switch and close all | — |
 | 15:10 | close every position this book holds at the broker; the deploy ends | — |
+
+**When a file is lost or the disk fills (ADR-255).** The order journal is
+written before each send, so it answers when another file cannot.
+
+| Lost | What the trader does |
+|---|---|
+| `open.json` | rebuilds it from the journal, checks each entry and stop, carries on |
+| `deploy.json` | nothing says how much may be lost, so it closes the book |
+| room on the disk | deletes a 16 MB reserve (`disk.py`), logs in again and sends the exits |
+| the broker login | waits 30 s, 1, 2, then 5 minutes between tries, and tells you once |
 
 **Orders (ADR-238, ADR-239).** Every order goes through the order manager with a
 journal of its own, `data/live_money/orders.jsonl`, written before the send.

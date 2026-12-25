@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -103,8 +104,14 @@ def test_the_committed_trees_cover_every_kind_of_memory() -> None:
         "papers": "research/papers",
         "ledger": "data/derived",
         "database": "data/db_export",  # the database's rows, exported first (T-4562)
-        "kill-log": "data/oms",
-        "kill-dep": "data/deployments",
+        # orders, books and the commits GitHub lacks (ADR-255)
+        "oms": "data/oms",
+        "books": "data/deployments",
+        "live": "data/live_money",
+        "chart": "data/manual",
+        "desk": "data/desk",
+        "jobs": "data/jobs",
+        "commits": "data/git_backup",
     }
 
 
@@ -122,3 +129,60 @@ def test_the_make_targets_exist_and_the_daily_job_backs_up_last(target: str) -> 
         "watchdog",
         "eulerlab.ingest.memory_backup",
     ]
+
+
+def test_signs_of_life_the_switch_and_the_reserve_stay_here(tmp_path: Path) -> None:
+    live = tmp_path / "live"
+    live.mkdir()
+    for name in ("orders.jsonl", "heartbeat.json", "disk.reserve", "KILL_SWITCH"):
+        (live / name).write_text("x")
+    store = FakeStore()
+    mb.backup(store, "nse/", [mb.Tree("live", live, "memory/live_money/")])
+    assert store.puts == ["nse/memory/live_money/orders.jsonl"]
+
+
+def test_a_file_that_arrives_damaged_is_not_restored(tmp_path: Path) -> None:
+    class Bad(FakeStore):
+        def get(self, key: str) -> bytes:
+            return self.objects[key][:-1]
+
+    tree = mb.Tree("live", tmp_path / "new", "memory/live_money/")
+    [r] = mb.restore(Bad({"nse/memory/live_money/orders.jsonl": b"line"}), "nse/", [tree])
+    assert r.sent == 0 and "damaged" in r.failed[0] and not (tree.root / "orders.jsonl").exists()
+
+
+def _git(repo: Path, *args: str) -> str:
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    return subprocess.run(
+        ["git", *who, *args], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def test_commits_and_edits_github_lacks_come_back_from_the_bundle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for who in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{who}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "t@example.com")
+    hub, mac, bundle = tmp_path / "hub.git", tmp_path / "mac", tmp_path / "out/unpushed.bundle"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(hub))
+    _git(tmp_path, "clone", "-q", str(hub), str(mac))
+    (mac / "a.txt").write_text("pushed")
+    _git(mac, "checkout", "-q", "-B", "main")
+    _git(mac, "add", "a.txt")
+    _git(mac, "commit", "-qm", "one")
+    _git(mac, "push", "-q", "origin", "main")
+    assert mb.bundle_commits(mac, bundle).startswith("nothing") and not bundle.exists()
+
+    _git(mac, "checkout", "-qb", "only-here")
+    (mac / "a.txt").write_text("committed here")
+    _git(mac, "commit", "-qam", "two")
+    (mac / "a.txt").write_text("not committed")
+    mb.bundle_commits(mac, bundle)
+    assert (mac / "a.txt").read_text() == "not committed"  # the checkout is not touched
+
+    fresh = tmp_path / "fresh"
+    _git(tmp_path, "clone", "-q", str(hub), str(fresh))
+    _git(fresh, "fetch", "-q", str(bundle), "refs/*:refs/restored/*")
+    assert _git(fresh, "show", "refs/restored/heads/only-here:a.txt") == "committed here"
+    assert _git(fresh, "show", "refs/restored/backup/work-in-progress:a.txt") == "not committed"
