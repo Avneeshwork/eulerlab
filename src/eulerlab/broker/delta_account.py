@@ -190,9 +190,6 @@ class DeltaClient:
     def balances(self) -> list[dict[str, Any]]:
         return list(self.call("GET", "/v2/wallet/balances"))
 
-    def margin_mode(self) -> str:
-        return str(self.call("GET", "/v2/profile").get("margin_mode") or "")
-
     def positions(self) -> list[dict[str, Any]]:
         rows = self.call("GET", "/v2/positions/margined") or []
         return [p for p in rows if int(p.get("size") or 0)]
@@ -242,16 +239,22 @@ class DeltaClient:
         found = self.call("GET", f"/v2/products/{product}/orders/leverage")
         return int(float(found["leverage"]))
 
-    def use_isolated_margin(self) -> None:
-        """The demo account only: on the real one that is the operator's to change."""
-        if self.account.name != "demo":
-            msg = "the margin mode of the real account is changed at Delta, by its owner"
-            raise BrokerRejected(msg)
+    # --- changing ----------------------------------------------------------------------
+
+    def isolate(self) -> None:
+        """Isolated margin for the account. Asking for it is the only way to know:
+        the profile's own `margin_mode` stays at "cross" after a change (research 299)."""
         own = str(self.call("GET", "/v2/profile")["id"])  # refused as "bad schema" without it
         body = {"margin_mode": "isolated", "subaccount_user_id": own}
-        self.call("PUT", "/v2/users/margin_mode", body=body)
-
-    # --- changing ----------------------------------------------------------------------
+        try:
+            now = (self.call("PUT", "/v2/users/margin_mode", body=body) or {}).get("margin_mode")
+        except Refusal as exc:
+            if exc.code != "same_margin_mode":
+                raise
+            now = "isolated"
+        if now != "isolated":
+            msg = "Delta did not change the account to isolated margin"
+            raise BrokerRejected(msg)
 
     def set_leverage(self, product: int, leverage: int) -> None:
         body = {"leverage": leverage}

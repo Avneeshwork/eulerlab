@@ -42,7 +42,7 @@ function SwitchOn() {
       }}
     >
       <label>
-        Type {PHRASE} to switch it on until midnight
+        Type {PHRASE} to switch it on until midnight. This also sets your Delta account to isolated margin
         <input className="tframe" autoComplete="off" spellCheck={false} value={typed} onChange={(event) => setTyped(event.target.value)} />
       </label>
       <button type="submit" disabled={typed.trim() !== PHRASE}>Switch on</button>

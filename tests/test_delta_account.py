@@ -23,7 +23,7 @@ from eulerlab.llm import usage
 from eulerlab.manual import account, account_check, desk
 from eulerlab.manual.account import PHRASE, TESTED, AccountBook, Asked
 from eulerlab.manual.book import Limits, Refused
-from eulerlab.oms.broker import BrokerRejected, BrokerUnreachable
+from eulerlab.oms.broker import BrokerUnreachable
 from eulerlab.oms.ems import Governor
 from eulerlab.oms.killswitch import KillSwitch
 
@@ -101,14 +101,17 @@ class FakeDelta:
             case ("GET", "/v2/wallet/transactions"):
                 return self.payments[::-1]
             case ("GET", "/v2/profile"):
-                return {"id": 5112346, "margin_mode": self.margin_mode}
+                return {"id": 5112346, "margin_mode": "cross"}  # whatever the truth is
             case ("GET", "/v2/positions/margined"):
                 return [self.position()] if self.size else []
             case ("PUT", "/v2/users/margin_mode"):
                 if body.get("subaccount_user_id") != "5112346":
                     raise ValueError("bad_schema")
-                self.margin_mode = body["margin_mode"]
-                return {}
+                if self.margin_mode == body["margin_mode"]:
+                    raise ValueError("same_margin_mode")
+                if self.margin_mode != "portfolio":
+                    self.margin_mode = body["margin_mode"]
+                return {"id": "5112346", "margin_mode": self.margin_mode}
             case ("GET", "/v2/products/84/orders/leverage"):
                 return {"leverage": str(self.lever)}
             case ("POST", "/v2/products/84/orders/leverage"):
@@ -176,6 +179,7 @@ class FakeDelta:
             "reduce_only": False,
             "created_at": datetime.now(UTC).isoformat(),
             "average_fill_price": None,
+            "margin_mode": self.margin_mode,
             **fields,
         }
         order["unfilled_size"] = order["size"]
@@ -549,20 +553,31 @@ def test_a_dropped_stop_leaves_the_stop_of_an_open_position_alone(
     assert [(o["role"], o["price"]) for o in demo.view()["orders"]] == [("stop", 49_000)]
 
 
-def test_cross_margin_is_refused_before_any_order(exchange: FakeDelta, demo: AccountBook) -> None:
-    exchange.margin_mode = "cross"
-    with pytest.raises(Refused, match="uses cross margin"):
-        send(demo)
-    assert not exchange.orders
-
-
-def test_only_the_demo_account_has_its_margin_mode_changed(
-    exchange: FakeDelta, real: AccountBook
+def test_the_account_is_on_isolated_margin_before_anything_opens(
+    exchange: FakeDelta, demo: AccountBook, real: AccountBook
 ) -> None:
     exchange.margin_mode = "cross"
-    with pytest.raises(BrokerRejected):
-        real.client.use_isolated_margin()
+    demo.refresh()
+    assert exchange.margin_mode == "cross"  # looking changes nothing
+    send(demo, kind="limit", price=49_000)
+    assert exchange.margin_mode == "isolated"
+    exchange.margin_mode = "cross"
+    real.refresh()
     assert exchange.margin_mode == "cross"
+    real.switch_on(PHRASE)
+    assert exchange.margin_mode == "isolated"
+
+
+def test_an_order_on_cross_margin_does_not_stay(exchange: FakeDelta, demo: AccountBook) -> None:
+    send(demo, kind="limit", price=49_000)
+    exchange.margin_mode = "cross"  # changed at Delta, behind the page
+    with pytest.raises(Refused, match="so the order was cancelled"):
+        send(demo, kind="limit", price=48_000)
+    assert [o["price"] for o in demo.view()["orders"]] == [49_000]
+    send(demo, kind="limit", price=48_000)
+    exchange.margin_mode = "cross"
+    with pytest.raises(Refused, match="CROSS margin"):
+        send(demo)
 
 
 def test_changing_one_guard_of_a_waiting_order_keeps_the_other(

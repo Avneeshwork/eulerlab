@@ -179,6 +179,7 @@ class AccountBook:
             absent_after=ABSENT_S,
         )
         self._recovered = False
+        self._is_isolated = False
         self.tested = root.parent / "delta-demo" / TESTED
         """Written by `account_check` once every step has passed on the demo account."""
 
@@ -268,12 +269,11 @@ class AccountBook:
             self._changed()
 
     def _isolated(self) -> None:
-        mode = self._ask(self.client.margin_mode)
-        if mode != "isolated":
-            raise Refused(
-                f"Your Delta account uses {mode or 'an unknown'} margin. Change it to isolated "
-                "at Delta first, so that one position cannot use up the whole wallet"
-            )
+        """So that one position cannot use up the whole wallet. The page says that
+        switching real money on does this."""
+        self._did("isolated margin")
+        self._ask(self.client.isolate)
+        self._is_isolated = True
 
     def _no_switch(self) -> None:
         if self.oms.kill_switch.is_tripped():
@@ -489,7 +489,7 @@ class AccountBook:
             self._begin()
             terms = self._coin(asked.key)
             asked, reduces = self._check(asked, terms)
-            if not reduces:
+            if not reduces and not self._is_isolated:
                 self._isolated()  # the losses worked out below hold for nothing else
             inst, price = terms.inst, asked.price or 0.0
             token = secrets.token_urlsafe(16)
@@ -710,13 +710,14 @@ class AccountBook:
                 "Delta did not answer, so the order may or may not be there. "
                 "It is being looked up. Do not send it again"
             )
-        if asked.stop is not None or asked.target is not None:
-            self._guards_kept(coid, asked, terms)
+        if not reduces:
+            self._as_asked(coid, asked)
         return coid
 
-    def _guards_kept(self, coid: str, asked: Asked, terms: Coin) -> None:
+    def _as_asked(self, coid: str, asked: Asked) -> None:
         """Delta can take an order and leave out its stop without a word (research
-        299). One that still waits is then cancelled; what filled gets them now."""
+        299), or hold it on cross margin if that was changed at Delta meanwhile. One
+        that still waits is then cancelled; what filled gets its stop now."""
         try:
             row = self._ask(self.broker.find, coid) or {}
         except Refused as exc:
@@ -726,7 +727,10 @@ class AccountBook:
             lost.append(("stop", asked.stop))
         if asked.target is not None and not row.get("bracket_take_profit_price"):
             lost.append(("target", asked.target))
-        if not lost:
+        cross = row.get("margin_mode") == "cross"
+        if cross:
+            self._is_isolated = False
+        if not lost and not cross:
             return
         names = " and ".join(name for name, _ in lost)
         waited = row.get("state") in ("open", "pending")
@@ -744,6 +748,16 @@ class AccountBook:
                         self.protect(asked.key, role, price)
             except Refused as exc:
                 raise Refused(f"The order filled WITHOUT its {names}. Set it now. {exc}") from exc
+            if cross:
+                raise Refused(
+                    "The order filled on CROSS margin, which was set at Delta. It can lose more "
+                    "than was shown: close it, or set a stop"
+                )
+        elif waited and cross:
+            raise Refused(
+                "Your Delta account was changed to cross margin, so the order was cancelled. "
+                "Send it again: the account is set back to isolated first"
+            )
         elif waited:
             raise Refused(
                 f"Delta does not hold a {names} for this kind of order, so it was cancelled. "

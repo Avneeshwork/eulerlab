@@ -110,10 +110,6 @@ class Check:
         )
         if book.reading.positions or book.reading.orders:
             raise Refused("The demo account already has orders or a position in dollar perpetuals")
-        if self.client.margin_mode() != "isolated":
-            print("  the demo account is changed to isolated margin, which the page needs")
-            self.client.use_isolated_margin()
-        self.step("it uses isolated margin", true=self.client.margin_mode() == "isolated")
         product = book._coin(KEY).product
         try:
             self._orders()
@@ -138,6 +134,7 @@ class Check:
         )
         number = str(sent["id"])
         self.step("a limit order waits at Delta", true=sent["state"] == "open")
+        self.step("it is on isolated margin", true=sent["margin_mode"] == "isolated")
         self.step(
             "the leverage is what was asked",
             true=self.client.leverage(book._coin(KEY).product) == lever,
