@@ -138,7 +138,7 @@ def _closes(monkeypatch: pytest.MonkeyPatch) -> None:
 
     class Friday(datetime):
         @classmethod
-        def now(cls, tz: Any = None) -> datetime:
+        def now(cls, tz: Any = None) -> Any:
             return CHRISTMAS
 
     monkeypatch.setattr(everyday, "datetime", Friday)
@@ -176,24 +176,6 @@ def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> N
     said = everyday.direct("Which strategies beat the luck bar?")
     assert said.startswith("1 of 2 backtested strategies beat the luck bar, a Sharpe of 1.55.")
     assert "- Gap: Sharpe 1.90" in said and "Dead" not in said
-
-
-def test_stocks_on_more_than_one_list(monkeypatch: pytest.MonkeyPatch) -> None:
-    from eulerlab.api import screener_routes
-
-    lists = [{"main": True, "picks": ["INFY", "TCS"]}, {"chosen": True, "picks": ["TCS", "SBIN"]}]
-    ideas = [{"symbol": "SBIN", "side": "short"}, {"symbol": "INFY", "side": "long"}]
-    monkeypatch.setattr(
-        screener_routes, "lists", lambda: {"ok": True, "as_of": "2026-12-24", "lists": lists}
-    )
-    monkeypatch.setattr(
-        screener_routes,
-        "stock_ideas",
-        lambda: {"ok": True, "as_of": "2026-11-27", "books": {"swing": {"ideas": ideas}}},
-    )
-    said = everyday.direct("Which picks are on more than one list?")
-    assert said.startswith("2 stocks are on more than one list:")
-    assert "- TCS: long-term, swing" in said and "SBIN" not in said and "2026-11-27" in said
 
 
 @pytest.mark.parametrize(

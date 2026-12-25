@@ -384,7 +384,7 @@ def _ideas(text: str) -> str:
     page = screener.today()
     if not page:
         return ""
-    if re.search(r"\b(?:both|more than one)\b", text):
+    if re.search(r"\b(?:both|more than one|two|several|multiple)\b", text):
         return idea_models.say_both(page)
     listed = {i["symbol"] for m in page["models"] for i in m["ideas"]}
     named = [w for w in re.findall(r"[A-Z0-9&-]+", text.upper()) if w in listed]
@@ -507,35 +507,6 @@ def _luck(_: str) -> str:
     )
 
 
-def _both_lists(_: str) -> str:
-    """Stocks on two or more of the Stock picks page's lists: long-term, swing, the agent's."""
-    from eulerlab.api import screener_routes as routes
-
-    screen, ideas = routes.lists(), routes.stock_ideas()
-    lists = {
-        ("long-term" if x.get("main") else "swing"): x["picks"]
-        for x in screen.get("lists", [])
-        if x.get("main") or x.get("chosen")
-    }
-    swing = (ideas.get("books") or {}).get("swing") or {}
-    lists["the agent's swing ideas"] = [
-        i["symbol"] for i in swing.get("ideas", []) if i["side"] == "long"
-    ]
-    if sum(1 for picks in lists.values() if picks) < 2:
-        return ""
-    on: dict[str, list[str]] = {}
-    for name, picks in lists.items():
-        for symbol in picks:
-            on.setdefault(symbol, []).append(name)
-    both = sorted((s for s, names in on.items() if len(names) > 1), key=lambda s: (-len(on[s]), s))
-    dates = f"Picks of {screen.get('as_of')}; the agent's ideas of {ideas.get('as_of', 'no date')}."
-    if not both:
-        return f"No stock is on more than one list. {dates}"
-    more = [f"and {len(both) - 10} more"] if len(both) > 10 else []
-    head = f"{len(both)} stock{'s are' if len(both) > 1 else ' is'} on more than one list:"
-    return "\n".join([head, *(f"- {s}: {', '.join(on[s])}" for s in both[:10]), *more, dates])
-
-
 def _data(_: str) -> str:
     from eulerlab import telegram_bot
 
@@ -572,10 +543,11 @@ def _term(text: str) -> str:
 
 
 _MINE = r"\b(?:my|paper|the) (?:\w+ )?(?:books?|portfolio|deployments?|p&l|pnl|profit|loss)\b"
+_LISTED = r"^why (?:is|was) \S+ (?:on|in) (?:the|this|your|my) (?:\S+ )?list$"
 _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
     (_WHY, _why),
     (r"\bstrateg\w+\b.*\b(?:beat|above|clear|pass)\w*\b.*\b(?:luck|bar)\b", _luck),
-    (r"\b(?:more than one|both|two|several|multiple) (?:of the )?lists?\b", _both_lists),
+    (r"\b(?:on|in) (?:more than one|both|two) (?:of the )?(?:lists?|models)\b", _ideas),
     (r"\bneeds? my\b|\bmy (?:decision|approval)\b|\binbox\b|\bwaiting for me\b", _inbox),
     (rf"{_MINE}|\bwhich (?:paper )?book\b|\bam i (?:up|down|making|losing)\b", _books),
     (r"\b(?:positions?|holdings?)\b|\bwhat (?:do i|am i) (?:hold|own|holding)\b", _holdings),
@@ -585,8 +557,8 @@ _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
         _agents,
     ),
     (
-        r"^why (?:is|was) \S+ (?:on|in) (?:the|this|your|my) (?:\S+ )?list$|^compare [\w&-]+(?:(?:,| and| with| to| vs)+ [\w&-]+)+$"
-        r"|\bon (?:both|more than one) (?:lists?|models?)$"
+        rf"{_LISTED}|^compare "
+        r"[\w&-]+(?:(?:,| and| with| to| vs)+ [\w&-]+)+$"
         r"|^(?:what|which) (?:stocks? )?(?:is|are) (?:on )?(?:the |your |today's )*"
         r"(?:(?:swing|long[- ]term|stock) )?(?:list|picks|stock ideas)(?: today)?$",
         _ideas,
@@ -630,7 +602,9 @@ def direct(question: str) -> str:
     text = bare(question).lower()
     if known := sure(question):
         return known
-    if len(text.split()) > LONGEST or (_THINK.search(text) and not re.search(_WHY, text)):
+    if len(text.split()) > LONGEST or (
+        _THINK.search(text) and not re.search(f"{_WHY}|{_LISTED}", text)
+    ):
         return ""
     return held(question)
 

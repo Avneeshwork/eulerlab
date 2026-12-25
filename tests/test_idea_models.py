@@ -252,6 +252,14 @@ def test_a_question_that_is_not_about_a_listed_stock_goes_unanswered(
     assert everyday.held(question) == ""
 
 
+def test_why_a_stock_is_listed_is_a_fact_and_a_comparison_wants_thought(
+    page: dict[str, Any],
+) -> None:
+    assert "number 2 of 2" in everyday.direct("Why is BBB on the list?")
+    assert "AAA" in everyday.direct("Which picks are on more than one list?")
+    assert everyday.direct("Compare AAA and BBB") == ""
+
+
 def test_the_tool_gives_the_lists_or_one_stock(page: dict[str, Any]) -> None:
     said = tools.call("stock_ideas", "{}")
     assert "AAA 97" in said and "Rating:" in said and "Not advice." in said
