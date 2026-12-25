@@ -111,4 +111,3 @@ button.ec-card[aria-pressed='true'], button.ec-tile[aria-pressed='true'] { borde
 .ec-refresh { margin-left: auto; }
 .ec-move > .ec-sector-moves { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--ec-muted); font-variant-numeric: tabular-nums; }
 .ec-sector-moves .ec-hot { color: var(--ec-ink, inherit); font-weight: 600; }
-
