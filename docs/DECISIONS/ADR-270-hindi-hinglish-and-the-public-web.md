@@ -18,6 +18,7 @@
 - A company's name is matched by its initials, words, spelling and then sound. "Metata motor" is Tata Motors, "SBI" is State Bank of India, and रिलायंस is Reliance. When two companies fit, both are given.
 - "A stock that will rise 30% in a week" is told that nobody can know. It then gets how often that happened in the last year and today's tested lists. It was only refused.
 - The best strategy comes with its yearly return first and what Sharpe means. The others get one short line each.
+- A question about one year is pointed to the month-by-month table. In the Hindi test, the best strategy of 2024 was given with the return of its whole test (34.63%) instead of that year's best (79.56%).
 
 **The public web, when our data has nothing.** The operator, the same evening: "ensure gemini can collect information and answer better if no direct answer available". Google's own search is not on the free tier and this key is refused it (research 303). So `assistant/web.py` is a lookup of ours that any model can call: Google News headlines of 30 days with publisher and date, and the opening of two Wikipedia articles. A reply that still says only "not held" is asked once more, with the instruction to look outside. Only the words of the search leave the computer, and code first takes out keys, amounts, long numbers, addresses and our own rule names, whichever model asked (`fit_to_leave`). The answer says whose words they are. Nothing is stored, and no backtest can read it. Which model answers first is `chat.ask_any`'s choice, not this record's.
 
