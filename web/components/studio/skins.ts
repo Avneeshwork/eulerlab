@@ -9,7 +9,7 @@ import type { Scene, Style } from '@/lib/film';
 import type { Look } from './over';
 import type { Place } from './places';
 
-export type Cast = 'dot' | 'stick' | 'royal';
+export type Cast = 'dot' | 'stick' | 'professor';
 type Paint = {
   cast: Cast;
   /** `ink` goes round things and `line` is for lines with nothing inside, which must show on the backdrop. */
@@ -19,41 +19,47 @@ type Paint = {
   text: string; halo: string;
   /** What a chart is drawn on, and the shadow things throw; empty for none. */
   panel: string; shade: string;
-  skin: string; hair: string; cloth: string;
+  skin: string; hair: string; cloth: string; shirt: string; trousers: string;
 };
 
 const FLAT: Paint = {
   cast: 'dot', ink: '#1d2747', line: '#1d2747', paper: '#f4f7fe', blue: '#3b82f6', gold: '#ffbf3f', green: '#2fbf83', red: '#f2605c', white: '#ffffff',
-  soft: '#d5dff3', mute: '#6d7a9c', pit: '#e2e8f7', wash: 'rgba(59,130,246,0.13)', text: '#1d2747', halo: '', panel: '', shade: '', skin: '#3b82f6', hair: '', cloth: '#ffffff',
+  soft: '#d5dff3', mute: '#6d7a9c', pit: '#e2e8f7', wash: 'rgba(59,130,246,0.13)', text: '#1d2747', halo: '', panel: '', shade: '', skin: '#3b82f6', hair: '', cloth: '#ffffff', shirt: '', trousers: '',
 };
 const STICK: Paint = {
-  cast: 'stick', ink: '#24131a', line: '#24131a', paper: '#fbf3e2', blue: '#2f6fb5', gold: '#f5b52e', green: '#2f9a63', red: '#d9482f', white: '#fffaf0',
-  soft: '#e6d8bf', mute: '#7a6350', pit: '#5b3520', wash: 'rgba(47,111,181,0.16)', text: '#24131a', halo: 'rgba(255,248,232,0.85)', panel: '#fff8e8', shade: 'rgba(40,18,10,0.35)',
-  skin: '#f7f4ef', hair: '#1f1418', cloth: '#1f7a74',
+  cast: 'stick', ink: '#16203a', line: '#16203a', paper: '#f4f9ff', blue: '#2a6fdb', gold: '#f7b733', green: '#22a06b', red: '#e2483d', white: '#ffffff',
+  soft: '#d6e2f0', mute: '#5d6c88', pit: '#26324f', wash: 'rgba(42,111,219,0.16)', text: '#16203a', halo: 'rgba(250,253,255,0.88)', panel: '#fbfdff', shade: 'rgba(12,22,50,0.32)',
+  skin: '#f8f6f2', hair: '#1a1c2c', cloth: '#e2483d', shirt: '#e6f0ff', trousers: '#2b3557',
 };
-const ROYAL: Paint = {
-  cast: 'royal', ink: '#2a0f12', line: '#f0c25a', paper: '#f3e0b5', blue: '#6b4fc4', gold: '#f2b632', green: '#1f9d74', red: '#b8273a', white: '#fbeecb',
-  soft: '#dcc48f', mute: '#7d5a2e', pit: '#120308', wash: 'rgba(107,79,196,0.2)', text: '#ffe9b8', halo: 'rgba(30,8,10,0.75)', panel: '#f6e3b8', shade: 'rgba(0,0,0,0.5)',
-  skin: '#a8683d', hair: '#170d0e', cloth: '#5a2a8c',
+const PROFESSOR: Paint = {
+  cast: 'professor', ink: '#15172b', line: '#f3cd8b', paper: '#f5ecd6', blue: '#3a78d6', gold: '#f0b240', green: '#2fa37c', red: '#cf4a3e', white: '#fffaf0',
+  soft: '#ddd0b2', mute: '#6b6150', pit: '#070a18', wash: 'rgba(58,120,214,0.18)', text: '#fff0cf', halo: 'rgba(10,14,34,0.75)', panel: '#f9f1dd', shade: 'rgba(0,0,0,0.45)',
+  skin: '#c08a5c', hair: '#c4c2ca', cloth: '#3b5170', shirt: '#fbfaf6', trousers: '#4a3b35',
 };
 
 export type Skin = {
   paint: Paint;
   look: Look;
-  /** Where each scene plays. None means plain paper with a tint, and a dot that leads from shot to shot. */
-  places: Record<Scene, Place> | null;
+  /** Where each scene plays, by turns when there is more than one. None means plain paper with a tint, and a dot that leads from shot to shot. */
+  places: Record<Scene, Place[]> | null;
 };
 export const SKINS: Record<Exclude<Style, '3d'>, Skin> = {
   flat: { paint: FLAT, look: { ink: FLAT.ink, shadow: '', edge: '', tile: FLAT.blue, tileInk: FLAT.white, small: FLAT.mute }, places: null },
   stick: {
     paint: STICK,
-    look: { rim: 15, ink: '#ffffff', shadow: 'rgba(30,10,0,0.6)', edge: 'rgba(22,10,12,0.95)', tile: STICK.gold, tileInk: STICK.ink, small: '#fff3d6' },
-    places: { presenter: 'street', crowd: 'street', coins: 'street', warning: 'street', dice: 'street', chart: 'field', bars: 'field', gears: 'field', board: 'office', calendar: 'office', search: 'office', scales: 'office' },
+    look: { rim: 15, ink: '#ffffff', shadow: 'rgba(8,16,40,0.55)', edge: 'rgba(14,22,48,0.95)', tile: STICK.gold, tileInk: STICK.ink, small: '#eef5ff' },
+    places: {
+      presenter: ['desk', 'city'], crowd: ['city'], coins: ['desk'], warning: ['city'], dice: ['class'], chart: ['desk'],
+      bars: ['city', 'class'], gears: ['desk'], board: ['class'], calendar: ['desk'], search: ['desk'], scales: ['class'],
+    },
   },
-  royal: {
-    paint: ROYAL,
-    look: { rim: 13, ink: '#ffeec4', shadow: 'rgba(0,0,0,0.8)', edge: 'rgba(24,5,10,0.92)', tile: ROYAL.gold, tileInk: ROYAL.ink, small: '#f0d79a' },
-    places: { presenter: 'court', board: 'court', scales: 'court', crowd: 'court', coins: 'vault', bars: 'vault', gears: 'vault', dice: 'vault', chart: 'night', warning: 'night', calendar: 'night', search: 'night' },
+  professor: {
+    paint: PROFESSOR,
+    look: { rim: 13, ink: '#fff3d6', shadow: 'rgba(0,0,0,0.8)', edge: 'rgba(10,12,30,0.92)', tile: PROFESSOR.gold, tileInk: PROFESSOR.ink, small: '#f0dcb0' },
+    places: {
+      presenter: ['hall', 'library'], crowd: ['hall'], coins: ['tower'], warning: ['tower'], dice: ['library'], chart: ['tower'],
+      bars: ['library', 'hall'], gears: ['library'], board: ['hall'], calendar: ['library'], search: ['library'], scales: ['hall'],
+    },
   },
 };
 

@@ -1,18 +1,18 @@
 /**
  * The painted places a drawn film can play in (ADR-257). Each is painted once into a picture
  * of its own and then only moved about, so a detailed place costs no more than a plain one.
- * What lives there, lamps, sparks and dust, is drawn fresh for the moment it is asked for.
+ * What lives there, prices on the screens and dust in the light, is drawn fresh for the moment it is asked for.
  * The middle of the stage is 0, 0, y goes down, and things stand on the ground at 300.
  */
 
 import { dice } from '@/lib/dice';
 
-export type Place = 'street' | 'office' | 'field' | 'court' | 'vault' | 'night';
+export type Place = 'desk' | 'class' | 'city' | 'library' | 'hall' | 'tower';
 type G = CanvasRenderingContext2D;
 /** Half the width, and the top and bottom, of what must be covered. */
 type Room = { x: number; top: number; low: number };
 
-const INK = '#24131a';
+const INK = '#16203a';
 /** Where the floor meets the wall: above the ground line, so things stand on the floor. */
 const FLOOR = 205;
 
@@ -48,139 +48,208 @@ function glow(g: G, x: number, y: number, r: number, color: string, strength = 1
   g.fillStyle = paint;
   g.fillRect(x - r, y - r, r * 2, r * 2);
 }
-function sign(g: G, text: string, x: number, y: number, w: number, h: number, fill: string, ink = '#fff6e0'): void {
-  box(g, fill, x, y, w, h, 7, 8);
-  g.fillStyle = ink;
-  g.font = `900 ${h * 0.6}px "Arial Black", Inter, sans-serif`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, x + w / 2, y + h / 2 + 3, w - 24);
-}
-/** A blue window with bars, the light falling on its shutters. */
-function windowed(g: G, x: number, y: number, w: number, h: number): void {
-  box(g, '#8a4a25', x - 14, y - 14, w + 28, h + 28);
-  box(g, fall(g, y, y + h, '#9cc3e6', '#274f9b'), x, y, w, h, 5);
-  for (let i = 1; i < 6; i += 1) box(g, '#1d3a78', x + (i * w) / 6 - 4, y, 8, h, 0);
-  box(g, '#1d3a78', x, y + h / 2 - 5, w, 10, 0);
-  box(g, '#c57a3f', x - 26, y + h + 12, w + 52, 20, 5);
-}
 function floor(g: G, room: Room, ...stops: string[]): void {
   box(g, fall(g, FLOOR, room.low, ...stops), -room.x, FLOOR, room.x * 2, room.low - FLOOR, 0);
 }
 
-function street(g: G, room: Room): void {
-  box(g, fall(g, room.top, -350, '#4f9ede', '#cfe8f2'), -room.x, room.top, room.x * 2, 700, 0);
-  const some = dice(7);
-  for (let x = -room.x; x < room.x + 200; x += 130) {
-    g.fillStyle = some() > 0.5 ? '#4c8a55' : '#3c7549';
+/** Where screens hang, for their prices to move on: the same places are painted dark first. */
+type Screen = [x: number, y: number, w: number, h: number];
+const sized = (room: Room) => room.x > 900;
+/** The trader's wall of screens, and the ones on the desks. */
+const deskScreens = (room: Room): Screen[] => {
+  const some: Screen[] = [[-400, -330, 250, 170], [-120, -330, 250, 170], [160, -330, 250, 170]];
+  if (sized(room)) some.push([-980, -330, 250, 170], [-690, -330, 250, 170], [450, -330, 250, 170], [740, -330, 250, 170]);
+  for (let x = -room.x + 40; x < room.x; x += 270) some.push([x, -20, 118, 82], [x + 124, -20, 118, 82]);
+  return some;
+};
+const towerScreens = (room: Room): Screen[] => (sized(room) ? [[-1010, 10, 190, 120], [-800, 10, 190, 120], [620, 10, 190, 120], [830, 10, 190, 120]] : [[-560, 20, 170, 110], [-380, 20, 170, 110], [330, 20, 170, 110], [510, 20, 170, 110]]);
+
+/** Prices on a screen, as a line or as candles, moving on as time passes. Made up, and no name on them. */
+function prices(g: G, [x, y, w, h]: Screen, nth: number, time: number, up: string, down: string): void {
+  const step = 13;
+  const count = Math.floor((w - 20) / step);
+  const gone = time * 1.6 + nth * 31;
+  const at = (i: number) => {
+    const v = Math.floor(gone) + i;
+    return 0.5 + 0.2 * Math.sin(v * 0.42 + nth) + 0.13 * Math.sin(v * 1.13 + nth * 2) + 0.08 * Math.sin(v * 2.7);
+  };
+  g.save();
+  g.beginPath();
+  g.rect(x + 6, y + 6, w - 12, h - 12);
+  g.clip();
+  g.translate(-(gone % 1) * step, 0);
+  if (nth % 2) {
+    g.strokeStyle = nth % 4 === 1 ? up : '#5db4ff';
+    g.lineWidth = 4;
+    g.lineJoin = 'round';
     g.beginPath();
-    g.arc(x, -470 + some() * 60, 110 + some() * 40, 0, Math.PI * 2);
-    g.fill();
-  }
-  // The long wall, its flat roof and the ledge under it.
-  box(g, fall(g, -470, FLOOR, '#f3d9a4', '#e2a860', '#b8713a'), -room.x - 20, -470, room.x * 2 + 40, FLOOR + 470);
-  box(g, '#f8ecd2', -room.x - 20, -500, room.x * 2 + 40, 46);
-  box(g, '#a34a2a', -room.x - 20, -454, room.x * 2 + 40, 16, 5);
-  box(g, '#8d4a2b', -room.x - 20, 130, room.x * 2 + 40, FLOOR - 130, 5);
-  for (let left = -1800; left < room.x; left += 1000) {
-    windowed(g, left + 1420 - 1000, -330, 190, 260);
-    // A shop with its shutter up.
-    const x = left + 860;
-    box(g, '#5b3222', x, -190, 330, FLOOR + 190);
-    box(g, fall(g, -190, 60, '#2c1814', '#6d4027'), x + 16, -174, 298, 250, 4);
-    for (let row = 0; row < 2; row += 1) {
-      box(g, '#c58a4f', x + 16, -80 + row * 90, 298, 12, 3);
-      for (let i = 0; i < 6; i += 1) box(g, ['#d9482f', '#f5b52e', '#2f9a63', '#f3ead7'][Math.floor(some() * 4)], x + 32 + i * 46, -122 + row * 90, 32, 42, 3, 6);
+    for (let i = 0; i <= count + 1; i += 1) g.lineTo(x + 10 + i * step, y + h * (1 - at(i)));
+    g.stroke();
+  } else {
+    for (let i = 0; i <= count + 1; i += 1) {
+      const [a, b] = [at(i), at(i + 1)];
+      g.fillStyle = b >= a ? up : down;
+      const top = y + h * (1 - Math.max(a, b));
+      const tall = Math.max(5, h * Math.abs(a - b));
+      g.fillRect(x + 10 + i * step, top, 8, tall);
+      g.fillRect(x + 13 + i * step, top - 7, 2, tall + 14);
     }
-    box(g, '#2f7f7a', x - 12, 70, 354, FLOOR - 70, 6, 6);
-    for (let i = 0; i < 8; i += 1) {
-      form(g, i % 2 ? '#fff3dc' : '#d9482f', 5, () => {
-        g.moveTo(x - 24 + i * 47, -250);
-        g.lineTo(x + 23 + i * 47, -250);
-        g.lineTo(x + 26 + i * 48.5, -186);
-        g.arc(x + 2 + i * 48, -186, 24, 0, Math.PI);
-        g.closePath();
-      });
-    }
-    const tea = left === -800;
-    sign(g, tea ? 'CHAI' : 'KIRANA', x + 10, -350, 310, 84, tea ? '#1f7a55' : '#c33d28');
-    // A white pillar between house and shop.
-    box(g, fall(g, -440, FLOOR, '#fffaf0', '#d8c6a6'), left + 720, -438, 74, FLOOR + 438);
-    box(g, 'rgba(120,70,40,0.22)', left + 772, -438, 22, FLOOR + 438, 0);
-    box(g, '#efe0c0', left + 700, 150, 114, FLOOR - 140, 6, 4);
   }
-  floor(g, room, '#d9a766', '#e8c58d', '#c08a4d');
-  for (let i = 0; i < 46; i += 1) {
-    g.fillStyle = i % 3 ? 'rgba(120,70,30,0.3)' : 'rgba(255,240,205,0.5)';
+  g.restore();
+}
+/** A lit band where ups and downs run past. */
+function ticker(g: G, room: Room, y: number, tall: number, time: number): void {
+  const step = 150;
+  const slide = (time * 90) % step;
+  const first = Math.floor((time * 90) / step);
+  for (let i = -1; i < (room.x * 2) / step + 1; i += 1) {
+    const x = -room.x + i * step - slide;
+    const up = Math.sin((first + i) * 2.3) > -0.2;
+    g.fillStyle = up ? '#3ee08f' : '#ff6a5c';
+    const [m, r] = [y + tall / 2, tall * 0.24];
     g.beginPath();
-    g.ellipse((some() - 0.5) * 2 * room.x, FLOOR + 24 + some() * (room.low - FLOOR), 8 + some() * 26, 3 + some() * 5, 0, 0, Math.PI * 2);
+    g.moveTo(x - r, m + (up ? r : -r) * 0.8);
+    g.lineTo(x + r, m + (up ? r : -r) * 0.8);
+    g.lineTo(x, m - (up ? r : -r));
+    g.closePath();
     g.fill();
+    g.fillRect(x + r * 1.8, m - 4, 34 + ((first + i) & 3) * 14, 8);
   }
-  box(g, 'rgba(70,30,10,0.32)', -room.x, FLOOR, room.x * 2, 20, 0);
+}
+/** Tall buildings with lit windows, from `x0` to `x1`, standing on `foot`. */
+function towers(g: G, [x0, x1]: [number, number], foot: number, seed: number, colors: string[], panes: string, [low, high]: [number, number], ink: number, lit: number): void {
+  const some = dice(seed);
+  for (let x = x0; x < x1; ) {
+    const [wide, tall] = [80 + some() * 80, low + some() * (high - low)];
+    box(g, colors[Math.floor(some() * colors.length)], x, foot - tall, wide, tall, ink);
+    if (some() > 0.6) box(g, colors[0], x + wide / 2 - 4, foot - tall - 60, 8, 60, 0);
+    g.fillStyle = panes;
+    for (let wx = x + 13; wx < x + wide - 18; wx += 22) {
+      for (let wy = foot - tall + 18; wy < foot - 24; wy += 30) if (some() < lit) g.fillRect(wx, wy, 12, 17);
+    }
+    x += wide + some() * 14;
+  }
+}
+/** Books side by side on a shelf, some leaning. */
+function books(g: G, x0: number, x1: number, foot: number, tall: number, some: () => number, colors: string[], ink: number): void {
+  for (let x = x0; x < x1 - 14; ) {
+    const [wide, high] = [13 + some() * 17, tall * (0.66 + some() * 0.3)];
+    if (some() < 0.07) {
+      x += wide * 1.6;
+      continue;
+    }
+    if (x + wide > x1) break;
+    box(g, colors[Math.floor(some() * colors.length)], x, foot - high, wide, high, ink, 2);
+    box(g, 'rgba(255,225,160,0.6)', x + 3, foot - high * 0.8, wide - 6, 3, 0);
+    x += wide + 1;
+  }
+}
+/** Chalk on a board: axes with a curve, a bell, candles and a sum. */
+function chalk(g: G, x: number, y: number, w: number, h: number, color: string): void {
+  g.save();
+  g.strokeStyle = color;
+  g.fillStyle = color;
+  g.lineWidth = 4;
+  g.lineCap = 'round';
+  const line = (draw: () => void) => {
+    g.beginPath();
+    draw();
+    g.stroke();
+  };
+  line(() => {
+    g.moveTo(x + w * 0.06, y + h * 0.16);
+    g.lineTo(x + w * 0.06, y + h * 0.84);
+    g.lineTo(x + w * 0.4, y + h * 0.84);
+  });
+  line(() => [0.74, 0.62, 0.68, 0.45, 0.52, 0.34, 0.24].forEach((v, i) => g.lineTo(x + w * (0.09 + i * 0.048), y + h * v)));
+  line(() => {
+    for (let i = 0; i <= 40; i += 1) g.lineTo(x + w * (0.6 + i * 0.0085), y + h * (0.8 - 0.5 * Math.exp(-(((i - 20) / 8) ** 2))));
+  });
+  line(() => {
+    g.moveTo(x + w * 0.58, y + h * 0.81);
+    g.lineTo(x + w * 0.96, y + h * 0.81);
+  });
+  g.font = `italic 600 ${h * 0.12}px Georgia, serif`;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillText('E = Σ p · x', x + w * 0.6, y + h * 0.16);
+  [0.5, 0.36, 0.44, 0.28].forEach((v, i) => {
+    g.strokeRect(x + w * (0.44 + i * 0.03), y + h * v, w * 0.016, h * 0.2);
+  });
+  g.restore();
 }
 
-function office(g: G, room: Room): void {
-  box(g, fall(g, room.top, -30, '#cfd6cc', '#f1ead6'), -room.x, room.top, room.x * 2, -room.top, 0);
-  box(g, fall(g, -30, FLOOR, '#4f8f80', '#2f665c'), -room.x - 20, -30, room.x * 2 + 40, FLOOR + 40);
-  box(g, '#8a4a25', -room.x - 20, -40, room.x * 2 + 40, 16, 5);
-  const some = dice(19);
-  for (let left = -1500; left < room.x; left += 1000) {
-    windowed(g, left + 1080, -430, 230, 280);
-    g.fillStyle = 'rgba(255,250,220,0.28)';
-    g.beginPath();
-    g.moveTo(left + 1080, -150);
-    g.lineTo(left + 1310, -150);
-    g.lineTo(left + 1560, room.low);
-    g.lineTo(left + 1180, room.low);
-    g.fill();
-    // Shelves of files tied with red tape.
-    for (const y of [-430, -260]) {
-      box(g, '#8a5630', left + 1420, y + 110, 420, 18, 5);
-      let x = left + 1432;
-      while (x < left + 1800) {
-        const [wide, tall] = [30 + some() * 26, 70 + some() * 34];
-        box(g, ['#efe2c4', '#d9c08c', '#c9a26a', '#b9d0c4'][Math.floor(some() * 4)], x, y + 110 - tall, wide, tall, 4, 3);
-        box(g, '#c33d28', x + 3, y + 110 - tall * 0.5, wide - 6, 7, 0);
-        x += wide + 3;
-      }
-    }
-    // A steel cupboard.
-    box(g, fall(g, -120, FLOOR, '#9fb0b5', '#6c7d84'), left + 1880, -170, 190, FLOOR + 176, 7, 6);
-    box(g, 'rgba(0,0,0,0)', left + 1974, -170, 1, FLOOR + 176, 5);
-    box(g, INK, left + 1956, 0, 8, 40, 0, 4);
-    box(g, INK, left + 1986, 0, 8, 40, 0, 4);
+function desk(g: G, room: Room): void {
+  box(g, fall(g, room.top, FLOOR, '#b9d3ea', '#e6f0f7', '#cfdfea'), -room.x, room.top, room.x * 2, FLOOR - room.top, 0);
+  // A long window over the city, above the screens.
+  box(g, fall(g, room.top, -420, '#5aa7e8', '#cfeaf8'), -room.x, room.top, room.x * 2, -440 - room.top, 7);
+  towers(g, [-room.x, room.x], -440, 23, ['#7fa6c8', '#93b8d6', '#6d95ba'], 'rgba(255,255,255,0.5)', [70, 260], 0, 0.8);
+  for (let x = -room.x; x < room.x; x += 260) box(g, '#f7fbff', x, room.top, 14, -440 - room.top, 4);
+  box(g, '#101a33', -room.x - 20, -436, room.x * 2 + 40, 66, 7);
+  const screens = deskScreens(room);
+  for (const [x, y, w, h] of screens.filter(([, , w]) => w > 150)) box(g, '#0e1830', x, y, w, h, 9, 10);
+  // Desks along the wall, with chairs drawn up to them.
+  box(g, '#8fb0c9', -room.x - 20, 60, room.x * 2 + 40, FLOOR - 60, 6);
+  for (const [x, y, w, h] of screens.filter(([, , w]) => w < 150)) {
+    box(g, '#33415f', x + w / 2 - 7, y + h, 14, 22, 4);
+    box(g, '#0e1830', x, y, w, h, 7, 7);
   }
-  form(g, '#fffaf0', 8, () => g.arc(-30, -480, 58, 0, Math.PI * 2));
-  form(g, 'rgba(0,0,0,0)', 7, () => {
-    g.moveTo(-30, -520);
-    g.lineTo(-30, -480);
-    g.lineTo(-4, -466);
-  });
-  floor(g, room, '#cdbb93', '#efe3c4', '#d8c59a');
-  g.strokeStyle = 'rgba(120,90,50,0.4)';
+  box(g, '#f3f7fb', -room.x - 20, 82, room.x * 2 + 40, 22, 6);
+  for (let x = -room.x + 100; x < room.x; x += 270) {
+    box(g, '#2a6fdb', x, 70, 96, 92, 6, 18);
+    box(g, '#33415f', x + 42, 162, 12, 44, 4);
+    box(g, '#ffffff', x + 122, 66, 20, 18, 4, 3);
+  }
+  floor(g, room, '#7d93ad', '#93a9c1', '#6a8099');
+  tiles(g, room, 'rgba(22,32,58,0.16)');
+}
+
+function tiles(g: G, room: Room, color: string): void {
+  g.strokeStyle = color;
   g.lineWidth = 4;
+  g.beginPath();
   for (let i = -16; i <= 16; i += 1) {
-    g.beginPath();
     g.moveTo(i * 95, FLOOR);
     g.lineTo(i * 330, room.low);
-    g.stroke();
   }
   for (let i = 1, y = FLOOR; y < room.low; i += 1) {
     y += 16 + i * i * 7;
-    g.beginPath();
     g.moveTo(-room.x, y);
     g.lineTo(room.x, y);
-    g.stroke();
   }
-  box(g, 'rgba(50,30,10,0.3)', -room.x, FLOOR, room.x * 2, 18, 0);
+  g.stroke();
 }
 
-function field(g: G, room: Room): void {
-  box(g, fall(g, room.top, 120, '#3f8fdc', '#8cc5ee', '#fbe9c0'), -room.x, room.top, room.x * 2, 200 - room.top, 0);
-  const some = dice(31);
-  glow(g, room.x * 0.42, -430, 330, '255,240,180', 0.9);
-  form(g, '#fff2b8', 0, () => g.arc(room.x * 0.42, -430, 62, 0, Math.PI * 2));
-  for (const [x, y, size] of [[-420, -560, 1], [120, -700, 0.8], [-900, -430, 1.2], [760, -600, 1.1], [-160, -360, 0.6]]) {
+function classroom(g: G, room: Room): void {
+  box(g, fall(g, room.top, 40, '#f6e3b4', '#fdf3d8'), -room.x, room.top, room.x * 2, FLOOR - room.top, 0);
+  box(g, '#e9a94a', -room.x - 20, 60, room.x * 2 + 40, FLOOR - 60, 6);
+  for (let x = -room.x; x < room.x; x += 74) box(g, 'rgba(120,60,10,0.2)', x, 64, 4, FLOOR - 64, 0);
+  const half = sized(room) ? 640 : 440;
+  box(g, '#a5673a', -half - 20, -430, half * 2 + 40, 420, 8, 8);
+  box(g, fall(g, -410, -30, '#2f7a5c', '#24624a'), -half, -410, half * 2, 380, 5);
+  chalk(g, -half, -410, half * 2, 380, 'rgba(255,255,255,0.42)');
+  box(g, '#c98a55', -half - 20, -14, half * 2 + 40, 18, 6);
+  for (const [x, c] of [[-120, '#ffffff'], [-80, '#f7b733'], [190, '#ff8f7f']] as const) box(g, c, x, -24, 30, 9, 3, 4);
+  form(g, '#ffffff', 8, () => g.arc(0, -520, 52, 0, Math.PI * 2));
+  form(g, 'rgba(0,0,0,0)', 6, () => {
+    g.moveTo(0, -554);
+    g.lineTo(0, -520);
+    g.lineTo(24, -508);
+  });
+  const some = dice(41);
+  for (const s of [-1, 1]) {
+    const x = s * (half + 190) - 110;
+    box(g, '#d98f45', x, -330, 220, 250, 7, 6);
+    for (let i = 0; i < 5; i += 1) box(g, ['#ffffff', '#ffe08a', '#bfe3ff', '#ffc9bf'][i % 4], x + 20 + (i % 3) * 64, -306 + Math.floor(i / 3) * 110, 48, 70 + some() * 14, 4);
+    books(g, x - 20, x + 230, 60, 96, some, ['#e2483d', '#2a6fdb', '#22a06b', '#f7b733', '#7b56c9'], 4);
+  }
+  floor(g, room, '#d99c58', '#edbd80', '#c68646');
+  tiles(g, room, 'rgba(110,60,20,0.22)');
+}
+
+function city(g: G, room: Room): void {
+  box(g, fall(g, room.top, 60, '#3d97e6', '#a8dbf7', '#fdf0cf'), -room.x, room.top, room.x * 2, FLOOR - room.top, 0);
+  for (const [x, y, size] of [[-380, -600, 1], [330, -690, 0.8], [-980, -520, 1.2], [860, -600, 1]]) {
     g.fillStyle = 'rgba(255,255,255,0.88)';
     for (const [dx, dy, r] of [[-70, 10, 42], [-20, -14, 58], [45, -4, 48], [90, 14, 32]]) {
       g.beginPath();
@@ -188,198 +257,171 @@ function field(g: G, room: Room): void {
       g.fill();
     }
   }
-  form(g, '#7fb08a', 0, () => {
-    g.moveTo(-room.x, 60);
-    for (let x = -room.x; x <= room.x; x += 60) g.lineTo(x, 20 + Math.sin(x / 210) * 46);
-    g.lineTo(room.x, FLOOR);
-    g.lineTo(-room.x, FLOOR);
+  towers(g, [-room.x, room.x], FLOOR, 8, ['#9cc6e4', '#b0d3ea', '#8ab8da'], 'rgba(255,255,255,0.55)', [380, 640], 0, 0.9);
+  towers(g, [-room.x, -330], FLOOR, 14, ['#3f7fb5', '#4b91c4', '#5a7fa8'], '#d8f0ff', [260, 520], 6, 0.85);
+  towers(g, [350, room.x], FLOOR, 29, ['#4b91c4', '#3f7fb5', '#5a7fa8'], '#d8f0ff', [260, 520], 6, 0.85);
+  // The exchange: steps, pillars and a lit band over the door.
+  box(g, '#f4e6c8', -330, -210, 660, FLOOR + 210, 8);
+  form(g, '#fff4da', 8, () => {
+    g.moveTo(-370, -210);
+    g.lineTo(0, -350);
+    g.lineTo(370, -210);
+    g.closePath();
   });
-  for (let x = -room.x; x < room.x + 100; x += 105) {
-    const r = 58 + some() * 42;
-    box(g, '#6b4226', x - 8, 110, 16, 90, 4);
-    form(g, some() > 0.5 ? '#3f8a4a' : '#55a052', 5, () => g.arc(x, 90 - r * 0.4, r, 0, Math.PI * 2));
+  g.fillStyle = '#22a06b';
+  [34, 58, 84].forEach((tall, i) => box(g, ['#22a06b', '#f7b733', '#2a6fdb'][i], -48 + i * 34, -226 - tall * 0.72, 24, tall * 0.72, 4));
+  box(g, '#101a33', -330, -206, 660, 60, 7);
+  box(g, '#6d4a34', -62, -40, 124, FLOOR + 40, 7, 6);
+  for (const x of [-290, -180, 130, 240]) {
+    box(g, fall(g, -140, FLOOR, '#ffffff', '#dccba6'), x, -132, 50, FLOOR + 120, 6);
+    box(g, '#fff4da', x - 10, -146, 70, 22, 5);
   }
-  for (const [x, wall] of [[-760, '#f3d9a4'], [-330, '#fffaf0'], [420, '#f0b58a'], [900, '#fffaf0']] as const) {
-    box(g, wall, x, 78, 150, FLOOR - 70, 5);
-    form(g, '#b8482e', 5, () => {
-      g.moveTo(x - 24, 84);
-      g.lineTo(x + 75, 12);
-      g.lineTo(x + 174, 84);
-      g.closePath();
-    });
-    box(g, '#2f5f9e', x + 54, 130, 42, FLOOR - 126, 4);
+  for (const [i, y] of [0, 1, 2].entries()) box(g, '#e6d5b0', -350 - i * 26, FLOOR - 42 + y * 18, 700 + i * 52, 20, 5);
+  for (const s of [-1, 1]) {
+    const x = s * 440;
+    box(g, '#7a4a2a', x - 9, 60, 18, FLOOR - 50, 5);
+    for (const [dx, dy, r] of [[-34, 40, 48], [32, 36, 50], [0, -12, 58]]) form(g, dx ? '#2f9a5f' : '#3fb072', 5, () => g.arc(x + dx, dy, r, 0, Math.PI * 2));
   }
-  floor(g, room, '#8bbf4d', '#5c9a3a', '#3f7a2e');
-  // Rows of young crop, closer together the further off they are.
-  for (let i = 0, y = FLOOR + 12; y < room.low; i += 1) {
-    const size = 0.35 + (y - FLOOR) / 420;
-    g.strokeStyle = i % 2 ? '#2f6b28' : '#a8d65c';
-    g.lineWidth = 5 * size;
-    for (let x = -room.x + (i % 2) * 30; x < room.x; x += 62 * size) {
-      g.beginPath();
-      g.moveTo(x - 11 * size, y - 15 * size);
-      g.lineTo(x, y);
-      g.lineTo(x + 11 * size, y - 15 * size);
-      g.stroke();
-    }
-    y += 34 * size;
-  }
-  form(g, fall(g, FLOOR, room.low, '#e2bd7f', '#c9965a'), 0, () => g.ellipse(0, 330, room.x * 1.02, 66, 0, 0, Math.PI * 2));
+  floor(g, room, '#d9dee6', '#c6cdd8', '#8d97a8');
+  box(g, '#6b7688', -room.x, 420, room.x * 2, room.low - 420, 5);
+  for (let x = -room.x; x < room.x; x += 230) box(g, '#ffffff', x, 560, 130, 18, 0, 4);
 }
 
-const GILT = ['#7a4a10', '#f6cf63', '#a86c18'];
-const gilt = (g: G, x: number, w: number) => {
-  const paint = g.createLinearGradient(x, 0, x + w, 0);
-  GILT.forEach((stop, i) => paint.addColorStop(i / 2, stop));
-  return paint;
-};
-/** A hall: a scalloped golden arch on pillars, its light behind whoever stands in it. */
-function hall(g: G, room: Room, [dark, wall, inner]: string[], light: string): void {
-  box(g, fall(g, room.top, FLOOR, dark, wall), -room.x, room.top, room.x * 2, FLOOR - room.top, 0);
-  g.strokeStyle = 'rgba(240,194,90,0.13)';
-  g.lineWidth = 3;
-  for (let x = -room.x; x < room.x; x += 90) {
-    for (let y = room.top; y < FLOOR; y += 90) {
-      g.beginPath();
-      g.moveTo(x + 45, y + 12);
-      g.quadraticCurveTo(x + 72, y + 45, x + 45, y + 78);
-      g.quadraticCurveTo(x + 18, y + 45, x + 45, y + 12);
-      g.stroke();
+const WOOD = ['#2b1a14', '#4a2c1e', '#3a2118'];
+const SPINES = ['#7a2f33', '#2f4f6b', '#3f6b55', '#a87a35', '#5a3f6b', '#8a5a3a'];
+
+/** A brass lamp on a long cord, and the cone of light under it. */
+function pendant(g: G, room: Room, x: number, y: number): void {
+  g.strokeStyle = '#c99a4a';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(x, room.top);
+  g.lineTo(x, y);
+  g.stroke();
+  const cone = g.createLinearGradient(0, y, 0, y + 720);
+  cone.addColorStop(0, 'rgba(255,214,140,0.34)');
+  cone.addColorStop(1, 'rgba(255,214,140,0)');
+  g.fillStyle = cone;
+  g.beginPath();
+  g.moveTo(x - 46, y + 40);
+  g.lineTo(x + 46, y + 40);
+  g.lineTo(x + 260, y + 720);
+  g.lineTo(x - 260, y + 720);
+  g.fill();
+  form(g, '#d9a549', 6, () => {
+    g.moveTo(x - 12, y);
+    g.lineTo(x + 12, y);
+    g.quadraticCurveTo(x + 58, y + 14, x + 60, y + 46);
+    g.lineTo(x - 60, y + 46);
+    g.quadraticCurveTo(x - 58, y + 14, x - 12, y);
+  });
+  form(g, '#fff1c4', 0, () => g.ellipse(x, y + 46, 40, 11, 0, 0, Math.PI * 2));
+}
+
+function boards(g: G, room: Room, ...stops: string[]): void {
+  floor(g, room, ...stops);
+  tiles(g, room, 'rgba(10,6,10,0.25)');
+}
+
+function library(g: G, room: Room): void {
+  box(g, fall(g, room.top, FLOOR, ...WOOD), -room.x, room.top, room.x * 2, FLOOR - room.top, 0);
+  const some = dice(17);
+  for (let x = -room.x - 40; x < room.x; x += 300) {
+    for (let y = -900; y < FLOOR - 40; y += 128) {
+      box(g, '#1c100d', x + 22, y, 262, 110, 0);
+      books(g, x + 28, x + 280, y + 110, 104, some, SPINES, 0);
+      box(g, '#6b4129', x + 14, y + 110, 278, 18, 3);
     }
+    box(g, '#7a4b30', x, room.top, 24, FLOOR - room.top, 4);
   }
-  const half = room.x > 900 ? 760 : 440;
-  const spring = -330;
+  // A tall window with the last of the sun behind it.
+  const [w, top] = [210, -330];
   const arch = (grow: number) => {
-    g.moveTo(-half - grow, FLOOR);
-    g.lineTo(-half - grow, spring);
-    const scallops = 9;
-    for (let i = 0; i < scallops; i += 1) {
-      const [a, b] = [Math.PI - (i * Math.PI) / scallops, Math.PI - ((i + 1) * Math.PI) / scallops];
-      const mid = (a + b) / 2;
-      const high = 330;
-      g.quadraticCurveTo(Math.cos(mid) * (half + grow) * 1.1, spring - Math.sin(mid) * (high + grow) * 1.13, Math.cos(b) * (half + grow), spring - Math.sin(b) * (high + grow));
-    }
-    g.lineTo(half + grow, FLOOR);
+    g.moveTo(-w - grow, FLOOR - 70 + grow);
+    g.lineTo(-w - grow, top);
+    g.arc(0, top, w + grow, Math.PI, 0);
+    g.lineTo(w + grow, FLOOR - 70 + grow);
     g.closePath();
   };
-  form(g, '#e9b341', 7, () => arch(26));
-  form(g, '#7a1f2b', 5, () => arch(10));
-  form(g, fall(g, spring - 330, FLOOR, dark, inner), 6, () => arch(0));
-  glow(g, 0, -160, 520, light, 0.6);
-  for (const r of [330, 235]) {
-    g.fillStyle = `rgba(${light},0.13)`;
-    g.beginPath();
-    g.arc(0, -160, r, 0, Math.PI * 2);
-    g.fill();
-  }
-  // Curtains, tied back.
-  for (const s of [-1, 1]) {
-    form(g, '#8e1f33', 6, () => {
-      g.moveTo(s * half, spring - 60);
-      g.quadraticCurveTo(s * (half - 190), spring - 10, s * (half - 60), -70);
-      g.quadraticCurveTo(s * (half - 96), 60, s * (half - 80), FLOOR);
-      g.lineTo(s * half, FLOOR);
-      g.closePath();
-    });
-    for (const deep of [34, 62]) {
-      g.strokeStyle = 'rgba(40,4,14,0.5)';
-      g.lineWidth = 5;
-      g.beginPath();
-      g.moveTo(s * half, spring - 30);
-      g.quadraticCurveTo(s * (half - deep * 2), spring + 40, s * (half - deep * 0.7), -70);
-      g.lineTo(s * (half - deep), FLOOR);
-      g.stroke();
-    }
-    box(g, '#eeb53a', s * (half - 34) - 40, -84, 80, 24, 5, 10);
-    const x = s * (half + 62) - 44;
-    box(g, gilt(g, x, 88), x, -560, 88, FLOOR + 560, 7);
-    for (const y of [-600, -330, 150]) box(g, gilt(g, x - 18, 124), x - 18, y, 124, y === 150 ? FLOOR - 130 : 40, 7, 8);
-    for (let y = -270; y < 130; y += 34) {
-      g.strokeStyle = 'rgba(70,34,4,0.55)';
-      g.lineWidth = 5;
-      g.beginPath();
-      g.moveTo(x + 6, y + 26);
-      g.lineTo(x + 82, y);
-      g.stroke();
-    }
-  }
-}
-function carpet(g: G, room: Room, near: string, far: string): void {
-  floor(g, room, far, near, '#0d0306');
-  box(g, '#e9b341', -room.x, FLOOR - 4, room.x * 2, 9, 0);
-  for (const [r, color] of [[1, 'rgba(240,194,90,0.75)'], [0.93, near], [0.84, 'rgba(240,194,90,0.4)'], [0.79, far]] as const) {
-    g.fillStyle = color;
-    g.beginPath();
-    g.ellipse(0, 330, room.x * 0.8 * r, 96 * r, 0, 0, Math.PI * 2);
-    g.fill();
+  form(g, '#8a5836', 7, () => arch(26));
+  form(g, fall(g, top - w, FLOOR, '#28407c', '#c96a5c', '#ffc673'), 6, () => arch(0));
+  g.save();
+  g.beginPath();
+  arch(0);
+  g.clip();
+  glow(g, 40, 20, 330, '255,226,150', 0.9);
+  towers(g, [-w, w], FLOOR - 60, 5, ['#4a3560', '#59406b'], 'rgba(255,216,130,0.75)', [70, 230], 0, 0.45);
+  g.restore();
+  for (const x of [-70, 70]) box(g, '#8a5836', x - 6, top - w + 14, 12, FLOOR - 84 - top + w, 0);
+  for (const y of [-330, -150, 20]) box(g, '#8a5836', -w, y, w * 2, 11, 0);
+  glow(g, 0, -120, 560, '255,190,110', 0.35);
+  for (const s of [-1, 1]) pendant(g, room, s * (sized(room) ? 620 : 360), -520);
+  boards(g, room, '#5a3524', '#7a4a30', '#1d0f10');
+  for (const [r, color] of [[1, '#c99a4a'], [0.95, '#6b2a30'], [0.8, '#c99a4a'], [0.77, '#2f3f5e']] as const) {
+    form(g, color, 0, () => g.ellipse(0, 334, (sized(room) ? 860 : 500) * r, 88 * r, 0, 0, Math.PI * 2));
   }
 }
 
-const court = (g: G, room: Room) => {
-  hall(g, room, ['#1c060d', '#4a1220', '#6b3a1c'], '255,206,120');
-  carpet(g, room, '#5a1322', '#7c1f2c');
-};
-const vault = (g: G, room: Room) => {
-  hall(g, room, ['#120a04', '#38220c', '#744a16'], '255,214,120');
-  const some = dice(5);
-  // Heaps of gold along the wall.
-  for (const middle of [-0.62, -0.18, 0.3, 0.7]) {
-    const [x, r] = [middle * room.x, 120 + some() * 60];
-    for (let i = 0; i < 90; i += 1) {
-      const [u, v] = [some() * 2 - 1, some()];
-      const y = FLOOR + 14 - v * (1 - Math.abs(u)) * r * 0.8;
-      form(g, v > 0.6 ? '#ffe08a' : '#dd9f2c', 2.5, () => g.ellipse(x + u * r, y, 13, 7, some() - 0.5, 0, Math.PI * 2));
-    }
+function hall(g: G, room: Room): void {
+  box(g, fall(g, room.top, FLOOR, '#15213c', '#2b4062', '#34496a'), -room.x, room.top, room.x * 2, FLOOR - room.top, 0);
+  for (let x = -room.x; x < room.x; x += 150) {
+    box(g, 'rgba(255,230,180,0.05)', x + 12, room.top + 20, 126, 20 - room.top - 60, 0, 6);
+    box(g, 'rgba(0,0,0,0.25)', x, room.top, 5, FLOOR - room.top, 0);
   }
-  carpet(g, room, '#3a2c10', '#574316');
-};
-function night(g: G, room: Room): void {
-  box(g, fall(g, room.top, FLOOR, '#0b0620', '#2a1150', '#8a2f4a', '#e07b3c'), -room.x, room.top, room.x * 2, FLOOR - room.top, 0);
+  box(g, fall(g, 40, FLOOR, '#7a4b30', '#54311f'), -room.x - 20, 40, room.x * 2 + 40, FLOOR - 40, 6);
+  for (let x = -room.x; x < room.x; x += 150) box(g, 'rgba(0,0,0,0.18)', x + 14, 62, 122, 120, 0, 4);
+  const half = sized(room) ? 720 : 450;
+  box(g, '#9a6239', -half - 24, -450, half * 2 + 48, 446, 8, 8);
+  box(g, fall(g, -426, -28, '#1f3b36', '#2a4f47'), -half, -426, half * 2, 398, 5);
+  glow(g, 0, -230, half, '190,230,205', 0.22);
+  chalk(g, -half, -426, half * 2, 398, 'rgba(240,248,238,0.4)');
+  box(g, '#c08a52', -half - 24, -8, half * 2 + 48, 16, 5);
+  for (const s of [-1, 1]) pendant(g, room, s * (sized(room) ? 560 : 330), -640);
+  boards(g, room, '#5b3826', '#875638', '#1a1014');
+  form(g, fall(g, 230, 430, 'rgba(255,214,140,0.34)', 'rgba(255,214,140,0.05)'), 0, () => g.ellipse(0, 330, half * 1.05, 92, 0, 0, Math.PI * 2));
+}
+
+function tower(g: G, room: Room): void {
+  box(g, fall(g, room.top, FLOOR, '#070d24', '#142452', '#3b3f7c', '#c0697a'), -room.x, room.top, room.x * 2, FLOOR - room.top, 0);
   const some = dice(11);
-  for (let i = 0; i < 120; i += 1) {
-    g.fillStyle = `rgba(255,240,210,${0.25 + some() * 0.6})`;
-    g.beginPath();
-    g.arc((some() - 0.5) * 2 * room.x, room.top + some() * 760, 1.5 + some() * 3, 0, Math.PI * 2);
-    g.fill();
+  for (let i = 0; i < 90; i += 1) {
+    g.fillStyle = `rgba(255,248,225,${0.2 + some() * 0.6})`;
+    g.fillRect((some() - 0.5) * 2 * room.x, room.top + some() * 640, 3, 3);
   }
-  const moon = room.x * 0.4;
-  glow(g, moon, -470, 330, '255,220,180', 0.55);
-  form(g, '#ffeccb', 0, () => g.arc(moon, -470, 84, 0, Math.PI * 2));
-  g.fillStyle = 'rgba(214,170,130,0.5)';
-  for (const [x, y, r] of [[-26, -12, 17], [22, 26, 12], [16, -36, 9]]) {
-    g.beginPath();
-    g.arc(moon + x, -470 + y, r, 0, Math.PI * 2);
-    g.fill();
-  }
-  // Two rows of palaces, the far one paler.
-  for (const [color, up, step, lamp] of [['#4b1c4d', 60, 210, 0], ['#210a26', 0, 290, 1]] as const) {
-    for (let x = -room.x - 60; x < room.x + 100; x += step) {
-      const [wide, tall] = [step * 0.62, 150 + some() * 150 + up];
-      g.fillStyle = color;
-      g.fillRect(x, FLOOR - tall, wide, tall);
-      g.fillRect(x - 40, FLOOR - tall * 0.55, step, tall);
-      g.beginPath();
-      g.moveTo(x - 8, FLOOR - tall);
-      g.bezierCurveTo(x - 34, FLOOR - tall - 76, x + wide * 0.36, FLOOR - tall - 84, x + wide / 2, FLOOR - tall - 148);
-      g.bezierCurveTo(x + wide * 0.64, FLOOR - tall - 84, x + wide + 34, FLOOR - tall - 76, x + wide + 8, FLOOR - tall);
-      g.fill();
-      if (lamp) for (let i = 0; i < 3; i += 1) box(g, '#ffc55a', x + 26 + i * 48, FLOOR - tall + 40, 20, 36, 0, 10);
+  const moon = room.x * 0.42;
+  glow(g, moon, -520, 260, '200,220,255', 0.45);
+  form(g, '#f3f1e2', 0, () => g.arc(moon, -520, 58, 0, Math.PI * 2));
+  towers(g, [-room.x, room.x], FLOOR, 3, ['#27336a', '#2f3b75'], 'rgba(255,220,150,0.5)', [260, 560], 0, 0.4);
+  towers(g, [-room.x, room.x], FLOOR, 21, ['#111a3f', '#17224d', '#0d1533'], '#ffd27a', [130, 400], 0, 0.5);
+  // The frames of a window as high as the room.
+  for (let x = -room.x; x < room.x; x += 360) box(g, '#0a1024', x - 9, room.top, 18, FLOOR - room.top, 0);
+  box(g, '#0a1024', -room.x, -400, room.x * 2, 14, 0);
+  boards(g, room, '#1c2748', '#2a3761', '#070a18');
+  for (const s of [-1, 1]) {
+    const own = towerScreens(room).filter(([x, , w]) => (x + w / 2) * s > 0);
+    const [from, to] = [Math.min(...own.map(([x]) => x)) - 30, Math.max(...own.map(([x, , w]) => x + w)) + 30];
+    for (const [x, y, w, h] of own) {
+      box(g, '#2a2030', x + w / 2 - 8, y + h, 16, 24, 0);
+      box(g, '#0a1228', x, y, w, h, 7, 8);
+      glow(g, x + w / 2, y + h / 2, w * 1.1, '90,170,255', 0.2);
     }
+    box(g, '#7a4b30', from, 150, to - from, 20, 6, 4);
+    box(g, '#4a2c1e', from + 14, 168, to - from - 28, FLOOR - 140, 6);
+    box(g, '#2fa37c', (from + to) / 2 - 24, 118, 48, 20, 5, 10);
   }
-  floor(g, room, '#5a1c24', '#33101c', '#12040b');
-  box(g, '#e9b341', -room.x, FLOOR - 4, room.x * 2, 8, 0);
-  g.strokeStyle = 'rgba(240,170,90,0.2)';
-  g.lineWidth = 4;
-  for (let i = -14; i <= 14; i += 1) {
+  g.fillStyle = 'rgba(255,205,130,0.1)';
+  for (let i = -6; i <= 6; i += 1) {
     g.beginPath();
-    g.moveTo(i * 110, FLOOR);
-    g.lineTo(i * 330, room.low);
-    g.stroke();
+    g.moveTo(i * 150 - 20, FLOOR);
+    g.lineTo(i * 150 + 20, FLOOR);
+    g.lineTo(i * 260 + 60, room.low);
+    g.lineTo(i * 260 - 60, room.low);
+    g.fill();
   }
 }
 
-const PAINT: Record<Place, (g: G, room: Room) => void> = { street, office, field, court, vault, night };
-const SUNNY: Place[] = ['street', 'office', 'field'];
+const PAINT: Record<Place, (g: G, room: Room) => void> = { desk, class: classroom, city, library, hall, tower };
+const BRIGHT: Place[] = ['desk', 'class', 'city'];
 
 export class Backdrop {
   private readonly done = new Map<Place, HTMLCanvasElement>();
@@ -421,44 +463,36 @@ export class Backdrop {
   draw(g: G, place: Place, time: number): void {
     const { room } = this;
     g.drawImage(this.painted(place), -room.x, room.top, room.x * 2, room.low - room.top);
-    if (SUNNY.includes(place)) return;
-    // Lamps along the front of the floor, each flame with a flicker of its own.
-    const half = room.x > 900 ? 860 : 470;
-    for (const x of [-half, -half * 0.82, half * 0.82, half]) {
-      const lick = Math.sin(time * 11 + x) * 0.5 + Math.sin(time * 17.3 + x * 2) * 0.5;
-      const y = 372;
-      glow(g, x, y - 34, 150 + lick * 14, '255,170,70', 0.55);
-      form(g, '#ffb03a', 0, () => {
-        g.moveTo(x - 13, y - 14);
-        g.quadraticCurveTo(x - 17, y - 36, x + lick * 5, y - 66 - lick * 7);
-        g.quadraticCurveTo(x + 17, y - 36, x + 13, y - 14);
-      });
-      form(g, '#fff3c0', 0, () => g.ellipse(x, y - 24, 6, 14 + lick * 2, 0, 0, Math.PI * 2));
-      form(g, '#a5522a', 5, () => {
-        g.moveTo(x - 40, y - 16);
-        g.quadraticCurveTo(x, y + 34, x + 40, y - 16);
-        g.closePath();
-      });
+    if (place === 'city') {
+      g.save();
+      g.beginPath();
+      g.rect(-324, -202, 648, 52);
+      g.clip();
+      ticker(g, room, -204, 56, time);
+      g.restore();
     }
+    if (place === 'desk') ticker(g, room, -434, 62, time);
+    if (place === 'desk') deskScreens(room).forEach((s, i) => prices(g, s, i, time, '#3ee08f', '#ff6a5c'));
+    if (place === 'tower') towerScreens(room).forEach((s, i) => prices(g, s, i, time, '#4fd6a0', '#f0806a'));
   }
 
-  /** What hangs in the air before everything: dust or sparks, and darker corners. */
+  /** What hangs in the air before everything: dust in the light, and darker corners. */
   light(g: G, place: Place, time: number): void {
     const { w, h } = this;
-    const sunny = SUNNY.includes(place);
+    const bright = BRIGHT.includes(place);
     const some = dice(3);
-    for (let i = 0; i < (sunny ? 14 : 34); i += 1) {
-      const [x, y, pace, r] = [some() * w, some() * h, 20 + some() * 50, 1.5 + some() * (sunny ? 3 : 4)];
+    for (let i = 0; i < (bright ? 12 : 26); i += 1) {
+      const [x, y, pace, r] = [some() * w, some() * h, 20 + some() * 50, 1.5 + some() * (bright ? 3 : 4)];
       const up = (((y - time * pace) % h) + h) % h;
       const near = 0.35 + 0.35 * Math.sin(time * (1 + pace / 30) + i);
-      g.fillStyle = sunny ? `rgba(255,250,225,${near * 0.6})` : `rgba(255,${170 + (i % 4) * 18},80,${near})`;
+      g.fillStyle = bright ? `rgba(255,250,225,${near * 0.6})` : `rgba(255,${214 + (i % 4) * 8},160,${near * 0.7})`;
       g.beginPath();
       g.arc(x + Math.sin(time * 0.7 + i) * 24, up, r, 0, Math.PI * 2);
       g.fill();
     }
     const edge = g.createRadialGradient(w / 2, this.middle, Math.min(w, h) * 0.42, w / 2, this.middle, Math.hypot(w, h) * 0.56);
     edge.addColorStop(0, 'rgba(0,0,0,0)');
-    edge.addColorStop(1, sunny ? 'rgba(50,18,10,0.5)' : 'rgba(6,0,6,0.78)');
+    edge.addColorStop(1, bright ? 'rgba(10,20,50,0.4)' : 'rgba(2,4,16,0.72)');
     g.fillStyle = edge;
     g.fillRect(0, 0, w, h);
   }

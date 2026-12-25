@@ -303,11 +303,15 @@ def test_the_mac_reads_what_you_have_not_and_such_a_video_is_a_draft(
     solid = plan.model_copy(update={"style": "3d"})
     (tmp_path / "luck" / "luck-v2-3d-draft.mp4").touch()
     assert store.next_video(solid, tmp_path).name == "luck-v3-3d.mp4", "one count for every style"
-    king = plan.model_copy(update={"style": "royal"})
-    assert store.next_video(king, tmp_path, draft=True).name == "luck-v3-royal-draft.mp4"
-    (tmp_path / "luck" / "luck-v3-royal-draft.mp4").touch()
-    assert [p.name for p in store.finished(plan, tmp_path)][-1] == "luck-v3-royal-draft.mp4"
+    taught = plan.model_copy(update={"style": "professor"})
+    assert store.next_video(taught, tmp_path, draft=True).name == "luck-v3-professor-draft.mp4"
+    (tmp_path / "luck" / "luck-v3-professor-draft.mp4").touch()
+    assert [p.name for p in store.finished(plan, tmp_path)][-1] == "luck-v3-professor-draft.mp4"
     assert store.next_video(plan, tmp_path).name == "luck-v4.mp4"
+    (tmp_path / "luck" / "luck-v4-royal-draft.mp4").touch()
+    assert store.next_video(plan, tmp_path).name == "luck-v5.mp4", "an old style's videos count"
+    old = film_plan.Plan.model_validate({**plan.model_dump(), "style": "royal"})
+    assert old.style == "professor", "a plan saved before the rename still opens"
     _take(store.take(plan, plan.shots[1], tmp_path), 1.0)
     assert store.guided(plan, tmp_path) == 1, "your take always wins"
 

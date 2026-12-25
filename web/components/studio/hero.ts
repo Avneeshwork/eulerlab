@@ -1,6 +1,6 @@
 /**
  * The drawn films' one character (ADR-257), played by one of a cast: a dot that grew a body,
- * a stickman in a waistcoat, or a king. They share bones, hands, lips and moods. Hands go
+ * a trader drawn as a stickman, or a professor. They share bones, hands, lips and moods. Hands go
  * where a scene asks them to, so the hero really holds, turns and points at things.
  */
 
@@ -54,7 +54,7 @@ type Bones = { hip: number; torso: number; head: number; leg: number; arm: numbe
 const BONES: Record<Cast, Bones> = {
   dot: { hip: 92, torso: 78, head: 55, leg: 49, arm: 50, broad: 13 },
   stick: { hip: 66, torso: 88, head: 66, leg: 36, arm: 50, broad: 25 },
-  royal: { hip: 112, torso: 84, head: 41, leg: 58, arm: 56, broad: 37 },
+  professor: { hip: 100, torso: 88, head: 47, leg: 52, arm: 54, broad: 35 },
 };
 export const bones = (): Bones => BONES[C.cast];
 
@@ -159,14 +159,15 @@ export function hero(g: CanvasRenderingContext2D, h: Hero, life: Life, grown = 1
     if (C.shade) {
       g.fillStyle = C.shade;
       g.beginPath();
-      g.ellipse(6, 0, (cast === 'royal' ? 74 : 52) * (1 - lift / 120), 11, 0, 0, Math.PI * 2);
+      g.ellipse(6, 0, (cast === 'professor' ? 62 : 52) * (1 - lift / 120), 11, 0, 0, Math.PI * 2);
       g.fill();
     }
     [1, -1].forEach((s) => {
       const walk = h.stride === undefined ? null : h.stride + (s > 0 ? 0 : Math.PI);
       const foot: Spot = walk === null ? [s * 22, -6 - lift] : [Math.sin(walk) * 36, -6 - lift - Math.max(0, Math.cos(walk)) * 22];
       const from: Spot = [hip[0] + s * 11, hip[1]];
-      bend(from, joint(from, foot, leg, -1), foot, 9);
+      if (cast !== 'dot') cased(g, C.trousers, cast === 'professor' ? 21 : 13, from, joint(from, foot, leg, -1), [foot[0], foot[1] - 6]);
+      else bend(from, joint(from, foot, leg, -1), foot, 9);
       g.lineWidth = 13;
       g.beginPath();
       g.moveTo(...foot);
@@ -191,10 +192,13 @@ export function hero(g: CanvasRenderingContext2D, h: Hero, life: Life, grown = 1
       const k = want ? hold : 0;
       const hand: Spot = [mix(free[0], aim[0], k), mix(free[1], aim[1], k)];
       const turn = elbow(at, hand, s);
-      if (cast === 'royal') sleeve(g, at, turn, hand);
-      else bend(at, turn, hand, 9);
+      if (cast === 'professor') sleeve(g, at, turn, hand, h.color ?? C.cloth);
+      else {
+        bend(at, turn, hand, 9);
+        if (cast === 'stick') cased(g, C.shirt, 13, at, [mix(at[0], turn[0], 0.72), mix(at[1], turn[1], 0.72)]);
+      }
       const shape = k > 0.5 ? (grip ?? 'open') : u > 0.4 ? b[2] : a[2];
-      palm(g, turn, hand, hand[0] >= turn[0] ? 1 : -1, shape, cast === 'dot' ? (h.color ?? C.skin) : cast === 'stick' ? C.ink : C.skin, cast === 'royal' ? 0.92 : 1);
+      palm(g, turn, hand, hand[0] >= turn[0] ? 1 : -1, shape, cast === 'dot' ? (h.color ?? C.skin) : cast === 'stick' ? C.ink : C.skin, cast === 'professor' ? 0.92 : 1);
     };
     arm(-1);
     g.strokeStyle = C.ink;
@@ -212,11 +216,11 @@ export function hero(g: CanvasRenderingContext2D, h: Hero, life: Life, grown = 1
       g.quadraticCurveTo(0, 18, -25, 8);
       g.fill();
       g.stroke();
-    } else (cast === 'stick' ? kurta : robes)(g, h, -torso - shrug, Math.sin(h.stride ?? time * 1.3) * (h.stride === undefined ? 1.5 : 7));
+    } else (cast === 'stick' ? office : jacket)(g, h, -torso - shrug, Math.sin(h.stride ?? time * 1.3) * (h.stride === undefined ? 1 : 5));
     g.restore();
     g.lineWidth = 8;
-    if (cast === 'royal') {
-      g.lineWidth = 27;
+    if (cast === 'professor') {
+      g.lineWidth = 25;
       g.strokeStyle = C.skin;
     }
     g.beginPath();
@@ -236,14 +240,14 @@ export function hero(g: CanvasRenderingContext2D, h: Hero, life: Life, grown = 1
     g.arc(0, 0, bones().head, 0, Math.PI * 2);
     g.fill();
     g.stroke();
-  } else (cast === 'stick' ? hairy : crowned)(g, h, time);
+  } else (cast === 'stick' ? trader : scholar)(g, h);
   const [lx, ly] = h.look ? local(h.look) : [face[0], face[1]];
   const far = Math.hypot(lx - face[0], ly - face[1]);
   const gaze: Spot = far < 1 ? [0, 0] : [(lx - face[0]) / far, (ly - face[1]) / far];
   g.globalAlpha *= clamp(grown * 1.4);
-  const near = cast === 'royal' ? 0.45 : 1;
+  const near = cast === 'professor' ? 0.35 : 1;
   g.translate(gaze[0] * 8 * near, gaze[1] * 5 * near);
-  const wide = bones().head / (cast === 'royal' ? 50 : 44);
+  const wide = bones().head / (cast === 'professor' ? 52 : 44);
   g.scale(wide, wide);
   features(g, life.lips, h.mood ? FACES[h.mood] : life.face, gaze, blink(time));
   g.restore();
@@ -252,7 +256,7 @@ export function hero(g: CanvasRenderingContext2D, h: Hero, life: Life, grown = 1
 /** Brows, eyes and a mouth that shapes each sound. */
 function features(g: CanvasRenderingContext2D, lips: Lips, face: Face, gaze: Spot, open: number): void {
   const dot = C.cast === 'dot';
-  const pen = dot ? C.white : C.cast === 'stick' ? C.ink : '#d98d74';
+  const pen = dot ? C.white : C.cast === 'stick' ? C.ink : '#7a2f2b';
   for (const s of [-1, 1]) {
     const tall = Math.max(1.6, 11.5 * face.eyes * open);
     g.fillStyle = C.white;
@@ -279,9 +283,22 @@ function features(g: CanvasRenderingContext2D, lips: Lips, face: Face, gaze: Spo
     g.quadraticCurveTo(s * 15, y - 4, s * 23, y + face.worry * 4 + 1);
     g.stroke();
   }
+  if (C.cast === 'professor') {
+    g.strokeStyle = '#3a2413';
+    g.lineWidth = 3.4;
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.arc(s * 14.5, -4, 14, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(255,255,255,0.14)';
+      g.fill();
+      g.moveTo(s * 28.5, -6);
+      g.lineTo(s * 37, -9);
+      g.stroke();
+    }
+  }
   const { open: gap, wide, teeth, shut } = lips;
   const y = dot ? 20 : 25;
-  if (!dot) {
+  if (C.cast === 'professor') {
     // The moustache lifts with the lip.
     const m = 13 - lips.open * 2;
     g.fillStyle = C.hair;
@@ -343,57 +360,126 @@ function part(g: CanvasRenderingContext2D, fill: string | CanvasGradient, draw: 
   g.stroke();
 }
 
-/** The stickman's clothes: a long kurta that swings, and a waistcoat over it. */
-function kurta(g: CanvasRenderingContext2D, h: Hero, top: number, swing: number): void {
-  const body = () => {
-    g.moveTo(-25, top + 12);
-    g.quadraticCurveTo(0, top - 4, 25, top + 12);
-    g.bezierCurveTo(33, top + 40, 33, 6, 35 + swing, 26);
-    g.quadraticCurveTo(swing, 36, -35 + swing, 26);
-    g.bezierCurveTo(-33, 6, -33, top + 40, -25, top + 12);
-    g.closePath();
-  };
-  part(g, '#f6eedd', body);
-  g.save();
-  g.beginPath();
-  body();
-  g.clip();
-  part(g, 'rgba(120,80,60,0.18)', () => g.rect(-40, top, 17, 160), 0);
-  for (const s of [-1, 1]) {
-    part(g, h.color ?? C.cloth, () => {
-      g.moveTo(s * 8, top - 6);
-      g.lineTo(s * 10, -4);
-      g.lineTo(s * 20, 8);
-      g.lineTo(s * 44, 6);
-      g.lineTo(s * 44, top - 6);
-      g.closePath();
-    }, 4.5);
+/** A limb with something round it: inked first, then filled. */
+function cased(g: CanvasRenderingContext2D, color: string, width: number, ...spots: Spot[]): void {
+  for (const [w, ink] of [[width + 7, C.ink], [width, color]] as const) {
+    g.strokeStyle = ink;
+    g.lineWidth = w;
+    g.beginPath();
+    spots.forEach((s) => g.lineTo(...s));
+    g.stroke();
   }
-  g.restore();
-  part(g, 'rgba(0,0,0,0)', body);
-  for (const y of [0.35, 0.58, 0.81]) part(g, C.ink, () => g.arc(0, top * (1 - y), 2.6, 0, Math.PI * 2), 0);
 }
 
-/** The stickman's head: round and pale, with a side parting. */
-function hairy(g: CanvasRenderingContext2D, h: Hero): void {
-  const r = bones().head;
-  const hair = h.color === C.gold || h.color === C.green ? '#8b8480' : C.hair;
-  part(g, hair, () => g.ellipse(0, -5, r + 3, r + 1, 0, 0, Math.PI * 2), 6);
-  const face = () => {
-    g.moveTo(-r * 0.93, -r * 0.12);
-    g.bezierCurveTo(-r * 0.8, -r * 0.5, -r * 0.5, -r * 0.42, -r * 0.3, -r * 0.72);
-    g.bezierCurveTo(0, -r * 0.42, r * 0.5, -r * 0.6, r * 0.93, -r * 0.1);
-    g.bezierCurveTo(r * 1.08, r * 0.55, r * 0.62, r, 0, r);
-    g.bezierCurveTo(-r * 0.62, r, -r * 1.08, r * 0.55, -r * 0.93, -r * 0.12);
+/** A tie from the knot at `top`, `long` far down, swinging a little. */
+function tie(g: CanvasRenderingContext2D, color: string, top: number, long: number, wide: number, swing: number): void {
+  part(g, color, () => {
+    g.moveTo(-wide * 0.45, top + 9);
+    g.lineTo(wide * 0.45, top + 9);
+    g.lineTo(wide + swing, top + long * 0.82);
+    g.lineTo(swing, top + long);
+    g.lineTo(-wide + swing, top + long * 0.82);
+    g.closePath();
+  }, 3.5);
+  part(g, color, () => {
+    g.moveTo(-wide * 0.85, top);
+    g.lineTo(wide * 0.85, top);
+    g.lineTo(wide * 0.45, top + 11);
+    g.lineTo(-wide * 0.45, top + 11);
+    g.closePath();
+  }, 3.5);
+}
+
+/** The trader's clothes: a shirt with short sleeves, a tie, a card on a ribbon and dark trousers. */
+function office(g: CanvasRenderingContext2D, h: Hero, top: number, swing: number): void {
+  part(g, C.trousers, () => {
+    g.moveTo(-28, -10);
+    g.lineTo(28, -10);
+    g.lineTo(30, 24);
+    g.lineTo(3, 24);
+    g.lineTo(0, 10);
+    g.lineTo(-3, 24);
+    g.lineTo(-30, 24);
+    g.closePath();
+  });
+  const shirt = () => {
+    g.moveTo(-26, top + 12);
+    g.quadraticCurveTo(0, top - 4, 26, top + 12);
+    g.quadraticCurveTo(33, top + 46, 30, -6);
+    g.quadraticCurveTo(0, 2, -30, -6);
+    g.quadraticCurveTo(-33, top + 46, -26, top + 12);
     g.closePath();
   };
-  part(g, C.skin, face, 5);
+  part(g, C.shirt, shirt);
   g.save();
   g.beginPath();
-  face();
+  shirt();
   g.clip();
-  part(g, 'rgba(120,90,110,0.14)', () => g.ellipse(-r * 1.25, r * 0.2, r * 0.6, r * 1.2, 0, 0, Math.PI * 2), 0);
+  part(g, 'rgba(40,60,110,0.14)', () => g.rect(-40, top, 18, 140), 0);
   g.restore();
+  part(g, '#5a3420', () => g.rect(-30, -11, 60, 9), 3.5);
+  part(g, C.gold, () => g.roundRect(-7, -13, 14, 13, 3), 3);
+  tie(g, h.color ?? C.cloth, top + 5, 60, 8, swing * 1.5);
+  // The card hangs on its ribbon and swings the other way.
+  g.strokeStyle = C.blue;
+  g.lineWidth = 3.5;
+  g.beginPath();
+  g.moveTo(-17, top + 6);
+  g.lineTo(-16 - swing, top + 44);
+  g.moveTo(-8, top + 3);
+  g.lineTo(-16 - swing, top + 44);
+  g.stroke();
+  part(g, C.white, () => g.roundRect(-26 - swing, top + 43, 20, 25, 3), 3);
+  part(g, C.blue, () => g.arc(-16 - swing, top + 52, 4, 0, Math.PI * 2), 0);
+  part(g, C.mute, () => g.rect(-22 - swing, top + 60, 12, 3), 0);
+  for (const s of [-1, 1]) {
+    part(g, C.white, () => {
+      g.moveTo(0, top + 6);
+      g.lineTo(s * 20, top - 1);
+      g.lineTo(s * 15, top + 17);
+      g.closePath();
+    }, 3.5);
+  }
+}
+
+/** The trader's head: round and pale, hair combed up and back, and a headset to call the desk. */
+function trader(g: CanvasRenderingContext2D, h: Hero): void {
+  const r = bones().head;
+  const hair = h.color === C.gold ? '#7a4a28' : h.color === C.green ? '#8b8480' : C.hair;
+  part(g, C.skin, () => g.arc(0, 0, r, 0, Math.PI * 2), 6);
+  g.save();
+  g.beginPath();
+  g.arc(0, 0, r - 3, 0, Math.PI * 2);
+  g.clip();
+  part(g, 'rgba(70,90,140,0.13)', () => g.ellipse(-r * 1.2, r * 0.2, r * 0.6, r * 1.2, 0, 0, Math.PI * 2), 0);
+  g.restore();
+  part(g, hair, () => {
+    g.moveTo(-r * 0.98, -r * 0.02);
+    g.bezierCurveTo(-r * 1.16, -r * 0.62, -r * 0.8, -r * 1.12, -r * 0.2, -r * 1.16);
+    g.bezierCurveTo(r * 0.1, -r * 1.36, r * 0.74, -r * 1.3, r * 0.82, -r * 0.98);
+    g.bezierCurveTo(r * 1.08, -r * 0.72, r * 1.08, -r * 0.3, r * 0.97, -r * 0.04);
+    g.quadraticCurveTo(r * 0.86, -r * 0.3, r * 0.78, -r * 0.56);
+    g.quadraticCurveTo(r * 0.1, -r * 0.5, -r * 0.42, -r * 0.74);
+    g.quadraticCurveTo(-r * 0.72, -r * 0.5, -r * 0.98, -r * 0.02);
+    g.closePath();
+  }, 5);
+  g.strokeStyle = 'rgba(255,255,255,0.22)';
+  g.lineWidth = 4;
+  g.beginPath();
+  g.moveTo(-r * 0.3, -r * 0.92);
+  g.quadraticCurveTo(r * 0.2, -r * 1.1, r * 0.6, -r * 0.92);
+  g.stroke();
+  if (!h.color) {
+    // The arm of the headset ends beside the mouth, never over it.
+    g.strokeStyle = C.ink;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(-r * 0.98, r * 0.18);
+    g.quadraticCurveTo(-r * 0.98, r * 0.66, -r * 0.58, r * 0.66);
+    g.stroke();
+    part(g, C.ink, () => g.ellipse(-r * 0.52, r * 0.65, 8, 5.5, 0, 0, Math.PI * 2), 0);
+    part(g, C.cloth, () => g.roundRect(-r * 1.14, -r * 0.2, 19, 34, 9), 5);
+  }
   g.strokeStyle = C.ink;
 }
 
@@ -402,123 +488,131 @@ const lit = (g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1
   stops.forEach((stop, i) => paint.addColorStop(i / (stops.length - 1), stop));
   return paint;
 };
-const GILT = ['#fff0b0', '#eeb53a', '#9a5f14'];
 
-/** A king's arm: bare, with an armlet and bangles. */
-function sleeve(g: CanvasRenderingContext2D, from: Spot, turn: Spot, to: Spot): void {
-  const line = (width: number, color: string, ...spots: Spot[]) => {
-    g.strokeStyle = color;
-    g.lineWidth = width;
-    g.beginPath();
-    spots.forEach((s) => g.lineTo(...s));
-    g.stroke();
-  };
+/** The professor's arm: a jacket sleeve with a patch on the elbow and a white cuff. */
+function sleeve(g: CanvasRenderingContext2D, from: Spot, turn: Spot, to: Spot, cloth: string): void {
   const on = (a: Spot, b: Spot, u: number): Spot => [mix(a[0], b[0], u), mix(a[1], b[1], u)];
-  line(27, C.ink, from, turn, to);
-  line(21, C.skin, from, turn, to);
-  line(6, 'rgba(255,205,150,0.35)', on(from, turn, 0.1), on(from, turn, 0.85));
-  g.lineCap = 'butt';
-  line(28, C.ink, on(from, turn, 0.42), on(from, turn, 0.66));
-  line(24, '#eeb53a', on(from, turn, 0.46), on(from, turn, 0.62));
-  line(26, C.ink, on(turn, to, 0.6), on(turn, to, 0.84));
-  line(22, '#eeb53a', on(turn, to, 0.64), on(turn, to, 0.8));
-  g.lineCap = 'round';
+  cased(g, C.white, 15, on(turn, to, 0.6), on(turn, to, 0.86));
+  cased(g, cloth, 21, from, turn, on(turn, to, 0.68));
+  g.strokeStyle = 'rgba(255,240,210,0.16)';
+  g.lineWidth = 6;
+  g.beginPath();
+  g.moveTo(...on(from, turn, 0.1));
+  g.lineTo(...on(from, turn, 0.85));
+  g.stroke();
+  part(g, '#7a4a28', () => g.ellipse(...turn, 9, 9, 0, 0, Math.PI * 2), 2.5);
 }
 
-/** A king's chest, sash, belt and pleated silk. */
-function robes(g: CanvasRenderingContext2D, h: Hero, top: number, swing: number): void {
-  const silk = h.color ?? C.cloth;
-  const hem = bones().hip - 14;
-  part(g, silk, () => {
-    g.moveTo(-30, -4);
-    g.quadraticCurveTo(-52, hem * 0.55, -48 + swing, hem);
-    g.quadraticCurveTo(swing, hem + 12, 48 + swing, hem);
-    g.quadraticCurveTo(52, hem * 0.55, 30, -4);
-    g.closePath();
-  });
-  for (let i = -3; i <= 3; i += 1) {
-    g.strokeStyle = i % 2 ? 'rgba(0,0,0,0.3)' : 'rgba(255,235,190,0.28)';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(i * 6, 6);
-    g.quadraticCurveTo(i * 13, hem * 0.5, i * 13 + swing, hem - 2);
-    g.stroke();
-  }
-  g.strokeStyle = '#eeb53a';
-  g.lineWidth = 8;
-  g.beginPath();
-  g.moveTo(-46 + swing, hem - 5);
-  g.quadraticCurveTo(swing, hem + 6, 46 + swing, hem - 5);
-  g.stroke();
-  const chest = () => {
-    g.moveTo(-16, top + 2);
-    g.quadraticCurveTo(-46, top + 4, -49, top + 24);
-    g.quadraticCurveTo(-36, top + 54, -29, 2);
-    g.quadraticCurveTo(0, 10, 29, 2);
-    g.quadraticCurveTo(36, top + 54, 49, top + 24);
-    g.quadraticCurveTo(46, top + 4, 16, top + 2);
+/** The professor's jacket, with the shirt, tie and pocket square that go with it. */
+function jacket(g: CanvasRenderingContext2D, h: Hero, top: number, swing: number): void {
+  const cloth = h.color ?? C.cloth;
+  part(g, C.trousers, () => g.roundRect(-27, -14, 54, 30, 8));
+  const coat = () => {
+    g.moveTo(-14, top + 1);
+    g.quadraticCurveTo(-42, top + 4, -46, top + 22);
+    g.quadraticCurveTo(-36, top + 56, -35, -16);
+    g.lineTo(-40 + swing, 22);
+    g.quadraticCurveTo(swing, 32, 40 + swing, 22);
+    g.lineTo(35, -16);
+    g.quadraticCurveTo(36, top + 56, 46, top + 22);
+    g.quadraticCurveTo(42, top + 4, 14, top + 1);
     g.closePath();
   };
-  part(g, lit(g, -46, 0, 46, 0, '#7d4524', C.skin, '#c98652', '#91552f'), chest);
+  part(g, cloth, coat);
   g.save();
   g.beginPath();
-  chest();
+  coat();
   g.clip();
-  g.strokeStyle = 'rgba(60,20,10,0.4)';
-  g.lineWidth = 3;
+  // Light from the right, and the cross threads of tweed.
+  part(g, lit(g, -46, 0, 46, 0, 'rgba(0,0,0,0.34)', 'rgba(0,0,0,0)', 'rgba(255,235,200,0.16)'), () => g.rect(-60, top - 10, 120, 160), 0);
+  g.strokeStyle = 'rgba(255,240,215,0.1)';
+  g.lineWidth = 1.6;
   g.beginPath();
-  g.moveTo(-30, top + 40);
-  g.quadraticCurveTo(-14, top + 50, 0, top + 40);
-  g.quadraticCurveTo(14, top + 50, 30, top + 40);
-  g.moveTo(0, top + 40);
-  g.lineTo(0, 0);
+  for (let i = -14; i < 14; i += 1) {
+    g.moveTo(i * 9, top - 10);
+    g.lineTo(i * 9 + 60, 40);
+    g.moveTo(i * 9 + 60, top - 10);
+    g.lineTo(i * 9, 40);
+  }
   g.stroke();
-  for (const [width, color] of [[24, C.ink], [18, C.red], [4, '#eeb53a']] as const) {
-    g.strokeStyle = color;
-    g.lineWidth = width;
-    g.beginPath();
-    g.moveTo(-40, top - 4);
-    g.lineTo(34, 6);
-    g.stroke();
-  }
+  part(g, C.shirt, () => {
+    g.moveTo(-16, top - 4);
+    g.lineTo(16, top - 4);
+    g.lineTo(1, top + 62);
+    g.closePath();
+  }, 3);
   g.restore();
-  for (const [deep, r, color] of [[20, 2.8, '#fff7e0'], [31, 3.4, '#eeb53a']] as const) {
-    for (let i = -5; i <= 5; i += 1) part(g, color, () => g.arc(i * (deep * 0.17 + 1.2), top + 2 + deep * (1 - (i / 5.6) ** 2), r, 0, Math.PI * 2), 1.4);
+  tie(g, h.color ? C.gold : C.red, top + 5, 50, 7, 0);
+  for (const s of [-1, 1]) {
+    part(g, cloth, () => {
+      g.moveTo(s * 14, top - 1);
+      g.lineTo(s * 27, top + 16);
+      g.lineTo(s * 20, top + 26);
+      g.lineTo(s * 25, top + 32);
+      g.lineTo(1, top + 64);
+      g.closePath();
+    }, 3.5);
+    part(g, C.white, () => {
+      g.moveTo(0, top + 6);
+      g.lineTo(s * 15, top - 5);
+      g.lineTo(s * 12, top + 14);
+      g.closePath();
+    }, 3);
   }
-  part(g, lit(g, 0, -9, 0, 9, ...GILT), () => g.roundRect(-33, -8, 66, 17, 7), 4.5);
-  part(g, C.red, () => g.arc(0, 0, 6.5, 0, Math.PI * 2), 3);
+  part(g, C.gold, () => {
+    g.moveTo(23, top + 42);
+    g.lineTo(28, top + 33);
+    g.lineTo(32, top + 40);
+    g.lineTo(37, top + 35);
+    g.lineTo(38, top + 43);
+    g.closePath();
+  }, 2.5);
+  g.strokeStyle = C.ink;
+  g.lineWidth = 3.5;
+  g.beginPath();
+  g.moveTo(1, top + 64);
+  g.lineTo(3 + swing * 0.7, 26);
+  g.stroke();
+  part(g, C.gold, () => g.arc(-3, top + 74, 3.4, 0, Math.PI * 2), 2);
 }
 
-/** A king's head: a beard, earrings and a tall crown. */
-function crowned(g: CanvasRenderingContext2D, h: Hero, time: number): void {
+/** The professor's head: grey hair combed back and a short beard; the glasses go on with the eyes. */
+function scholar(g: CanvasRenderingContext2D, h: Hero): void {
+  const hair = h.color === C.gold || h.color === C.red ? '#2c1d18' : C.hair;
+  part(g, hair, () => g.ellipse(0, -10, 45, 44, 0, 0, Math.PI * 2), 5);
+  for (const s of [-1, 1]) part(g, C.skin, () => g.ellipse(s * 40, 1, 7, 11, 0, 0, Math.PI * 2), 4);
+  part(g, lit(g, -38, 0, 38, 0, '#93603c', C.skin, '#d59c6d', '#b47a4e'), () => {
+    g.moveTo(-39, -6);
+    g.bezierCurveTo(-39, -26, -30, -30, -20, -36);
+    g.quadraticCurveTo(4, -26, 30, -33);
+    g.bezierCurveTo(39, -24, 39, -14, 39, -4);
+    g.bezierCurveTo(39, 30, 22, 49, 0, 49);
+    g.bezierCurveTo(-22, 49, -39, 30, -39, -6);
+    g.closePath();
+  }, 4.5);
+  part(g, hair, () => {
+    g.moveTo(-19, 12);
+    g.quadraticCurveTo(0, 4, 19, 12);
+    g.bezierCurveTo(24, 32, 16, 55, 0, 57);
+    g.bezierCurveTo(-16, 55, -24, 32, -19, 12);
+    g.closePath();
+  }, 3);
   for (const s of [-1, 1]) {
-    part(g, C.hair, () => g.ellipse(s * 27, 16, 13, 27, s * -0.15, 0, Math.PI * 2), 0);
-    part(g, C.skin, () => g.ellipse(s * 35, 2, 6.5, 10, 0, 0, Math.PI * 2), 3.5);
-    part(g, '#eeb53a', () => g.arc(s * 36 + Math.sin(time * 2.2) * 1.2, 17, 6.5, 0, Math.PI * 2), 3);
+    part(g, hair, () => {
+      g.moveTo(s * 39, -16);
+      g.quadraticCurveTo(s * 31, -8, s * 33, 10);
+      g.quadraticCurveTo(s * 37, 8, s * 39, 2);
+      g.closePath();
+    }, 0);
   }
-  part(g, lit(g, -34, 0, 34, 0, '#8a4f2b', C.skin, '#c98652', '#95582f'), () => g.ellipse(0, 0, 34, 42, 0, 0, Math.PI * 2), 5);
-  part(g, C.hair, () => {
-    g.moveTo(-34, 0);
-    g.bezierCurveTo(-28, 14, -22, 7, 0, 8);
-    g.bezierCurveTo(22, 7, 28, 14, 34, 0);
-    g.bezierCurveTo(36, 34, 20, 52, 0, 60);
-    g.bezierCurveTo(-20, 52, -36, 34, -34, 0);
-  }, 0);
-  const gilt = lit(g, 0, -118, 0, -20, ...GILT);
-  part(g, gilt, () => {
-    g.moveTo(-37, -20);
-    g.quadraticCurveTo(-46, -50, -39, -64);
-    g.lineTo(-25, -50);
-    g.quadraticCurveTo(-20, -84, -8, -94);
-    g.lineTo(0, -116);
-    g.lineTo(8, -94);
-    g.quadraticCurveTo(20, -84, 25, -50);
-    g.lineTo(39, -64);
-    g.quadraticCurveTo(46, -50, 37, -20);
-    g.quadraticCurveTo(0, -36, -37, -20);
-  }, 5);
-  part(g, h.color ?? C.green, () => g.ellipse(0, -60, 8, 12, 0, 0, Math.PI * 2), 3);
-  for (const s of [-1, 1]) part(g, C.red, () => g.arc(s * 25, -38, 5, 0, Math.PI * 2), 2.5);
-  part(g, C.red, () => g.ellipse(0, -21, 2.6, 7, 0, 0, Math.PI * 2), 0);
+  g.strokeStyle = 'rgba(255,255,255,0.35)';
+  g.lineWidth = 3;
+  g.beginPath();
+  for (const [x, y] of [[-24, -42], [-4, -47], [16, -44]]) {
+    g.moveTo(x, y + 8);
+    g.quadraticCurveTo(x + 4, y - 2, x + 16, y);
+  }
+  g.stroke();
+  part(g, '#b47a4e', () => g.ellipse(0, 4, 6, 5, 0, 0, Math.PI * 2), 0);
   g.strokeStyle = C.ink;
 }

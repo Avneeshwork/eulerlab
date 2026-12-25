@@ -14,7 +14,7 @@ import re
 from collections.abc import Callable
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from eulerlab.agents import content_rules
 
@@ -84,9 +84,9 @@ class NoAnswer(Exception):
     """No model can be asked any more: the shots left take the fixed directions."""
 
 
-Style = Literal["flat", "stick", "royal", "3d"]
-"""How a film is drawn: clean flat drawings, a stickman in painted Indian streets and
-offices, a king in a storybook palace, or 3D people and objects."""
+Style = Literal["flat", "stick", "professor", "3d"]
+"""How a film is drawn: clean flat drawings, a stickman trader among painted
+screens and city streets, a professor in a storybook lecture hall, or 3D people and objects."""
 
 
 class Plan(BaseModel):
@@ -101,6 +101,11 @@ class Plan(BaseModel):
     wide: bool = False
     """A long video, 1920 by 1080 with chapters. Otherwise a Short, 1080 by 1920."""
     shots: list[Shot] = Field(min_length=1, max_length=MAX_SHOTS)
+
+    @field_validator("style", mode="before")
+    @classmethod
+    def _renamed(cls, style: object) -> object:
+        return "professor" if style == "royal" else style
 
 
 def split(script: str) -> list[tuple[str, str]]:
