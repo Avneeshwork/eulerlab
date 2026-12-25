@@ -354,8 +354,8 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
                 type="button"
                 className="tbtn sm"
                 aria-pressed={reel.style === id}
-                disabled={running || planning || reel.style === id}
-                onClick={() => void act(() => filmApi.style(draft.id, id))}
+                disabled={running || planning}
+                onClick={() => reel.style !== id && void act(() => filmApi.style(draft.id, id))}
               >
                 {name}
               </button>

@@ -7,7 +7,7 @@
 
 
 .fm-style { display: flex; gap: 6px; }
-.fm-style [aria-pressed='true'] { background: var(--brand-wash); color: var(--brand); opacity: 1; }
+.fm-style .tbtn[aria-pressed='true'] { background: var(--brand); border-color: var(--brand); color: #fff; }
 .fm-body { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .fm-preview { display: grid; gap: var(--s2); }
 .fm-preview canvas { width: 100%; aspect-ratio: 9 / 16; border-radius: 14px; background: #0b1226; }
