@@ -11,6 +11,7 @@ anything reads them yet. See ``docs/STUBS.md`` and
 
 from __future__ import annotations
 
+from datetime import time
 from pathlib import Path
 from typing import Literal
 
@@ -49,6 +50,17 @@ class ExecutionConfig(_Strict):
     stop_slack_bps: float = Field(default=100.0, gt=0, le=500)
 
 
+class ManualTradingConfig(_Strict):
+    """Limits on paper orders placed by hand from the chart (ADR-249)."""
+
+    # ASSUMPTION: A-227 — the limits are chosen by hand; A-228 — Delta's rupee rate.
+    daily_loss_limit: float = Field(gt=0)
+    max_position_value: float = Field(gt=0)
+    late_after_s: float = Field(gt=0, le=60)
+    square_off: time
+    usd_inr: float = Field(gt=0)
+
+
 class DeployConfig(_Strict):
     """Where the system runs.
 
@@ -81,6 +93,10 @@ def load[M: _Strict](model: type[M], name: str, config_dir: Path | None = None) 
 
 def load_execution(config_dir: Path | None = None) -> ExecutionConfig:
     return load(ExecutionConfig, "execution", config_dir)
+
+
+def load_manual_trading(config_dir: Path | None = None) -> ManualTradingConfig:
+    return load(ManualTradingConfig, "manual_trading", config_dir)
 
 
 def load_deploy(config_dir: Path | None = None) -> DeployConfig:

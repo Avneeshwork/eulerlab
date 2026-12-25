@@ -195,6 +195,7 @@ def _no_telegram(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     monkeypatch.setenv("EULERLAB_TELEGRAM_SIGNALS", "0")
     monkeypatch.setenv("EULERLAB_TELEGRAM_BOT", "0")
+    monkeypatch.setenv("EULERLAB_MANUAL", "0")
 
 
 @pytest.fixture(autouse=True)

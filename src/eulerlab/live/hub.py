@@ -21,15 +21,18 @@ BACKLOG = 5000
 
 @dataclass(eq=False)
 class Watcher:
-    """One open page. Prices arrive on a feed's thread, and are read on the event loop."""
+    """One open page. Prices arrive on a feed's thread, and are read on the event
+    loop, or by a thread waiting on `bell` when there is no loop."""
 
     keys: frozenset[str]
-    loop: asyncio.AbstractEventLoop
+    loop: asyncio.AbstractEventLoop | None = None
+    bell: threading.Event = field(default_factory=threading.Event)
     ready: asyncio.Event = field(default_factory=asyncio.Event)
     ticks: deque[Tick] = field(default_factory=lambda: deque(maxlen=BACKLOG))
 
     def wake(self) -> None:
-        if not self.loop.is_closed():
+        self.bell.set()
+        if self.loop is not None and not self.loop.is_closed():
             self.loop.call_soon_threadsafe(self.ready.set)
 
     def take(self) -> list[Tick]:
@@ -48,7 +51,7 @@ class Hub:
         self._watchers: set[Watcher] = set()
         self._linger = linger
         self._last: dict[str, Tick] = {}
-        self.feeds = {venue: make(self._publish, self._changed) for venue, make in feeds.items()}
+        self.feeds = {venue: make(self._publish, self.nudge) for venue, make in feeds.items()}
 
     def _publish(self, tick: Tick) -> None:
         with self._lock:
@@ -58,13 +61,19 @@ class Hub:
             watcher.ticks.append(tick)
             watcher.wake()
 
-    def _changed(self) -> None:
+    def last(self, key: str) -> Tick | None:
+        """The newest price of a symbol somebody is watching."""
+        with self._lock:
+            return self._last.get(key)
+
+    def nudge(self) -> None:
+        """Wake every open page: something other than a price has changed."""
         with self._lock:
             watching = list(self._watchers)
         for watcher in watching:
             watcher.wake()
 
-    def open(self, keys: Collection[str], loop: asyncio.AbstractEventLoop) -> Watcher:
+    def open(self, keys: Collection[str], loop: asyncio.AbstractEventLoop | None = None) -> Watcher:
         """Blocks while a new symbol is looked up: call it off the event loop."""
         unknown = [k for k in keys if k.partition(":")[0] not in self.feeds]
         if unknown:

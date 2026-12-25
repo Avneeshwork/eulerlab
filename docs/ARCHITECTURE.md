@@ -1739,6 +1739,18 @@ prices a backtest reads; minute bars are raw. Intraday answers are kept in the
 API's memory for the day (24 at most), because a 4-hour chart reads 400 days
 of minute files and took 7 to 8 seconds.
 
+**Paper orders (ADR-249).** `/api/manual/*` takes orders for one hand-traded
+paper book. An order goes through the same `OMS` as the live pilot, with its own
+journal in `data/manual/`, to `PaperExchange`, which fills it from live prices.
+A thread in the API watches every symbol with a position or a waiting order, so
+stops work with no page open. Positions and profit are worked out from the
+journal's fills: realised profit = quantity x (exit - average entry) x contract
+size x rupee rate; charges come from `costs/router.py` on the whole order, so an
+order filled in parts pays one brokerage. Today's figure is the book's total now
+less its total at Indian midnight. The live price stream also says when the book
+has changed; the page then fetches it once and shares it (`web/lib/paper.ts`).
+On the chart, `TradeLayer.tsx` draws each order as a line you can drag.
+
 ## 7.1 The strategy builder
 
 Tools → Strategy Builder (`web/components/terminal/StrategyBuilder.tsx`,
