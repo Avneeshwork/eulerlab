@@ -360,9 +360,18 @@ class AngelFeed(SocketFeed):
 DELTA_SOCKET = "wss://public-socket.india.delta.exchange"
 
 
+def _behind(price: float | str | None, size: float | str | None, deep: Levels, way: int) -> Levels:
+    """The best level, then the known ones that are worse than it."""
+    if not price or size is None:
+        return ()
+    best = float(price)
+    return ((best, float(size)), *(level for level in deep if way * (level[0] - best) > 0))
+
+
 class DeltaFeed(SocketFeed):
-    """Trades, and the best bid and ask. The book changes about ten times a second
-    even when a coin does not trade for minutes, so it also shows the line is alive."""
+    """Trades, the best bid and ask, and the fifteen levels behind them. The best
+    changes about ten times a second even when a coin does not trade for minutes, so
+    it also shows the line is alive. The rest comes about twice a second."""
 
     venue = "DELTA"
 
@@ -389,7 +398,7 @@ class DeltaFeed(SocketFeed):
             known.append(symbol)
         if not known:
             return []
-        channels = [{"name": name, "symbols": known} for name in ("trades", "ob_l1")]
+        channels = [{"name": name, "symbols": known} for name in ("trades", "ob_l1", "ob_l2")]
         channels.append({"name": "mark_price", "symbols": [f"MARK:{name}" for name in known]})
         kind = "subscribe" if on else "unsubscribe"
         return [json.dumps({"type": kind, "payload": {"channels": channels}})]
@@ -422,9 +431,19 @@ class DeltaFeed(SocketFeed):
                 last,
                 quantity=0.0,
                 knowledge_time=utc_now(),
-                bids=((float(row["bp"]), float(row["bs"])),) if row.get("bp") else (),
-                asks=((float(row["ap"]), float(row["as"])),) if row.get("ap") else (),
+                bids=_behind(row.get("bp"), row.get("bs"), last.bids, -1),
+                asks=_behind(row.get("ap"), row.get("as"), last.asks, 1),
             )
+        elif kind == "ob_l2":
+            # Goes out with the next quote, which is a tenth of a second away. The best
+            # stays the faster channel's.
+            books = [tuple((float(p), float(s)) for p, s in row.get(side) or ()) for side in "ba"]
+            sides = (last.bids, books[0], -1), (last.asks, books[1], 1)
+            bids, asks = (
+                _behind(*best[0], deep, way) if best else deep for best, deep, way in sides
+            )
+            self._last[last.key] = replace(last, bids=bids, asks=asks)
+            return []
         else:
             return []
         self._last[last.key] = tick

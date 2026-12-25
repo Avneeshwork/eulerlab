@@ -60,9 +60,15 @@ function PriceInput({ label, value, step, digits, optional, onChange, hint }: {
   );
 }
 
+const FEW = 8;
+
 function Depth({ tick, digits, lot, onPick }: { tick: LiveTick | null; digits: number; lot: number; onPick: (price: number) => void }) {
-  const bids = tick?.b ?? [];
-  const asks = tick?.a ?? [];
+  const [all, setAll] = useState(false);
+  const shown = all ? 16 : FEW;
+  const bids = (tick?.b ?? []).slice(0, shown);
+  const asks = (tick?.a ?? []).slice(0, shown);
+  const more = Math.max(tick?.b?.length ?? 0, tick?.a?.length ?? 0) > FEW;
+  const gap = bids[0] && asks[0] ? asks[0][0] - bids[0][0] : null;
   const most = Math.max(1, ...bids.map(([, q]) => q), ...asks.map(([, q]) => q));
   const rows = Math.max(bids.length, asks.length, 1);
   const cell = (level: readonly [number, number] | undefined, side: 'bid' | 'ask') => {
@@ -77,6 +83,12 @@ function Depth({ tick, digits, lot, onPick }: { tick: LiveTick | null; digits: n
   };
   return (
     <div className="tkt-depth" aria-label="Best bids and offers">
+      {gap !== null && (
+        <p>
+          Spread <b>{fmt(gap, digits)}</b> ({((gap / asks[0][0]) * 100).toFixed(3)}%)
+          {more && <button type="button" onClick={() => setAll(!all)}>{all ? 'Fewer' : 'More levels'}</button>}
+        </p>
+      )}
       <span>Bid</span>
       <span>Offer</span>
       {Array.from({ length: rows }, (_, i) => [

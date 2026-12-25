@@ -118,6 +118,7 @@ def test_a_delta_quote_shows_the_line_is_alive_without_faking_a_trade(
     assert sent["payload"]["channels"] == [
         {"name": "trades", "symbols": ["BNBUSD"]},
         {"name": "ob_l1", "symbols": ["BNBUSD"]},
+        {"name": "ob_l2", "symbols": ["BNBUSD"]},
         {"name": "mark_price", "symbols": ["MARK:BNBUSD"]},
     ]
     assert feed.problem("DELTA:NOPE") == "Delta Exchange does not list NOPE"
@@ -134,6 +135,18 @@ def test_a_delta_quote_shows_the_line_is_alive_without_faking_a_trade(
     assert quote.mark == 463.51481342
     assert (quote.price, quote.quantity, quote.event_time) == (463.62, 0.0, got[0].event_time)
     assert (quote.bids, quote.asks) == (((463.5, 85.0),), ((463.53, 419.0),))
+    # As read on 2026-12-25: prices and sizes in text, best first, fifteen a side.
+    deep = (
+        '{"a":[["463.530","400"],["463.540","9"],["463.560","20"]],'
+        '"b":[["463.500","80"],["463.480","7"]],"sy":"BNBUSD","type":"ob_l2"}'
+    )
+    assert feed.read(deep) == []
+    [quote] = feed.read(book)
+    assert quote.bids == ((463.5, 85.0), (463.48, 7.0))  # the best is the faster channel's
+    assert quote.asks == ((463.53, 419.0), (463.54, 9.0), (463.56, 20.0))
+    [moved] = feed.read(book.replace("463.530", "463.540"))
+    assert moved.asks == ((463.54, 419.0), (463.56, 20.0))  # a level that is gone is not shown
+    [quote] = feed.read(book)
     trade = (
         '{"p":"463.53","r":"t","s":3.0,"sy":"BNBUSD","t":1798122382679321,'
         '"ts":1798122383002268,"type":"trades"}'
