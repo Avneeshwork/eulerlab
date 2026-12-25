@@ -511,8 +511,8 @@ def _inbox(_: str) -> str:
     return "\n".join([head, *lines, *more, "Decide them on the Office page."])
 
 
-def _ranked() -> tuple[float, list[tuple[float, str, bool]]]:
-    """The luck bar, and (Sharpe, title, beats it) for each strategy on the Library page
+def _ranked() -> tuple[float, list[tuple[float, str, bool, str]]]:
+    """The luck bar, and (Sharpe, title, beats it, id) for each strategy on the Library page
     that has been backtested, best first."""
     from eulerlab.api import server
 
@@ -522,6 +522,7 @@ def _ranked() -> tuple[float, list[tuple[float, str, bool]]]:
             float((s.get("realistic") or {}).get("sharpe", s.get("sharpe")) or 0),
             re.sub(r"^H-[0-9]+ · ", "", str(s["title"])),
             s["table"]["verdict"] == "beats_bar",
+            str(s["id"]),
         )
         for s in found["strategies"]
         if s["table"]["verdict"] != "not_run"
@@ -537,7 +538,7 @@ def _luck(_: str) -> str:
     """Which strategies beat the luck bar, as the Library page counts them."""
     bar, ran = _ranked()
     beat = [r for r in ran if r[2]]
-    lines = [f"- {title}: Sharpe {sharpe:.2f}" for sharpe, title, _ in (beat or ran)[:5]]
+    lines = [f"- {title}: Sharpe {sharpe:.2f}" for sharpe, title, *_ in (beat or ran)[:5]]
     more = [f"and {len(beat) - 5} more"] if len(beat) > 5 else []
     count = f"{len(beat)} of {len(ran)}" if beat else f"None of the {len(ran)}"
     return "\n".join(
@@ -562,9 +563,45 @@ def _extremes(text: str) -> str:
         [
             f"The {word} of the {len(ran)} backtested strategies on the Library page is "
             f"{shown[0][1]}: Sharpe {shown[0][0]:.2f}.",
-            *(f"Then {title}: Sharpe {sharpe:.2f}" for sharpe, title, _ in shown[1:]),
+            *(f"Then {title}: Sharpe {sharpe:.2f}" for sharpe, title, *_ in shown[1:]),
             f"The luck bar is {bar:.2f}. Among paper books, still running:",
             _books(word),
+        ]
+    )
+
+
+def _improve(text: str) -> str:
+    """What can honestly be said about improving the worst or best strategy.
+
+    The free model answered this with invented tips and cards that had failed (ADR-260).
+    """
+    from eulerlab.research import knowledge, realistic_sharpe
+
+    bar, ran = _ranked()
+    if not ran:
+        return ""
+    worst = re.search(r"\b(?:worst|weakest)\b", text) is not None
+    sharpe, title, _, own = ran[-1 if worst else 0]
+    gap = f"{abs(sharpe - bar):.2f} {'above' if sharpe >= bar else 'below'}"
+    filled = realistic_sharpe.load()
+    near = [
+        r
+        for r in knowledge.tried_near(title, knowledge.tried(), knowledge.claims())
+        if r["card"] != own and r["card"] in filled
+    ][:4]
+    lines = [
+        f"- {str(r['title']).rstrip('.')}: Sharpe {filled[r['card']].sharpe:.2f}"
+        + (", dropped by our checks" if r["outcome"] == "failed" else "")
+        for r in near
+    ]
+    return "\n".join(
+        [
+            f"I would not adjust it. Your {'worst' if worst else 'best'} strategy is {title}: "
+            f"Sharpe {sharpe:.2f}, which is {gap} the luck bar of {bar:.2f}.",
+            "Changing a rule after seeing its result mostly fits it to luck, and every change "
+            "counts as another trial, which raises the bar for all of them.",
+            *(["The closest ideas already tried here:", *lines] if lines else []),
+            "What can help is a new idea with its own reason to work, tested as a new strategy.",
         ]
     )
 
@@ -630,9 +667,15 @@ def _unmarked(text: str) -> str:
 
 _MINE = r"\b(?:my|paper|the) (?:\w+ )?(?:books?|portfolio|deployments?|p&l|pnl|profit|loss)\b"
 _LISTED = r"^why (?:is|was) \S+ (?:on|in) (?:the|this|your|my) (?:\S+ )?list$"
+_END = r"(?:worst|weakest|best|top|strongest) (?:\w+ )?strategy\b"
+_BETTER = (
+    rf"\b(?:improve|fix|adjust|tune|tweak) (?:my |the |our )?{_END}"
+    rf"|\b{_END}.*\b(?:(?:improve|fix|adjust|tune|tweak) it|better)$"
+)
 _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
     (_WHY, _why),
     (r"\bstrateg\w+\b.*\b(?:beat|above|clear|pass)\w*\b.*\b(?:luck|bar)\b", _luck),
+    (_BETTER, _improve),
     (r"\b(?:on|in) (?:more than one|both|two) (?:of the )?(?:lists?|models)\b", _ideas),
     (r"\b(?:worst|weakest|best|top|strongest) (?:\w+ )?strateg\w+\b", _extremes),
     (r"\bneeds? my\b|\bmy (?:decision|approval)\b|\binbox\b|\bwaiting for me\b", _inbox),
@@ -690,7 +733,7 @@ def direct(question: str) -> str:
     if known := sure(question):
         return known
     if len(text.split()) > LONGEST or (
-        _THINK.search(text) and not re.search(f"{_WHY}|{_LISTED}", text)
+        _THINK.search(text) and not re.search(f"{_WHY}|{_BETTER}|{_LISTED}", text)
     ):
         return ""
     return held(question)

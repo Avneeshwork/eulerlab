@@ -188,7 +188,7 @@ def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> N
 
     def row(title: str, sharpe: float, verdict: str, **more: Any) -> dict[str, Any]:
         table = {"verdict": verdict, "period": ["2016-01-01", "2026-01-01"]}
-        return {"title": title, "sharpe": sharpe, "table": table, **more}
+        return {"id": title[:6], "title": title, "sharpe": sharpe, "table": table, **more}
 
     rows = [
         row("H-0001 · Gap", 1.9, "beats_bar"),
@@ -204,9 +204,42 @@ def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> N
     assert worst.startswith(
         "The worst of the 2 backtested strategies on the Library page is Momentum: Sharpe 1.20."
     )
-    how = "How would I improve my worst strategy?"
-    assert everyday.direct(how) == "", "advice is the model's"
-    assert everyday.held(how) == worst, "which one it is about is ours"
+    assert everyday.direct("Why is my worst strategy losing?") == "", "a model explains"
+    assert everyday.held("Why is my worst strategy losing?") == worst, "but not which one"
+
+
+def test_improving_a_strategy_is_not_left_to_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eulerlab.api import server
+    from eulerlab.research import knowledge, realistic_sharpe
+
+    table = {"verdict": "loses", "period": ["2016-01-01", "2026-01-01"]}
+    row = {"id": "H-0001", "title": "H-0001 · Gap", "sharpe": -1.5, "table": table}
+    monkeypatch.setattr(server, "fleet", lambda: {"bar": 1.5, "strategies": [row]})
+    line = {"path": "", "verdict": "", "why": "net Sharpe 1.03", "claim": "", "paper": ""}
+    near = [
+        {**line, "card": card, "title": title, "outcome": outcome}
+        for card, title, outcome in [
+            ("H-0001", "Gap", "passed"),
+            ("H-0002", "Gap that recovers.", "failed"),
+            ("H-0003", "Gap never priced", "passed"),
+        ]
+    ]
+    monkeypatch.setattr(knowledge, "tried_near", lambda *_, **__: near)
+    fills = {
+        card: realistic_sharpe.Figure(id=card, sharpe=-0.53, basis="gated", label="", window="")
+        for card in ("H-0001", "H-0002")
+    }
+    monkeypatch.setattr(realistic_sharpe, "load", lambda: fills)
+    said = everyday.direct("How would I improve my worst strategy?")
+    assert said.startswith("I would not adjust it. Your worst strategy is Gap: Sharpe -1.50, ")
+    assert "3.00 below the luck bar" in said and "another trial" in said
+    assert "- Gap that recovers: Sharpe -0.53, dropped by our checks" in said
+    assert "never priced" not in said, "no figure at real fills, so nothing to say"
+    assert everyday.direct("my worst strategy, how do I improve it?") == said
+    assert everyday.direct("Should I change to my best strategy?") == ""
+
+    record = knowledge.answer("tried_near", "gap")
+    assert "SHARPE TO QUOTE, at fills an order could get: -0.53" in record
 
 
 @pytest.mark.parametrize(
