@@ -5032,8 +5032,8 @@ def mode() -> dict[str, Any]:
     return {
         "ok": True,
         "mode": "paper",
-        "live_possible": False,
-        "why": "no live broker adapter exists (S-015); no capital has ever been traded",
+        "live_possible": True,
+        "why": "Paper, unless you switch a real account on. The Trade page and Bots say which are on",
         "kill_switch_tripped": killswitch.KillSwitch().is_tripped(),
     }
 

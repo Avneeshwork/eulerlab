@@ -293,6 +293,24 @@ def account_closed(where: Where, name: Account) -> dict[str, Any]:
         raise _said(exc) from exc
 
 
+@router.get("/shares/{name}/cost")
+def account_cost(
+    name: Broker, key: str, side: Literal["buy", "sell"], quantity: int, price: float, product: Way
+) -> dict[str, Any]:
+    """As `cost`, with this broker's own charges."""
+    if quantity <= 0 or price <= 0:
+        raise HTTPException(400, "nothing to work out a cost for")
+    try:
+        book = desk.broker(name)
+        here = book.cost(key, side, quantity, price, product)
+        back = book.cost(key, "sell" if side == "buy" else "buy", quantity, price, product)
+    except desk.NotRunning as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except (Refused, NotTradable) as exc:
+        raise _said(exc) from exc
+    return {"cost": here, "round_trip": here + back, "value": price * quantity}
+
+
 @router.get("/{where}/{name}/instrument")
 def account_terms(where: Where, name: Account, key: str) -> dict[str, Any]:
     """As `terms`, from the account's own exchange: the demo one differs."""

@@ -1,8 +1,8 @@
 'use client';
 
 /** The order ticket for the active chart: side, size, price, stop, target, the
- *  best five bids and offers, and what it will cost. Paper (ADR-249), or a Delta
- *  account, where a second press sends it (ADR-265). */
+ *  best five bids and offers, and what it will cost. Paper (ADR-249), or an account at
+ *  Delta (ADR-265) or an Indian broker (ADR-281), where a second press sends it. */
 
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
@@ -11,7 +11,8 @@ import { freshness, type LiveTick } from '@/lib/live';
 import { editDraft, keepLeverage, keepLots, keepProduct, leverageOf, lotsOf, place, productOf, setDraft, type Draft, type Kind, type Listed } from '@/lib/paper';
 import { contractsFor, digitsOf, gain, kindAt, liquidationAt, onTick, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
-import { PickMoney, WHOSE } from './MoneyBar';
+import { WHOSE, isReal, isShares, toneOf, whoOf } from '@/lib/whose';
+import { PickMoney } from './MoneyBar';
 import { useLive } from '@/lib/useLive';
 import { usePaper, useTerms } from '@/lib/usePaper';
 
@@ -114,7 +115,13 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
         setTick(newest.current);
       }, 150);
   });
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      timer.current = 0; // else a second start waits for a timer that will never ring
+    },
+    [],
+  );
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const clock = window.setInterval(() => setNow(Date.now()), 1000);
@@ -125,7 +132,9 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
   const book = usePaper((s) => s.book);
   const problem = usePaper((s) => s.problem);
   const money = usePaper((s) => s.money);
-  const position = book?.positions.find((p) => p.key === key);
+  const shares = isShares(money);
+  // A broker keeps a share for the day and for delivery apart; paper has one of the two.
+  const position = book?.positions.find((p) => p.key === key && (!shares || p.product === draft.product));
   const quantity = draft.lots * lot;
   const signed = draft.side === 'buy' ? quantity : -quantity;
   const market = tick ? (draft.side === 'buy' ? tick.a?.[0]?.[0] : tick.b?.[0]?.[0]) ?? tick.p : null;
@@ -147,7 +156,7 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
     let current = true;
     const wait = window.setTimeout(() => {
       api
-        .paperCost({ key, side: draft.side, quantity, price: asked, product: draft.product })
+        .paperCost(money, { key, side: draft.side, quantity, price: asked, product: draft.product })
         .then((next) => current && setBill(next))
         .catch(() => current && setBill(null));
     }, 250);
@@ -155,21 +164,22 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
       current = false;
       window.clearTimeout(wait);
     };
-  }, [key, draft.side, draft.product, quantity, asked]);
+  }, [money, key, draft.side, draft.product, quantity, asked]);
 
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(0); // starts the price boxes afresh
   const why =
     problem ? problem
     : !book ? 'Opening the order book'
-    : book.account && !book.account.read ? book.account.problem || 'Asking Delta about the account'
+    : book.account && !book.account.read ? book.account.problem || `Asking ${whoOf(money)} about the account`
     : book.account?.problem ? book.account.problem
     : draft.lots < 1 ? 'Enter a size'
     : entry === null ? (draft.kind === 'now' ? 'Waiting for a price' : 'Enter a price')
+    : shares && fresh.tone === 'closed' ? 'The market is closed'
     : closes ? ''
     : book.killed ? `The kill switch is on: ${book.killed}`
     : book.account && !book.account.on ? 'Real money is switched off. You can still close'
-    : book.account?.unsure ? 'Delta has not said yet what became of your last order'
+    : book.account?.unsure ? `${whoOf(money)} has not said yet what became of your last order`
     : book.stopped ? `Your loss limit of ${rupees(book.limits.loss ?? 0)} a day is reached`
     : borrows && margin > free ? `Needs ${rupees(margin)} of margin. Your ${WHOSE[money].toLowerCase()} wallet has ${rupees(Math.max(0, free))} free`
     : fresh.tone === 'closed' ? 'The market is closed'
@@ -199,7 +209,7 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
   };
   const charges = bill ? bill.round_trip / bill.value : 0.0012; // about Delta's, until the bill is in
   const word = draft.side === 'buy' ? 'Buy' : 'Sell';
-  const goes = { paper: `Paper ${draft.side}`, demo: `Demo ${draft.side}`, real: closes ? `${word} with real money` : `Review real ${draft.side}` }[money];
+  const goes = !isReal(money) ? `${WHOSE[money]} ${draft.side}` : closes ? `${word} with real money` : `Review real ${draft.side}`;
   const pickKind = (kind: Kind) => editDraft({ kind, price: kind === 'now' ? null : (draft.price ?? (tick ? onTick(tick.p, step) : null)) });
   const guardHint = (at: number | null) => (at !== null && entry !== null ? rupeeMove(gain(signed, entry, at, worth)) : undefined);
 
@@ -232,8 +242,8 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
               key={product}
               type="button"
               className={(position?.product ?? draft.product) === product ? 'on' : ''}
-              disabled={Boolean(position) && position?.product !== product}
-              title={product === 'intraday' ? 'Closes by itself at 3:25 pm. Lower tax, and you can sell first' : 'Keep for as long as you like. Higher tax, buy only'}
+              disabled={!shares && Boolean(position) && position?.product !== product}
+              title={product === 'intraday' ? `${shares ? `Close it yourself before 3:15 pm, or ${whoOf(money)} does` : 'Closes by itself at 3:25 pm'}. Lower tax, and you can sell first` : 'Keep for as long as you like. Higher tax, buy only'}
               onClick={() => {
                 keepProduct(product);
                 editDraft({ product });
@@ -307,7 +317,7 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
   );
 }
 
-/** The wallet behind the crypto orders: this page's paper one, or the one at Delta. */
+/** The money behind the orders: this page's paper wallet, or what is at Delta or the broker. */
 function Balance() {
   const money = usePaper((s) => s.money);
   const book = usePaper((s) => s.book);
@@ -315,7 +325,7 @@ function Balance() {
   if (!read) return <div className="tkt-balance"><span>Balance</span><b>{book ? 'Not available' : '…'}</b></div>;
   const { money: all, margin, free } = book.wallet;
   return (
-    <div className="tkt-balance" title={`${money === 'paper' ? 'Pretend money for crypto.' : 'Your wallet at Delta, at its fixed rate of ₹85 a dollar.'} Profit, charges and funding go in and out of it`}>
+    <div className="tkt-balance" title={isShares(money) ? `Your trading money at ${whoOf(money)}, as it says` : `${money === 'paper' ? 'Pretend money for crypto.' : 'Your wallet at Delta, at its fixed rate of ₹85 a dollar.'} Profit, charges and funding go in and out of it`}>
       <span>Balance</span>
       <b>{rupees(all)}</b>
       <i style={{ '--used': `${all > 0 ? Math.min(100, (margin / all) * 100) : 0}%` } as React.CSSProperties} />
@@ -371,13 +381,13 @@ export function OrderTicket({ symbol }: { symbol: string | null }) {
     return () => setDraft(null);
   }, [terms]);
   return (
-    <aside className="tkt" aria-label={`${WHOSE[money]} order ticket`} data-money={money}>
+    <aside className="tkt" aria-label={`${WHOSE[money]} order ticket`} data-money={toneOf(money)}>
       <div className="tkt-head">
         <b>{symbol ? symbolName(symbol) : 'No chart'}</b>
         <span className="tfine">Order</span>
       </div>
-      <PickMoney />
-      {symbol?.startsWith('DELTA:') && <Balance />}
+      <PickMoney symbol={symbol} />
+      {(symbol?.startsWith('DELTA:') || isShares(money)) && <Balance />}
       {terms?.ok && draft?.key === terms.key ? (
         <Ticket key={terms.key} terms={terms} draft={draft} />
       ) : (

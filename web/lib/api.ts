@@ -6,6 +6,7 @@ import type { Direction, Reel, Style } from './film';
 import type { Signal, StrategyChoice, StrategyTrades } from './marks';
 import type { Money, PaperBook, Review, Terms } from './paper';
 import type { AskedLeg, Board, BookMoney, Look, NoBoard, StructureBook, StructureReview } from './structures';
+import { isShares } from './whose.ts';
 import type { ClosedTrade } from './trades';
 
 export type Feature = { name: string; description: string };
@@ -1974,7 +1975,7 @@ async function del<T>(path: string): Promise<T> {
 }
 
 const STRUCTURES = '/api/manual/structures';
-const manual = (money: Money) => (money === 'paper' ? '/api/manual' : `/api/manual/delta/${money}`);
+const manual = (money: Money) => (money === 'paper' ? '/api/manual' : `/api/manual/${isShares(money) ? 'shares' : 'delta'}/${money}`);
 
 export const api = {
   builderCatalog: () => get<BuilderCatalog>('/api/builder/catalog'),
@@ -2227,9 +2228,9 @@ export const api = {
   paperBook: (money: Money) => get<PaperBook>(`${manual(money)}/book`),
   closedTrades: (money: Money) => get<{ trades: ClosedTrade[] }>(`${manual(money)}/closed`),
   paperTerms: (money: Money, key: string) => get<Terms>(`${manual(money)}/instrument?key=${encodeURIComponent(key)}`),
-  paperCost: (query: { key: string; side: string; quantity: number; price: number; product: string }) =>
+  paperCost: (money: Money, query: { key: string; side: string; quantity: number; price: number; product: string }) =>
     get<{ cost: number; round_trip: number; value: number }>(
-      `/api/manual/cost?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`,
+      `${isShares(money) ? manual(money) : '/api/manual'}/cost?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`,
     ),
   /** The one bot that trades real money, H-0194, as `LiveMoney` shows it in full. */
   realBot: () => get<RealBot>('/api/live-money'),

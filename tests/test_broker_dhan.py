@@ -142,3 +142,15 @@ def test_an_account_without_shares_has_no_holdings() -> None:
 def test_the_addresses_registered() -> None:
     dhan, _ = client(reply={"primaryIP": "1.2.3.4", "secondaryIP": None})
     assert dhan.addresses() == ["1.2.3.4"]
+
+
+def test_addresses_that_could_not_be_told_are_not_none() -> None:
+    dhan, _ = client(reply=[{"message": "Something went wrong", "status": "ERROR"}])
+    with pytest.raises(BrokerUnreachable, match="could not say"):
+        dhan.addresses()
+
+
+def test_an_error_page_names_its_status() -> None:
+    dhan, _ = client(502, "<html>Bad Gateway</html>")
+    with pytest.raises(BrokerUnreachable, match="HTTP 502"):
+        dhan.orders()

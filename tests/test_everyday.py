@@ -114,7 +114,7 @@ def test_a_term_is_explained_only_by_its_own_page() -> None:
 
 def _ask(question: str, **more: Any) -> dict[str, Any]:
     turn = routes.Turn(role="user", content=question)
-    return routes.assistant_chat(routes.ChatRequest(messages=[turn], **more))
+    return routes.answered(routes.ChatRequest(messages=[turn], **more))
 
 
 def _closes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -201,7 +201,7 @@ def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> N
     assert "- Gap: Sharpe 1.90" in said and "Dead" not in said
     rows.append(row("Put away", -9.0, "loses", archived=True))
     worst = everyday.direct("What is my worst strategy?")
-    assert worst.startswith("Momentum has the worst Sharpe of the 2 backtested strategies ")
+    assert worst.startswith("Momentum has the worst Sharpe (return for the risk taken) of the 2 ")
     assert everyday.direct("Why is my worst strategy losing?") == "", "a model explains"
     assert everyday.held("Why is my worst strategy losing?") == worst, "but not which one"
 

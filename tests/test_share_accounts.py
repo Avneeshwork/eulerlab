@@ -741,6 +741,15 @@ def test_the_page_reaches_each_book(
     guard = {"key": KEY, "role": "stop", "price": 790, "product": "intraday"}
     assert client.post(f"{at}/protect", json=guard).json()["orders"][0]["role"] == "stop"
     assert client.get(f"{at}/instrument", params={"key": KEY}).json()["products"]
+    query: dict[str, str | int] = {
+        "key": KEY,
+        "side": "buy",
+        "quantity": 10,
+        "price": 800,
+        "product": "delivery",
+    }
+    bill = client.get(f"{at}/cost", params=query).json()
+    assert 0 < bill["cost"] < bill["round_trip"] and bill["value"] == 8000
     client.post(f"{at}/close", json={"key": KEY, "product": "intraday"})
     assert len(client.get(f"{at}/closed").json()["trades"]) == 1
     assert client.post(f"{at}/review", json={**asked, "key": "NSE:NOPE"}).status_code == 409

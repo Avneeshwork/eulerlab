@@ -63,6 +63,10 @@ Verify: `uv run pytest -q tests/test_live_feed.py`; then `make workbench` and op
 | T-4921 | One smallest real trade, by the operator. The emergency stop key is in and the demo test passed on the Mac on 2026-12-25 | TODO. Operator, `docs/RUNBOOKS/delta-real-money.md` |
 | T-4930 | Open trades, waiting orders, closed trades and all orders as four lists; close a part, now or at a price (ADR-266, research 301) | DONE 2026-12-25. `uv run pytest -q tests/test_manual_paper.py tests/test_delta_account.py`; `cd web && npm test` |
 | T-4931 | After the first real close, compare its row in Closed trades with Delta's own: entry, exit, fee and result. The fields were seen on the demo account only | TODO after T-4921 |
+| T-4944 | Buy and sell Indian shares and ETFs by hand at Dhan, Zerodha and Angel One, with the Trade page's own ticket, lists and safety controls (ADR-280, ADR-281, research 310) | DONE 2026-12-25, against pretend brokers. `uv run pytest -q tests/test_share_accounts.py tests/test_broker_dhan.py`; `cd web && npm test` |
+| T-4945 | Register this computer's fixed internet address at each broker, then `make broker-check BROKER=dhan` (also `zerodha`, `angel`), which only reads | OPEN: operator, needs their broker logins |
+| T-4942 | First real trade at each broker: one share, in market hours, with the broker's app open. Compare entry, exit, charges and result with the contract note | TODO after T-4945: operator |
+| T-4943 | Stops that last past the day for delivery shares, with each broker's own long-life order | TODO after T-4942 |
 
 ## New minute-level ideas for Indian stocks and crypto (2026-12-22, ADR-231, research 238)
 
@@ -2492,3 +2496,5 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4937 | Use the Live options page on paper through a market morning: chain, a structure opened and closed, a stop, an expiry. Compare fills with the bids and offers shown | TODO from Monday 28 December, 9:15 AM |
 | T-4938 | First real structure of one lot, with the operator at the screen, after `make dhan-options-check` passes and a fixed address is registered at Dhan. Compare with Dhan's own app | OPEN — operator |
 | T-4939 | Put the real-money switch of `structures/book.py` on `RealBook` (ADR-281) once that is on main, and one limits form for both pages | TODO |
+| T-4940 | Hindi and Hinglish typed and spoken, answered in the same language; misheard names, cut-off speech and "a stock that will rise" answered; the public web when our data has nothing (ADR-270) | DONE 2026-12-25. `uv run pytest -q tests/test_assistant_hindi.py tests/test_assistant_web.py`; `web/lib/voice.test.ts` |
+| T-4941 | Speak Hindi to a desk on the Mac: press EN beside the microphone so it shows हिं, let Chrome fetch its Hindi pack once, and ask. Is it heard right, and does a Hindi voice answer? | OPEN, operator |

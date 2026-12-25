@@ -244,3 +244,17 @@ def test_a_minus_reads_the_same_in_the_evidence() -> None:
 def test_an_index_name_and_a_held_date_are_not_made_up(answer: str, loose: list[str]) -> None:
     held = ["day | change_pct\n2020-03-23 | -12.98"]
     assert [t.strip(".,") for t in grounding.check(answer, held).unsupported] == loose
+
+
+def test_a_hindi_answer_is_checked_like_an_english_one() -> None:
+    held = ["total -760664 on 2026-12-24, nifty -0.96, costs 25350000"]
+    fine = [
+        "24 दिसंबर 2026 को निफ्टी 0.96% गिरा।",
+        "कुल नुकसान 7.6 लाख रुपये है।",
+        "Kul 7.6 lakh ka nuksaan hua.",
+        "खर्चा 2.54 करोड़ है।",
+    ]
+    for said in fine:
+        assert grounding.check(said, held).ok, said
+    assert not grounding.check("निफ्टी 0.96% ऊपर है।", held).ok
+    assert not grounding.check("कुल नुकसान 8.6 लाख रुपये है।", held).ok

@@ -3,7 +3,7 @@
 /** Paper or real money for option structures, and the switch that real money needs. */
 
 import { useState } from 'react';
-import { WHOSE } from '@/components/terminal/MoneyBar';
+import { WHOSE } from '@/lib/whose';
 import { rupees } from '@/lib/paperMath';
 import type { BookMoney, StructureBook } from '@/lib/structures';
 import type { Act } from './useBook';

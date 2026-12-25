@@ -6,6 +6,10 @@
  * into words on this computer where the browser can do that (`processLocally`, Chrome 139
  * and later, after one download). Where it cannot, the browser may send the sound to its
  * maker, so the page asks first (`MicButton`).
+ *
+ * A browser hears one language at a time, so Hindi spoken to an English ear came out as
+ * wrong English words. The button beside the microphone says which one is spoken, and an
+ * answer in Hindi script is read by a Hindi voice (ADR-270).
  */
 
 import { useSyncExternalStore } from 'react';
@@ -13,13 +17,22 @@ import { useSyncExternalStore } from 'react';
 import { readPref, writePref } from './prefs.ts';
 
 const ALOUD = 'voice.aloud';
-/** Indian English first: company names and "lakh" are heard better. */
-const LANGS = ['en-IN', 'en-US'];
+const TONGUE = 'voice.tongue';
+/** The language they speak to the microphone. */
+export type Tongue = 'en' | 'hi';
+/** Indian English first: company names and "lakh" are heard better. The Hindi ear knows the
+ *  English words people use in Hindi too. */
+const LANGS: Record<Tongue, string[]> = { en: ['en-IN', 'en-US'], hi: ['hi-IN'] };
+/** Hindi script. Hindi in English letters is read by the Indian English voice. */
+const HINDI = /[\u0900-\u097f]/;
+export const isHindi = (text: string): boolean => HINDI.test(text);
 
 /* ---------------- answers, read aloud ---------------- */
 
 /** An answer as somebody would say it: no markup, links or tables, and signs as words. */
 export function sayable(text: string): string {
+  const hindi = isHindi(text);
+  const words = hindi ? { rupees: 'रुपये', crore: 'करोड़', lakh: 'लाख', minus: 'माइनस ' } : { rupees: 'rupees', crore: 'crore', lakh: 'lakh', minus: 'minus ' };
   return text
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -28,9 +41,9 @@ export function sayable(text: string): string {
     .replace(/\|/g, ', ')
     .replace(/^\s*(?:[#>]+|[-*•]|\d+\.)\s+/gm, '')
     .replace(/[*_`]+/g, '')
-    .replace(/₹\s?([\d,.]*\d)(\s?(?:crore|lakh|cr)\b)?/gi, (_, sum: string, unit = '') => `${sum}${unit.replace(/cr$/i, 'crore')} rupees`)
-    .replace(/[−-](?=\d)/g, (sign, at: number, all: string) => (/[\w.]/.test(all[at - 1] ?? ' ') ? sign : 'minus '))
-    .replace(/([^.!?:,;\s])[ \t]*\n+/g, '$1. ')
+    .replace(/₹\s?([\d,.]*\d)(\s?(?:crore|lakh|cr)\b|\s?(?:करोड़|लाख))?/gi, (_, sum: string, unit = '') => `${sum}${unit.replace(/cr(?:ore)?$/i, words.crore).replace(/lakh$/i, words.lakh)} ${words.rupees}`)
+    .replace(/[−-](?=\d)/g, (sign, at: number, all: string) => (/[\w.]/.test(all[at - 1] ?? ' ') ? sign : words.minus))
+    .replace(/([^.!?:,;।\s])[ \t]*\n+/g, hindi ? '$1। ' : '$1. ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -38,7 +51,7 @@ export function sayable(text: string): string {
 /** Sentences in pieces a browser reads to the end: Chrome drops a long one part way. */
 export function pieces(text: string, most = 220): string[] {
   const out: string[] = [];
-  for (const sentence of text.match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?](?=\S)[^.!?]*)*[.!?]*/g) ?? []) {
+  for (const sentence of text.match(/[^.!?।]+(?:[.!?।]+(?=\s|$)|[.!?।](?=\S)[^.!?।]*)*[.!?।]*/g) ?? []) {
     let rest = sentence.trim();
     while (rest.length > most) {
       const cut = Math.max(rest.lastIndexOf(', ', most) + 1, 0) || Math.max(rest.lastIndexOf(' ', most), 0) || most;
@@ -52,9 +65,11 @@ export function pieces(text: string, most = 220): string[] {
 
 type Voice = { lang: string; localService: boolean };
 
-/** A voice on this computer, Indian English before the others. Never one that is a web service. */
-export function pickVoice<V extends Voice>(voices: V[]): V | undefined {
-  const here = voices.filter((v) => v.localService && /^en/i.test(v.lang));
+/** A voice on this computer for this text: a Hindi one for Hindi script, else English, Indian
+ *  before the others. Never one that is a web service. */
+export function pickVoice<V extends Voice>(voices: V[], text = ''): V | undefined {
+  const spoken = isHindi(text) ? /^hi/i : /^en/i;
+  const here = voices.filter((v) => v.localService && spoken.test(v.lang));
   const rank = (v: V) => ['en-in', 'en-gb', 'en-us'].indexOf(v.lang.toLowerCase().replace('_', '-'));
   return [...here].sort((a, b) => (rank(a) + 9) % 9 - ((rank(b) + 9) % 9))[0];
 }
@@ -100,7 +115,7 @@ export function spoke(): void {
 export function readAloud(text: string): boolean {
   hush();
   const synth = typeof window === 'undefined' ? undefined : window.speechSynthesis;
-  const voice = synth && pickVoice(synth.getVoices());
+  const voice = synth && pickVoice(synth.getVoices(), text);
   if (!synth || !voice) return false;
   const parts = pieces(sayable(text)).map((part) => {
     const words = new SpeechSynthesisUtterance(part);
@@ -130,6 +145,7 @@ export function answered(text: string): void {
 type Result = { 0: { transcript: string } };
 type Recognition = {
   lang: string;
+  continuous: boolean;
   interimResults: boolean;
   processLocally?: boolean;
   onresult: (event: { results: ArrayLike<Result> }) => void;
@@ -156,19 +172,27 @@ export function recognizer(): Recognizer | undefined {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 }
 
+/** The language the microphone listens for, on every desk. */
+export const useTongue = (): Tongue => useSyncExternalStore(listen, tongue, () => 'en');
+export const tongue = (): Tongue => (readPref(TONGUE) === 'hi' ? 'hi' : 'en');
+export function setTongue(next: Tongue): void {
+  writePref(TONGUE, next);
+  heard.forEach((fn) => fn());
+}
+
 /** Where speech would be turned into words: on this computer, there after a download, by
  *  a service the browser picks, or nowhere. */
 export type Place = { where: 'here' | 'download' | 'away' | 'none'; lang: string };
 
-export async function placeOf(kind: Recognizer | undefined): Promise<Place> {
+export async function placeOf(kind: Recognizer | undefined, spoken: Tongue = 'en'): Promise<Place> {
   if (!kind) return { where: 'none', lang: '' };
   let download = '';
-  for (const lang of kind.available ? LANGS : []) {
+  for (const lang of kind.available ? LANGS[spoken] : []) {
     const state = await kind.available?.(here(lang)).catch(() => 'unavailable');
     if (state === 'available') return { where: 'here', lang };
     if (state === 'downloadable' || state === 'downloading') download ||= lang;
   }
-  return download && kind.install ? { where: 'download', lang: download } : { where: 'away', lang: LANGS[0] };
+  return download && kind.install ? { where: 'download', lang: download } : { where: 'away', lang: LANGS[spoken][0] };
 }
 
 export const install = (kind: Recognizer, lang: string): Promise<boolean> => kind.install?.(here(lang)).catch(() => false) ?? Promise.resolve(false);
@@ -181,23 +205,32 @@ const WHY: Record<string, string> = {
   network: 'The browser could not reach the service that turns speech into words.',
 };
 
+/** A pause this long ends the question, in milliseconds. Left to itself the browser ended at
+ *  the first breath, and "I want to get a stock that" was asked without its end. */
+export const PAUSE = 1800;
+
 /** Listen once. `onWords` gets everything heard so far; `onEnd` the whole of it, or why not. */
 export function hear(kind: Recognizer, place: Place, onWords: (words: string) => void, onEnd: (words: string, problem: string) => void): { stop: () => void; cancel: () => void } {
   const ear = new kind();
   let words = '';
   let problem = '';
   let over = false;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  ear.continuous = true;
   ear.lang = place.lang;
   ear.interimResults = true;
   if (place.where === 'here') ear.processLocally = true;
   ear.onresult = ({ results }) => {
     words = Array.from(results, (r) => r[0].transcript.trim()).join(' ').trim();
     onWords(words);
+    clearTimeout(quiet);
+    quiet = setTimeout(() => ear.stop(), PAUSE);
   };
   ear.onerror = ({ error }) => {
     if (error !== 'aborted') problem = WHY[error] ?? `The browser stopped listening (${error}).`;
   };
   ear.onend = () => {
+    clearTimeout(quiet);
     if (over) return;
     over = true;
     onEnd(words, words ? '' : problem);
@@ -207,6 +240,7 @@ export function hear(kind: Recognizer, place: Place, onWords: (words: string) =>
     stop: () => ear.stop(),
     cancel: () => {
       over = true;
+      clearTimeout(quiet);
       ear.abort();
     },
   };

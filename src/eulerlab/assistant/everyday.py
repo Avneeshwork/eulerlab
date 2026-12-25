@@ -15,16 +15,20 @@ model can be reached. Both give "" for anything they do not recognise. **A near 
 nothing**: the operator asked whether the market was closed and was read the page's note
 on the trend, because both held the word "market".
 
+A question in Hindi or Hinglish is read in English words first (`hindi.english`), and its
+answer is given in the asker's language when that has a fixed form (ADR-270).
+
 Everything here reads. The words about books, prices and data are the Telegram bot's own.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
+from typing import Any
 
-from eulerlab.assistant import library
+from eulerlab.assistant import hindi, library
 from eulerlab.ingest import holidays
 from eulerlab.last_seen import IST
 
@@ -297,7 +301,7 @@ def market(now: datetime | None = None) -> str:
 
 
 _WHY = (
-    r"^why (?:did|is|are|was|were|has|have)\b.*\b(?:markets?|nifty|sensex|stocks|shares)\b.*"
+    r"^why (?:(?:did|is|are|was|were|has|have)\b.*)?\b(?:markets?|nifty|sensex|stocks|shares)\b.*"
     r"\b(?:f[ae]ll\w*|down|drop\w*|slip\w*|crash\w*|ros?e|rising|risen|up|gain\w*|rall\w+|jump\w*)\b"
 )
 
@@ -405,15 +409,79 @@ def _stock(text: str) -> str:
         if doing is None or doing[1].upper() not in telegram_words._names():
             return ""
         named = doing[1]
+    return _prices(named)
+
+
+def _prices(named: str) -> str:
+    """The price of the company named so, or of each when two or three may be meant."""
+    from eulerlab import telegram_words
+
     symbol, say = telegram_words._symbol(named, "price")
     if say:
-        return say
+        near = telegram_words.named_like(named)
+        return "\n".join(map(_prices, near)) if 1 < len(near) <= 3 else say
     if symbol not in telegram_words._names():
         return ""
     said = telegram_words.price(symbol)
     # A broker still quotes on a holiday. "Now" would read as live trading.
     is_open = _today(datetime.now(IST), _named())[0]
     return said if is_open else said.replace("\nNow ", "\nLast price ", 1)
+
+
+def _only_a_name(text: str) -> str:
+    """The price, when all that was said is a company's name: "Metata motor"."""
+    from eulerlab import telegram_words
+
+    names, words = telegram_words._names(), text.split()
+    if text.upper() in names:
+        return _prices(text)
+    if not 1 < len(words) < 5 or re.search(rf"\b(?:{_COMMON}|strategy|book|market)\b", text):
+        return ""
+    return _prices(text) if 0 < len(telegram_words.named_like(text)) <= 3 else ""
+
+
+_RISER = (
+    r"^(?=.*\b(?:appreciate|rise|go up|grow|gain|jump|increase)\b)(?=.*\b(?:day|week|month)\b)"
+    r"(?=.*\b(?:stocks?|shares?)\b).*?\b(\d+) ?(?:%|per ?cent)"
+)
+_SPANS = {"day": 1, "week": 5, "month": 21}
+_TRADED = 1e7
+"""Rupees traded that day, so that a price nobody could buy at does not count."""
+
+
+def _riser(text: str) -> str:
+    """ "A stock that will go up 30 percent in a week": how often one does, then today's lists.
+
+    It was only told that nobody can predict that, which is true and no help."""
+    from eulerlab.api.panels import PANEL
+
+    found = re.search(_RISER, text)
+    if found is None:
+        return ""
+    want = int(found[1])
+    span = next(word for word in ("day", "week", "month") if re.search(rf"\b{word}\b", text))
+    step = _SPANS[span]
+    paths: dict[str, list[tuple[date, float, float]]] = {}
+    for row in PANEL.rows(260):
+        paths.setdefault(row.symbol, []).append((row.day, row.close, row.turnover))
+    seen, rose = 0, 0
+    for path in paths.values():
+        for before, after in zip(path[::step], path[step::step], strict=False):
+            if before[2] >= _TRADED and before[1] > 0:
+                seen += 1
+                rose += after[1] / before[1] - 1 >= want / 100
+    if not seen:
+        return ""
+    often = f"about 1 time in {round(seen / rose):,}" if rose else "never"
+    listed = _ideas("lists")
+    return "\n".join(
+        [
+            f"Nobody can know which stock will rise {want}% in a {span}, and I will not guess one.",
+            f"Over the last year an actively traded NSE stock did that {often}. The ones that "
+            "can rise that fast can fall as fast.",
+            *(["What we do have is today's tested lists, not promises:", listed] if listed else []),
+        ]
+    )
 
 
 def _ideas(text: str) -> str:
@@ -456,7 +524,10 @@ def _books(text: str) -> str:
     ]
     if ranked:
         return "\n".join([f"{'Worst' if worst else 'Best'} is {shown[0]}.", *shown[1:3]])
-    whole = [t.replace("PAPER in all:", "All your paper books:") for t in totals]
+    whole = [
+        re.sub(r"₹([+-])", r"\1₹", t.replace("PAPER in all:", "All your paper books:"))
+        for t in totals
+    ]
     if len(rows) < 2:
         return "\n".join([*whole, shown[0]])
     return "\n".join([*whole, f"Best: {shown[0]}", f"Worst: {shown[-1]}"])
@@ -532,8 +603,43 @@ def _luck(_: str) -> str:
     )
 
 
+_YEAR = re.compile(r"\b(?:20\d\d|last year)\b")
+
+
+def _year_ranking(text: str) -> str:
+    """The best or worst strategies of one calendar year.
+
+    The free model gave the best of 2024 with the return of its whole test, twice (ADR-270).
+    """
+    from eulerlab.assistant import figures
+
+    years = _YEAR.findall(text)
+    rest = _YEAR.sub(" ", text)
+    found = library.asked(rest)
+    if len(years) != 1 or found is None or not library.plain(rest):
+        return ""
+    by, worst = found
+    if by != "annual_return" and (by != "sharpe" or re.search(r"\bsharpe|risk", rest)):
+        return ""
+    year = datetime.now(IST).year - 1 if years[0] == "last year" else int(years[0])
+    ran, nifty = figures.in_year(year)
+    if not ran:
+        return ""
+    shown = (ran[::-1] if worst else ran)[:3]
+    lines = [
+        f"{'Worst' if worst else 'Best'} strategy of {year}: {shown[0][0]}, {shown[0][1]:+.2f}% "
+        f"after costs, of the {len(ran)} backtested over that whole year.",
+        *([f"Nifty 50 made {nifty:+.2f}% in {year}."] if nifty is not None else []),
+        *(f"{i}. {name}: {made:+.2f}%" for i, (name, made) in enumerate(shown[1:], start=2)),
+        "This is a backtest, and one year is too short to choose a strategy by.",
+    ]
+    return "\n".join(lines)
+
+
 def _ranking(text: str) -> str:
     """The strategies at the asked end of the asked figure, and the paper books when none is."""
+    if _YEAR.search(text):
+        return _year_ranking(text)
     found = library.asked(text)
     if found is None:
         return ""
@@ -544,8 +650,13 @@ def _ranking(text: str) -> str:
         return ""
     if not said or by != "sharpe" or re.search(r"\bsharpe|risk", text):
         return said
-    word = "worst" if worst else "best"
-    return f"{said}\nAmong paper books, still running:\n{_books(word)}"
+    first = _books("worst" if worst else "best").splitlines()[0]
+    end = "Worst" if worst else "Best"
+    return said + (
+        f"\n{end} of your paper books, still running: {first.removeprefix(f'{end} is ')}"
+        if "(book" in first
+        else ""
+    )
 
 
 def _improve(text: str) -> str:
@@ -656,6 +767,7 @@ _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
     (_WHY, _why),
     (r"\bstrateg\w+\b.*\b(?:beat|above|clear|pass)\w*\b.*\b(?:luck|bar)\b", _luck),
     (_BETTER, _improve),
+    (_RISER, _riser),
     (r"\b(?:on|in) (?:more than one|both|two) (?:of the )?(?:lists?|models)\b", _ideas),
     (r"\bneeds? my\b|\bmy (?:decision|approval)\b|\binbox\b|\bwaiting for me\b", _inbox),
     (rf"{_MINE}|\bwhich (?:paper )?book\b|\bam i (?:up|down|making|losing)\b", _books),
@@ -679,26 +791,80 @@ _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
         r"(?: \w+)?(?: (?:index|level|close|closed|at|now|today|trading|doing))*$",
         _index,
     ),
-    (r"^(?:how|what)(?:'s| is| was| did)\b(?: the)?(?: indian)?(?: stock)? markets?\b"
+    (r"^(?:how|what)(?:'s| is| was| did)?\b(?: the)?(?: indian)?(?: stock)? markets?\b"
      r"(?: (?:doing|today|now|looking|like|do|close|yesterday))*$", lambda _: market()),
 )  # fmt: skip
 
 
+_NOISE = re.compile(
+    r"(?:\s*\b(?:u+h+|u+m+|h+m+|huh|er+|ah+|oh|eh|haa?n|achh?a|ok(?:ay)? google|hey google|उह|उम|हम्म|अं)\b[\s,.?!]*)+",
+    re.IGNORECASE,
+)
+_CUT = re.compile(
+    r"\b(?:that|which|which (?:have|has|is|are)|the|an?|and|or|should i|because|whose|jo|aur)$"
+    r"|(?:^|\s)(?:जो|और|कि)$",
+    re.IGNORECASE,
+)
+
+
+def unclear(question: str) -> str:
+    """What to say to a noise, or to a sentence the microphone cut off, or "".
+
+    "I want to get a stock that" and "Uh" each went to a model, which answered the question
+    before it once more (heard 2026-12-25)."""
+    said = " ".join(question.split()).rstrip(" ?.!।")
+    if said and _NOISE.fullmatch(said):
+        return "I did not catch that. Please say it again, or type it."
+    if len(said.split()) > 1 and _CUT.search(said):
+        return f'Your question stopped at "{said[-60:]}". Please say all of it.'
+    return ""
+
+
+_AND = re.compile(
+    r"^(?:(?:uh|um|so|ok(?:ay)?|achh?a)[\s,]+)*(?:and|aur|or|then|phir|what about|how about|और|फिर)\s+",
+    re.IGNORECASE,
+)
+
+
+def follows(turns: Sequence[Mapping[str, Any]]) -> bool:
+    """Whether the last question leans on the one before it: "aur nifty?" after "2023 mein".
+
+    An answer of ours reads one question alone, and gave today's level (2026-12-25)."""
+    if sum(t.get("role") == "user" for t in turns) < 2:
+        return False
+    question = str(turns[-1].get("content") or "")
+    rest = _AND.sub("", question)
+    return rest != question and len(rest.split()) <= 4
+
+
 def held(question: str) -> str:
-    """What our own data says about the question, or "" when it is not one of these."""
+    """What our own data says about the question, in English, or "" when it is not one of
+    these. In whatever language it was asked."""
+    return _held(hindi.english(question))
+
+
+def shown(answer: str, script: str = "") -> str:
+    """`held` as the asker reads it, for when no model could word it."""
+    return hindi.say(answer, script) or hindi.lead(answer, script)
+
+
+def _held(question: str) -> str:
     known = sure(question)
     if known:
         return known
     text = bare(question).lower()
     if not text:
-        return f"Hello. Ask me about {CAN}."
+        return (
+            "Hello. What would you like to know? For example: where is Nifty, how are my paper "
+            "books, or which strategy is best."
+        )
     if not re.search(f"{_WHY}|{_BETTER}", text) and (ranking := _quietly(_ranking, text)):
         return ranking
     for pattern, answer in _ROUTES:
         if re.search(pattern, text):
             said = _quietly(answer, text)
             return said if _whole(answer, text) else ""
-    return _quietly(_stock, text) or _quietly(_term, text)
+    return _quietly(_stock, text) or _quietly(_term, text) or _quietly(_only_a_name, text)
 
 
 _COMMON = (
@@ -754,20 +920,28 @@ def blank(said: str) -> bool:
     return not said.strip() or _BLANK.match(said) is not None
 
 
-def direct(question: str) -> str:
-    """The whole answer from our own data, for a plain question; "" for a model to answer."""
+def direct(question: str, script: str = "") -> str:
+    """The whole answer from our own data, for a plain question; "" for a model to answer.
+
+    In `script`, the language of the talk, or else the question's own. One that has no fixed
+    form in Hindi is worded by a model, which is handed the facts."""
+    known = unclear(question) or _direct(hindi.english(question))
+    return hindi.say(known, script or hindi.language(question) or hindi.EN) if known else ""
+
+
+def _direct(question: str) -> str:
     text = bare(question).lower()
     if known := sure(question):
         return known
     if len(text.split()) > LONGEST or (
         (
             _THINK.search(_RISK_NAMED.sub("", text))
-            or (library.asked(text) and not library.plain(text))
+            or (library.asked(text) and not library.plain(_YEAR.sub(" ", text)))
         )
-        and not re.search(f"{_WHY}|{_BETTER}|{_LISTED}", text)
+        and not re.search(f"{_WHY}|{_BETTER}|{_LISTED}|{_RISER}", text)
     ):
         return ""
-    return held(question)
+    return _held(question)
 
 
 def _quietly(answer: Callable[[str], str], text: str) -> str:
@@ -777,8 +951,10 @@ def _quietly(answer: Callable[[str], str], text: str) -> str:
         return ""
 
 
-def cannot(why: str) -> str:
+def cannot(why: str, script: str = "") -> str:
     """The reply when nobody could answer: that, the reason, and what still can be."""
+    if script in (hindi.HI, hindi.HINGLISH):
+        return hindi.cannot(why, script)
     why = why.strip().rstrip(".")
     why = why[:1].upper() + why[1:]
     return f"I can't answer that right now. {why}. I can still tell you about {CAN}."

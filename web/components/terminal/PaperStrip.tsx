@@ -9,10 +9,10 @@ import { act, type Limits, type PaperOrder, type PaperPosition } from '@/lib/pap
 import { digitsOf, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
 import { usePaper, useProfits } from '@/lib/usePaper';
+import { WHOSE, isShares, toneOf } from '@/lib/whose';
 import { TwoPress } from '@/components/terminal/ui';
 import { Bots } from './Bots';
 import { ClosedTrades, when } from './ClosedTrades';
-import { WHOSE } from './MoneyBar';
 import { OpenTrades } from './OpenTrades';
 import { PriceCell } from './PriceCell';
 import { Safety } from './Safety';
@@ -76,13 +76,16 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
   const positions = book?.positions ?? NONE;
   const settled = book?.settled ?? 0;
   useProfits(positions, (made) => {
-    const sum = [...made.values()].reduce((all, [rupee]) => all + rupee, settled);
+    const sum = [...made.values()].reduce((all, [, , part]) => all + part, settled);
     if (today.current) {
       today.current.textContent = rupeeMove(sum);
       today.current.dataset.way = sum > 0 ? 'up' : sum < 0 ? 'down' : '';
     }
   });
   const orders = book?.orders ?? [];
+  const shares = isShares(money);
+  const others = book?.account?.others ?? [];
+  const closable = positions.some((p) => !shares || p.product === 'intraday') || orders.some((o) => !shares || o.role === 'entry');
   const done = book?.done ?? [];
   const pick = (next: Tab) => {
     setOpen(!(open && tab === next));
@@ -106,9 +109,9 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
   );
 
   return (
-    <section className="tstrip" data-money={money} aria-label={`${WHOSE[money]} trading`}>
+    <section className="tstrip" data-money={toneOf(money)} aria-label={`${WHOSE[money]} trading`}>
       <div className="tstrip-head">
-        <span className="tpaper" data-money={money}>{WHOSE[money]}</span>
+        <span className="tpaper" data-money={toneOf(money)}>{WHOSE[money]}</span>
         <span>
           Today <b className="tstrip-today" ref={today} />
         </span>
@@ -128,9 +131,9 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
             </button>
           ))}
         </div>
-        {(positions.length > 0 || orders.length > 0) && (
-          <TwoPress className="tframe" title="Cancel every waiting order and close every trade now" sure="Press again to close" onSure={() => void act('close-all', {})}>
-            Close everything
+        {closable && (
+          <TwoPress className="tframe" title={shares ? 'Cancel every order that could open something and close every same-day trade. Delivery shares are never sold' : 'Cancel every waiting order and close every trade now'} sure="Press again to close" onSure={() => void act('close-all', {})}>
+            {shares ? 'Close today’s trades' : 'Close everything'}
           </TwoPress>
         )}
         <button type="button" className="ttrade-toggle" aria-label={open ? 'Hide the list' : 'Show the list'} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -143,6 +146,7 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
           {tab === 'safety' && book && <Safety book={book} money={money} onLimits={() => setTab('limits')} />}
           {tab === 'limits' && book && <LimitsForm key={JSON.stringify(book.limits)} limits={book.limits} />}
           {tab === 'positions' && <OpenTrades positions={positions} orders={orders} money={money} onOpen={onOpen} />}
+          {tab === 'positions' && others.length > 0 && <p className="tfine">Also held there, but not traded here: {others.join(', ')}</p>}
           {tab === 'closed' && book && <ClosedTrades key={money} money={money} version={`${money} ${book.version} ${positions.length}`} onOpen={onOpen} />}
           {tab === 'orders' &&
             (orders.length ? (

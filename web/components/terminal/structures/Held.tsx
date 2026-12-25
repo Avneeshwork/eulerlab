@@ -6,7 +6,7 @@ import { Fragment, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { when } from '@/components/terminal/ClosedTrades';
 import { LimitsForm } from '@/components/terminal/LimitsForm';
-import { WHOSE } from '@/components/terminal/MoneyBar';
+import { WHOSE } from '@/lib/whose';
 import { PriceCell } from '@/components/terminal/PriceCell';
 import { TwoPress } from '@/components/terminal/ui';
 import { rupeeMove, rupees } from '@/lib/paperMath';

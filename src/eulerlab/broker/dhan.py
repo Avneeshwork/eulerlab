@@ -82,9 +82,13 @@ class DhanClient:
         raw = None if body is None else json.dumps({"dhanClientId": account, **body}).encode()
         try:
             status, text = self._send(method, HOST + path + asked, headers, raw)
-            answer = json.loads(text) if text.strip() else {}
         except (OSError, ValueError) as exc:
             msg = f"Dhan did not answer: {type(exc).__name__}"
+            raise BrokerUnreachable(msg) from exc
+        try:
+            answer = json.loads(text) if text.strip() else {}
+        except ValueError as exc:  # a web page, such as "502 Bad Gateway"
+            msg = f"Dhan's answer cannot be read (HTTP {status})"
             raise BrokerUnreachable(msg) from exc
         if status < 400:
             return answer
@@ -129,7 +133,10 @@ class DhanClient:
 
     def addresses(self) -> list[str]:
         """The internet addresses Dhan takes orders from."""
-        told = dict(self.call("GET", "/ip/getIP"))
+        told = self.call("GET", "/ip/getIP")
+        # Seen 2026-12-25: HTTP 200 with a list holding one row of status ERROR.
+        if not isinstance(told, dict) or str(told.get("status")).upper() == "ERROR":
+            raise BrokerUnreachable("Dhan could not say which addresses are registered")
         return [str(told[k]) for k in ("primaryIP", "secondaryIP") if told.get(k)]
 
     def find(self, own_id: str) -> dict[str, Any] | None:
