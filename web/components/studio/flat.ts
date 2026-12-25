@@ -683,7 +683,7 @@ function camera(n: Now, who: Hero): Camera {
     const u = talk && n.long > 3 ? smooth(n.t, n.long * 0.45, n.long * 0.45 + 1.8) : 0;
     return { at: [x * 0.8 * u, (y + 90) * u], zoom: wide.zoom + 0.4 * u };
   }
-  if (n.shot.scene === 'board' || n.shot.scene === 'calendar') return wide;
+  if (['board', 'calendar', 'bars'].includes(n.shot.scene)) return wide;
   // A face that fills a third of the picture, whatever size the scene made them.
   const close = clamp(170 / (bones().head * who.size), 1.2, 2.5);
   const face = (from: number, zoom: number): Camera => ({ at: [x, y + 95 / zoom], zoom: zoom * (1 + 0.07 * Math.exp(-(n.t - from) * 9) + 0.02 * (n.t - from)) });
