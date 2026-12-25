@@ -72,6 +72,16 @@ class Direction(BaseModel):
 
 class Shot(Direction):
     say: str = Field(min_length=1)
+    chapter: str = ""
+    """The part of the script it belongs to. Shown in a long video only."""
+
+
+MAX_SHOTS = 160
+"""About 20 minutes."""
+
+
+class NoAnswer(Exception):
+    """No model can be asked any more: the shots left take the fixed directions."""
 
 
 class Plan(BaseModel):
@@ -82,25 +92,39 @@ class Plan(BaseModel):
     script: str
     """The draft's text this was cut from; a later edit makes the plan stale."""
     by: str = "rules"
-    shots: list[Shot] = Field(min_length=1, max_length=60)
+    wide: bool = False
+    """A long video, 1920 by 1080 with chapters. Otherwise a Short, 1080 by 1920."""
+    shots: list[Shot] = Field(min_length=1, max_length=MAX_SHOTS)
 
 
-def split(script: str) -> list[str]:
-    """The spoken lines: whole sentences, `[Hook]` marks out, about `SHOT_WORDS` words each."""
-    out: list[str] = []
-    for part in re.split(r"\[[^\]\n]{1,40}\]|\n\s*\n", script):
+def split(script: str) -> list[tuple[str, str]]:
+    """The spoken lines, each with its chapter: whole sentences, `[Hook]` marks out, about
+    `SHOT_WORDS` words each."""
+    out: list[tuple[str, str]] = []
+    chapter = ""
+    for part in re.split(r"(\[[^\]\n]{1,80}\])|\n\s*\n", script):
+        if not part:
+            continue
+        if part.startswith("[") and part.endswith("]"):
+            name = re.sub(r"^chapter(?: \d+)?\s*:\s*", "", part[1:-1].strip(), flags=re.IGNORECASE)
+            chapter = "" if name.lower() in PARTS else name
+            continue
         line = ""
         for sentence in content_rules.SENTENCE.split(part.strip()):
             words = sentence.split()
             if not words:
                 continue
             if line and len(line.split()) + len(words) > SHOT_WORDS:
-                out.append(line)
+                out.append((chapter, line))
                 line = ""
             line = f"{line} {' '.join(words)}".strip()
         if line:
-            out.append(line)
+            out.append((chapter, line))
     return out
+
+
+PARTS = {"hook", "point", "close"}
+"""Marks for the writer, not names of chapters."""
 
 
 WORDS: list[tuple[Scene, Gesture, str]] = [
@@ -158,7 +182,7 @@ def problems(shot: Direction, say: str, script: str, stocks: frozenset[str]) -> 
     return out
 
 
-SYSTEM = """You direct a one-minute vertical 3D animated explainer about how markets and trading research work.
+SYSTEM = """You direct a {kind} 3D animated explainer about how markets and trading research work.
 The narration is fixed. For each numbered shot choose what is on screen.
 
 Scenes:
@@ -167,15 +191,21 @@ Scenes:
 Gestures of the host: {gestures}. Chart shapes: {shapes}.
 
 - Pick the scene that shows what the line means. Do not use one scene for more than two shots in a row.
-- Shot 1 and the last shot are "presenter".
+- Shot 1 and shot {last} are "presenter".
 - title: at most {title} characters, a plain headline for the shot, or "".
 - labels: at most 4, each at most {label} characters, only for scenes that use them.
 - Use only words and numbers from the narration. No company or stock names, no return or profit figures, no advice.
 - Answer with JSON only: {{"shots": [{{"n": 1, "scene": "...", "gesture": "...", "shape": "...", "title": "...", "labels": []}}]}}"""
 
 
-def prompt() -> str:
+BATCH = 25
+"""Shots in one request. More, and a free model's answer is cut off before its end."""
+
+
+def prompt(count: int, wide: bool) -> str:
     return SYSTEM.format(
+        kind="long widescreen" if wide else "one-minute vertical",
+        last=count,
         scenes="\n".join(f"- {name}: {what}" for name, what in SCENES.items()),
         gestures=", ".join(get_args(Gesture)),
         shapes=", ".join(get_args(Shape)),
@@ -205,22 +235,32 @@ def build(
     ask: Callable[[str, str], str] | None = None,
     say: Callable[[str], None] = lambda _: None,
     by: Callable[[], str] = lambda: "model",
+    wide: bool = False,
 ) -> Plan:
-    """The shot list for a script. `ask` is one model request; without it the fixed directions stand."""
+    """The shot list for a script. `ask` is one model request, for up to `BATCH` shots; without
+    it the fixed directions stand."""
     lines = split(script)
     if not lines:
         msg = "the script has nothing to say"
         raise ValueError(msg)
+    if len(lines) > MAX_SHOTS:
+        msg = f"the script is too long for one video: {len(lines)} shots, over {MAX_SHOTS}"
+        raise ValueError(msg)
     chosen: dict[int, dict[str, Any]] = {}
-    if ask is not None:
-        numbered = "\n".join(f"{i}. {line}" for i, line in enumerate(lines, start=1))
+    for start in range(0, len(lines), BATCH) if ask is not None else ():
+        assert ask is not None
+        numbered = "\n".join(
+            f"{i}. {line}" for i, (_, line) in enumerate(lines[start : start + BATCH], start + 1)
+        )
         try:
-            chosen = directions(ask(prompt(), numbered))
+            chosen |= directions(ask(prompt(len(lines), wide), numbered))
+        except NoAnswer:
+            break
         except (ValueError, TypeError, AttributeError) as exc:
             say(f"The model's directions could not be read: {str(exc)[:120]}")
     shots: list[Shot] = []
     used = 0
-    for i, line in enumerate(lines, start=1):
+    for i, (chapter, line) in enumerate(lines, start=1):
         direction = fixed(line, i - 1, last=i == len(lines))
         if i in chosen:
             row = {
@@ -235,5 +275,12 @@ def build(
                 say(f"Shot {i} uses the fixed direction: {'; '.join(wrong)[:200]}")
             else:
                 direction, used = wanted, used + 1
-        shots.append(Shot(say=line, **direction.model_dump()))
-    return Plan(draft=draft, title=title, script=script, by=by() if used else "rules", shots=shots)
+        shots.append(Shot(say=line, chapter=chapter, **direction.model_dump()))
+    return Plan(
+        draft=draft,
+        title=title,
+        script=script,
+        by=by() if used else "rules",
+        wide=wide,
+        shots=shots,
+    )

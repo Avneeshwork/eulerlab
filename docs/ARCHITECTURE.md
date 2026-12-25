@@ -4069,8 +4069,8 @@ last word is yours. Your edits and posted marks are lines in
 ### 3D videos of a script (ADR-255)
 
 ```
-a video script ─► film/plan.py: cut into shots of about 22 words; the words are the script's own
-                       │   the model picks scene, gesture, title, labels (one request)
+a short or long video script ─► film/plan.py: cut into shots of about 22 words; the words are the script's own
+                       │   the model picks scene, gesture, title, labels (one request per 25 shots)
                        │   content_rules checks each; a bad one gets the fixed direction
                        ▼
    data/agents/content/films/<draft>/plan.json  +  voice/<hash of the line>.wav (your takes)
@@ -4088,6 +4088,12 @@ script that breaks a rule, has no route that sends it anywhere, keeps no frames,
 never overwrites a finished video, and stops before the disk has under 3 GB free.
 One film is made at a time. The screens must be running, since Chrome opens
 their `/studio` page.
+
+A `script` draft becomes a Short, 1080 by 1920. A `long` draft becomes a widescreen
+video, 1920 by 1080, up to 160 shots. Its `[names in brackets]` are chapters: shown on
+the picture, and listed with their times to paste under the video. To have enough to
+say, a long draft takes the three nearest stories in the project's records as well.
+Making a video takes about as long as the video itself.
 
 ### When a model does not answer (ADR-242)
 

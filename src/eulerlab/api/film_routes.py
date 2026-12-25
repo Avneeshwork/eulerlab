@@ -31,7 +31,7 @@ _STOP = threading.Event()
 class ShotsEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    shots: list[film_plan.Direction] = Field(min_length=1, max_length=60)
+    shots: list[film_plan.Direction] = Field(min_length=1, max_length=film_plan.MAX_SHOTS)
 
 
 def _held(draft: str) -> film_plan.Plan:
@@ -90,7 +90,7 @@ def film_shots(draft: str, request: ShotsEdit) -> dict[str, Any]:
     for number, (old, new) in enumerate(zip(plan.shots, request.shots, strict=True), start=1):
         if wrong := film_plan.problems(new, old.say, plan.script, stocks):
             return {"ok": False, "error": f"Shot {number}: {'; '.join(wrong)}"}
-        changed.append(film_plan.Shot(say=old.say, **new.model_dump()))
+        changed.append(film_plan.Shot(say=old.say, chapter=old.chapter, **new.model_dump()))
     store.save(plan.model_copy(update={"shots": changed}))
     return {"ok": True}
 

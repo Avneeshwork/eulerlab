@@ -29,12 +29,13 @@ EDITS = "drafts.jsonl"
 
 Kind = Literal["explainer", "lesson", "research", "build"]
 KINDS: tuple[Kind, ...] = ("explainer", "lesson", "research", "build")
-FORMS = ("post", "thread", "article", "script")
+FORMS = ("post", "thread", "article", "script", "long")
 FORM_NAMES = {
     "post": "LinkedIn post",
     "thread": "X thread",
     "article": "Article",
     "script": "Video script",
+    "long": "Long video script",
 }
 
 HISTORY = Path("docs/HISTORY.md")
@@ -235,6 +236,16 @@ def template(story: Story, form: str, closing: str) -> str:
     if form == "script":
         lines = [f"[Hook] {opening}", *(f"[{a}] {_short(b, 180)}" for a, b in points[:4])]
         return "\n\n".join([*lines, f"[Close] {closing}"])
+    if form == "long":
+        parts: list[str] = [f"[Hook] {opening}"]
+        for label in dict.fromkeys(a for a, _ in points):
+            parts += [f"[{label[:78]}]", *(b for a, b in points if a == label)]
+        text = "\n\n".join(parts)
+        room = content_rules.LIMITS["long"] - len(closing) - 20
+        while len(text) > room:  # whole paragraphs off the end
+            parts.pop()
+            text = "\n\n".join(parts)
+        return f"{text}\n\n[Close] {closing}"
     bullets = [f"• {a}: {_short(b, POINT_CHARS)}" for a, b in points[:5]]
     return "\n\n".join([opening, *bullets, closing])
 

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
-import { captionAt, captions, clamp, mix, mouthAt, pop, shotAt, smooth, total } from '@/lib/film';
+import { captionAt, captions, chapters, clamp, mix, mouthAt, pop, shotAt, smooth, total } from '@/lib/film';
 import type { Caption, Reel } from '@/lib/film';
 
 import { canvasTexture, dice, paints } from '../terminal/office3d/paint';
@@ -16,8 +16,28 @@ import { Actor } from './actor';
 import { FONT, TONES, propFor, wrap } from './props';
 import type { Prop } from './props';
 
-export const WIDE = 1080;
-export const HIGH = 1920;
+/**
+ * Where everything goes. A Short stacks title, object, host and caption; a long video puts
+ * the host on the left and the object beside them. Flat things in pixels, 3D in metres;
+ * a view is where the camera stands, then where it looks.
+ */
+type Layout = {
+  w: number; h: number; banner: number; title: [y: number, size: number, width: number, lines: number];
+  shade: number; caption: [y: number, size: number, width: number]; room: number; foot: number;
+  host: [x: number, z: number]; prop: [x: number, y: number, z: number, size: number];
+  close: number[]; far: number[]; floor: number; spread: number;
+};
+const SHORT: Layout = {
+  w: 1080, h: 1920, banner: 104, title: [218, 82, 940, 3], shade: 1180, caption: [1620, 62, 1000], room: 29, foot: 1862,
+  host: [-0.5, 0.5], prop: [0.06, 2.46, -0.35, 0.92],
+  close: [0.42, 1.7, 5.3, 0, 1.3, 0], far: [0.5, 2.15, 8.9, 0.02, 1.9, 0], floor: 1, spread: 6.5,
+};
+const LONG: Layout = {
+  w: 1920, h: 1080, banner: 60, title: [142, 66, 1700, 1], shade: 760, caption: [940, 54, 1640], room: 54, foot: 1040,
+  host: [-1.35, 0.3], prop: [0.85, 1.02, 0, 1],
+  close: [0.35, 1.35, 4.9, 0, 0.98, 0], far: [0.4, 1.45, 6.7, 0, 0.92, 0], floor: 1.75, spread: 12,
+};
+export const layoutOf = (reel: Reel): Layout => (reel.wide ? LONG : SHORT);
 const BANNER = 'ONLY FOR EDUCATIONAL PURPOSE';
 const FOOT = 'Not investment advice. Not registered with SEBI.';
 
@@ -29,13 +49,23 @@ function colours(): Palette {
   return { dark: true, surface: c('#16213d'), brand: c('#3d8bff'), up: c('#30c463'), down: c('#ff5a4f'), caveat: c('#ffb52e'), ink: c('#f4f6fb'), mix: blend };
 }
 
+function free(material: THREE.Material): void {
+  (material as THREE.MeshStandardMaterial).map?.dispose();
+  material.dispose();
+}
+
 export class Film {
   private readonly gl: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(28, WIDE / HIGH, 0.1, 60);
+  private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.1, 60);
   private readonly host: Actor;
   private readonly paint: Paints;
-  private readonly props: (Prop | null)[];
+  private readonly palette = colours();
+  private readonly shared: Set<unknown>;
+  private readonly at: Layout;
+  /** Only the object on screen is held: a long film has a hundred. */
+  private prop: { index: number; made: Prop | null } = { index: -1, made: null };
+  private readonly starts: { name: string; at: number }[];
   private readonly lines: Caption[][];
   private readonly dust: THREE.InstancedMesh;
   private readonly specks: number[][];
@@ -46,10 +76,14 @@ export class Film {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly reel: Reel,
-    width = WIDE,
+    size = 1,
   ) {
-    canvas.width = width;
-    canvas.height = Math.round((width * HIGH) / WIDE);
+    this.at = layoutOf(reel);
+    canvas.width = Math.round(this.at.w * size);
+    canvas.height = Math.round(this.at.h * size);
+    this.camera.aspect = this.at.w / this.at.h;
+    this.camera.updateProjectionMatrix();
+    this.starts = reel.wide ? chapters(reel) : [];
     this.g = canvas.getContext('2d', { alpha: false })!;
     this.gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.gl.setPixelRatio(1);
@@ -65,20 +99,18 @@ export class Film {
     this.scene.environmentIntensity = 0.42;
     this.frames = total(reel);
 
-    const palette = colours();
-    this.paint = paints(palette, true);
+    this.paint = paints(this.palette, true);
+    this.shared = new Set(Object.values(this.paint));
     this.stage();
     const roll = dice(97);
-    this.specks = Array.from({ length: 46 }, () => [(roll() - 0.5) * 6.5, roll() * 5.4 - 0.3, -1.8 - roll() * 3, 0.5 + roll(), roll() * 7]);
+    this.specks = Array.from({ length: 46 }, () => [(roll() - 0.5) * this.at.spread, roll() * 5.4 - 0.3, -1.8 - roll() * 3, 0.5 + roll(), roll() * 7]);
     this.dust = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.17, 0.05), new THREE.MeshStandardMaterial({ roughness: 0.5, transparent: true, opacity: 0.26 }), this.specks.length);
     this.specks.forEach((_, i) => this.dust.setColorAt(i, new THREE.Color(i % 3 ? TONES.up : TONES.down)));
     this.scene.add(this.dust);
 
-    this.host = new Actor('Euler', palette, this.paint);
+    this.host = new Actor('Euler', this.palette, this.paint);
     this.scene.add(this.host.root);
-    this.props = reel.shots.map((shot) => propFor(shot, { palette, paint: this.paint }));
-    this.props.forEach((prop) => prop && this.scene.add(prop.root));
-    this.lines = reel.shots.map((shot) => captions(shot.say));
+    this.lines = reel.shots.map((shot) => captions(shot.say, this.at.room));
   }
 
   private stage(): void {
@@ -94,6 +126,7 @@ export class Film {
     const disc = (r: number, h: number, y: number, color: string, glow = 0) => {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 96), new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.25, emissive: color, emissiveIntensity: glow }));
       m.position.set(0, y, 0);
+      m.scale.set(this.at.floor, 1, 1);
       m.receiveShadow = true;
       this.scene.add(m);
     };
@@ -116,9 +149,25 @@ export class Film {
 
   /** Where the camera stands and looks for a shot: close on the host alone, wider with an object. */
   private view(index: number): number[] {
-    const close = this.props[index] === null;
-    const side = index % 2 ? 1 : -1;
-    return close ? [side * 0.42, 1.7, 5.3, 0, 1.3, 0] : [side * 0.5, 2.15, 8.9, 0.02, 1.9, 0];
+    const [x, ...rest] = this.alone(index) ? this.at.close : this.at.far;
+    return [index % 2 ? x : -x, ...rest];
+  }
+
+  private alone(index: number): boolean {
+    return this.reel.shots[index].scene === 'presenter';
+  }
+
+  private object(index: number): Prop | null {
+    if (this.prop.index !== index) {
+      if (this.prop.made) {
+        this.scene.remove(this.prop.made.root);
+        this.drop(this.prop.made.root);
+      }
+      const made = propFor(this.reel.shots[index], { palette: this.palette, paint: this.paint });
+      if (made) this.scene.add(made.root);
+      this.prop = { index, made };
+    }
+    return this.prop.made;
   }
 
   draw(frame: number): void {
@@ -130,22 +179,20 @@ export class Film {
     const t = into / reel.fps;
     const long = shot.frames / reel.fps;
 
-    this.props.forEach((prop, i) => {
-      if (!prop) return;
-      prop.root.visible = i === index;
-      if (i !== index) return;
+    const prop = this.object(index);
+    if (prop) {
+      const [px, py, pz, size] = this.at.prop;
       prop.root.scale.setScalar(1);
       prop.move(t, long);
       const own = prop.root.scale.x;
       const show = pop(t, 0, 0.5) * (index === reel.shots.length - 1 ? 1 : 1 - smooth(t, long - 0.18, long));
-      prop.root.scale.setScalar(Math.max(show, 0.0001) * own * 0.92);
-      prop.root.position.set(0.06, 2.46 + Math.sin(time * 1.3) * 0.02, -0.35);
-    });
+      prop.root.scale.setScalar(Math.max(show, 0.0001) * own * size);
+      prop.root.position.set(px, py + Math.sin(time * 1.3) * 0.02, pz);
+    }
 
     const cut = smooth(t, 0, 0.6);
-    const alone = (i: number) => (this.props[i] === null ? 1 : 0);
-    const middle = mix(alone(Math.max(index - 1, 0)), alone(index), cut);
-    this.host.root.position.set(mix(-0.5, 0, middle), 0, mix(0.5, 0.3, middle));
+    const middle = mix(Number(this.alone(Math.max(index - 1, 0))), Number(this.alone(index)), cut);
+    this.host.root.position.set(mix(this.at.host[0], 0, middle), 0, mix(this.at.host[1], 0.3, middle));
     this.host.root.rotation.y = mix(0.32, 0, middle);
     this.host.act(time, t, before.gesture, shot.gesture, mouthAt(shot, into, reel.fps, reel.lead));
 
@@ -169,9 +216,10 @@ export class Film {
     this.over(frame, index, t, long);
   }
 
-  /** Everything flat, drawn over the 3D picture in a 1080 by 1920 frame. */
+  /** Everything flat, drawn over the 3D picture at the film's full size. */
   private over(frame: number, index: number, t: number, long: number): void {
     const { g, reel } = this;
+    const { w: WIDE, h: HIGH, banner, title: place, shade: dim, foot } = this.at;
     const shot = reel.shots[index];
     const scale = this.canvas.width / WIDE;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -180,38 +228,41 @@ export class Film {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
 
-    const shade = g.createLinearGradient(0, 1180, 0, HIGH);
+    const shade = g.createLinearGradient(0, dim, 0, HIGH);
     shade.addColorStop(0, 'rgba(6,10,24,0)');
     shade.addColorStop(0.55, 'rgba(6,10,24,0.42)');
     shade.addColorStop(1, 'rgba(6,10,24,0.78)');
     g.fillStyle = shade;
-    g.fillRect(0, 1180, WIDE, HIGH - 1180);
+    g.fillRect(0, dim, WIDE, HIGH - dim);
 
     g.fillStyle = TONES.gold;
-    g.fillRect(0, 0, WIDE, 104);
+    g.fillRect(0, 0, WIDE, banner);
     g.fillStyle = '#14182a';
-    g.font = `800 40px ${FONT}`;
-    g.fillText(BANNER, WIDE / 2, 54);
+    g.font = `800 ${banner * 0.385 + (reel.wide ? 7 : 0)}px ${FONT}`;
+    g.fillText(BANNER, WIDE / 2, banner / 2 + 2);
     g.fillStyle = 'rgba(255,255,255,0.18)';
-    g.fillRect(0, 104, WIDE, 8);
+    g.fillRect(0, banner, WIDE, 8);
     g.fillStyle = TONES.brand;
-    g.fillRect(0, 104, WIDE * ((frame + 1) / this.frames), 8);
+    g.fillRect(0, banner, WIDE * ((frame + 1) / this.frames), 8);
 
-    const title = shot.title || (index === 0 ? reel.title : '');
+    const opens = reel.wide && shot.chapter && shot.chapter !== reel.shots[index - 1]?.chapter;
+    // A chapter's first shot carries its name, whatever the shot is called.
+    const title = (opens && shot.chapter) || shot.title || (index === 0 ? reel.title : '');
     if (title) {
       const shown = smooth(t, 0.1, 0.45) * (1 - smooth(t, long - 0.15, long));
       g.globalAlpha = shown;
-      let size = 82;
+      const [top, largest, room, most] = place;
+      let size = largest;
       let lines: string[] = [];
-      for (; size > 40; size -= 6) {
+      for (; size > 36; size -= 6) {
         g.font = `800 ${size}px ${FONT}`;
-        lines = wrap(g, title, 940);
-        if (lines.length <= 3 && lines.every((line) => g.measureText(line).width <= 940)) break;
+        lines = wrap(g, title, room);
+        if (lines.length <= most && lines.every((line) => g.measureText(line).width <= room)) break;
       }
       g.fillStyle = TONES.ink;
       g.shadowColor = 'rgba(0,0,0,0.55)';
       g.shadowBlur = 22;
-      lines.forEach((line, i) => g.fillText(line, WIDE / 2, 218 + i * size * 1.14 + (1 - shown) * 26));
+      lines.forEach((line, i) => g.fillText(line, WIDE / 2, top + i * size * 1.14 + (1 - shown) * 26));
       g.shadowBlur = 0;
       g.globalAlpha = 1;
     }
@@ -223,18 +274,28 @@ export class Film {
 
     g.font = `500 28px ${FONT}`;
     g.fillStyle = 'rgba(220,228,246,0.82)';
-    g.fillText(FOOT, WIDE / 2, 1862);
+    g.fillText(FOOT, WIDE / 2, foot);
+    const part = this.starts.findIndex((c) => c.name === shot.chapter);
+    if (part >= 0) {
+      g.textAlign = 'left';
+      // The disclaimer in the middle must stay readable, so a long name is cut short.
+      let name = `${part}  ${shot.chapter}`;
+      while (g.measureText(name).width > 540) name = `${name.replace(/…$/, '').slice(0, -1).trimEnd()}…`;
+      g.fillText(name, 48, foot);
+      g.textAlign = 'center';
+    }
   }
 
   private caption(words: string[], spoken: number): void {
     const { g } = this;
-    g.font = `800 62px ${FONT}`;
+    const [middle, size, room] = this.at.caption;
+    g.font = `800 ${size}px ${FONT}`;
     const space = g.measureText(' ').width;
     const rows: { word: string; i: number; w: number }[][] = [[]];
     let wide = 0;
     words.forEach((word, i) => {
       const w = g.measureText(word).width;
-      if (wide && wide + space + w > 1000) {
+      if (wide && wide + space + w > room) {
         rows.push([]);
         wide = 0;
       }
@@ -247,8 +308,8 @@ export class Film {
     g.strokeStyle = 'rgba(5,9,22,0.92)';
     rows.forEach((row, r) => {
       const width = row.reduce((n, { w }) => n + w, 0) + space * (row.length - 1);
-      let x = (WIDE - width) / 2;
-      const y = 1620 + (r - (rows.length - 1) / 2) * 80;
+      let x = (this.at.w - width) / 2;
+      const y = middle + (r - (rows.length - 1) / 2) * size * 1.3;
       for (const { word, i, w } of row) {
         g.strokeText(word, x, y);
         g.fillStyle = i === spoken ? TONES.gold : TONES.ink;
@@ -259,20 +320,20 @@ export class Film {
     g.textAlign = 'center';
   }
 
-  dispose(): void {
-    const drop = (m: THREE.Material) => {
-      const { map } = m as THREE.MeshStandardMaterial;
-      map?.dispose();
-      m.dispose();
-    };
-    this.scene.traverse((o) => {
+  /** Give back what an object holds on the graphics chip, but not what the people share. */
+  private drop(root: THREE.Object3D): void {
+    root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.geometry.dispose();
-      (Array.isArray(m.material) ? m.material : [m.material]).forEach(drop);
+      (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => !this.shared.has(x) && free(x));
     });
-    Object.values(this.paint).forEach((p) => p instanceof THREE.Material && drop(p));
-    Object.values(this.paint.screens).forEach(drop);
+  }
+
+  dispose(): void {
+    this.drop(this.scene);
+    Object.values(this.paint).forEach((p) => p instanceof THREE.Material && free(p));
+    Object.values(this.paint.screens).forEach(free);
     (this.scene.background as THREE.Texture).dispose();
     this.env.dispose();
     this.gl.dispose();

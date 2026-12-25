@@ -15,6 +15,7 @@ import math
 import re
 import wave
 from array import array
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -39,9 +40,13 @@ def draft_of(draft: str, root: Path | None = None) -> dict[str, Any]:
     return found
 
 
+FORMS = {"script": False, "long": True}
+"""The drafts that become videos, and whether the picture is wide."""
+
+
 def refused(draft: dict[str, Any]) -> str:
     """Why this draft may not become a film, or "". A film has no "approve anyway"."""
-    if draft["form"] != "script":
+    if draft["form"] not in FORMS:
         return "only a video script can become a video"
     if draft["state"] == "dismissed":
         return "you rejected this script"
@@ -96,6 +101,12 @@ def _mouth(samples: array[int]) -> list[float]:
     return [round(min(x / top, 1.0) if top > 0 else 0.0, 2) for x in loud]
 
 
+@lru_cache(maxsize=400)
+def _heard(path: Path, _changed: int) -> tuple[float, ...]:
+    """A take's mouth movement, worked out once: a long film has a hundred takes."""
+    return tuple(_mouth(_samples(path)))
+
+
 def frames_of(shot: Shot, voice: float | None) -> int:
     if voice is not None:
         return math.ceil((LEAD_S + voice + TAIL_S) * FPS)
@@ -114,10 +125,10 @@ def reel(plan: Plan, root: Path | None = None) -> dict[str, Any]:
                 "frames": frames_of(shot, seconds(path) if voiced else None),
                 "voiced": voiced,
                 "take": f"{path.stem}-{path.stat().st_mtime_ns}" if voiced else "",
-                "mouth": _mouth(_samples(path)) if voiced else [],
+                "mouth": list(_heard(path, path.stat().st_mtime_ns)) if voiced else [],
             }
         )
-    return {"fps": FPS, "lead": LEAD_S, "title": plan.title, "shots": shots}
+    return {"fps": FPS, "lead": LEAD_S, "title": plan.title, "wide": plan.wide, "shots": shots}
 
 
 def soundtrack(plan: Plan, out: Path, root: Path | None = None) -> None:
@@ -142,14 +153,15 @@ def videos(root: Path | None = None) -> Path:
     return Path(str(options.get("videos") or "~/Movies/EulerLab-videos")).expanduser()
 
 
-def slug(title: str) -> str:
-    words = re.findall(r"[a-z0-9]+", title.lower())
-    return "-".join(words)[:60].strip("-") or "film"
+def slug(plan: Plan) -> str:
+    words = re.findall(r"[a-z0-9]+", plan.title.lower())
+    name = "-".join(words)[:60].strip("-") or "film"
+    return f"{name}-long" if plan.wide else name
 
 
 def finished(plan: Plan, base: Path) -> list[Path]:
     """This film's videos, newest version last."""
-    name = slug(plan.title)
+    name = slug(plan)
     found = [(re.fullmatch(rf"{name}-v(\d+)\.mp4", p.name), p) for p in (base / name).glob("*.mp4")]
     return [p for _, p in sorted((int(m[1]), p) for m, p in found if m)]
 
@@ -157,4 +169,4 @@ def finished(plan: Plan, base: Path) -> list[Path]:
 def next_video(plan: Plan, base: Path) -> Path:
     held = finished(plan, base)
     last = int(held[-1].stem.rsplit("-v", 1)[1]) if held else 0
-    return base / slug(plan.title) / f"{slug(plan.title)}-v{last + 1}.mp4"
+    return base / slug(plan) / f"{slug(plan)}-v{last + 1}.mp4"

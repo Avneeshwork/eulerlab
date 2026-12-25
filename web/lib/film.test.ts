@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { candles, captionAt, captions, mouthAt, shotAt, total } from './film.ts';
+import { candles, captionAt, captions, chapters, mouthAt, pasted, shotAt, total } from './film.ts';
 import type { Reel, ReelShot, Shape } from './film.ts';
 
 const shot = (frames: number, more: Partial<ReelShot> = {}): ReelShot => ({
-  scene: 'presenter', gesture: 'talk', shape: 'rise', title: '', labels: [], say: 'One two.', frames, voiced: false, take: '', mouth: [], ...more,
+  scene: 'presenter', gesture: 'talk', shape: 'rise', title: '', labels: [], say: 'One two.', frames, voiced: false, take: '', mouth: [], chapter: '', ...more,
 });
-const reel: Reel = { fps: 30, lead: 0.15, title: '', shots: [shot(30), shot(60), shot(10)] };
+const reel: Reel = { fps: 30, lead: 0.15, title: '', wide: false, shots: [shot(30), shot(60), shot(10)] };
 
 test('every frame belongs to one shot, and the last one holds at the end', () => {
   assert.equal(total(reel), 100);
@@ -15,6 +15,14 @@ test('every frame belongs to one shot, and the last one holds at the end', () =>
   assert.deepEqual(shotAt(reel, 30), { index: 1, into: 0 });
   assert.deepEqual(shotAt(reel, 89), { index: 1, into: 59 });
   assert.deepEqual(shotAt(reel, 500), { index: 2, into: 9 });
+});
+
+test('chapters start where their first line does, with the opening at nought', () => {
+  const long: Reel = { ...reel, wide: true, shots: [shot(60), shot(30, { chapter: 'Costs' }), shot(30, { chapter: 'Costs' }), shot(30, { chapter: 'Luck' }), shot(30)] };
+  assert.deepEqual(chapters(long), [{ name: 'Introduction', at: 0 }, { name: 'Costs', at: 2 }, { name: 'Luck', at: 4 }]);
+  assert.deepEqual(chapters(reel), []);
+  const paced: Reel = { ...long, shots: [shot(330), shot(90, { chapter: 'Costs' }), shot(330, { chapter: 'Luck' }), shot(330, { chapter: 'Rules' }), shot(60, { chapter: 'End' })] };
+  assert.deepEqual(pasted(paced).map((c) => [c.name, c.at]), [['Introduction', 0], ['Costs', 11], ['Rules', 25]]);
 });
 
 test('captions keep every word in order, end at full stops and cover the whole line', () => {

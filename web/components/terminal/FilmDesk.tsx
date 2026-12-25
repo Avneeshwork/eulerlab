@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Film } from '@/components/studio/film';
 import { agentsApi, filmApi } from '@/lib/api';
 import type { ContentDraft, FilmResponse } from '@/lib/api';
-import { GESTURES, SCENES, SHAPES, shotAt, total } from '@/lib/film';
+import { GESTURES, SCENES, SHAPES, pasted, shotAt, total } from '@/lib/film';
 import type { Direction, Gesture, Reel, ReelShot, Scene, Shape } from '@/lib/film';
 
 import './film.css';
@@ -42,7 +42,7 @@ function Preview({ draft, reel, shot, onShot }: { draft: string; reel: Reel; sho
     import('@/components/studio/film')
       .then(({ Film: Make }) => {
         if (!live || !canvas.current) return;
-        film.current = new Make(canvas.current, reel, 540);
+        film.current = new Make(canvas.current, reel, 0.5);
         show(Math.min(at.current, total(reel) - 1));
       })
       .catch((e: unknown) => live && setError(`This browser cannot draw 3D: ${why(e)}`));
@@ -99,7 +99,7 @@ function Preview({ draft, reel, shot, onShot }: { draft: string; reel: Reel; sho
 
   return (
     <div className="fm-preview">
-      <canvas ref={canvas} aria-label="Preview of the video" />
+      <canvas data-wide={reel.wide} ref={canvas} aria-label="Preview of the video" />
       {error && <p className="tnote bad">{error}</p>}
       <div className="fm-bar">
         <button type="button" className="tbtn sm" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(!playing)}>
@@ -303,7 +303,7 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
     await act(async () => {
       const started = await agentsApi.run('content', { film: draft.id });
       if (!started.ok) return started;
-      for (let i = 0; i < 90; i += 1) {
+      for (let i = 0; i < 240; i += 1) {
         await new Promise((r) => setTimeout(r, 1000));
         const now = await agentsApi.content();
         if (now.running) continue;
@@ -320,6 +320,7 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
   const at = reel ? Math.min(shot, reel.shots.length - 1) : 0;
   const now = reel?.shots[at];
   const voiced = reel?.shots.filter((s) => s.voiced).length ?? 0;
+  const parts = reel?.wide ? pasted(reel) : [];
   const newest = film.videos[film.videos.length - 1];
   return (
     <section className="fm" aria-label="3D video">
@@ -345,12 +346,13 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
         )}
       </header>
       {ready && now && (
-        <div className="fm-body">
+        <div className="fm-body" data-wide={reel.wide}>
           <Preview draft={draft.id} reel={reel} shot={at} onShot={setShot} />
           <div className="fm-side">
             <ol className="fm-shots">
               {reel.shots.map((s, i) => (
                 <li key={i}>
+                  {reel.wide && s.chapter && s.chapter !== reel.shots[i - 1]?.chapter && <h5>{s.chapter}</h5>}
                   <button type="button" aria-current={i === at} onClick={() => setShot(i)}>
                     <b>{i + 1}</b>
                     <span>{SCENES[s.scene]}</span>
@@ -397,8 +399,15 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
               {film.busy ? 'Another video is being made' : voiced ? 'Save the video' : 'Save the video without a voice'}
             </button>
           )}
+          {!running && <span className="tfine">Takes about {Math.max(1, Math.round(total(reel) / reel.fps / 60))} min on this Mac.</span>}
           {!running && film.job?.error && <span className="ct-bad">It was not made: {film.job.error}</span>}
         </div>
+      )}
+      {ready && parts.length > 0 && (
+        <details className="fm-parts">
+          <summary>Chapters for the YouTube description</summary>
+          <pre>{parts.map((c) => `${clock(c.at)} ${c.name}`).join('\n')}</pre>
+        </details>
       )}
       {error && <p className="tnote bad">{error}</p>}
       {newest && !running && (
@@ -406,7 +415,7 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
           <summary>
             {newest.name}, {newest.mb} MB
           </summary>
-          <video controls preload="metadata" src={filmApi.videoUrl(draft.id, newest.name)} />
+          <video data-wide={reel?.wide} controls preload="metadata" src={filmApi.videoUrl(draft.id, newest.name)} />
           <p className="tfine">Saved as {newest.path}</p>
         </details>
       )}

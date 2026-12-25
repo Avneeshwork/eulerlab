@@ -41,8 +41,31 @@ export type ReelShot = Direction & {
   voiced: boolean;
   take: string;
   mouth: number[];
+  /** The part of a long script this line is in; '' in the opening and the close. */
+  chapter: string;
 };
-export type Reel = { fps: number; lead: number; title: string; shots: ReelShot[] };
+export type Reel = { fps: number; lead: number; title: string; wide: boolean; shots: ReelShot[] };
+
+/** Where each chapter starts, in seconds. YouTube wants the first at 0:00, so the opening is one too. */
+export function chapters(reel: Reel): { name: string; at: number }[] {
+  const out: { name: string; at: number }[] = [];
+  let frames = 0;
+  let last = '';
+  for (const shot of reel.shots) {
+    if (shot.chapter && shot.chapter !== last) out.push({ name: shot.chapter, at: frames / reel.fps });
+    last = shot.chapter || last;
+    frames += shot.frames;
+  }
+  return out.length && out[0].at > 0 ? [{ name: 'Introduction', at: 0 }, ...out] : out;
+}
+
+/** The chapters to paste under a video: one shorter than ten seconds would make YouTube drop them all. */
+export function pasted(reel: Reel): { name: string; at: number }[] {
+  const end = total(reel) / reel.fps;
+  const kept: { name: string; at: number }[] = [];
+  for (const c of chapters(reel)) if (!kept.length || c.at - kept[kept.length - 1].at >= 10) kept.push(c);
+  return kept.filter((c, i) => i === 0 || end - c.at >= 10);
+}
 
 export const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;

@@ -167,7 +167,7 @@ function Editor({ draft, onChange }: { draft: ContentDraft; onChange: () => void
         )}
         {error ? <span className="ct-bad">{error}</span> : note && <span className="tfine">{note}</span>}
       </div>
-      {draft.form === 'script' && draft.state !== 'dismissed' && <FilmDesk draft={draft} unsaved={changed} />}
+      {(draft.form === 'script' || draft.form === 'long') && draft.state !== 'dismissed' && <FilmDesk draft={draft} unsaved={changed} />}
       {draft.facts && (
         <details>
           <summary>What it was written from</summary>

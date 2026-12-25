@@ -1,13 +1,14 @@
 /** Pure helpers for the Content screen (ADR-248): what a draft is, how long, and what is next. */
 
 export type DraftState = 'waiting' | 'approved' | 'dismissed' | 'posted';
-export type Form = 'post' | 'thread' | 'article' | 'script';
+export type Form = 'post' | 'thread' | 'article' | 'script' | 'long';
 
 export const FORMS: Record<Form, string> = {
   post: 'LinkedIn post',
   thread: 'X thread',
   article: 'Article',
-  script: 'Video script',
+  script: 'Short video script',
+  long: 'Long video script',
 };
 
 export const STATES: Record<DraftState, { word: string; tone: 'idea' | 'pass' | 'archived' | 'info' }> = {
@@ -32,6 +33,7 @@ export function size(text: string, form: Form): string {
     return `${all.length} posts, longest ${Math.max(0, ...all.map((p) => p.length))} of 280`;
   }
   const words = text.split(/\s+/).filter(Boolean).length;
+  if (form === 'long') return `${words} words, about ${Math.max(1, Math.round(words / 150))} minutes aloud`;
   return form === 'script' ? `${words} words, about ${Math.round(words / 2.5)} seconds aloud` : `${words} words`;
 }
 

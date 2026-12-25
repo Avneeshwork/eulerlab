@@ -7,3 +7,5 @@
 **Cost if wrong.** The films look like simple cartoons, and there are twelve scenes, not any scene. A new scene is one function in `web/components/studio/props.ts`.
 
 The check reads words, not sound: what the operator says into the microphone is theirs to watch. A script that breaks a rule makes no film, and there is no "approve anyway" here. Nothing uploads a film: finished ones go to the `videos` folder in `config/agents/content.yaml`, outside the repository. A run stops before the disk has under 3 GB free. Chrome runs with its own empty profile and a mock keychain, so it never touches the operator's sign-ins.
+
+**Shorts and long videos** (operator, 2026-12-25: "for both shorts and long form video"). One tool, two layouts, chosen by the draft: a `script` is vertical, a `long` is widescreen with chapters. Both use the same scenes, voice takes and checks.

@@ -13,6 +13,7 @@ persuasive model cannot argue its way past it.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -45,6 +46,7 @@ SHAPES = {
     "thread": "5 to 8 posts with a blank line between posts, each under 250 characters, one idea each. Do not number them.",
     "article": "500 to 800 words in Markdown: a # title, then 3 to 5 ## sections.",
     "script": "130 to 190 words to be read aloud in about a minute. Put [Hook], [Point] and [Close] before the parts.",
+    "long": "900 to 1400 words to be read aloud in 6 to 9 minutes. Start with [Hook]. Then 5 to 8 chapters, each opened by its name in square brackets on its own line, such as [Why costs matter]. End with [Close]. Give each idea one plain example. If the story is short, write less; never pad.",
 }
 
 
@@ -87,6 +89,17 @@ def _found(topic: str, held: list[desk.Story]) -> list[desk.Story]:
     entries = [knowledge_index.Entry(s.kind, s.key, s.title, s.facts(), 0.0) for s in held]
     by_key = {s.key: s for s in held}
     return [by_key[hit["path"]] for hit in knowledge_index.search(topic, entries, limit=5)]
+
+
+RELATED = 3
+
+
+def _wider(story: desk.Story, held: list[desk.Story]) -> desk.Story:
+    """The story with the ones nearest to it as further chapters: one page is a minute, not ten."""
+    others = [s for s in _found(story.title, held) if s.key != story.key][:RELATED]
+    more = tuple((s.title, " ".join(text for _, text in s.points)) for s in others)
+    safe = tuple(p for p in more if content_rules.allowed(f"{p[0]}: {p[1]}"))
+    return replace(story, points=(*story.points, *safe))
 
 
 def plan(options: dict[str, Any], day: date, root: Path | None = None) -> list[dict[str, str]]:
@@ -164,21 +177,28 @@ def _film(ctx: Context, draft_id: str) -> WorkerResult:
     ctx.step(f"Choosing the scenes for {draft['title']}")
 
     def ask(system: str, user: str) -> str:
-        return ctx.ask(system, untrusted("narration", user))
+        try:
+            return ctx.ask(system, untrusted("narration", user))
+        except (BudgetSpent, chat.Refused, client.LLMUnavailable) as exc:
+            ctx.notes.append(f"No model answered: {str(exc)[:160]}")
+            raise shots.NoAnswer from exc
 
     stocks = content_rules.tickers(content_rules.MASTER)
-    title = str(draft["title"]).removeprefix(f"{desk.FORM_NAMES['script']}: ")
-    given = (draft_id, title, str(draft["text"]), stocks)
+    title = str(draft["title"]).removeprefix(f"{desk.FORM_NAMES[draft['form']]}: ")
+    wide = store.FORMS[draft["form"]]
     try:
         made = shots.build(
-            *given,
+            draft_id,
+            title,
+            str(draft["text"]),
+            stocks,
             ask=ask if ctx.can_ask() else None,
             say=ctx.notes.append,
             by=lambda: ctx.model or "model",
+            wide=wide,
         )
-    except (BudgetSpent, chat.Refused, client.LLMUnavailable) as exc:
-        ctx.notes.append(f"No model answered: {str(exc)[:160]}")
-        made = shots.build(*given)
+    except ValueError as exc:
+        return WorkerResult(f"Refused: {exc}", status="refused")
     store.save(made, ctx.root)
     how = "the fixed directions" if made.by == "rules" else made.by
     return WorkerResult(f"{len(made.shots)} shots ready for the video “{title}” ({how})")
@@ -212,6 +232,8 @@ def run(ctx: Context) -> WorkerResult:
         )
     story = choices[0]
     form = form or (slot["form"] if slot else "post")
+    if form == "long":
+        story = _wider(story, held)
     ctx.step(f"Writing a {desk.FORM_NAMES[form]}: {story.title}")
     text, by = _written(ctx, story, form, options)
     draft = Item(

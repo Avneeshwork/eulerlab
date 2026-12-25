@@ -68,8 +68,9 @@ NOT_STOCKS = frozenset(
 
 MASTER = data_path("master/instruments.jsonl")
 
-LIMITS = {"post": 2800, "thread": 280, "article": 9000, "script": 1500}
-"""Characters: a LinkedIn post, one post of an X thread, an article, a 60 to 90 second script."""
+LIMITS = {"post": 2800, "thread": 280, "article": 9000, "script": 1500, "long": 12_000}
+"""Characters: a LinkedIn post, one post of an X thread, an article, a 60 to 90 second
+script, a script of up to about 13 minutes."""
 
 
 def _tickers(path: Path) -> frozenset[str]:

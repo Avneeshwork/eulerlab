@@ -226,7 +226,7 @@ def render(
             "--mute-audio",
         ]
         flags += ["--disable-extensions", "--disable-sync", "--disable-background-networking"]
-        flags += ["--window-size=1080,1920", "--hide-scrollbars"]
+        flags += [f"--window-size={'1920,1080' if plan.wide else '1080,1920'}", "--hide-scrollbars"]
         # It signs in nowhere, so it must never ask for the keychain (it did, 2026-12-25).
         flags += ["--use-mock-keychain", "--password-store=basic"]
         if os.uname().sysname == "Darwin":
@@ -236,6 +236,9 @@ def render(
         browser = subprocess.Popen(
             [chrome, *flags, page], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
+        if caffeinate := shutil.which("caffeinate"):
+            # A long film takes minutes; the Mac stays awake while its browser is open.
+            subprocess.Popen([caffeinate, "-i", "-w", str(browser.pid)])
         try:
             while state["next"] < total:
                 time.sleep(0.25)

@@ -38,13 +38,13 @@ def _plan(ask: Callable[[str, str], str] | None = None) -> film_plan.Plan:
 
 
 def test_the_narration_is_the_script_word_for_word() -> None:
-    lines = film_plan.split(SCRIPT)
+    lines = [line for _, line in film_plan.split(SCRIPT)]
     assert " ".join(lines) == " ".join(
         SCRIPT.replace("[Hook]", "").replace("[Point]", "").replace("[Close]", "").split()
     )
     assert lines[-1] == CLOSING
     long = film_plan.split("One two three four five six seven eight. " * 9)
-    assert len(long) > 3 and all(len(line.split()) <= film_plan.SHOT_WORDS for line in long)
+    assert len(long) > 3 and all(len(line.split()) <= film_plan.SHOT_WORDS for _, line in long)
     with pytest.raises(ValueError, match="nothing to say"):
         film_plan.build("x", "x", "[Hook]", frozenset())
 
@@ -74,7 +74,7 @@ def test_a_direction_that_breaks_a_rule_is_replaced(bad: dict[str, object]) -> N
     plan = film_plan.build("d", "Luck", SCRIPT, frozenset({"TCS"}), _answer(good, bad), said.append)
     assert plan.shots[0].scene == "dice" and plan.by == "model"
     assert (
-        plan.shots[1].model_dump(exclude={"say"})
+        plan.shots[1].model_dump(exclude={"say", "chapter"})
         == film_plan.fixed(plan.shots[1].say, 1).model_dump()
     )
     assert said and said[0].startswith("Shot 2 uses the fixed direction")
@@ -227,3 +227,35 @@ def test_a_script_that_breaks_a_rule_or_was_rejected_makes_no_film(
     assert _run(root, args={"film": "../../etc"}).status == "refused"
     with pytest.raises(HTTPException):
         film_routes.film("nope")
+
+
+def test_a_long_script_is_wide_has_chapters_and_asks_in_parts(tmp_path: Path) -> None:
+    body = "\n\n".join(
+        f"[Chapter {c}: Part {c}]\n"
+        + "Prices move when people disagree about what they mean. " * 24
+        for c in range(1, 4)
+    )
+    asked: list[str] = []
+
+    def ask(_system: str, user: str) -> str:
+        asked.append(user)
+        if len(asked) == 2:
+            raise film_plan.NoAnswer
+        first = int(user.split(".")[0])
+        return json.dumps({"shots": [{"n": first, "scene": "crowd", "title": "Disagree"}]})
+
+    script = f"[Hook] A price is an argument.\n\n{body}\n\n[Close] {CLOSING}"
+    plan = film_plan.build("d", "Luck", script, frozenset(), ask, wide=True)
+    assert len(plan.shots) > film_plan.BATCH and len(asked) == 2, (
+        "it stops asking once none answers"
+    )
+    assert plan.shots[0].scene == "crowd" and plan.by == "model"
+    assert (
+        list(dict.fromkeys(s.chapter for s in plan.shots)) == ["", "Part 1", "Part 2", "Part 3"][:4]
+    )
+    assert plan.shots[-1].chapter == "" and store.reel(plan, tmp_path)["wide"]
+    assert store.next_video(plan, tmp_path).name == "luck-long-v1.mp4", (
+        "beside the Short, not over it"
+    )
+    with pytest.raises(ValueError, match="too long"):
+        film_plan.build("d", "x", "\n\n".join(["One line."] * 200), frozenset())
