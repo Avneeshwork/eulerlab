@@ -11,6 +11,10 @@ refused, so the agents fall back to them for the rest of the month. A paid
 model with no listed price is charged at `unknown_paid_model`, the dearest,
 so a missing price cannot make the month look cheaper than it was.
 
+Part of the budget is kept for the agents' backup (`agent_backup_reserve_inr` in
+`config/llm.yaml`, ADR-264): every other paid model is refused once those models
+together have spent the rest. The total never passes the constitution's number.
+
 The month is the IST calendar month. The operator's own questions in the
 assistant panel are counted in the spend, and are not refused: the stop is on
 what agents do by themselves.
@@ -90,7 +94,21 @@ def refuse_if_spent(provider: str, now: datetime | None = None, *, log: Path | N
         return
     constitution.require("spend_ai_budget", who=f"a request to {provider}")
     budget = constitution.load().budget
-    spent = month_spend_inr(now, rules=budget, free=names, log=log)
+    at = now or datetime.now(UTC)
+    rows = usage.rows(since=month_start(at), path=log)
+    spent = sum(cost_inr(row, budget, names) for row in rows)
+    loaded = client.load_config()
+    backup, reserve = loaded.agent_backup, loaded.agent_backup_reserve_inr
+    if backup and reserve and provider != backup:
+        others = sum(cost_inr(r, budget, names) for r in rows if r.get("provider") != backup)
+        share = max(budget.monthly_ai_inr - reserve, 0.0)
+        if others >= share:
+            msg = (
+                f"the month's share for {provider} and the other stronger models is spent: "
+                f"Rs {others:,.0f} of Rs {share:,.0f}. The last Rs {reserve:,.0f} of the "
+                f"Rs {budget.monthly_ai_inr:,.0f} is kept for the backup, {backup}."
+            )
+            raise MonthBudgetSpent(msg)
     if spent >= budget.monthly_ai_inr:
         msg = (
             f"the month's budget for paid models is spent: Rs {spent:,.0f} of "

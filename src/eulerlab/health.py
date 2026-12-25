@@ -311,7 +311,10 @@ def backup(now: datetime) -> dict[str, Any]:
 def models(root: Path) -> dict[str, Any]:
     """Did the last autopilot night get a model to answer?"""
     from eulerlab.agents.runtime import outputs
+    from eulerlab.llm import alerts
 
+    if since := alerts.no_credit_since():
+        return {"status": "bad", "why": f"Anthropic: no credit left since {since[:10]}"}
     last = outputs("autopilot", root, limit=1)
     if not last:
         return {"status": "ok", "why": "no autopilot run recorded yet"}

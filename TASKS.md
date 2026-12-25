@@ -2477,3 +2477,6 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4914 | Ideas page cut to two models, with ratings, reasons, a model panel and an assistant (ADR-263) | DONE 2026-12-25 — `uv run pytest -q tests/test_idea_models.py`; `web/lib/ideas.test.ts` |
 | T-4915 | On the Mac after updating: `make screener`. Until then the Ideas page says it is not built, because the old file lists the old models | OPEN |
 | T-4916 | Does a higher rating earn more? Test by thirds of each list on stored history, pre-registered first; the page says it is untested | OPEN — operator's call, it spends a trial |
+| T-4917 | Gemini Helium reads public papers; Rs 200 kept for the backup; credit and budget alerts; longer answers for Opus and Sonnet (ADR-264) | DONE 2026-12-25. `uv run pytest -q tests/test_public_reader.py` |
+| T-4918 | Read the free limit at aistudio.google.com/rate-limit into `config/llm.yaml` | OPEN — operator |
+| T-4919 | After two weeks of runs, compare cards drafted from Helium's notes with earlier ones | OPEN — from 2027-01-08 |

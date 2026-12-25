@@ -45,6 +45,18 @@ research_agent: groq
 # request up to 30 days. Remove the line to turn the backup off.
 agent_backup: claude-haiku
 
+# Rupees of the constitution's Rs 1,000 a month that only the backup may spend
+# (ADR-264). The idea writer on Sonnet could use most of the month by itself, and
+# the backup then stopped with it. This moves nothing above the operator's limit.
+# ASSUMPTION: A-240, Rs 200 is about four months of December's use on Haiku.
+agent_backup_reserve_inr: 200
+
+# Reads published papers for the research agent, before Groq drafts the card
+# (ADR-264). Free, and strong, but Google may keep, read and learn from what the
+# free tier is sent, so `public_only` keeps it from everything of ours. Remove the
+# line to turn it off.
+public_reader: gemini-helium
+
 # Pruned 2026-10-29 (research 123): `ollama-small` (a 3B model, too weak to
 # draft a card), `openrouter-free` (a fixed llama-3.3 `:free` id with no ZDR
 # lock), `openai` (paid, never used), and Groq's `llama-3.3-70b-versatile`,
@@ -93,6 +105,21 @@ providers:
     note: "Hosted, free, used by the assistant. The model is picked from OpenRouter's live zero-retention free list (ADR-080). 50 requests a day; 1,000 a day after a one-time $10 credit purchase (research 123)."
     temperature: 0.1
 
+  # Free tier: "used to improve our products: Yes", and people may read it
+  # (research 298). Never add it to `offered`, and never drop `public_only`.
+  - name: gemini-helium
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    model: gemini-helium
+    api_key_var: GEMINI_API_KEY
+    free: true
+    public_only: true
+    max_tokens: 16384
+    timeout_seconds: 180
+    # ASSUMPTION: A-241. Google shows the real number only in AI Studio.
+    requests_per_day: 20
+    note: "Hosted, free. Reads published papers only: Google may use what it is sent. Limit: aistudio.google.com/rate-limit."
+    temperature: 0.1
+
   # Claude, through Anthropic's own SDK (`api: anthropic`). Paid: create a key
   # at console.anthropic.com, load credit, set ANTHROPIC_API_KEY in .env.
   # Prices per million tokens, input / output, as listed 2026-10-29 (research
@@ -105,6 +132,7 @@ providers:
     api_key_var: ANTHROPIC_API_KEY
     free: false
     max_tokens: 16000
+    timeout_seconds: 240
     refusal_fallback: true
     note: "Paid: $4 / $20 per million tokens. Anthropic's strongest general model. Kept up to 30 days, not trained on."
 
@@ -115,6 +143,7 @@ providers:
     api_key_var: ANTHROPIC_API_KEY
     free: false
     max_tokens: 16000
+    timeout_seconds: 240
     refusal_fallback: true
     note: "Paid: $2 / $10 per million tokens. Kept up to 30 days, not trained on."
 
@@ -134,5 +163,6 @@ providers:
     api_key_var: ANTHROPIC_API_KEY
     free: false
     max_tokens: 16000
+    timeout_seconds: 240
     refusal_fallback: true
     note: "Paid: $10 / $50 per million tokens, the most expensive. Anthropic's most capable model. Always kept 30 days (a Covered Model)."

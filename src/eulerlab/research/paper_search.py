@@ -103,10 +103,9 @@ ARXIV_SPACING = 3.0
 """Seconds between arXiv requests. Its API terms, fetched 2026-10-29 (research 124)."""
 
 MAX_RESULTS = 25
-FULL_TEXT_CHARS = 16_000
-"""How much of a paper's text goes to the model. Groq's free tier allows 8,000
-tokens a minute on `openai/gpt-oss-120b`; 16,000 characters is about 4,000
-tokens, leaving room for the instructions and the reply (research 123)."""
+FULL_TEXT_CHARS = 60_000
+"""How much of a paper's text is kept, about 15,000 tokens: what the public reader is sent
+(ADR-264). The drafting model is sent less, `paper_agent.DRAFT_CHARS`."""
 
 OPEN_ACCESS_MAX_BYTES = 25_000_000
 """Most bytes read from a free copy. A paper's PDF is usually 0.5-5 MB; a bigger

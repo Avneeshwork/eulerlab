@@ -92,6 +92,16 @@ class Provider(BaseModel):
     assistant waits before a request that would go over it, instead of being
     refused (`assistant/chat.pace`, research 143). Unset: no pacing."""
 
+    public_only: bool = False
+    """The host may keep, read and learn from what it is sent, so it is sent only
+    what is already published (ADR-264). `assistant.chat.provider` and `complete`
+    refuse it, so no agent, panel or fallback can reach it; only
+    `research/public_reader.py` asks it, with a paper's text and nothing of ours."""
+
+    timeout_seconds: int = Field(default=60, gt=0)
+    """How long one request may take. The stronger Claude models think before they
+    answer and were cut off at 60 seconds (ADR-264)."""
+
     requests_per_day: int | None = Field(default=None, gt=0)
     """The host's requests-a-day limit for this model, if it has one. Agents stop
     short of it, so your own questions still get an answer (ADR-250)."""
@@ -117,6 +127,14 @@ class LLMConfig(BaseModel):
     """The provider an agent asks when its own cannot answer (ADR-242). It may be
     paid: `agents.runtime.backup_for` checks the month's budget first. The
     assistant panel never uses it."""
+
+    agent_backup_reserve_inr: float = Field(default=0.0, ge=0.0)
+    """Rupees of the constitution's monthly budget only the backup may spend, so a
+    dearer model cannot use up the month and leave the agents with none (ADR-264)."""
+
+    public_reader: str | None = None
+    """The `public_only` provider that reads published papers for the research agent
+    (`research/public_reader.py`, ADR-264). Unset: Groq reads them, as before."""
 
     offered: list[str] | None = None
     """The providers the assistant panel and Research Library list, in order.
@@ -185,6 +203,9 @@ def complete(
     chosen = provider or (config or load_config()).get(provider_name)
     if chosen.api != "openai":
         msg = f"{chosen.name} speaks the {chosen.api} API, which only the assistant supports."
+        raise LLMUnavailable(msg)
+    if chosen.public_only:
+        msg = f"{chosen.name} may be sent published papers only (ADR-264)."
         raise LLMUnavailable(msg)
     key = _api_key(chosen)
 
