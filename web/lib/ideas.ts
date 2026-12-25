@@ -1,4 +1,4 @@
-/** The Ideas page's words and order, apart from its screen (ADR-261). */
+/** The Ideas page's words and order, apart from its screen (ADR-263). */
 
 import type { IdeaModel, Screener, ScreenerStock, StockIdea } from './api';
 import type { Say } from './desk';

@@ -1,5 +1,5 @@
 /**
- * The Ideas page (ADR-136, ADR-261): the stocks one long-term and one swing model hold
+ * The Ideas page (ADR-136, ADR-263): the stocks one long-term and one swing model hold
  * today, how each rates, and why it was picked. Which two models is `config/screener.yaml`.
  */
 

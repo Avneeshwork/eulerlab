@@ -4980,7 +4980,7 @@ Piotroski's 9 (ROA > 0, CFO > 0, ΔROA > 0, CFO > profit, Δ(borrowings/assets)
 The tree model needs `scikit-learn` (`research-ml` extra) and holds nothing
 without it.
 
-**The Ideas page (ADR-261).** `config/screener.yaml` names one long-term and one
+**The Ideas page (ADR-263).** `config/screener.yaml` names one long-term and one
 swing model (`research.idea_models.IdeaModels`, at most one of each kind).
 `screener.build` builds the view for the panel's last day with `adjusted_view`
 (the engine's `_view_history` rule: each row divided by the factors of actions
@@ -5022,7 +5022,7 @@ part's. Four are declared: `screen_long_blend` (quality momentum 0.7, tree
 ranker 0.3; 21 sessions) and three swing blends at 5 sessions: A = Sharpe
 momentum (paper setting, `india_sharpe_momentum`) + Weinstein stage 2, B =
 52-week breakout + Weinstein, C = all three in thirds. The choice between
-them (best worse-half Sharpe above 0.5) picked the swing list until ADR-261 took the
+them (best worse-half Sharpe above 0.5) picked the swing list until ADR-263 took the
 blends off the page.
 
 ### The consensus list (ADR-138, research 152)
@@ -5033,7 +5033,7 @@ runs each part on the view narrowed to its lookback and returns its long names;
 stocks with votes ≥ `min_votes`, equally (none: cash). `screen_consensus_3of5`
 uses `CONSENSUS_PARTS` (Stocks on the Move, Sharpe momentum paper setting,
 Weinstein stage 2, quality momentum, physical momentum), 3 votes, 21 sessions. It
-left the page with ADR-261.
+left the page with ADR-263.
 
 ### Top-down screening, likely movers and the brief's stock ideas (research 182)
 

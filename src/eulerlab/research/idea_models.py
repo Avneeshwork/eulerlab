@@ -1,4 +1,4 @@
-"""The two stock models on the Ideas page: what each picks today, and why (ADR-261).
+"""The two stock models on the Ideas page: what each picks today, and why (ADR-263).
 
     config/screener.yaml ─► models()          which model is long-term, which is swing
     the day's prices     ─► trend_ideas()     Stocks on the Move, each with a rating

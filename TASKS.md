@@ -2474,6 +2474,6 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4908 | Watch the index chart through a market session: does it move with the price, and do Nifty 500, Midcap 150 and Smallcap 250 come through from Angel One? | OPEN — first session after 2026-12-25 |
 | T-4909 | Agents answer the question asked: our own data first, an honest "I can't" last (ADR-260) | DONE 2026-12-25 |
 | T-4910 | Fetch NSE's 2027 holiday list (`make holidays`): the held list ends with 2026, so from 1 January answers say a holiday cannot be ruled out | OPEN — when NSE serves 2027, by 2027-01-01 |
-| T-4911 | Ideas page cut to two models, with ratings, reasons, a model panel and an assistant (ADR-261) | DONE 2026-12-25 — `uv run pytest -q tests/test_idea_models.py`; `web/lib/ideas.test.ts` |
-| T-4912 | On the Mac after updating: `make screener`. Until then the Ideas page says it is not built, because the old file lists the old models | OPEN |
-| T-4913 | Does a higher rating earn more? Test by thirds of each list on stored history, pre-registered first; the page says it is untested | OPEN — operator's call, it spends a trial |
+| T-4914 | Ideas page cut to two models, with ratings, reasons, a model panel and an assistant (ADR-263) | DONE 2026-12-25 — `uv run pytest -q tests/test_idea_models.py`; `web/lib/ideas.test.ts` |
+| T-4915 | On the Mac after updating: `make screener`. Until then the Ideas page says it is not built, because the old file lists the old models | OPEN |
+| T-4916 | Does a higher rating earn more? Test by thirds of each list on stored history, pre-registered first; the page says it is untested | OPEN — operator's call, it spends a trial |

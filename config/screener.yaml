@@ -1,4 +1,4 @@
-# The two models behind the Ideas page (ADR-136, ADR-261). OPERATOR-EDITABLE.
+# The two models behind the Ideas page (ADR-136, ADR-263). OPERATOR-EDITABLE.
 #
 # One long-term model and one swing model, chosen by the operator on 2026-12-25.
 # To put a better model in, change that entry here and run `make screener`:

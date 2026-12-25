@@ -1,4 +1,4 @@
-"""The Ideas page: what the long-term and the swing model hold today, and why (ADR-136, ADR-261).
+"""The Ideas page: what the long-term and the swing model hold today, and why (ADR-136, ADR-263).
 
 `build` loads the price panel once, builds today's view exactly as the engine
 builds a decision date's view (rows adjusted for corporate actions known by

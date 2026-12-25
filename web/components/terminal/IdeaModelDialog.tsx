@@ -2,7 +2,7 @@
 
 /**
  * The (i) button on the Ideas page: what one model is, how it picks, how it has done
- * each year, where it is weak, and the way to its full report (ADR-261).
+ * each year, where it is weak, and the way to its full report (ADR-263).
  *
  * The words come from `config/screener.yaml`; every figure is read from a stored report.
  */

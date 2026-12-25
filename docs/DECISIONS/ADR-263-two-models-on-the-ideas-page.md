@@ -1,4 +1,4 @@
-# ADR-261: two models on the Ideas page
+# ADR-263: two models on the Ideas page
 
 **Date:** 2026-12-25 · **Status:** accepted
 

@@ -1,4 +1,4 @@
-/* The Ideas page (ADR-261). Uses the terminal's tokens; no new colours. */
+/* The Ideas page (ADR-263). Uses the terminal's tokens; no new colours. */
 .scr { display: grid; gap: 16px; }
 .scr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .scr-table td, .scr-table th { white-space: nowrap; }

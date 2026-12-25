@@ -1,4 +1,4 @@
-"""The Ideas page's two models: ratings, reasons, H-0162's open book (ADR-261)."""
+"""The Ideas page's two models: ratings, reasons, H-0162's open book (ADR-263)."""
 
 from __future__ import annotations
 

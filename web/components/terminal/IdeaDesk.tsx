@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Help beside the Ideas table (ADR-261): ask about a stock, or tick a few and compare them.
+ * Help beside the Ideas table (ADR-263): ask about a stock, or tick a few and compare them.
  * It is the page's one conversation (`lib/desk`), so an answer here is also in the chat panel.
  */
 

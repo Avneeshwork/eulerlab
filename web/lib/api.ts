@@ -2623,7 +2623,7 @@ export type ScreenerSelection = {
   beat_nifty: number;
 };
 
-/** One stock a model holds today (ADR-261). */
+/** One stock a model holds today (ADR-263). */
 export type StockIdea = {
   symbol: string;
   /** 0 to 100 on what the model itself ranks by. */
