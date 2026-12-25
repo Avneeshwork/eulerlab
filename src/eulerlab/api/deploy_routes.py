@@ -74,6 +74,7 @@ def _rows() -> list[Any]:
 
 
 def _summary(deployment: store.Deployment) -> dict[str, Any]:
+    from eulerlab.deploy.signals import title_of
     from eulerlab.risk.limits import loss_limits
 
     state = store.read_state(deployment) or {}
@@ -96,6 +97,7 @@ def _summary(deployment: store.Deployment) -> dict[str, Any]:
         }
     return {
         **deployment.model_dump(mode="json"),
+        "title": title_of(deployment.strategy_id),
         "running": RUNNING.get(deployment.id, ""),
         "state": state,
         "reducing_now": loss_limits.is_reducing(deployment),

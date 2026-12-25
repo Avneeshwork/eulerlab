@@ -1617,6 +1617,37 @@ backtest controls when the strategy is opened.
 
 # Part V — The workbench
 
+## 6.9 Six rooms, and someone at a desk in each (ADR-251)
+
+```
+lib/rooms.ts   rooms, their pages, who sits there ──► page.tsx: the bar, keys 1-6, old addresses
+a page's data ─► useSay(page, {line, notes, tips, facts}) ─► lib/desk.ts ─► RoomDesk.tsx (scene, words, cards)
+                                                                │
+your question ──► assistant (page, facts) ◄─────────────────────┘
+      └─ no model answers ──► the page's closest sentences (lib/pageAnswer.ts), then the desk's records
+```
+
+| Room | Pages |
+|---|---|
+| Today | the market, what waits for you |
+| Ideas | Stock picks, Monthly plan |
+| Strategies | Library, Build one, Papers, Data |
+| Trade | Live charts, Options, Study charts |
+| Portfolio | Books, Performance, Risk, Orders |
+| Office | Floor, Results, Content |
+
+A host's words are written by code from what the page has loaded, never by a
+model. A page with no data yet shows the host's greeting. The Trade pages and
+the office floor have no desk, because they need the height.
+
+**What the server gets ready at start** (`server._preload`): the strategy list,
+Today from held prices, the risk page, then the price panel and the company
+list. `panels.PANEL.rows(days)` keeps a short panel (100 or 270 days) apart
+from the full one, so a page that needs a year does not wait for ten.
+
+**A gated card has no Backtest button** (`server._run_blocker`): the gate tests
+it once, and paper trading is how it earns more evidence.
+
 ## 7.0 The look (ADR-090, ADR-093, ADR-247)
 
 Four colours (Apple's system blue, green, red and orange) on plain cards under
@@ -2603,6 +2634,11 @@ Measured on the real panel (5.4 million rows, 746 MB), before and after:
 | A company page | 0.9 to 3.4 s | 0.3 s | Adjust one company's prices, not every symbol's; look on disk before listing the bucket |
 | Loading 1,088 price factors | 0.6 s | under 10 ms | `BitemporalStore.append` places a record in order instead of re-sorting the list each time |
 | UI JavaScript | 9.7 MB (`make ui`) | 0.67 MB (`make ui-fast`) | A built bundle, not the development server's |
+
+On the operator's 8 GB Mac that first paint still took 17 s just after a start and
+3 s on each visit (2026-12-24). The settled answer is now held per workspace until the
+panel or the saved quotes change, and made again behind the screen after a live look
+(`SETTLED_TTL`); the ten-year panel loads last at startup, after the first screens.
 
 **What the first paint shows (ADR-067).** Not always the settled close. Each
 live answer that priced the universe without an error is saved to

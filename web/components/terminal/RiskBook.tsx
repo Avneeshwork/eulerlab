@@ -17,6 +17,8 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { api } from '@/lib/api';
 import type { RiskBook, RiskBookResponse, RiskDeployment, RiskLimit } from '@/lib/api';
+import { useSay } from '@/lib/desk';
+import type { Say } from '@/lib/desk';
 import { Info, Stat } from '@/components/terminal/ui';
 import './riskbook.css';
 
@@ -83,6 +85,9 @@ export function RiskBookView({ view, onReport }: { view: View; onReport?: (deplo
     };
   }, []);
 
+  useSay(view === 'stress' ? 'live-stress' : 'live', data?.ok && !data.empty ? sayRisk(data) : null);
+  const risk = useMemo(() => (data?.ok && !data.empty ? onlyHolding(data) : null), [data]);
+
   if (problem) return <div className="tnote bad"><span className="mk">▲</span><div>The risk figures could not be read: {problem}</div></div>;
   if (!data) return <div className="tempty">Working out the risk on the deployed book…</div>;
   if (!data.ok) return <div className="tnote bad"><span className="mk">▲</span><div>The risk figures could not be read: {data.error}</div></div>;
@@ -90,12 +95,54 @@ export function RiskBookView({ view, onReport }: { view: View; onReport?: (deplo
 
   return (
     <div className="rk">
-      <Caveats risk={data} />
-      {view === 'overview' && <Overview risk={data} />}
-      {view === 'performance' && <Performance risk={data} onReport={onReport} />}
-      {view === 'stress' && <Stress risk={data} />}
+      {view !== 'stress' && <Caveats risk={data} />}
+      {view === 'overview' && risk && <Overview risk={risk} />}
+      {view === 'performance' && risk && <Performance risk={risk} onReport={onReport} />}
+      {view === 'stress' && risk && <Stress risk={risk} />}
     </div>
   );
+}
+
+/**
+ * The books that hold or have made something. 24 of 36 had not traded yet, and a row of
+ * dashes for each pushed the twelve that matter off the screen. The totals still count
+ * all of them, and the line above says how many are left out.
+ */
+function onlyHolding(risk: RiskBook): RiskBook {
+  const keep = risk.deployments.filter((d) => !d.flat || d.days_live > 0 || d.made !== 0);
+  return {
+    ...risk,
+    deployments: keep.length ? keep : risk.deployments,
+    stopped: risk.stopped.filter((d) => d.days_live > 0 || d.made !== 0),
+  };
+}
+
+/** What the risk desk says, from the whole book. */
+function sayRisk(risk: RiskBook): Say {
+  const b = risk.book;
+  const worst = [...risk.stress].sort((x, y) => x.share - y.share)[0];
+  const near = risk.limits.filter((l) => l.state !== 'ok');
+  const heavy = [...risk.deployments].sort((x, y) => y.var_share - x.var_share)[0];
+  const day = b.today === 0 ? 'was flat' : `${b.today > 0 ? 'made' : 'lost'} ${inr(Math.abs(b.today))}`;
+  return {
+    line: `The book ${day} in the last session.${risk.enough_history ? ` On one day in twenty it could lose more than ${inr(b.var95)}.` : ''} ${
+      near.length ? `Look at this: ${near[0].name.toLowerCase()} is ${near[0].state === 'over' ? 'past' : 'close to'} its limit.` : 'No limit is close.'
+    }`,
+    tone: near.some((l) => l.state === 'over') ? 'warn' : undefined,
+    spark: b.curve.map((point) => point[1]),
+    notes: [
+      { label: 'Last session', value: pct(b.today_pct, 2, true), tone: b.today >= 0 ? 'up' : 'down' },
+      ...(risk.enough_history ? [{ label: 'Bad day (VaR)', value: inr(b.var95), title: 'Lost or worse on one day in twenty' }] : []),
+      { label: 'Invested', value: pct(b.exposure, 0) },
+      { label: 'Below its high', value: pct(b.drawdown.now, 1) },
+    ],
+    tips: [
+      ...(worst ? [`The worst case I tested is "${worst.label}": ${inr(worst.loss)}, ${pct(worst.share, 1)} of the book.`] : []),
+      ...(heavy && risk.enough_history ? [`"${heavy.title}" carries the most risk, ${pct(heavy.var_share, 0)} of it.`] : []),
+      ...(risk.sectors[0] ? [`${pct(risk.sectors[0].share, 0)} of what is invested sits in ${risk.sectors[0].sector}.`] : []),
+    ],
+    facts: risk.deployments.filter((d) => !d.flat).map((d) => `${d.title}: ${inr(d.equity)}, made ${pct(d.made_pct, 1, true)}, ${pct(d.var_share, 0)} of the risk`).join('\n'),
+  };
 }
 
 /** What the figures cannot see, said before they are read. Nothing when all is in order. */
@@ -108,8 +155,7 @@ function Caveats({ risk }: { risk: RiskBook }) {
   }
   if (flat.length > 0) {
     lines.push(
-      `${flat.length === 1 ? `"${flat[0].title}" holds` : `${flat.length} deployments hold`} nothing at the close (${pct(flatShare, 0)} of the money). ` +
-        'It adds nothing to these figures.'
+      `${flat.length === 1 ? `"${flat[0].title}" holds` : `${flat.length} books hold`} nothing yet (${pct(flatShare, 0)} of the money), so they add no risk and are left out of the lists.`
     );
   }
   for (const d of risk.deployments.filter((x) => x.gap)) {

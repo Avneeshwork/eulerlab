@@ -125,7 +125,7 @@ def run(ctx: Context) -> WorkerResult:
                     title=f"{d.strategy_id} ({d.mode}) is {d.status}",
                     body=(
                         f"Why: {d.status_reason or 'no reason recorded'}. While {d.status} it places no "
-                        "trades; open Live & Risk to see the book."
+                        "trades; open Portfolio to see the book."
                     ),
                     severity="warn",
                 )

@@ -17,6 +17,7 @@ implementation: |-
 
   Here: nse_github_minervini_template holds up to 20 passing stocks by RS score each month, from the point-in-time 250 most-traded.
 red_flags:
+- The repository answered 404 (not found) on 2026-12-24, so its code can no longer be checked at the source.
 - The repository screens; it never backtests (backtest.py is a stub).
 - RS rank is percentile within the point-in-time 250 here, within the Nifty 500 there.
 - Overlaps the 52-week-high and momentum strategies already in the library.

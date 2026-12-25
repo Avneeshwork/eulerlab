@@ -51,7 +51,7 @@ LANDING = data_path("landing")
 DERIVED = data_path("derived")
 DEPLOYMENTS = data_path("deployments")
 
-UPDATE = "Tools → Instruments → Update all data"
+UPDATE = "Strategies → Data → Update all data"
 
 
 @dataclass(frozen=True)
@@ -509,7 +509,7 @@ def table(now: datetime | None = None) -> list[Row]:
         "amfi",
     )
 
-    slow = "Not in the button"
+    slow = "Fetched on their own"
     # Without a Kite token the step fetches from Angel One into the same store
     # (2026-11-09), so one manifest says how far the minute bars reach.
     add(

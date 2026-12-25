@@ -4,43 +4,27 @@
  * `npm test` can pin them.
  */
 
-export type AiView = 'office' | 'overview' | 'results' | 'content' | 'team';
-export type TeamView = 'cards' | 'org' | 'schedule' | 'health';
+export type AiView = 'office' | 'results' | 'content';
 export type ResultFilter = 'research' | 'verdicts' | 'checks' | 'brief' | 'all';
 
 /**
- * The AI tab had ten views; links and bookmarks still name them
- * (`#agents/inbox`, the market brief card's `#agents/brief`). Each old name
- * opens the view that now holds it.
+ * The office has had ten, five and now three pages; links and bookmarks still name the
+ * old ones (`#agents/inbox`, the market brief's `#agents/brief`). Each old name opens the
+ * page that now holds it: what an agent card, the org chart or the schedule showed is on
+ * the desks of the floor.
  */
-export function openView(name: string): { view: AiView; team?: TeamView; filter?: ResultFilter } {
+export function openView(name: string): { view: AiView; filter?: ResultFilter } {
   switch (name) {
-    case 'office':
-    case 'live':
-      return { view: 'office' };
     case 'overview':
     case 'inbox':
-      return { view: 'overview' };
     case 'results':
     case 'research-results':
+    case 'log':
       return { view: 'results' };
     case 'content':
       return { view: 'content' };
     case 'brief':
       return { view: 'results', filter: 'brief' };
-    // Questions moved to the floating assistant; starting a run is on Agents.
-    case 'ask':
-    case 'research':
-    case 'team':
-    case 'agents':
-      return { view: 'team', team: 'cards' };
-    case 'org':
-      return { view: 'team', team: 'org' };
-    case 'calendar':
-      return { view: 'team', team: 'schedule' };
-    case 'quality':
-    case 'log':
-      return { view: 'team', team: 'health' };
     default:
       return { view: 'office' };
   }
@@ -68,16 +52,6 @@ export function istDay(at: string): string {
   const t = new Date(at).getTime();
   if (!at || Number.isNaN(t)) return '';
   return new Date(t + 330 * 60_000).toISOString().slice(0, 10);
-}
-
-type Run = { state: string; started: string };
-
-/** Agents working now first, then those that ran today (IST), newest first. */
-export function todaysRuns<T extends Run>(agents: T[], now: number): T[] {
-  const today = istDay(new Date(now).toISOString());
-  return agents
-    .filter((a) => a.state === 'running' || (a.started && istDay(a.started) === today))
-    .sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || b.started.localeCompare(a.started));
 }
 
 /** "12 s ago", "4 min ago", "3 h ago", "2 d ago". */

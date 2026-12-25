@@ -163,6 +163,17 @@ class Report:
     payload: dict[str, Any] = field(default_factory=dict)
 
 
+def on_its_days(values: Sequence[float], days: Sequence[Any]) -> list[float]:
+    """The equity values, one per day.
+
+    The minute-bar engine hands over one value more than it has days: the
+    starting capital, before the first session. Stored as it came, the curve
+    was drawn a day late and every report that paired the two lists failed.
+    """
+    extra = len(values) - len(days)
+    return list(values[extra:]) if days and extra > 0 else list(values)
+
+
 def _drawdown_detail(equity: list[float], days: list[date]) -> dict[str, Any]:
     """Worst peak-to-trough fall, and when it happened.
 
@@ -190,10 +201,12 @@ def _drawdown_detail(equity: list[float], days: list[date]) -> dict[str, Any]:
                 recovered = index
                 break
 
+    before = max(0, len(equity) - len(days))
+
     def day_at(index: int | None) -> str | None:
-        if index is None or index >= len(days):
+        if index is None or not days:
             return None
-        return days[index].isoformat()
+        return days[max(0, index - before)].isoformat()
 
     return {
         "depth": round(worst, 6),
@@ -263,8 +276,8 @@ def _metrics(
     invested = 1.0 - (flat / n) if n else 0.0
     first_move: str | None = None
     for index, value in enumerate(equity):
-        if index and value != equity[index - 1] and index < len(days):
-            first_move = days[index].isoformat()
+        if index and value != equity[index - 1] and days:
+            first_move = days[max(0, index - max(0, len(equity) - len(days)))].isoformat()
             break
 
     gains = [r for r in returns if r > 0]
@@ -478,7 +491,7 @@ def build(
         "rejections": [{"day": d, "symbol": s, "reason": r} for d, s, r in rejections],
         "equity": {
             "days": [day.isoformat() for day in days],
-            "values": [round(value, 2) for value in equity],
+            "values": [round(value, 2) for value in on_its_days(equity, days)],
         },
     }
 
@@ -607,7 +620,25 @@ def load(
         loaded = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return None
-    return loaded if isinstance(loaded, dict) else None
+    if not isinstance(loaded, dict):
+        return None
+    curve = loaded.get("equity")
+    if isinstance(curve, dict):
+        # Reports stored before 2026-12-24 can still hold the extra value.
+        curve["values"] = on_its_days(curve.get("values") or [], curve.get("days") or [])
+        _from_the_start(loaded, curve["values"])
+    return loaded
+
+
+def _from_the_start(payload: dict[str, Any], values: Sequence[float]) -> None:
+    """Older reports measured the total from the first day's close (T-4345)."""
+    start, metrics = float(payload.get("starting_cash") or 0.0), payload.get("metrics")
+    if start <= 0 or not values or not isinstance(metrics, dict):
+        return
+    end, years = float(values[-1]), float(metrics.get("years") or 0.0)
+    metrics["total_return"] = round(end / start - 1.0, 6)
+    if years >= 1 and end > 0 and metrics.get("annualised") is not None:
+        metrics["annualised"] = round((end / start) ** (1 / years) - 1.0, 6)
 
 
 def _safe_name(name: str) -> bool:

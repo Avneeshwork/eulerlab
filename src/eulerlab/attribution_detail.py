@@ -157,6 +157,28 @@ def benchmark_by_month(
     return out
 
 
+def _spread_of(values: Sequence[float]) -> float:
+    """Population standard deviation in floats. `statistics.pstdev` works in exact fractions:
+    62,000 calls took 6.5 of the 8 seconds this page spent on its factors."""
+    mean = math.fsum(values) / len(values)
+    return math.sqrt(math.fsum((v - mean) ** 2 for v in values) / len(values))
+
+
+_HOUSE: dict[float, dict[str, dict[str, float]]] = {}
+
+
+def _house_factors_once(base: Mapping[str, Any]) -> dict[str, dict[str, float]]:
+    """The factors belong to the panel, not to a report: worked out once per panel."""
+    stamp = base.get("panel_stamp")
+    if not stamp:
+        return house_factors(base)
+    if stamp not in _HOUSE:
+        made = house_factors(base)
+        _HOUSE.clear()
+        _HOUSE[stamp] = made
+    return _HOUSE[stamp]
+
+
 def house_factors(base: Mapping[str, Any]) -> dict[str, dict[str, float]]:
     """Month t -> factor returns over month t+1: size, momentum, low volatility."""
     out: dict[str, dict[str, float]] = {}
@@ -178,7 +200,7 @@ def house_factors(base: Mapping[str, Any]) -> dict[str, dict[str, float]]:
                     "next": _next_return(base, s, i),
                     "turnover": base["symbols"][s]["turnover"][i],
                     "momentum": window[-2] / window[0] - 1.0,
-                    "vol": statistics.pstdev(monthly),
+                    "vol": _spread_of(monthly),
                 }
             )
         if len(rows) < 100:
@@ -905,7 +927,7 @@ def analyse_detail(report: Mapping[str, Any], *, key: str = "") -> dict[str, Any
             month: values["RF"] for month, values in library_months.items() if month in house
         }
     elif asset_class == "equity":
-        house = house_factors(base or {})
+        house = _house_factors_once(base or {})
     if asset_class == "us" and factor_source:
         factor_model = factors(
             rebuilt,

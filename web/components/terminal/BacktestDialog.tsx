@@ -23,7 +23,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { ASSET_CLASSES } from '@/lib/assetClasses';
-import type { FleetStrategy, Instrument, RunPrice, WindowInfo } from '@/lib/api';
+import type { FleetStrategy, Instrument, WindowInfo } from '@/lib/api';
 import { BacktestOptions, BacktestWindowNote } from './BacktestOptions';
 
 
@@ -73,22 +73,9 @@ export function BacktestDialog({
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Instrument[]>([]);
   const [batches, setBatches] = useState<string[]>([]);
-  const [price, setPrice] = useState<RunPrice | null>(null);
   const single = strategies.length === 1 ? strategies[0] : null;
   const lookback = Math.max(0, ...strategies.map((s) => s.lookback));
 
-  // What the run would do to the noise bar, shown before the button. It used
-  // to live only on the Run tab, so a run started from the library never saw it.
-  useEffect(() => {
-    let live = true;
-    api
-      .priceRun(strategies.length, 0)
-      .then((quote) => live && setPrice(quote))
-      .catch(() => live && setPrice(null));
-    return () => {
-      live = false;
-    };
-  }, [strategies.length]);
 
   useEffect(() => {
     setInfo(null);
@@ -370,23 +357,6 @@ export function BacktestDialog({
                     ? 'The whole panel. Batches are liquidity-ranked from our own turnover history rather than index membership, because a published constituent list only exists as it stands today and using one across history is survivorship bias.'
                     : `The ${universe} batch — liquidity-ranked from our own turnover history, not index membership.`}
           </p>
-
-          {price && (
-            <div className="tfacts" style={{ margin: '4px 0 12px' }}>
-              <div className="tfact">
-                <span>Bar now</span>
-                <b>{price.bar_now.toFixed(2)}</b>
-              </div>
-              <div className="tfact">
-                <span>Bar if recorded (at most)</span>
-                <b>{price.would_move_bar_to.toFixed(2)}</b>
-              </div>
-              <div className="tfact">
-                <span>Trials spent</span>
-                <b>{price.spends_trials}</b>
-              </div>
-            </div>
-          )}
 
           <div className="dlg-foot">
             <div className="verdict" data-ok={!lookbackTooLong}>

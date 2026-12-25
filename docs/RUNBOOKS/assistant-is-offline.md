@@ -13,6 +13,8 @@ prints the same. Nothing is sent to anyone while it is off.
 | Claude says "no API credit left" or "the key was refused" | Add credit or replace the key in the Anthropic console. Pick Groq meanwhile |
 | Turn on Zero Data Retention | In the Groq console open Settings, then Data Controls, and turn on Zero Data Retention. Then add `EULERLAB_ASSISTANT_ZDR=1` to `.env`. The code cannot see the Groq setting; this line is your statement that you turned it on |
 | Not an approved host | `config/llm.yaml` points `assistant` at a host whose data terms were not read. Point it back at `groq`, or read ADR-064 before adding a host to `chat.ALLOWED_HOSTS` |
+| Today's free requests are used up | Groq gives each free model 100 requests a day (research 295; it was 1,000). The assistant tries the second Groq model by itself, so both are spent. Wait for the time it names, or pick a Claude model (paid) |
+| The request is larger than the model takes in a minute | One question, with what is on the screen, passed Groq's 8,000 tokens a minute. It has already tried the other free model. Start a new chat (an old one is sent again with every question), or pick a Claude model (paid) |
 | The free quota is used up | Wait a minute. OpenRouter's free models allow 20 requests a minute and 50 a day (1,000 a day once 10 credits have ever been bought). One question uses one to six requests |
 | HTTP 401, Invalid API Key | The key is not a Groq key. Groq keys start with `gsk_`. A key starting `xai-` is from xAI (the Grok model), a different company. Seen 2026-10-12 |
 | HTTP 403, error code 1010 | Cloudflare refusing Python's default user agent. Fixed 2026-10-12: `chat.USER_AGENT`. If it returns, that header was dropped |

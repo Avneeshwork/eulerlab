@@ -387,7 +387,7 @@ export function PulseCards({ ctx }: { ctx: MarketContext }) {
   );
 }
 
-const PLAIN_NAME: Record<string, string> = {
+export const PLAIN_NAME: Record<string, string> = {
   'Nifty 50': 'Nifty 50',
   'Nifty Midcap 150': 'Midcap 150',
   'Nifty Smallcap 250': 'Smallcap 250',
@@ -400,7 +400,6 @@ const PLAIN_NAME: Record<string, string> = {
 /** One tile per index: level, today, a year's line, five horizons. */
 export function IndexContext({ ctx }: { ctx: MarketContext }) {
   const strip = ctx.strip;
-  const valuation = ctx.valuation;
   if (!strip.available) return <Missing title="Indices" reason={strip.reason} />;
   return (
     <>
@@ -439,7 +438,14 @@ export function IndexContext({ ctx }: { ctx: MarketContext }) {
           })}
         </div>
       </section>
-      {valuation.available && (
+    </>
+  );
+}
+
+export function ValuationContext({ ctx }: { ctx: MarketContext }) {
+  const valuation = ctx.valuation;
+  if (!valuation.available) return null;
+  return (
         <section>
           <Heading
             title="Valuation"
@@ -466,8 +472,6 @@ export function IndexContext({ ctx }: { ctx: MarketContext }) {
             ))}
           </div>
         </section>
-      )}
-    </>
   );
 }
 

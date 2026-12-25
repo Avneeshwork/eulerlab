@@ -15,6 +15,7 @@ import { Chip, Heading, Info, Move, Stat, Stats } from '@/components/terminal/ui
 import { api } from '@/lib/api';
 import { ASSET_CLASSES } from '@/lib/assetClasses';
 import { sip } from '@/lib/backtestStats';
+import { useSay } from '@/lib/desk';
 import { moneyIn } from '@/lib/money';
 import type { History, Instrument } from '@/lib/api';
 
@@ -36,7 +37,7 @@ export function SipTab() {
   const [market, setMarket] = useState('equity');
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Instrument[]>([]);
-  const [symbol, setSymbol] = useState('');
+  const [symbol, setSymbol] = useState('NIFTYBEES');
   const [amount, setAmount] = useState(10_000);
   const [dayOfMonth, setDayOfMonth] = useState(1);
   const [stepUp, setStepUp] = useState(0);
@@ -75,6 +76,25 @@ export function SipTab() {
   const result = useMemo(
     () => (history?.ok ? sip(history.bars, amount, dayOfMonth, stepUp) : null),
     [history, amount, dayOfMonth, stepUp]
+  );
+
+  useSay(
+    'sip',
+    result && history?.ok && result.instalments.length > 0
+      ? {
+          line: `${money(amount)} a month into ${symbol} since ${history.first} put in ${money(result.invested)} and is worth ${money(result.value)} now. ${
+            result.lumpSum >= result.value ? 'Putting it all in on the first day would have done better.' : 'That beat putting it all in on the first day.'
+          }`,
+          spark: result.path.map((p) => p.value),
+          notes: [
+            { label: 'Put in', value: money(result.invested) },
+            { label: 'Worth now', value: money(result.value), tone: result.value >= result.invested ? ('up' as const) : ('down' as const) },
+            { label: 'A year (XIRR)', value: pct(result.xirr) },
+            { label: 'All at once', value: money(result.lumpSum) },
+          ],
+          tips: ['Change the amount, the day or the yearly step-up and I work it out again.', 'Brokerage, tax and stamp duty are left out, so the real figure would be a little lower.'],
+        }
+      : null
   );
 
   return (

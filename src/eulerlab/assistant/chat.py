@@ -138,6 +138,14 @@ class ModelUnavailable(Refused):
         it, so it cost none of the free daily allowance."""
 
 
+class TooLarge(ModelUnavailable):
+    """This request does not fit this model. Says nothing about the next, smaller one:
+    marking the model as refusing kept Groq from everyone for half an hour each time."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, served=False)
+
+
 @dataclass(frozen=True)
 class Answer:
     text: str
@@ -348,9 +356,13 @@ PARSE_FAILURES = ("output_parse_failed",)
 Not `tool_use_failed` ("model called a tool" with none offered): that came
 back identically on a second try twice, so a retry only spends quota."""
 
-CHARS_PER_TOKEN = 4
+TOKENS_PER = {"letter": 0.163, "digit": 0.612, "other": 0.532}
 """For guessing a request's size before it is sent (ASSUMPTION A-095). The
-guess is corrected from the host's own count after every reply."""
+guess is corrected from the host's own count after every reply. Fitted to
+gpt-oss's own tokenizer on 22 texts of ours, within 13% on each (research 295).
+It was one token for every four characters, but the agents send tables of
+numbers, and one of 26,097 characters was 9,544 tokens: 43 requests that could
+never fit were sent and refused (HISTORY, 2026-12-24)."""
 
 
 @dataclass
@@ -364,8 +376,17 @@ _PACE_LOCK = threading.Lock()
 
 
 def estimate_tokens(payload: dict[str, Any]) -> int:
-    """About how many tokens a request sends: its JSON, four characters a token."""
-    return len(json.dumps(payload)) // CHARS_PER_TOKEN + 1
+    """About how many tokens a request sends, from the letters, digits and marks in its JSON."""
+    text = json.dumps(payload)
+    letters = len(_LETTERS.sub("", text))
+    digits = len(_DIGITS.sub("", text))
+    other = len(text) - letters - digits
+    size = (letters * TOKENS_PER["letter"]) + (digits * TOKENS_PER["digit"])
+    return int(size + other * TOKENS_PER["other"]) + 1
+
+
+_LETTERS = re.compile(r"[^A-Za-z]+")
+_DIGITS = re.compile(r"[^0-9]+")
 
 
 def pace(
@@ -405,7 +426,7 @@ def pace(
         return wait
 
 
-OVERSIZE = 1.25
+OVERSIZE = 1.05
 """How far over the limit an estimate must be before a request is not sent.
 `estimate_tokens` counts characters, so a near miss is still worth trying."""
 
@@ -415,13 +436,77 @@ def refuse_oversized(chosen: client.Provider, tokens: int) -> None:
 
     On 14 December an engineering request of 23,667 tokens went to Groq, whose
     limit is 8,000 a minute: it waited for a full allowance and got HTTP 413.
-    As `ModelUnavailable` it moves on to the next model at once."""
+    As `TooLarge` it moves on to the next model at once."""
     limit = chosen.tokens_per_minute
     if limit and tokens > limit * OVERSIZE:
+        raise TooLarge(
+            f"The request is about {tokens:,} tokens and {chosen.name} takes {limit:,} a minute."
+        )
+
+
+FITS = 0.68
+"""The share of a model's minute one request of a tool loop may take. The size Groq names
+in a refusal moved by 1,500 tokens for one unchanged request, and was up to 2,400 over
+`estimate_tokens` (research 295), so a request aims for 5,400 of its 8,000."""
+SHORT_RESULT = 400
+"""Characters kept of a tool result that had to be shortened."""
+
+
+def fit(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
+    """The same request with its oldest tool results shortened until it fits the model.
+
+    A tool loop sends the whole thread again every round, so a research run always
+    outgrew Groq's 8,000 tokens a minute and died partway. The newest results are what
+    the model is working from, so they are cut last."""
+    limit = chosen.tokens_per_minute
+    if not limit or estimate_tokens(payload) <= limit * FITS:
+        return payload
+    thread = [dict(m) for m in payload["messages"]]
+    fitted = {**payload, "messages": thread}
+    results = [m for m in thread if m.get("role") == "tool"]
+    for message in results:
+        whole = str(message.get("content") or "")
+        # The newest is trimmed by a fifth at a time; an old one goes straight to its start.
+        keep = int(len(whole) * 0.8) if message is results[-1] else SHORT_RESULT
+        while estimate_tokens(fitted) > limit * FITS and len(whole) > SHORT_RESULT:
+            keep = max(keep, SHORT_RESULT)
+            message["content"] = f"{whole[:keep]} ... (shortened to fit; ask for less)"
+            if keep == SHORT_RESULT:
+                break
+            keep = int(keep * 0.8)
+    return fitted
+
+
+KEPT_FOR_YOU = 0.3
+"""The share of a model's daily requests no agent may use (ADR-250). Groq's free
+allowance fell from 1,000 a day to 100 (research 295); fifteen agents could use it
+all by the afternoon, and then your own question was the one refused."""
+
+
+def leave_some(chosen: client.Provider) -> None:
+    """Turn an agent away once it is into the requests kept for your questions."""
+    agent, _ = usage.agent_run()
+    if not agent or not chosen.requests_per_day:
+        return
+    room = int(chosen.requests_per_day * (1 - KEPT_FOR_YOU))
+    if usage.day_requests(chosen.name, chosen.model) >= room:
         raise ModelUnavailable(
-            f"The request is about {tokens:,} tokens and {chosen.name} takes {limit:,} a minute.",
+            f"{chosen.model} has answered {room} requests in 24 hours; the rest of its "
+            f"{chosen.requests_per_day} are kept for your own questions.",
             served=False,
         )
+
+
+def _used_up(exc: urllib.error.HTTPError) -> str:
+    """What a 429 means in plain words: which allowance, and when it is back."""
+    try:
+        seconds = float(exc.headers.get("retry-after", "") if exc.headers else "")
+    except ValueError:
+        seconds = 0.0
+    when = f"about {round(seconds / 60)} minutes" if seconds >= 90 else "a minute"
+    if "per day" in _detail(exc):
+        return f"Today's free requests are used up. Try again in {when}."
+    return f"The free quota is used up for the moment. Try again in {when}."
 
 
 def settle(
@@ -490,6 +575,7 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
                 raise ModelUnavailable(str(exc)) from exc
             raise Refused(str(exc)) from exc
     refuse_oversized(chosen, estimate_tokens(payload))
+    leave_some(chosen)
     key = client._api_key(chosen)
     # Groq sits behind Cloudflare, which answers Python's default user agent
     # with HTTP 403 "error code: 1010" (seen 2026-10-12). Any named agent passes.
@@ -533,9 +619,9 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
                 served=False,
             ) from exc
         if exc.code == 429:
-            raise ModelUnavailable(
-                "The free quota is used up for the moment. Try again in a minute."
-            ) from exc
+            raise ModelUnavailable(_used_up(exc)) from exc
+        if exc.code == 413:
+            raise TooLarge(f"The request is too large for {chosen.name}'s free limit.") from exc
         if exc.code >= 500:
             raise ModelUnavailable(f"{chosen.name} returned HTTP {exc.code}.") from exc
         detail = redact.scrub(_detail(exc))[:300]
@@ -625,7 +711,9 @@ def _alternatives(chosen: client.Provider) -> list[client.Provider]:
     other configured providers, then OpenRouter's current free ZDR list."""
     out = list(_LAST_GOOD)
     try:
-        config = client.load_config()
+        # `offered` is what the pickers list. Read here, it also shut every fallback
+        # out, so a used-up Groq had no stand-in at all (HISTORY, 2026-12-24).
+        config = client.load_config().model_copy(update={"offered": None})
     except client.LLMUnavailable:
         config = None
     for entry in config.providers if config else []:
@@ -710,6 +798,7 @@ def complete_any(
     failures: list[str] = []
     tried = answered = 0
     expanded = bool(model)  # an operator's pick has no alternatives
+    too_large = False
     closed: set[str] = set()  # hosts whose key or connection failed
     began = time.monotonic()
     while candidates and tried < FALLBACK_MODELS and answered < FALLBACK_ANSWERS:
@@ -735,7 +824,8 @@ def complete_any(
                 return answer
             except ModelUnavailable as exc:
                 answered += exc.served
-                if not exc.served:
+                too_large |= isinstance(exc, TooLarge)
+                if not exc.served and not isinstance(exc, TooLarge):
                     _DEAD[key] = time.monotonic() + DEAD_SECONDS
                 failures.append(f"{current.model}: {exc}")
             except ValueError as exc:
@@ -751,11 +841,22 @@ def complete_any(
     if len(failures) == 1:
         raise Refused(failures[0].split(": ", 1)[1])
     raise Refused(
-        f"No model could answer ({tried} tried). The fixes, fastest first: a valid "
-        "GROQ_API_KEY in .env; Ollama running locally; or wait a minute for the free "
-        "OpenRouter quota (docs/RUNBOOKS/assistant-is-offline.md). Each model: "
-        + " | ".join(failures)
+        f"No model could answer ({tried} tried). {_what_to_do(too_large, bool(closed))} "
+        "More: docs/RUNBOOKS/assistant-is-offline.md. Each model: " + " | ".join(failures)
     )
+
+
+def _what_to_do(too_large: bool, closed: bool) -> str:
+    """The fix for what went wrong. It used to say "a valid GROQ_API_KEY" every time,
+    and on 24 December the key was fine: the request was too long for the free limit."""
+    if too_large:
+        return (
+            "The request is longer than the free models take at once, so waiting will not "
+            "help: ask for less at a time, or add a paid backup."
+        )
+    if closed:
+        return "Check the internet connection and that GROQ_API_KEY in .env is valid."
+    return "The free allowance is used up or busy: try again later, or run Ollama locally."
 
 
 LAST_ROUND = (
@@ -842,8 +943,9 @@ def ask(
             # Groq refused the reply (400 tool_use_failed, seen twice
             # 2026-11-03, research 143). So the last round sees the results
             # as plain text, with no tool calls to continue from.
-            payload["messages"] = _last_round(system, turns, thread)
-        body = post(chosen, payload)
+            fitted = fit(chosen, payload)["messages"]
+            payload["messages"] = _last_round(system, turns, fitted)
+        body = post(chosen, fit(chosen, payload))
         choices = body.get("choices")
         if not isinstance(choices, list) or not choices:
             raise ModelUnavailable(f"{chosen.name} sent a reply with no answer in it.")
@@ -887,3 +989,46 @@ def ask(
                 }
             )
     raise Unanswered("The model kept asking for data and never answered. Ask a narrower question.")
+
+
+PAGE_FACTS = """
+
+The operator is on the {page} page. The figures below are on their screen now, so you may
+use them without a lookup; look up anything they do not cover.
+{facts}"""
+
+
+def ask_any(
+    messages: Sequence[dict[str, Any]],
+    *,
+    page: str = "",
+    facts: str = "",
+    post: Post = _post,
+) -> Answer:
+    """`ask` with the default model, then the next free one if that cannot answer.
+
+    The panel used to stop at the first refusal, so one used-up allowance switched the
+    assistant off for the day (ADR-250). A model the operator picked goes through `ask`
+    and is never swapped. `page` and `facts` are what the browser says is on screen; they
+    are data in the operator's own request and pass the same redaction."""
+    system = SYSTEM + (PAGE_FACTS.format(page=page, facts=facts) if page and facts else "")
+    chosen = provider()
+    failures: list[str] = []
+    # Only where the panel already says your question goes, or this machine; same host first.
+    near = {host_of(chosen), *LOCAL_HOSTS}
+    others = sorted(
+        (p for p in _alternatives(chosen) if host_of(p) in near),
+        key=lambda p: host_of(p) != host_of(chosen),
+    )
+    for candidate in [chosen, *others]:
+        try:
+            return ask(messages, chosen=candidate, system=system, post=post)
+        except ModelUnavailable as exc:
+            failures.append(str(exc))
+        except Refused as exc:
+            if not failures:
+                raise
+            failures.append(str(exc))
+        if len(failures) >= FALLBACK_ANSWERS:
+            break
+    raise Refused(failures[0])

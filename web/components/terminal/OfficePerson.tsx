@@ -5,6 +5,7 @@
 
 import type { DeskState } from '@/lib/api';
 import { look } from '@/lib/floorPlan';
+import './person.css';
 
 const HAIR = [
   <path key="0" d="M-10 -45 q-1 -13 10 -13 t10 13 q-3 -7 -10 -7 t-10 7z" />,
@@ -15,13 +16,13 @@ const HAIR = [
   <path key="5" d="M-10 -44 q-2 -14 10 -14 t10 14 q-1 -4 -4 -6 h-12 q-3 2 -4 6z M9 -46 q6 6 2 14 q-3 -6 -2 -14z" />,
 ];
 
-export function Person({ name, state }: { name: string; state: DeskState | 'you' }) {
+export function Person({ name, state, talking = false }: { name: string; state: DeskState | 'you'; talking?: boolean }) {
   const { hair, skin, shirt } = look(name);
   const typing = state === 'working';
   const hand = state === 'waiting' || state === 'problem';
   const eyes = typing ? -2.2 : 0;
   return (
-    <g className="op" data-state={state} data-skin={skin} data-shirt={shirt}>
+    <g className="op" data-state={state} data-talking={talking} data-skin={skin} data-shirt={shirt}>
       {hand && <path className="op-arm" d="M11 -22 Q22 -28 19 -47" />}
       {hand && <circle className="op-hand" cx="19" cy="-49" r="3.6" />}
       <path className="op-body" d="M-15 4 q-1 -34 15 -34 t15 34z" />
@@ -36,7 +37,7 @@ export function Person({ name, state }: { name: string; state: DeskState | 'you'
           <circle cx={3.4 + eyes} cy="-41.5" r="1.25" />
         </g>
       )}
-      <path className="op-line" d={state === 'problem' ? 'M-2.8 -35.4 q2.8 -2.6 5.6 0' : 'M-2.8 -37 q2.8 2.6 5.6 0'} />
+      <path className="op-line op-mouth" d={state === 'problem' ? 'M-2.8 -35.4 q2.8 -2.6 5.6 0' : 'M-2.8 -37 q2.8 2.6 5.6 0'} />
       {typing && (
         <g className="op-typing">
           <path className="op-arm" d="M-12 -20 Q-20 -12 -21 -3" />

@@ -504,6 +504,8 @@ export type FleetStrategy = {
   // intraday signal cannot be expressed as target weights (ADR-037) and still
   // runs fine through the minute-bar scanner.
   runnable: boolean;
+  /** Why it cannot be backtested here; empty when it can. */
+  run_blocker?: string;
   /** `overnight`: a close-to-next-open hold, run as a calculation (research 072). */
   engine: 'daily' | 'intraday' | 'overnight' | 'study';
   /** Why paper trading cannot run it; empty when it can (`deploy.runner.paper_blocker`). */
@@ -563,6 +565,14 @@ export type RealisticSharpe = {
 export function headlineSharpe(s: { sharpe: number | null; realistic?: RealisticSharpe | null }): number | null {
   return s.realistic ? s.realistic.sharpe : s.sharpe;
 }
+
+export type StrategySources = {
+  citation: string;
+  links: { label: string; url: string }[];
+  note: { number: string; title: string; text: string } | null;
+  written_by: string;
+  day: string;
+};
 
 export type Fleet = {
   market?: { symbol: string; since: string; total_return: number | null };
@@ -646,6 +656,8 @@ export type DeploymentState = {
 /** One strategy trading forward with its own money (paper only for now). */
 export type Deployment = {
   id: string;
+  /** The strategy's name, so a book is never shown by its code. */
+  title?: string;
   strategy_id: string;
   mode: 'paper' | 'live';
   capital: number;
@@ -1365,21 +1377,6 @@ export type InstrumentList = {
   instruments: Instrument[];
 };
 
-export type RunPrice = {
-  logged: number;
-  configurations: number;
-  cached: number;
-  new_evaluations: number;
-  // Always 0. A batch of backtests writes nothing to the ledger; only
-  // `make validate` and `make gate` do, and neither is reachable from here.
-  spends_trials: number;
-  bar_now: number;
-  // Where the bar WOULD stand if this search were recorded. It will not be.
-  would_move_bar_to: number;
-  unrecorded_search: boolean;
-  note: string;
-};
-
 export type BatchResult = {
   total: number;
   cached: number;
@@ -1972,6 +1969,9 @@ export const api = {
   health: () => get<Health>('/api/health'),
   library: () => get<Library>('/api/library'),
   fleet: () => get<Fleet>('/api/fleet'),
+  /** Where a strategy came from: links that open, and its research note. */
+  strategySources: (id: string) =>
+    get<({ ok: true } & StrategySources) | { ok: false; error: string }>(`/api/research/sources/${encodeURIComponent(id)}`),
   archiveStrategies: (ids: string[], archived: boolean) =>
     post<{ ok: true; archived: string[] } | { ok: false; error: string }>('/api/strategies/archive', { ids, archived }),
   capabilities: () => get<{ matrix: Capability[] }>('/api/capabilities'),
@@ -1981,8 +1981,6 @@ export const api = {
         `&asset_class=${encodeURIComponent(assetClass)}&limit=${limit}`
     ),
   universes: () => get<UniverseList>('/api/universes'),
-  priceRun: (configurations: number, cached: number) =>
-    post<RunPrice>('/api/run/price', { configurations, cached }),
   runBatch: (
     strategies: string[],
     days: number,
@@ -2370,8 +2368,9 @@ export const assistantStatus = (provider = '', model = '') =>
   get<AssistantStatus>(`/api/assistant/status?provider=${encodeURIComponent(provider)}&model=${encodeURIComponent(model)}`);
 export const assistantModels = () =>
   get<{ ok: boolean; models: AssistantLiveModel[]; error?: string }>('/api/assistant/models');
-export const assistantChat = (messages: AssistantTurn[], provider = '', model = '') =>
-  post<AssistantReply>('/api/assistant/chat', { messages, provider, model });
+/** `page` and `facts` are what is on screen, so a question about it needs no lookup (ADR-250). */
+export const assistantChat = (messages: AssistantTurn[], provider = '', model = '', page = '', facts = '') =>
+  post<AssistantReply>('/api/assistant/chat', { messages, provider, model, page, facts });
 
 /* ---------------- company pages ---------------- */
 

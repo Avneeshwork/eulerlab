@@ -73,7 +73,7 @@ def _rows(path: Path) -> list[dict[str, Any]]:
 def paper_line(strategy: str, deployments: list[Any]) -> Line:
     active = [d for d in deployments if d.strategy_id == strategy and d.status == "active"]
     if not active:
-        return Line("active paper book", False, "none: start one from Live → Deploy")
+        return Line("active paper book", False, "none: start one with Deploy on Strategies")
     return Line("active paper book", True, ", ".join(d.id for d in active))
 
 

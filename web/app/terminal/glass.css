@@ -30,12 +30,8 @@
 .terminal .tbar,
 .terminal .tpanel,
 .terminal .rk-card,
-.terminal .thero,
 .terminal .tstat-card,
-.terminal .ttool-card,
 .terminal .mc-card,
-.terminal .co-card,
-.terminal .ai-card,
 .terminal .tseg,
 .terminal .trow,
 .terminal .rpt-card {
@@ -43,13 +39,11 @@
   border: 1px solid var(--glass-edge);
   box-shadow: var(--shadow);
 }
-.terminal h2.thero { background: none; border: 0; box-shadow: none; backdrop-filter: none; }
 
 /* A card inside a card is a recess, not more glass: blur on blur goes grey. */
 .terminal .tpanel .tpanel,
 .terminal .rk-card .tpanel,
-.terminal .paper-card .ll,
-.terminal .ai-card .ai-now {
+.terminal .paper-card .ll {
   background: var(--surface-2);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -196,11 +190,6 @@
 .terminal .rl-tab[aria-selected='true'] { border-bottom-color: var(--brand); }
 
 /* The page's name and its agents share one line, so the figures start higher. */
-.tpage-top:empty { display: none; }
-.tpage-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); }
-.tpage-top .agent-strip { display: contents; }
-.tpage-top .agent-tiles { margin-left: auto; }
-.tpage-top .agent-chip { flex: 1 0 100%; box-sizing: border-box; }
 
 /* While a page's code or figures arrive: the shape of a page, so nothing jumps. */
 .tskel { display: grid; gap: var(--s4); min-height: 80vh; align-content: start; }
@@ -223,15 +212,13 @@
   color: var(--brand);
 }
 .terminal .tbtn:hover:not(:disabled) { background: var(--glass-strong); color: var(--brand-2); border-color: var(--rule); }
-.terminal .tbtn.go,
-.terminal .tbtn.primary {
+.terminal .tbtn.go {
   background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 82%, white), var(--brand));
   border-color: transparent;
   color: var(--brand-ink);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 6px 14px -6px color-mix(in srgb, var(--brand) 70%, transparent);
 }
-.terminal .tbtn.go:hover:not(:disabled),
-.terminal .tbtn.primary:hover:not(:disabled) { background: var(--brand-2); color: var(--brand-ink); }
+.terminal .tbtn.go:hover:not(:disabled) { background: var(--brand-2); color: var(--brand-ink); }
 .terminal .tbtn.danger { background: var(--down); border-color: transparent; color: #fff; }
 .terminal .tbtn.ok { background: var(--up); border-color: transparent; color: #fff; }
 .terminal .tbtn:disabled { opacity: 0.45; }
@@ -305,13 +292,6 @@
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
-.asst-fab {
-  width: 46px !important;
-  height: 46px !important;
-  border-radius: 50% !important;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 70%, white), var(--brand) 55%, var(--brand-2)) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 10px 24px -8px rgb(0 122 255 / 0.6) !important;
-}
 
 /* ============================ dark ============================ */
 
@@ -348,8 +328,6 @@
   }
   .terminal .tnav button[aria-current='page'] { box-shadow: none; background: var(--brand-wash); color: var(--brand); }
   /* A page's agents: one row to swipe, not a stack above the figures. */
-  .tpage-top .agent-tiles { flex: 1 0 100%; margin: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .tpage-top .agent-tiles > * { flex: 0 0 auto; }
   .paper-row { grid-template-columns: minmax(0, 1fr) auto 16px; gap: 4px var(--s3); }
   .paper-row .paper-spark { display: none; }
   .paper-tags { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
@@ -577,4 +555,3 @@
 }
 
 /* The index row before its first fetch: a line, not an empty box. */
-.ix-none { margin: 0; }

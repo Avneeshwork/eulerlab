@@ -8,16 +8,16 @@
  * agent does here, what it last found and when, what is waiting on you, and a
  * button to run it now. The icon moves while the agent works.
  *
- * Each agent is a small tile beside the page's title: icon, name, status.
- * Picking a tile opens that agent's full card across the whole width; picking
- * it again closes it (ADR-110, ADR-247). The dashboard also shows the day's
- * market brief under its title.
+ * Each agent is a small tile on the desk's wall (ADR-251): icon, name, status.
+ * Picking a tile opens that agent's full card across the whole width under the
+ * desk; picking it again closes it (ADR-110, ADR-247).
  *
  * Reads `/api/agents/activity` and `/api/agents/inbox`; writes nothing but a
  * run request. Nothing an agent does places a trade.
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { agentsApi } from '@/lib/api';
 import { usePoll } from '@/lib/usePoll';
 import { AGENT_STRIP } from '@/lib/poll';
@@ -105,7 +105,7 @@ export const PAGE_AGENTS: Record<string, PageAgent[]> = {
     {
       name: 'knowledge',
       role: 'Answers questions about your papers, results and data, and names the source of each number.',
-      next: 'Ask it in the AI tab before you trust a claim.',
+      next: 'Ask it in the office before you trust a claim.',
     },
   ],
 };
@@ -224,7 +224,16 @@ function CopyCommand({ command }: { command: string }) {
   );
 }
 
-export default function AgentStrip({ page, onOpenAI }: { page: string; onOpenAI: (view?: string) => void }) {
+export default function AgentStrip({
+  page,
+  into,
+  onOpenAI,
+}: {
+  page: string;
+  /** Where the full card opens: under the desk, the width of the page. */
+  into: HTMLElement | null;
+  onOpenAI: (view?: string) => void;
+}) {
   const wanted = PAGE_AGENTS[page];
   const [agents, setAgents] = useState<AgentActivity[]>([]);
   const [items, setItems] = useState<AgentItem[]>([]);
@@ -422,12 +431,7 @@ export default function AgentStrip({ page, onOpenAI }: { page: string; onOpenAI:
               );
             })}
           </div>
-          {shown && detail(shown)}
-          {/* The day's read is what the dashboard is opened for, so it stays in
-              sight; the agent's own card opens from its tile like any other. */}
-          {!shown && page === 'dashboard' && briefData && (
-            <BriefCard brief={briefData} onOpen={() => onOpenAI('brief')} />
-          )}
+          {shown && into && createPortal(detail(shown), into)}
       {problem && <p className="tnote bad">{problem}</p>}
     </section>
   );

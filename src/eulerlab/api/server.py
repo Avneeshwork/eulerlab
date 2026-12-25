@@ -43,6 +43,7 @@ from concurrent.futures import TimeoutError as FuturesTimeout
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
@@ -87,6 +88,7 @@ from eulerlab.api import (
     risk_routes,
     screener_routes,
 )
+from eulerlab.api.requests import MAX_DAYS
 from eulerlab.authoring import translate
 from eulerlab.authoring.sandbox import EXAMPLE, UnsafeStrategy
 from eulerlab.backtest import event_driven, vector
@@ -100,7 +102,7 @@ from eulerlab.builder.compile import compile_spec
 from eulerlab.builder.spec import is_builder_id, summarise
 from eulerlab.features import company as company_digest
 from eulerlab.features.library import BY_NAME
-from eulerlab.features.panel import PanelRow, trading_days
+from eulerlab.features.panel import PANEL_PATH, PanelRow, trading_days
 from eulerlab.ingest import fii_dii_cash
 from eulerlab.ingest.cloud import load_storage_config
 from eulerlab.intraday import adopted as adopted_mod
@@ -112,7 +114,7 @@ from eulerlab.market_history import INDEX_UNIVERSE, index_panel_rows
 from eulerlab.paths import data_path
 from eulerlab.research import realistic_sharpe
 from eulerlab.research.budget import price_search, searches_run
-from eulerlab.strategies import REGISTRY, AssetClass, Timeframe, catalog, paper_url
+from eulerlab.strategies import REGISTRY, AssetClass, Declaration, Timeframe, catalog, paper_url
 from eulerlab.strategies import archive as strategy_archive
 from eulerlab.strategies import fleet as strategy_fleet
 from eulerlab.strategies import studies as strategy_studies
@@ -178,17 +180,11 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
 def _preload() -> None:
     # Every page asks for the strategy list, so its first build is done here:
     # under a second, or about 5 when a report changed since the last start.
-    with contextlib.suppress(Exception):
-        fleet()
-    try:
-        PANEL.rows()
-        # The market's line on the Strategies table scans the panel file for
-        # one symbol, 3.3 s, and the first Strategies screen waited for it.
-        from eulerlab import benchmark
-
-        benchmark._nifty_closes()
-    except Exception:  # a missing or broken panel is reported by the routes that need it
-        pass
+    # Then Today from held prices (14 s on the operator's first visit) and the
+    # risk page; both need only the last year of prices.
+    for first in (fleet, partial(snapshot, live=False), risk_routes.book):
+        with contextlib.suppress(Exception):
+            first()
     # The bucket listings the Options and Instruments screens need. The first
     # listing of a tree cannot be skipped (8 s each, measured), so it is done
     # here and not by whoever opens those screens first.
@@ -198,9 +194,20 @@ def _preload() -> None:
     # The two first-visit waits measured on 2026-11-08: the dashboard's market
     # context (3.2 s cold, then held for MARKET_CONTEXT_TTL) and Data Status's
     # bucket listing (3.2 s cold, held for CLOUD_LISTING_TTL).
-    for warm_route in (market_context_route, cloud_status):
+    # The company pages' shared name list and digest: 9.5 s on the first company
+    # opened on the operator's Mac (2026-12-24).
+    for warm_route in (market_context_route, cloud_status, company_routes.warm):
         with contextlib.suppress(Exception):
             warm_route()
+    # Ten years of prices last: 5.4 million rows, so everything above waited behind
+    # them. Backtests and charts need them; the first screens do not.
+    with contextlib.suppress(Exception):  # a broken panel is reported by the routes that need it
+        PANEL.rows()
+        # The market's line on the Strategies table scans the panel file for
+        # one symbol, 3.3 s, and the first Strategies screen waited for it.
+        from eulerlab import benchmark
+
+        benchmark._nifty_closes()
 
 
 app = FastAPI(title="EulerLab", version="0.1.0", lifespan=_lifespan)
@@ -327,7 +334,7 @@ class ValidateRequest(BaseModel):
 
 
 class BacktestRequest(ValidateRequest):
-    days: int = Field(default=800, ge=60, le=3000)
+    days: int = Field(default=800, ge=60, le=MAX_DAYS)
     starting_cash: float = Field(default=1_000_000.0, gt=0)
     tier: Literal["A", "B"] = "B"
     """Tier A is the fast vectorised screen; Tier B is the event-driven engine
@@ -807,12 +814,8 @@ def _fleet_payload(
                 # cannot be expressed as target weights (ADR-037) and still run
                 # perfectly well through the minute-bar scanner. Conflating the
                 # two left eleven coded strategies greyed out.
-                "runnable": (
-                    row.declaration.is_strategy_subclass
-                    or row.declaration.id in INTRADAY_RUNNABLE
-                    or row.declaration.id in STUDY_RUNNABLE
-                    or rule_book.is_rule(row.declaration.id)
-                ),
+                "runnable": not (blocked := _run_blocker(row.declaration)),
+                "run_blocker": blocked,
                 # The latest gate verdict for a hypothesis (PROMOTE, PAPER or
                 # KILL), empty for everything else (ADR-141).
                 "gate_verdict": (gate.get(row.declaration.id) or ("", None))[0],
@@ -871,6 +874,32 @@ def _fleet_payload(
         ]
         + [_builder_row(tenant, spec, bar) for spec in builder_store.all_specs(tenant)],
     }
+
+
+GATE_TESTED = (
+    "Tested once by the gate, on data that ends before the holdout. It is not run again "
+    "here: paper trading is how it earns more evidence."
+)
+
+
+def _run_blocker(declaration: Declaration) -> str:
+    """Why the Strategies page cannot backtest this one; empty when it can.
+
+    A gated card was offered a Backtest button that always failed with "unknown
+    strategy" (59 rows, found 2026-12-24). It is refused rather than wired up: a
+    fresh run over all held prices would read the card's holdout.
+    """
+    from eulerlab import forward
+
+    if forward.is_hypothesis(declaration.id):
+        return GATE_TESTED
+    if (
+        declaration.is_strategy_subclass
+        or declaration.id in INTRADAY_RUNNABLE
+        or declaration.id in STUDY_RUNNABLE
+    ):
+        return ""
+    return "A study with its own command; the library shows its stored results."
 
 
 def _table_figures(
@@ -964,6 +993,7 @@ def _builder_row(tenant: workspace_mod.Workspace, spec: Any, bar: float) -> dict
         "trade_manager": "",
         "is_strategy_subclass": True,
         "runnable": True,
+        "run_blocker": "",
         "engine": "daily",
         "source": "",
         "published": "",
@@ -4304,8 +4334,65 @@ class _SettledOnly(Exception):
     """The caller asked for held data only; no broker is asked."""
 
 
+SETTLED_TTL = 600.0
+"""Seconds before a held settled snapshot is made again behind the answer. It took 17 s
+on the operator's Mac the first time and 3 s every time after, partly from opening every
+stock's newest minute file (2026-12-24). It is dropped at once when the panel or the
+saved quotes change. The live answer the page asks for next is never held."""
+_SETTLED: dict[str, tuple[float, tuple[object, ...], dict[str, Any]]] = {}
+_RESETTLING: set[str] = set()
+
+
+def _files_as_of() -> tuple[object, ...]:
+    """What the settled snapshot is made from."""
+    return tuple(p.stat().st_mtime_ns if p.exists() else None for p in (PANEL_PATH, last_seen.PATH))
+
+
+def _settle(workspace: str, made_from: tuple[object, ...]) -> dict[str, Any]:
+    made = _snapshot(workspace, live=False)
+    if made.get("ok"):
+        _SETTLED[workspace] = (time.monotonic(), made_from, made)
+    return made
+
+
+def _resettle(workspace: str, made_from: tuple[object, ...]) -> None:
+    try:
+        with contextlib.suppress(Exception):  # the held answer stands
+            _settle(workspace, made_from)
+    finally:
+        _RESETTLING.discard(workspace)
+
+
+def _resettle_behind(workspace: str) -> None:
+    """Make the held answer again without anybody waiting for it; one at a time."""
+    if workspace in _RESETTLING:
+        return
+    _RESETTLING.add(workspace)
+    threading.Thread(target=carry(_resettle), args=(workspace, _files_as_of()), daemon=True).start()
+
+
 @app.get("/api/snapshot")
 def snapshot(workspace: str = "", live: bool = True) -> dict[str, Any]:
+    """Today's first screen. The settled one (`live=false`) is held; see `SETTLED_TTL`."""
+    # By the resolved workspace: an empty name means whoever is signed in.
+    whose = workspace_mod.resolve(workspace or None).id
+    held = _SETTLED.get(whose)
+    if live:
+        made = _snapshot(workspace, live=True)
+        # Fresh quotes were just saved, so the next visit's first paint would be made
+        # from scratch while someone waits. Make it now instead.
+        if held is not None and held[1] != _files_as_of():
+            _resettle_behind(whose)
+        return made
+    made_from = _files_as_of()
+    if held is None or held[1] != made_from:
+        return _settle(whose, made_from)
+    if time.monotonic() - held[0] > SETTLED_TTL:
+        _resettle_behind(whose)
+    return held[2]
+
+
+def _snapshot(workspace: str, *, live: bool) -> dict[str, Any]:
     """The trader's first screen, computed from the panel.
 
     `live=false` skips the two broker calls and answers from held data alone:

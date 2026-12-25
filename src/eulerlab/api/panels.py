@@ -21,8 +21,10 @@ from eulerlab.backtest.vector import build_adjusted_index
 from eulerlab.features.panel import PANEL_PATH, PanelRow, read_panel, read_recent
 from eulerlab.strategies import AssetClass
 
-RECENT_DAYS = 100
-"""What the dashboard's first paint needs, so it does not wait for ten years to load."""
+RECENT_DAYS = (100, 270)
+"""Parts of the panel read on their own while all of it loads: what Today's first
+paint needs, and the year the risk pages need. Risk waited 13 to 18 seconds for
+ten years to load and used one of them (2026-12-24)."""
 
 
 class _Panel:
@@ -36,9 +38,11 @@ class _Panel:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._rows: list[PanelRow] | None = None
-        self._recent: list[PanelRow] | None = None
-        """The last `RECENT_DAYS` days, held only until the whole panel is."""
+        self._recent: dict[int, list[PanelRow] | None] = {}
+        """The last days, by `RECENT_DAYS` part, held only until the whole panel is."""
         self._recent_lock = threading.Lock()
+        self._index_lock = threading.Lock()
+        """Its own lock, so an index over a part does not wait for the whole load."""
         self._stamp: int | None = None
         self._per_symbol: dict[str, int] = {}
         self._by_symbol: dict[str, list[PanelRow]] = {}
@@ -58,12 +62,13 @@ class _Panel:
     def _soon(self, days: int) -> list[PanelRow] | None:
         """The last `days` days while the whole panel is still loading, or None
         once it is held (or cannot be read in part)."""
-        if self._rows is not None or not 0 < days <= RECENT_DAYS or not PANEL_PATH.exists():
+        part = next((n for n in RECENT_DAYS if 0 < days <= n), None)
+        if self._rows is not None or part is None or not PANEL_PATH.exists():
             return None
         with self._recent_lock:
-            if self._recent is None:
-                self._recent = read_recent(RECENT_DAYS)
-            recent = self._recent
+            if part not in self._recent:
+                self._recent[part] = read_recent(part)
+            recent = self._recent[part]
         if recent is None or self._rows is not None:
             return None
         wanted = sorted({row.day for row in recent})[-days]
@@ -89,8 +94,9 @@ class _Panel:
                 # them.
                 gc.freeze()
                 self._stamp = stamp
-                self._recent = None
-                self._indices.clear()
+                self._recent = {}
+                with self._index_lock:
+                    self._indices.clear()
                 self._days, self._starts, self._by_symbol = [], [], {}
                 by_symbol = self._by_symbol
                 for position, row in enumerate(self._rows):
@@ -184,7 +190,7 @@ class _Panel:
         over every symbol, which then has no adjusted prices for the symbols
         nifty50 never contained.
         """
-        with self._lock:
+        with self._index_lock:
             # And by an explicit window, so two windows of one length never share.
             key = (days, universe, span)
             if key not in self._indices:

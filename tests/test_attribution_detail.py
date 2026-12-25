@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import statistics
 from datetime import date, timedelta
 from typing import Any
 
@@ -123,3 +124,23 @@ def test_a_position_held_after_its_last_price_is_flagged_frozen() -> None:
     assert [f["symbol"] for f in found["frozen"]] == ["OLD"]
     assert found["invested_max"] == pytest.approx(1000 / 900, abs=1e-3), "over-invested is reported"
     assert not math.isnan(found["by_year"][0]["effective_holdings"] or 0.0)
+
+
+def test_the_factors_are_worked_out_once_for_each_panel(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every book's page needs the same factors: 8 s each time, before (ADR-251)."""
+    calls: list[float] = []
+
+    def counted(base: Any) -> dict[str, dict[str, float]]:
+        calls.append(base["panel_stamp"])
+        return {"2026-01": {"size": 0.0}}
+
+    monkeypatch.setattr(ad, "house_factors", counted)
+    monkeypatch.setattr(ad, "_HOUSE", {})
+    for stamp in (1.0, 1.0, 2.0):
+        ad._house_factors_once({"panel_stamp": stamp})
+    assert calls == [1.0, 2.0]
+
+
+def test_the_float_spread_is_the_exact_one() -> None:
+    values = [0.01, -0.02, 0.05, 0.0, 0.013, -0.041]
+    assert ad._spread_of(values) == pytest.approx(statistics.pstdev(values), abs=1e-15)

@@ -483,3 +483,136 @@ def test_a_429_with_a_short_retry_after_is_waited_out_once(
         with pytest.raises(chat.ModelUnavailable):
             chat._post(GROQ, {"messages": []})
     assert len(calls) == tries and waits == slept
+
+
+# --- when a day's free allowance runs out (ADR-250) ---------------------------------
+
+SMALL = GROQ.model_copy(update={"name": "groq-small", "model": "small", "free": True})
+
+
+def _two_groq_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    config = LLMConfig(default="groq", providers=[GROQ, SMALL], assistant="groq", offered=["groq"])
+    monkeypatch.setattr(client_mod, "load_config", lambda: config)
+    monkeypatch.setattr(chat, "_LAST_GOOD", [])
+
+
+@pytest.mark.usefixtures("_ready")
+def test_a_used_up_model_hands_your_question_to_the_next_free_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _two_groq_models(monkeypatch)
+    asked: list[str] = []
+
+    def post(provider: Provider, payload: dict[str, Any]) -> dict[str, Any]:
+        asked.append(provider.name)
+        if provider.name == "groq":
+            raise chat.ModelUnavailable("Today's free requests are used up.")
+        assert "Strategies page" in payload["messages"][0]["content"]
+        return _say("219 strategies.")
+
+    answer = chat.ask_any(
+        [{"role": "user", "content": "how many?"}], page="Strategies", facts="219", post=post
+    )
+    assert (answer.text, answer.provider, asked) == (
+        "219 strategies.",
+        "groq-small",
+        ["groq", "groq-small"],
+    )
+
+
+@pytest.mark.usefixtures("_ready")
+def test_when_every_model_is_used_up_the_first_reason_is_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _two_groq_models(monkeypatch)
+
+    def post(provider: Provider, payload: dict[str, Any]) -> dict[str, Any]:
+        raise chat.ModelUnavailable(f"{provider.name} is used up")
+
+    with pytest.raises(chat.Refused, match=r"^groq is used up$"):
+        chat.ask_any([{"role": "user", "content": "x"}], post=post)
+
+
+def test_agents_leave_part_of_the_day_for_your_questions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from eulerlab.llm import usage
+
+    monkeypatch.setattr(usage, "LOG", tmp_path / "usage.jsonl")
+    model = GROQ.model_copy(update={"requests_per_day": 10})
+    for _ in range(7):
+        usage.record("groq", "m", {"total_tokens": 1})
+    chat.leave_some(model)  # you are never held back
+    with usage.asking("research", "run-1"):
+        with pytest.raises(chat.ModelUnavailable, match="kept for your own questions"):
+            chat.leave_some(model)
+        chat.leave_some(SMALL.model_copy(update={"requests_per_day": 10}))
+
+
+@pytest.mark.parametrize(
+    ("body", "header", "words"),
+    [
+        ("Limit reached on requests per day (RPD)", "864", "Today's.*about 14 minutes"),
+        ("Limit reached on tokens per minute (TPM)", "", "for the moment.*a minute"),
+    ],
+)
+def test_a_429_says_which_allowance_and_when_it_is_back(body: str, header: str, words: str) -> None:
+    import io
+    import re
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    headers = Message()
+    headers["retry-after"] = header
+    error = HTTPError("https://api.groq.com", 429, "", headers, io.BytesIO(body.encode()))
+    assert re.search(words, chat._used_up(error))
+
+
+def test_openrouter_left_out_of_the_list_is_an_empty_list_not_an_error() -> None:
+    from eulerlab.api.assistant_routes import assistant_models
+
+    assert assistant_models() == {"ok": True, "models": []}
+
+
+def test_a_request_that_is_too_long_does_not_close_the_model_to_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One engineering request of 24,000 tokens used to keep Groq from every agent
+    for half an hour, and the advice was to fix a key that worked."""
+    outcomes: dict[str, Any] = {
+        "gone:free": chat.TooLarge("The request is about 24,000 tokens."),
+        "good:free": chat.TooLarge("The request is about 24,000 tokens."),
+    }
+    asked = _catalogue(monkeypatch, outcomes, ["good:free"])
+    with pytest.raises(chat.Refused, match="ask for less at a time") as caught:
+        chat.complete_any("s", "u")
+    assert "GROQ_API_KEY" not in str(caught.value)
+    outcomes["gone:free"] = "short enough"
+    assert chat.complete_any("s", "u").model == "gone:free"
+    assert asked == ["gone:free", "good:free", "gone:free"]
+
+
+def test_a_table_of_numbers_counts_for_more_tokens_than_prose() -> None:
+    prose = chat.estimate_tokens({"m": "momentum strategies " * 500})
+    table = chat.estimate_tokens({"m": "0.0312, 1.8841, " * 625})
+    assert table > 2 * prose
+
+
+def test_a_long_tool_loop_stays_inside_the_models_minute(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every round sends the whole thread again; a research run outgrew Groq and died partway."""
+    monkeypatch.setitem(
+        tools.TOOLS, "wordy", tools.Tool("d", {"type": "object"}, lambda _a: "net bps 12.5; " * 900)
+    )
+    small = GROQ.model_copy(update={"tokens_per_minute": 8000})
+    model = FakeModel(_want("wordy"), _want("wordy"), _want("wordy"), _say("done"))
+    chat.ask([{"role": "user", "content": "x"}], post=model, chosen=small)
+    sizes = [chat.estimate_tokens(p) for p in model.sent]
+    assert max(sizes) <= 8000 * chat.FITS
+    results = [m["content"] for m in model.sent[-1]["messages"] if m["role"] == "tool"]
+    assert "shortened to fit" in results[0]
+    assert len(results[-1]) > len(results[0])  # the newest is what it is working from
+    # No limit, no cut.
+    model = FakeModel(_want("wordy"), _say("done"))
+    free = GROQ.model_copy(update={"tokens_per_minute": None})
+    chat.ask([{"role": "user", "content": "x"}], post=model, chosen=free)
+    assert "shortened" not in json.dumps(model.sent)

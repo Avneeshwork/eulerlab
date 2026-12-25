@@ -601,3 +601,31 @@ def test_straddle_points_survive_a_restart(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(server, "_history_loaded", False)
     server.options_history("NIFTY", days=2)
     assert sorted(calls) == sorted(days)
+
+
+def test_the_settled_screen_is_held_until_its_files_change(monkeypatch: pytest.MonkeyPatch) -> None:
+    """It opened every stock's newest minute file on each visit: 3 s a time on the Mac."""
+    from eulerlab.api import server
+
+    made: list[bool] = []
+
+    def compute(workspace: str, *, live: bool) -> dict[str, Any]:
+        made.append(live)
+        return {"ok": True, "n": len(made)}
+
+    files: list[tuple[object, ...]] = [(1, 1)]
+    monkeypatch.setattr(server, "_snapshot", compute)
+    monkeypatch.setattr(server, "_files_as_of", lambda: files[0])
+    server._SETTLED.clear()
+    assert server.snapshot(live=False) is server.snapshot(live=False)
+    files[0] = (2, 1)  # the panel was rebuilt
+    assert server.snapshot(live=False)["n"] == 2
+    server.snapshot(live=True)
+    server.snapshot(live=True)
+    assert made == [False, False, True, True]  # live prices are never held
+
+    behind: list[str] = []
+    monkeypatch.setattr(server, "_resettle_behind", behind.append)
+    files[0] = (2, 2)  # a live look saved new quotes
+    server.snapshot(live=True)
+    assert len(behind) == 1  # made again now, so the next visit does not wait

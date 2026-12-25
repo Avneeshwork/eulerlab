@@ -218,6 +218,7 @@ def _empty_request_caches() -> None:
         server._HISTORY_POINTS.clear()
         server._LANDING_COUNTS.clear()
         server._MARKET_CONTEXT.clear()
+        server._SETTLED.clear()
         server._BREADTH.clear()
 
 

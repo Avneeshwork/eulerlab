@@ -70,6 +70,13 @@ def _company_digest() -> dict[str, digest.Company]:
     return _cached_digest(_file_stamp(digest.DIGEST_PATH))
 
 
+def warm() -> None:
+    """Load what every company page shares, so the first one opened does not wait for it."""
+    _names()
+    _company_digest()
+    _cached_news_files(int(time.time() // 300))
+
+
 @lru_cache(maxsize=2)
 def _cached_news_files(bucket: int) -> tuple[bytes, ...]:
     return tuple(company_page.news_files())
@@ -252,8 +259,7 @@ def company(symbol: str) -> dict[str, Any]:
     if relative is None:
         return {
             "ok": False,
-            "error": f"No fundamentals are held for {wanted}. "
-            "Tools → Instruments → Fundamentals shows what is.",
+            "error": f"No fundamentals are held for {wanted}. Strategies → Data shows what is.",
         }
     try:
         from eulerlab.ingest.landing_reader import LANDING_ROOT
