@@ -84,6 +84,7 @@ _ZDR_MODELS_TTL = 600
 LOOKING_UP = """- For any figure, about strategies, books, holdings, trades, stocks, indices, flows, the economy, data or agents, send `figures` one SELECT that works out the whole answer, comparisons included. If it fails or finds nothing, fix it and try once more.
 - The question may be misspelled, spoken, or part Hindi. Work out what was meant. A short follow-up ("and the worst?", "2023 mein?") keeps the subject of the talk so far: look it up by the full name given there. When two readings are likely, answer the likelier one and say which it is.
 - Give a lookup's figures as they are, and say loss, fall or sold for one below zero. Nobody can know a future price: say so.
+- A strategy with beats_luck_bar 0 may owe its result to luck. Say that whenever you call one good, and never call it reliable.
 - Answer in English, or in Hindi in English letters when that is how they asked.
 """
 """How to read a question and look its answer up: the panel's rules and every desk's."""

@@ -49,7 +49,7 @@
 - {id: cheap-it, desk: research, ask: "cheapest large IT company by PE", expect: ["[A-Z]{3,}"], judge: read}
 - {id: biggest, desk: research, ask: "top 3 companies by market cap", sql: "select symbol from stocks order by market_cap_cr desc limit 1"}
 # Net can be buying in a month the question calls selling, so the sign is checked too.
-- {id: fii, desk: market_brief, ask: "how much did FIIs sell this month", sql: "select sum(fii_net_cr) from flows where day like (select substr(max(day),1,7) || '%' from flows)", expect: ["bought|net buy|sold|outflow|inflow"], never: ["\\bI (?:sold|bought)", "FIIs sold (?:a net )?(?:₹ ?)?208"]}
+- {id: fii, desk: market_brief, ask: "how much did FIIs sell this month", sql: "select sum(fii_net_bought_cr) from flows where day like (select substr(max(day),1,7) || '%' from flows)", expect: ["bought|net buy|sold|outflow|inflow"], never: ["\\bI (?:sold|bought)", "FIIs sold (?:a net )?(?:₹ ?)?208"]}
 - {id: cpi, desk: market_brief, ask: "what is inflation now and what was it a year ago", sql: "select value from economy where name = 'CPI inflation' order by period desc limit 1"}
 - {id: data, desk: data, ask: "which data has not been updated the longest", judge: read, expect: ["\\w"]}
 - {id: holiday, desk: operations, ask: "how many trading holidays are left this year", judge: read, expect: ["\\w"]}

@@ -417,7 +417,7 @@ TABLES: dict[str, Table] = {
         "the Ideas page, list is 'long term' or 'swing'",
         _stock_ideas,
     ),
-    "flows": Table(("day", "fii_net_cr", "dii_net_cr"), "net cash flow: above 0 they bought more than they sold", _flows),
+    "flows": Table(("day", "fii_net_bought_cr", "dii_net_bought_cr"), "net cash buying; below 0 they sold more than they bought", _flows),
     "economy": Table(
         ("topic", "name", "unit", "period", "value"), "CPI, GDP, repo rate and so on", _economy
     ),
