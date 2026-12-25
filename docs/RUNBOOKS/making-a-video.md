@@ -1,0 +1,74 @@
+# Runbook: making a video
+
+How a script becomes a Short or a widescreen video on this Mac. Why it works this way
+is in ADR-257; how it is built is in `docs/ARCHITECTURE.md` ("Four styles").
+
+## What is on GitHub and what is not
+
+| Kept on GitHub | Kept on this Mac only |
+|---|---|
+| The tool: `src/eulerlab/film/`, `src/eulerlab/api/film_routes.py`, `web/components/terminal/FilmDesk.tsx` | Finished videos: `~/Movies/EulerLab-videos/` |
+| The design set: `web/components/studio/` | Your voice takes and shot lists: `data/agents/content/films/` |
+| This guide | The scripts the agent drafts: `data/agents/content/` |
+
+`.gitignore` refuses video and sound files, so one saved in the repository by mistake
+is not committed. The videos have no other copy: back up the Movies folder yourself.
+
+## You need
+
+- Google Chrome, and ffmpeg (`brew install ffmpeg`).
+- The workbench running: `make workbench`.
+- A microphone, if you want your own voice in it.
+
+## Make one
+
+1. Open Office ► Content and pick a video script. A `script` draft becomes a Short
+   (1080 by 1920), a `long` draft a widescreen video (1920 by 1080) with chapters.
+2. Save any edit to the script, then press **Make a video**. The agent picks a scene
+   for each line.
+3. Choose the style. You can change it at any time and lose nothing.
+4. Go through the shots. Change the scene, the words on screen or what the
+   host does where you want to.
+5. Press **Record this line** on each shot and read it out. Lines you skip are read
+   by the Mac's voice, as a guide.
+6. Press **Save the video**. It takes about as long as the video lasts, and lands in
+   `~/Movies/EulerLab-videos/<title>/`. An older version is never overwritten.
+7. Watch it all the way through with sound, then upload it yourself. Nothing here
+   uploads anything.
+
+**Do not publish a file that ends in `-draft.mp4`.** It has the Mac's voice in it, and
+Apple does not allow that voice to be published (A-236). Record the missing lines and
+save again.
+
+## The four styles
+
+| Style | Who | Where | How screens change |
+|---|---|---|---|
+| Flat drawing | a round blue figure | plain paper | a soft fade |
+| Stickman trader | a trader in a shirt, tie, ID card and headset | trading floor, classroom, financial district | rising green and red candles |
+| Professor storybook | a professor in a tweed jacket and glasses | lecture hall, library, office at night | a sliding lecture board |
+| 3D | people and objects in 3D | a simple stage | a cut to a new camera angle |
+
+## Change the design
+
+All of it is in `web/components/studio/`:
+
+| To change | Open |
+|---|---|
+| Colours, and which place each scene plays in | `skins.ts` |
+| A character's shape, clothes, hands or face | `hero.ts` |
+| A background | `places.ts` |
+| What happens in a scene, the camera, the change between screens | `flat.ts` |
+| The banner, title and captions | `over.ts` |
+| The 3D people and objects | `film.ts`, `actor.ts`, `props.ts` |
+| Music and effects | `src/eulerlab/film/sound.py` |
+
+A picture depends only on its frame number, so the preview on the page is exactly
+what gets saved. Check a change there first.
+
+## If it fails
+
+- **"Another video is being made."** Only one is made at a time. Wait for it.
+- **"This cannot become a video."** The message says why: fix that in the script.
+- **Chrome or ffmpeg is missing.** Install it, then save again.
+- **No room on the disk.** Move old videos out of the Movies folder.

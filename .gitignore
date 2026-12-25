@@ -4,6 +4,19 @@ data/
 *.duckdb
 *.duckdb.wal
 
+# Videos and voice recordings stay on the operator's computer (ADR-257).
+*.mp4
+*.mov
+*.m4v
+*.webm
+*.mkv
+*.wav
+*.aiff
+*.m4a
+*.mp3
+*.aac
+*.ogg
+
 # Secrets
 .env
 .env.*

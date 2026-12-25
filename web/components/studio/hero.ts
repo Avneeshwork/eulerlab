@@ -20,6 +20,8 @@ export type Hero = {
   /** Where a hand is wanted, how much (0 leaves it to the talking), and how its fingers are. */
   left?: Spot; right?: Spot; holdLeft?: number; holdRight?: number; gripLeft?: Grip; gripRight?: Grip;
   look?: Spot; mood?: Feeling; color?: string;
+  /** Which way their weight is, from -1 to 1, and how full their lungs are: see `stand`. */
+  sway?: number; breath?: number;
 };
 /** What makes them alive at a moment: see `lib/speech.ts`. */
 export type Life = Moment & { time: number };
@@ -50,24 +52,34 @@ const FINGERS: Record<Grip, [turn: number, long: number][]> = {
 };
 
 /** The bones of each of the cast. Heads are big, so the face can be read on a phone. */
-type Bones = { hip: number; torso: number; head: number; leg: number; arm: number; broad: number };
+type Bones = { hip: number; torso: number; head: number; leg: number; arm: number; broad: number; neck: number };
 const BONES: Record<Cast, Bones> = {
-  dot: { hip: 92, torso: 78, head: 55, leg: 49, arm: 50, broad: 13 },
-  stick: { hip: 66, torso: 88, head: 66, leg: 36, arm: 50, broad: 25 },
-  professor: { hip: 100, torso: 88, head: 47, leg: 52, arm: 54, broad: 35 },
+  dot: { hip: 92, torso: 78, head: 55, leg: 49, arm: 50, broad: 13, neck: 0.91 },
+  stick: { hip: 90, torso: 82, head: 60, leg: 39, arm: 47, broad: 29, neck: 1.02 },
+  professor: { hip: 116, torso: 94, head: 47, leg: 52.3, arm: 55, broad: 39, neck: 1.06 },
 };
 export const bones = (): Bones => BONES[C.cast];
 
-const waist = (h: Hero): Spot => [0, -bones().hip - (h.hop ?? 0) - (h.stride === undefined ? 0 : Math.abs(Math.sin(h.stride)) * 5)];
+/**
+ * Nobody stands like a post: the weight goes slowly from foot to foot, and the chest rises.
+ * The bones of a leg are just long enough to reach the ground, so they stand up straight.
+ */
+export function stand(h: Hero, time: number): Hero {
+  const still = h.stride === undefined && !h.hop;
+  return { ...h, sway: still ? Math.sin(time * 0.8) : 0, breath: Math.sin(time * 1.9) };
+}
+
+const waist = (h: Hero): Spot => [(h.sway ?? 0) * 6, -bones().hip - (h.hop ?? 0) - (h.stride === undefined ? 0 : Math.abs(Math.sin(h.stride)) * 5)];
 const neck = (h: Hero): Spot => {
   const [x, y] = waist(h);
   const { torso } = bones();
-  return [x + Math.sin(h.lean ?? 0) * torso, y - Math.cos(h.lean ?? 0) * torso];
+  // The chest comes back over the feet as the hips go out.
+  return [x - (h.sway ?? 0) * 4 + Math.sin(h.lean ?? 0) * torso, y - Math.cos(h.lean ?? 0) * torso - (h.breath ?? 0) * 1.2];
 };
 /** The middle of the head, in the picture's own places. */
 export const headOf = (h: Hero): Spot => {
   const [x, y] = neck(h);
-  const up = bones().head * 0.91;
+  const up = bones().head * bones().neck;
   return [h.x + (x + Math.sin(h.lean ?? 0) * up) * h.size, h.y + (y - up) * h.size];
 };
 const shoulder = (h: Hero): Spot => {
@@ -164,10 +176,19 @@ export function hero(g: CanvasRenderingContext2D, h: Hero, life: Life, grown = 1
     }
     [1, -1].forEach((s) => {
       const walk = h.stride === undefined ? null : h.stride + (s > 0 ? 0 : Math.PI);
-      const foot: Spot = walk === null ? [s * 22, -6 - lift] : [Math.sin(walk) * 36, -6 - lift - Math.max(0, Math.cos(walk)) * 22];
+      const apart = cast === 'dot' ? 22 : cast === 'stick' ? 17 : 21;
+      const foot: Spot = walk === null ? [s * apart, -6 - lift] : [Math.sin(walk) * 36, -6 - lift - Math.max(0, Math.cos(walk)) * 22];
       const from: Spot = [hip[0] + s * 11, hip[1]];
-      if (cast !== 'dot') cased(g, C.trousers, cast === 'professor' ? 21 : 13, from, joint(from, foot, leg, -1), [foot[0], foot[1] - 6]);
-      else bend(from, joint(from, foot, leg, -1), foot, 9);
+      if (cast !== 'dot') {
+        const ankle: Spot = [foot[0], foot[1] - 7];
+        // Standing, a knee gives a little outward; walking, forward.
+        const [p, q] = [joint(from, ankle, leg, 1), joint(from, ankle, leg, -1)];
+        const knee = walk === null ? (p[0] * s > q[0] * s ? p : q) : q;
+        shoe(g, foot, walk === null ? s : 1, cast === 'stick' ? 0.86 : 1);
+        limb(g, C.trousers, cast === 'stick' ? [18, 14] : [27, 20], from, knee, ankle);
+        return;
+      }
+      bend(from, joint(from, foot, leg, -1), foot, 9);
       g.lineWidth = 13;
       g.beginPath();
       g.moveTo(...foot);
@@ -182,7 +203,7 @@ export function hero(g: CanvasRenderingContext2D, h: Hero, life: Life, grown = 1
       const i = s < 0 ? 0 : 1;
       // The left hand follows a moment after the right, and both swing a little past and back.
       const u = pop(since, i ? 0 : 0.07, 0.48);
-      const [a, b] = [REACH[from][i], REACH[to][i]];
+      const [a, b] = [ease(REACH[from][i]), ease(REACH[to][i])];
       const mid = Math.sin(Math.PI * clamp(since / 0.42)) * 0.12;
       const away = mix(a[0], b[0], u) + mid + Math.sin(time * 1.9 + s) * 0.02;
       const up = mix(a[1], b[1], u) + mid * 0.6 + Math.sin(time * 1.4 + s * 2) * 0.025 - beat * (i ? 0.2 : 0.13);
@@ -193,12 +214,13 @@ export function hero(g: CanvasRenderingContext2D, h: Hero, life: Life, grown = 1
       const hand: Spot = [mix(free[0], aim[0], k), mix(free[1], aim[1], k)];
       const turn = elbow(at, hand, s);
       if (cast === 'professor') sleeve(g, at, turn, hand, h.color ?? C.cloth);
-      else {
-        bend(at, turn, hand, 9);
-        if (cast === 'stick') cased(g, C.shirt, 13, at, [mix(at[0], turn[0], 0.72), mix(at[1], turn[1], 0.72)]);
-      }
+      else if (cast === 'stick') {
+        // Sleeves rolled to the elbow.
+        cased(g, C.skin, 10, turn, hand);
+        limb(g, C.shirt, [18, 15], at, turn, [mix(turn[0], hand[0], 0.22), mix(turn[1], hand[1], 0.22)]);
+      } else bend(at, turn, hand, 9);
       const shape = k > 0.5 ? (grip ?? 'open') : u > 0.4 ? b[2] : a[2];
-      palm(g, turn, hand, hand[0] >= turn[0] ? 1 : -1, shape, cast === 'dot' ? (h.color ?? C.skin) : cast === 'stick' ? C.ink : C.skin, cast === 'professor' ? 0.92 : 1);
+      palm(g, turn, hand, hand[0] >= turn[0] ? 1 : -1, shape, cast === 'dot' ? (h.color ?? C.skin) : C.skin, cast === 'dot' ? 1 : 0.92);
     };
     arm(-1);
     g.strokeStyle = C.ink;
@@ -219,14 +241,13 @@ export function hero(g: CanvasRenderingContext2D, h: Hero, life: Life, grown = 1
     } else (cast === 'stick' ? office : jacket)(g, h, -torso - shrug, Math.sin(h.stride ?? time * 1.3) * (h.stride === undefined ? 1 : 5));
     g.restore();
     g.lineWidth = 8;
-    if (cast === 'professor') {
-      g.lineWidth = 25;
-      g.strokeStyle = C.skin;
+    if (cast !== 'dot') cased(g, C.skin, cast === 'professor' ? 22 : 15, [top[0], top[1] + 3], [face[0], face[1] + 20]);
+    else {
+      g.beginPath();
+      g.moveTo(...top);
+      g.lineTo(face[0], face[1] + 20);
+      g.stroke();
     }
-    g.beginPath();
-    g.moveTo(...top);
-    g.lineTo(face[0], face[1] + 20);
-    g.stroke();
     arm(1);
     g.restore();
   }
@@ -371,6 +392,39 @@ function cased(g: CanvasRenderingContext2D, color: string, width: number, ...spo
   }
 }
 
+/** An arm or a leg in cloth, fuller above the joint than below it. */
+function limb(g: CanvasRenderingContext2D, color: string, [upper, lower]: [number, number], a: Spot, b: Spot, c: Spot): void {
+  for (const [grow, ink] of [[7, C.ink], [0, color]] as const) {
+    g.strokeStyle = ink;
+    for (const [width, from, to] of [[upper, a, b], [lower, b, c]] as const) {
+      g.lineWidth = width + grow;
+      g.beginPath();
+      g.moveTo(...from);
+      g.lineTo(...to);
+      g.stroke();
+    }
+  }
+}
+
+/** A shoe that points the way `side` does, its sole on the ground. */
+function shoe(g: CanvasRenderingContext2D, [x, y]: Spot, side: number, size: number): void {
+  g.save();
+  g.translate(x, y + 6);
+  g.scale(side * size, size);
+  part(g, C.shoe, () => {
+    g.moveTo(-13, -3);
+    g.quadraticCurveTo(-14, -19, 0, -19);
+    g.quadraticCurveTo(9, -16, 18, -13);
+    g.quadraticCurveTo(29, -11, 28, -3);
+    g.closePath();
+  }, 5);
+  part(g, C.ink, () => g.roundRect(-15, -5, 45, 6, 3), 0);
+  g.restore();
+}
+
+/** People let an idle arm hang close to the body, where the dot holds it out to be seen. */
+const ease = (reach: Reach): Reach => (C.cast === 'dot' || reach[2] !== 'loose' ? reach : [reach[0] * 0.42, Math.max(-0.93, reach[1] - 0.24), 'loose']);
+
 /** A tie from the knot at `top`, `long` far down, swinging a little. */
 function tie(g: CanvasRenderingContext2D, color: string, top: number, long: number, wide: number, swing: number): void {
   part(g, color, () => {
@@ -393,21 +447,20 @@ function tie(g: CanvasRenderingContext2D, color: string, top: number, long: numb
 /** The trader's clothes: a shirt with short sleeves, a tie, a card on a ribbon and dark trousers. */
 function office(g: CanvasRenderingContext2D, h: Hero, top: number, swing: number): void {
   part(g, C.trousers, () => {
-    g.moveTo(-28, -10);
-    g.lineTo(28, -10);
-    g.lineTo(30, 24);
-    g.lineTo(3, 24);
-    g.lineTo(0, 10);
-    g.lineTo(-3, 24);
-    g.lineTo(-30, 24);
+    g.moveTo(-23, -10);
+    g.lineTo(23, -10);
+    g.quadraticCurveTo(27, 4, 25, 17);
+    g.quadraticCurveTo(0, 6, -25, 17);
+    g.quadraticCurveTo(-27, 4, -23, -10);
     g.closePath();
   });
   const shirt = () => {
-    g.moveTo(-26, top + 12);
-    g.quadraticCurveTo(0, top - 4, 26, top + 12);
-    g.quadraticCurveTo(33, top + 46, 30, -6);
-    g.quadraticCurveTo(0, 2, -30, -6);
-    g.quadraticCurveTo(-33, top + 46, -26, top + 12);
+    g.moveTo(-9, top);
+    g.quadraticCurveTo(-34, top + 3, -37, top + 17);
+    g.quadraticCurveTo(-30, top + 46, -24, -8);
+    g.quadraticCurveTo(0, -1, 24, -8);
+    g.quadraticCurveTo(30, top + 46, 37, top + 17);
+    g.quadraticCurveTo(34, top + 3, 9, top);
     g.closePath();
   };
   part(g, C.shirt, shirt);
@@ -417,9 +470,9 @@ function office(g: CanvasRenderingContext2D, h: Hero, top: number, swing: number
   g.clip();
   part(g, 'rgba(40,60,110,0.14)', () => g.rect(-40, top, 18, 140), 0);
   g.restore();
-  part(g, '#5a3420', () => g.rect(-30, -11, 60, 9), 3.5);
+  part(g, '#5a3420', () => g.rect(-24, -12, 48, 9), 3.5);
   part(g, C.gold, () => g.roundRect(-7, -13, 14, 13, 3), 3);
-  tie(g, h.color ?? C.cloth, top + 5, 60, 8, swing * 1.5);
+  tie(g, h.color ?? C.cloth, top + 5, 56, 8, swing * 1.5);
   // The card hangs on its ribbon and swings the other way.
   g.strokeStyle = C.blue;
   g.lineWidth = 3.5;
@@ -492,15 +545,15 @@ const lit = (g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1
 /** The professor's arm: a jacket sleeve with a patch on the elbow and a white cuff. */
 function sleeve(g: CanvasRenderingContext2D, from: Spot, turn: Spot, to: Spot, cloth: string): void {
   const on = (a: Spot, b: Spot, u: number): Spot => [mix(a[0], b[0], u), mix(a[1], b[1], u)];
-  cased(g, C.white, 15, on(turn, to, 0.6), on(turn, to, 0.86));
-  cased(g, cloth, 21, from, turn, on(turn, to, 0.68));
+  cased(g, C.white, 14, on(turn, to, 0.6), on(turn, to, 0.84));
+  limb(g, cloth, [25, 19], from, turn, on(turn, to, 0.68));
   g.strokeStyle = 'rgba(255,240,210,0.16)';
   g.lineWidth = 6;
   g.beginPath();
   g.moveTo(...on(from, turn, 0.1));
   g.lineTo(...on(from, turn, 0.85));
   g.stroke();
-  part(g, '#7a4a28', () => g.ellipse(...turn, 9, 9, 0, 0, Math.PI * 2), 2.5);
+  part(g, '#7a4a28', () => g.ellipse(...turn, 8, 8, 0, 0, Math.PI * 2), 2.5);
 }
 
 /** The professor's jacket, with the shirt, tie and pocket square that go with it. */
@@ -508,14 +561,14 @@ function jacket(g: CanvasRenderingContext2D, h: Hero, top: number, swing: number
   const cloth = h.color ?? C.cloth;
   part(g, C.trousers, () => g.roundRect(-27, -14, 54, 30, 8));
   const coat = () => {
-    g.moveTo(-14, top + 1);
-    g.quadraticCurveTo(-42, top + 4, -46, top + 22);
-    g.quadraticCurveTo(-36, top + 56, -35, -16);
-    g.lineTo(-40 + swing, 22);
-    g.quadraticCurveTo(swing, 32, 40 + swing, 22);
-    g.lineTo(35, -16);
-    g.quadraticCurveTo(36, top + 56, 46, top + 22);
-    g.quadraticCurveTo(42, top + 4, 14, top + 1);
+    g.moveTo(-14, top);
+    g.quadraticCurveTo(-44, top + 3, -52, top + 19);
+    g.bezierCurveTo(-46, top + 46, -36, top + 56, -33, -26);
+    g.quadraticCurveTo(-36, 0, -41 + swing, 27);
+    g.quadraticCurveTo(swing, 36, 41 + swing, 27);
+    g.quadraticCurveTo(36, 0, 33, -26);
+    g.bezierCurveTo(36, top + 56, 46, top + 46, 52, top + 19);
+    g.quadraticCurveTo(44, top + 3, 14, top);
     g.closePath();
   };
   part(g, cloth, coat);
