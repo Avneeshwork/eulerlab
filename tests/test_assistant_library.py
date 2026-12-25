@@ -55,6 +55,10 @@ def _library(monkeypatch: pytest.MonkeyPatch) -> None:
         ("which strategy has the lowest drawdown", "Steady", "smallest fall"),
         ("which is the riskiest strategy?", "Quiet", "largest fall"),
         ("highest win rate strategy", "Steady", "best win rate"),
+        ("which strategy won most often", "Steady", "best win rate"),
+        ("strategy that wins most often", "Steady", "best win rate"),
+        ("which strategy won the most trades", "Steady", "best win rate"),
+        ("lowest win rate strategy", "Momentum", "worst win rate"),
         ("which strategy trades the most", "Momentum", "most trades"),
         ("best risk-adjusted return strategy", "Three months", "best Sharpe"),
     ],
@@ -78,7 +82,6 @@ def test_the_answer_says_what_the_figure_does_not() -> None:
 @pytest.mark.parametrize(
     "question",
     [
-        "what is the best strategy for a falling market",
         "what is the most common trading strategy",
         "which strategy made the most money this month",
         "which stock has the highest annual return",
@@ -88,6 +91,21 @@ def test_the_answer_says_what_the_figure_does_not() -> None:
 )
 def test_a_near_miss_is_left_to_the_model(question: str) -> None:
     assert everyday.direct(question) == ""
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["what is the best strategy for a falling market", "best strategy when nifty falls"],
+)
+def test_no_figure_is_held_for_one_kind_of_market(question: str) -> None:
+    said = everyday.direct(question)
+    assert said.startswith("We hold no figure for how a strategy does in one kind of market")
+    assert "Steady has the smallest fall" in said
+
+
+def test_a_part_not_understood_is_said() -> None:
+    said = everyday.held("what is the most common trading strategy")
+    assert said.startswith("This may not be the figure you asked for: it is on Sharpe.")
 
 
 def test_the_model_can_rank_too() -> None:

@@ -79,6 +79,14 @@ _RETURN = (
     r"annual\w*|yearly|cagr|returns?|profit\w*|money|earn\w*|gains?|gained|per year|a year"
     r"|los(?:s|ses|t|e|es)"
 )
+_WINS = r"win(?:s|ning|ners?)?|won|hit rate"
+_WHEN = re.compile(
+    r"\b(?:fall(?:s|ing)?|falling|bear(?:ish)?|bull(?:ish)?|ris(?:es?|ing)|crash\w*|sideways|choppy|volatile"
+    r"|flat|down|up|weak|recession)\b.*\b(?:markets?|times?|years?|months?)\b"
+    r"|\b(?:when|while|if|in|during)\b.*\b(?:markets?|nifty)\b.*"
+    r"\b(?:falls?|falling|down|crash\w*|ris\w+|up|flat|volatile)\b"
+)
+"""A kind of market. No stored figure says how a strategy did in one."""
 _ABOUT = re.compile(r"\bstrateg(?:y|ies)\b|\bcagr\b|\b(?:annual|yearly) returns?\b")
 _NOT = re.compile(
     r"\b(?:paper|live|books?|portfolio|deploy\w*|running|stocks?|sectors?|today|yesterday|week"
@@ -97,7 +105,7 @@ _PLAIN = (
 def plain(text: str) -> bool:
     """Whether the question is the ranking and no more: "best for a falling market" is not."""
     known = "|".join((_PLAIN, _BEST, _WORST, _MOST, _LEAST, _RISK, _FALL, _RETURN))
-    known += r"|win(?:s|ning)?|hit|trades?|traded"
+    known += rf"|{_WINS}|hit|trades?|traded|often|frequently"
     return not re.sub(rf"\b(?:{known})\b|[^\w\s]", " ", text).strip()
 
 
@@ -114,7 +122,7 @@ def asked(text: str) -> tuple[str, bool] | None:
     least, worst = _has(_LEAST, text), _has(_WORST, text)
     if _has(_RISK, text):
         return "sharpe", worst or least
-    if _has(r"win(?:s|ning)?(?: rate)?|hit rate", text):
+    if _has(_WINS, text):
         return "win_rate", worst or least
     if _has(_FALL, text):
         big = worst or _has(_MOST, text)
@@ -125,6 +133,12 @@ def asked(text: str) -> tuple[str, bool] | None:
     if _has(r"trades?|traded", text):
         return "trades", worst or least
     return "sharpe", worst or least
+
+
+def in_a_market(text: str) -> bool:
+    """Whether it asks for the best or worst strategy in one kind of market."""
+    good = _has("|".join((_BEST, _WORST, _MOST, "good", "suits?", "works?")), text)
+    return good and _has(r"strateg(?:y|ies)", text) and _WHEN.search(text) is not None
 
 
 def rows() -> tuple[float, list[Row]]:
