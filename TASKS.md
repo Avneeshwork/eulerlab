@@ -2469,3 +2469,5 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4904 | Overview to act on, today's index chart, Indian headlines, answers in place, Stop for downloads, broker logins page, paper books out of Data, voice | DONE 2026-12-25 — `make check`; tests in `tests/test_live_headlines.py`, `tests/test_feed_stop.py`, `tests/test_broker_routes.py`, `web/lib/voice.test.ts`, `web/lib/indexChart.test.ts` |
 | T-4907 | Say a question to a desk on the Mac, in the browser you use: does it hear Indian company names, and does Chrome keep the sound here after its download? | OPEN — operator |
 | T-4908 | Watch the index chart through a market session: does it move with the price, and do Nifty 500, Midcap 150 and Smallcap 250 come through from Angel One? | OPEN — first session after 2026-12-25 |
+| T-4909 | Agents answer the question asked: our own data first, an honest "I can't" last (ADR-260) | DONE 2026-12-25 |
+| T-4910 | Fetch NSE's 2027 holiday list (`make holidays`): the held list ends with 2026, so from 1 January answers say a holiday cannot be ruled out | OPEN — when NSE serves 2027, by 2027-01-01 |

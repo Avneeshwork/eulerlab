@@ -1,0 +1,470 @@
+"""Everyday questions, answered from what is held here, with no model (ADR-260).
+
+    a question ─► sure()  is the market open, is it a holiday, what day is it
+                  held()  index levels, one stock, your books, late data, the agents, a term
+                  now_line()  the same clock facts, for a model's instructions
+
+`sure` is asked before any model: these are facts from NSE's own holiday list and the
+clock, and a model took 80 seconds and five searches to look for one. `held` goes to the
+model with the question, so it need not look, and is the answer itself when no model can
+be reached. Both give "" for anything they do not recognise. **A near miss is worse than
+nothing**: the operator asked whether the market was closed and was read the page's note
+on the trend, because both held the word "market".
+
+Everything here reads. The words about books, prices and data are the Telegram bot's own.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping
+from datetime import date, datetime, time, timedelta
+
+from eulerlab.ingest import holidays
+from eulerlab.last_seen import IST
+
+OPENS, CLOSES = time(9, 15), time(15, 30)
+"""NSE's normal session (docs/METRICS/structure/trading-sessions.md)."""
+
+CAN = (
+    "market hours and holidays, index levels, a stock's price, how your paper books are "
+    "doing, which data is behind, what the agents did and what a term means"
+)
+"""What is still answered with no model, for the reply that says a question was not."""
+
+LONGEST = 16
+"""Words in a question about the clock. A longer one asks for more than a fact."""
+
+_HELLO = re.compile(
+    r"^(?:\s*(?:hello|hi|hey|namaste|good (?:morning|afternoon|evening)|ok(?:ay)?|so|please"
+    r"|(?:can|could|would|will) you(?: please)?(?= (?:tell|say|check|show|explain))"
+    r"|(?:tell|show) me|say|check|i want to know|do you know"
+    r"|(?:tara|kabir|ved|noor|arjun|dev|meera|zoya)\b)[\s,.!]*)+",
+    re.IGNORECASE,
+)
+
+_PLACE = r"\b(?:markets?|nse|bse|(?:stock )?exchange)\b"
+_STATE = r"\b(?:open(?:s|ing)?|clos(?:e|es|ed|ing)|shut|holidays?|hours|timings?|working)\b"
+_DAY_OFF = r"\bholidays?\b|\btrading (?:day|hours)\b|\b(?:is|any) (?:there )?(?:any )?trading (?:today|tomorrow|on)\b"
+_MORE = re.compile(
+    # another market, whose hours are not NSE's
+    r"\b(?:us|usa|american?|new york|nasdaq|dow|london|europe\w*|asian?|japan\w*|chin\w+"
+    r"|crypto\w*|bitcoin|btc|forex|currency|commodit\w+|mcx|gold|crude|gift"
+    # or a question about prices, trades or reasons that a clock does not hold
+    r"|should|buy|sell|strateg\w+|backtest\w*|prices?|levels?|higher|lower|up|down|green|red"
+    r"|flat|strong\w*|weak\w*|gain\w*|fell|fall\w*|rise|rose|rall\w+|crash\w*|happen\w*|news"
+    r"|average|gaps?|before|after|interest|orders?|positions?|if|effect|returns?|did)\b",
+    re.IGNORECASE,
+)
+_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+_WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def bare(question: str) -> str:
+    """The question without its greeting and "can you tell me"."""
+    return " ".join(_HELLO.sub("", question).split()).rstrip(" ?.!")
+
+
+# --- the clock ------------------------------------------------------------------------
+
+
+def _day(day: date) -> str:
+    return f"{day:%A} {day.day} {day:%B}"
+
+
+def _named() -> Mapping[date, str]:
+    return holidays.load_named(holidays.REFERENCE)
+
+
+def _known(day: date, off: Mapping[date, str]) -> bool:
+    """NSE lists one year at a time, so a weekday of another year may be a holiday."""
+    return day.weekday() >= 5 or any(d.year == day.year for d in off)
+
+
+def _next(day: date, off: Mapping[date, str]) -> date:
+    day += timedelta(days=1)
+    while not holidays.is_session(day, frozenset(off)):
+        day += timedelta(days=1)
+    return day
+
+
+def _left(now: datetime, at: time) -> str:
+    minutes = (at.hour * 60 + at.minute) - (now.hour * 60 + now.minute)
+    hours, rest = divmod(minutes, 60)
+    return f"{hours} h {rest} min" if hours else f"{rest} min"
+
+
+def _why_shut(day: date, off: Mapping[date, str]) -> str:
+    if day in off:
+        name = off[day].strip(" *")
+        # NSE stars a day it has a note on: Diwali has had a short evening session.
+        note = ". NSE's list has a note on this day, so check for a special session"
+        return f"an NSE holiday{f' ({name})' if name else ''}{note if '*' in off[day] else ''}"
+    return f"a {day:%A}"
+
+
+def _unsure(day: date, off: Mapping[date, str]) -> str:
+    if _known(day, off):
+        return ""
+    return (
+        f" NSE's holiday list for {day.year} is not held here yet, so I cannot rule out a "
+        "holiday (`make holidays` fetches it)."
+    )
+
+
+def _reopens(day: date, off: Mapping[date, str]) -> str:
+    after = _next(day, off)
+    return f"It opens next on {_day(after)} at 09:15.{_unsure(after, off)}"
+
+
+def _today(now: datetime, off: Mapping[date, str]) -> tuple[bool, str]:
+    """(open now, the sentences that say so)."""
+    day, clock = now.date(), now.time()
+    if not holidays.is_session(day, frozenset(off)):
+        shut = f"The market is closed today, {_day(day)}: it is {_why_shut(day, off)}."
+        return False, f"{shut} {_reopens(day, off)}"
+    if clock < OPENS:
+        return False, (
+            f"The market is not open yet. Today, {_day(day)}, is a trading day: it opens at "
+            f"09:15, in {_left(now, OPENS)}, and closes at 15:30.{_unsure(day, off)}"
+        )
+    if clock < CLOSES:
+        return True, (
+            f"The market is open now. It closes at 15:30, in {_left(now, CLOSES)}."
+            f"{_unsure(day, off)}"
+        )
+    done = f"The market has closed for the day: {_day(day)} was a trading day until 15:30."
+    return False, f"{done} {_reopens(day, off)}"
+
+
+def _other(day: date, today: date, off: Mapping[date, str]) -> tuple[bool, str]:
+    is_, closed = ("was", "was closed") if day < today else ("is", "is closed")
+    if holidays.is_session(day, frozenset(off)):
+        return True, f"{_day(day)} {is_} a trading day, 09:15 to 15:30.{_unsure(day, off)}"
+    said = f"The market {closed} on {_day(day)}: it {is_} {_why_shut(day, off)}."
+    return False, said if day < today else f"{said} {_reopens(day, off)}"
+
+
+def _asked_day(text: str, today: date) -> date | None:
+    """The day a question names; today when it names none; None for one it cannot read."""
+    if "tomorrow" in text:
+        return today + timedelta(days=1)
+    if "yesterday" in text:
+        return today - timedelta(days=1)
+    months = "|".join(_MONTHS)
+    found = re.search(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? ({months})[a-z]*\b", text)
+    turned = re.search(rf"\b({months})[a-z]* (\d{{1,2}})(?:st|nd|rd|th)?\b", text)
+    if found or turned:
+        number, month = found.groups() if found else turned.groups()[::-1]  # type: ignore[union-attr]
+        year = re.search(r"\b(20\d\d)\b", text)
+        try:
+            named = date(
+                int(year[1]) if year else today.year, _MONTHS.index(month) + 1, int(number)
+            )
+        except ValueError:
+            return None
+        return named if year or named >= today else named.replace(year=today.year + 1)
+    for i, name in enumerate(_WEEK):
+        if re.search(rf"\b{name}\b", text):
+            return today + timedelta(days=(i - today.weekday()) % 7)
+    if re.search(r"\b(?:week|weekend|month|year|\d+)\b", text) and "today" not in text:
+        return None
+    return today
+
+
+def now_line(now: datetime | None = None) -> str:
+    """The date and the market's state, for a model that knows neither."""
+    now = (now or datetime.now(IST)).astimezone(IST)
+    state = _today(now, _named())[1]
+    return f"It is {_day(now.date())} {now.year}, {now:%H:%M} in India. NSE and BSE: {state}"
+
+
+def sure(question: str, now: datetime | None = None) -> str:
+    """The answer to a plain question about the date or NSE's hours, or ""."""
+    text = bare(question).lower()
+    now = (now or datetime.now(IST)).astimezone(IST)
+    if len(text.split()) > LONGEST:
+        return ""
+    if re.fullmatch(
+        r"(?:what(?:'s| is)? )?(?:the |today'?s? |current )*(?:date|day|time)"
+        r"(?: is it| is today)?(?: today| now)?(?: in india)?",
+        text,
+    ):
+        return f"It is {_day(now.date())} {now.year}, {now:%H:%M} in India."
+    asked = re.search(_PLACE, text) and re.search(_STATE, text)
+    if not (asked or re.search(_DAY_OFF, text)) or _MORE.search(text):
+        return ""
+    off = _named()
+    if re.search(r"\b(?:next|upcoming|coming)\b.*\bholidays?\b", text):
+        ahead = sorted(d for d in off if d > now.date())
+        if ahead:
+            return f"The next NSE holiday is {_day(ahead[0])}: {off[ahead[0]].strip(' *') or 'not named'}."
+        return (
+            f"NSE's list for {now.year} has no more holidays. The list for {now.year + 1} is "
+            "not held here yet (`make holidays` fetches it)."
+        )
+    day = _asked_day(text, now.date())
+    if day is None:
+        return ""
+    is_open, said = _today(now, off) if day == now.date() else _other(day, now.date(), off)
+    if re.match(r"(?:when|what time|what are)\b|.*\b(?:hours|timings?)\b", text):
+        return f"NSE trades from 09:15 to 15:30 India time on trading days. {said}"
+    if re.match(r"(?:why|when|how|what|which)\b", text):
+        return said
+    # "Is it a trading day" is about the whole day, not this minute.
+    if re.search(r"\btrading day\b", text):
+        is_open = holidays.is_session(day, frozenset(off))
+    wants_shut = re.search(r"\b(?:closed?|shut|holidays?)\b", text) is not None
+    return f"{'Yes' if is_open != wants_shut else 'No'}. {said}"
+
+
+# --- what else is held ------------------------------------------------------------------
+
+
+_INDEX_WORDS = {
+    "bank nifty": "Nifty Bank",
+    "banknifty": "Nifty Bank",
+    "vix": "India VIX",
+    "midcap": "Nifty Midcap 150",
+    "smallcap": "Nifty Smallcap 250",
+    "small cap": "Nifty Smallcap 250",
+}
+
+
+def _live_index(name: str, now: datetime) -> tuple[float, str] | None:
+    """The index's last five-minute price, while the market is open."""
+    from eulerlab.live import history
+    from eulerlab.live.hub import ANGEL
+
+    if not _today(now, _named())[0]:
+        return None
+    try:
+        since = now - timedelta(hours=1)
+        bars = history.recent(f"NSE:{name.upper()}", 5, ANGEL, since=since)
+        return (float(bars[-1]["close"]), "now") if bars else None
+    except Exception:  # not signed in, or the broker is down: the settled close still stands
+        return None
+
+
+def _index_line(name: str, now: datetime) -> str:
+    from eulerlab import market_context
+
+    rows = market_context.indices().get(name) or []
+    if len(rows) < 2:
+        return ""
+    last, before = rows[-1], rows[-2].close
+    live = _live_index(name, now)
+    if live is not None and last.day < now.date():
+        return f"{name}: {live[0]:,.2f} now, {live[0] / last.close - 1:+.2%} on the last close."
+    return (
+        f"{name}: {last.close:,.2f} at the close of {_day(last.day)}, "
+        f"{last.close / before - 1:+.2%} on the day."
+    )
+
+
+def market(now: datetime | None = None) -> str:
+    """Open or shut, then where the main indices are."""
+    now = (now or datetime.now(IST)).astimezone(IST)
+    lines = [_index_line(name, now) for name in ("Nifty 50", "Nifty Bank", "India VIX")]
+    return "\n".join([_today(now, _named())[1], *(ln for ln in lines if ln)])
+
+
+def _index(text: str) -> str:
+    from eulerlab import market_context
+
+    now = datetime.now(IST)
+    for word, name in _INDEX_WORDS.items():
+        if word in text:
+            return _index_line(name, now)
+    names = sorted(market_context.indices(), key=len, reverse=True)
+    name = next((n for n in names if n.lower() in text), "Nifty 50")
+    return _index_line(name, now)
+
+
+_NOT_A_STOCK = re.compile(
+    r"\b(?:gold|silver|crude|oil|gas|copper|dollar|rupee|bitcoin|btc|eth\w*|options?|futures?)\b"
+)
+"""Things with a price whose name also sits inside some company's name."""
+
+
+def _stock(text: str) -> str:
+    """A price, when the question names one stock we hold."""
+    from eulerlab import telegram_words
+
+    found = re.search(
+        r"\b(?:price|quote) (?:of|for) (?:the )?(.+?)(?: (?:stock|share|shares|now|today))*$", text
+    ) or re.search(
+        r"^(?:what is |what's |whats )?(?:the )?(.+?)(?:'s)? (?:share |stock )?price\b", text
+    )
+    named = found[1] if found else ""
+    if _NOT_A_STOCK.search(named):
+        return ""
+    if not named:
+        doing = re.search(r"^how (?:is|are|did) (.+?) (?:doing|do|trading|performing)\b", text)
+        if doing is None or doing[1].upper() not in telegram_words._names():
+            return ""
+        named = doing[1]
+    symbol, say = telegram_words._symbol(named, "price")
+    if say:
+        return say
+    if symbol not in telegram_words._names():
+        return ""
+    return telegram_words.price(symbol)
+
+
+def _rupees(value: float) -> str:
+    return f"{'-' if value < 0 else '+'}₹{abs(value):,.0f}"
+
+
+def _books(text: str) -> str:
+    """Your paper books: the total first, or the one asked for and those next to it."""
+    from eulerlab import telegram_words
+
+    rows, totals = telegram_words.book_rows()
+    if not rows:
+        return "You have no active paper books."
+    worst = re.search(r"\b(?:los\w+|worst)\b", text)
+    ranked = worst or re.search(r"\b(?:best|most|top|winning)\b", text)
+    rows.sort(key=lambda r: r.made if worst else -r.made)
+    # A rule's title is its name, then its formula. The name is what one says.
+    shown = [
+        f"{r.title.split(': ')[0] if '(' in r.title.split(': ')[-1] else r.title} "
+        f"(book {r.number}): {_rupees(r.made)}, {r.total:+.2%}"
+        for r in rows
+    ]
+    if ranked:
+        return "\n".join([f"{'Worst' if worst else 'Best'} is {shown[0]}.", *shown[1:3]])
+    whole = [t.replace("PAPER in all:", "All your paper books:") for t in totals]
+    if len(rows) < 2:
+        return "\n".join([*whole, shown[0]])
+    return "\n".join([*whole, f"Best: {shown[0]}", f"Worst: {shown[-1]}"])
+
+
+def _holdings(_: str) -> str:
+    """What is open: the orders you placed on the chart, then what each paper book holds."""
+    from eulerlab import telegram_bot
+    from eulerlab.deploy import deployments as store
+    from eulerlab.manual import desk
+
+    lines = []
+    try:
+        mine = desk.current().ledger().positions
+        lines = [f"{key}: {p.quantity:+,} at {p.average:,.2f}" for key, p in mine.items()]
+        lines = [f"Your own paper orders hold {len(lines)}:", *lines[:8]] if lines else []
+        lines = lines or ["Your own paper orders hold nothing open."]
+    except desk.NotRunning:
+        pass
+    books = [(store.read_state(d) or {}).get("book") or [] for d in telegram_bot._deployments()]
+    holding = [b for b in books if b]
+    if holding:
+        lines.append(
+            f"{len(holding)} of {len(books)} paper books hold "
+            f"{sum(len(b) for b in holding)} positions. The Portfolio page lists them."
+        )
+    return "\n".join(lines) or "Nothing is open in your paper books."
+
+
+def _agents(text: str) -> str:
+    from eulerlab.agents import office
+
+    desks = [d for room in office.view()["rooms"] for d in room["desks"]]
+    if re.search(r"\b(?:fail\w*|stuck|wrong|problems?|late|broken|error\w*)\b", text):
+        seen = [d for d in desks if d["state"] in ("problem", "late") or "stuck" in d["line"]]
+        if not seen:
+            return "Nothing is failing: no agent is in trouble, late or stuck."
+    else:
+        seen = [d for d in desks if d["runs_today"]]
+        if not seen:
+            return "No agent has worked today."
+    return "\n".join(f"{d['title']}: {str(d['line'])[:140]}" for d in seen[:8])
+
+
+def _inbox(_: str) -> str:
+    from eulerlab import telegram_words
+
+    return telegram_words.inbox_word()
+
+
+def _data(_: str) -> str:
+    from eulerlab import telegram_bot
+
+    return telegram_bot.data()
+
+
+def _movers(_: str) -> str:
+    from eulerlab import telegram_words
+
+    return telegram_words.movers()
+
+
+def _term(text: str) -> str:
+    """What a word means, when a page of docs/METRICS is about exactly that word."""
+    from eulerlab.metrics_library import catalog
+
+    found = re.match(
+        r"(?:what (?:is|are|does)|what's|explain|define|meaning of)"
+        r" (?:an? |the )?(.+?)(?: (?:mean|means|stand for))?$",
+        text,
+    )
+    if found is None:
+        return ""
+    term = found[1].replace("-", " ")
+    best: list[tuple[int, int, str]] = []
+    for page in catalog.pages():
+        called = [page.id, *re.split(r"[(),:&]| / | and ", page.name.lower())]
+        names = [n.replace("-", " ").strip() for n in called]
+        if term in names:
+            best.append((0, names.index(term), f"{page.name}: {page.one_line}"))
+        elif any(n.startswith(f"{term} ") for n in names):
+            best.append((1, len(page.name), f"{page.name}: {page.one_line}"))
+    return min(best)[2] if best else ""
+
+
+_MINE = r"\b(?:my|paper|the) (?:\w+ )?(?:books?|portfolio|deployments?|p&l|pnl|profit|loss)\b"
+_ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
+    (r"\bneeds? my\b|\bmy (?:decision|approval)\b|\binbox\b|\bwaiting for me\b", _inbox),
+    (rf"{_MINE}|\bwhich (?:paper )?book\b|\bam i (?:up|down|making|losing)\b", _books),
+    (r"\b(?:positions?|holdings?)\b|\bwhat (?:do i|am i) (?:hold|own|holding)\b", _holdings),
+    (r"\bdata(?:sets?)?\b.*\b(?:behind|late|stale|missing|up to date|fresh)\b", _data),
+    (
+        r"\bagents?\b.*\b(?:today|do|did|done|doing|fail\w*|stuck)\b|\banything (?:failing|stuck)\b",
+        _agents,
+    ),
+    (r"\b(?:gainers?|losers?|movers?|biggest (?:rise|fall)s?)\b", _movers),
+    (
+        r"^(?:(?:where|how|what)(?:'s| is| are| did| was)?(?: the)?(?: india)? )?"
+        r"(?:\w+ )?(?:nifty|vix)\b"
+        r"(?: \w+)?(?: (?:index|level|close|closed|at|now|today|trading|doing))*$",
+        _index,
+    ),
+    (r"^(?:how|what)(?:'s| is| was| did)\b(?: the)?(?: indian)?(?: stock)? markets?\b"
+     r"(?: (?:doing|today|now|looking|like|do|close|yesterday))*$", lambda _: market()),
+)  # fmt: skip
+
+
+def held(question: str) -> str:
+    """What our own data says about the question, or "" when it is not one of these."""
+    known = sure(question)
+    if known:
+        return known
+    text = bare(question).lower()
+    if not text:
+        return f"Hello. Ask me about {CAN}."
+    for pattern, answer in _ROUTES:
+        if re.search(pattern, text):
+            return _quietly(answer, text)
+    return _quietly(_stock, text) or _quietly(_term, text)
+
+
+def _quietly(answer: Callable[[str], str], text: str) -> str:
+    try:
+        return answer(text)
+    except Exception:  # missing data is "not held", never a failed question
+        return ""
+
+
+def cannot(why: str) -> str:
+    """The reply when nobody could answer: that, the reason, and what still can be."""
+    why = why.strip().rstrip(".")
+    why = why[:1].upper() + why[1:]
+    return f"I can't answer that right now. {why}. I can still tell you about {CAN}."

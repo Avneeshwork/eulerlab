@@ -7,7 +7,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 
-import { agentsApi, assistantChat } from './api';
+import { assistantChat } from './api';
 import type { AssistantTurn, AssistantUse } from './api';
 import { fromThePage } from './pageAnswer';
 import { hostOf } from './rooms';
@@ -84,8 +84,10 @@ export type Entry = AssistantTurn & {
   page: string;
   used?: AssistantUse[];
   failed?: boolean;
-  /** Set when no model could answer and the desk's own records did. */
+  /** Set when our own data answered and no model did. */
   records?: boolean;
+  /** Why no model answered, when one was asked. */
+  why?: string;
 };
 
 export type Chat = { thread: Entry[]; busy: boolean; open: boolean };
@@ -119,9 +121,9 @@ export function restoreChat(): void {
 export const clearChat = (): void => put([], false);
 
 /**
- * Ask whoever is on this page. The assistant answers, with the page's figures; when no
- * model can be reached, the page's own sentences answer, then the desk's records, so
- * somebody always does.
+ * Ask whoever is on this page. The server answers from our own data or a model, or says
+ * why it cannot (ADR-260). Only then is the page itself looked at, and only a sentence
+ * that is plainly about the question is given.
  */
 export async function ask(page: string, title: string, question: string, pick = { provider: '', model: '' }): Promise<void> {
   const text = question.trim();
@@ -136,30 +138,15 @@ export async function ask(page: string, title: string, question: string, pick = 
   const turns = next.filter((e) => !e.failed).slice(-12).map(({ role, content }) => ({ role, content }));
   let why = '';
   try {
-    const got = await assistantChat(turns, pick.provider, pick.model, title, factsOf(said.get()[page]));
+    const got = await assistantChat(turns, pick.provider, pick.model, title, factsOf(said.get()[page]), hostOf(page).agent);
     if (got.ok) {
-      reply({ content: got.text, used: got.used, page });
+      reply({ content: got.text, used: got.used, page, records: got.ours, why: got.why });
       return;
     }
     why = got.error;
-  } catch (error) {
-    why = error instanceof Error ? error.message : String(error);
+  } catch {
+    why = 'I could not reach the workbench, so I have no answer. Check that it is running, then ask again.';
   }
   const seen = fromThePage(text, said.get()[page]);
-  if (seen) {
-    const content = `${seen}\n\n(${why} So this is what the page itself says.)`;
-    reply({ content, page, records: true });
-    return;
-  }
-  try {
-    const own = await agentsApi.talk(hostOf(page).agent, text);
-    if (own.ok && own.answer) {
-      const content = `${own.answer.text}\n\n(${why} So this is from my own records.)`;
-      reply({ content, page, records: true });
-      return;
-    }
-  } catch {
-    /* the first reason is the one worth showing */
-  }
-  reply({ content: why, page, failed: true });
+  reply(seen ? { content: seen, page, records: true } : { content: why, page, failed: true });
 }

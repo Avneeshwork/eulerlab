@@ -18,3 +18,13 @@ test('a question the page knows nothing about gets nothing, not a guess', () => 
   assert.equal(fromThePage('Why did gold fall?', said), '');
   assert.equal(fromThePage('How many strategies beat luck?', undefined), '');
 });
+
+test('one shared word is not an answer', () => {
+  const today = {
+    line: 'The market is calm.',
+    tips: ["Trend: uptrend. Faber's rule. By convention 20% or more is a Bear market."],
+    facts: 'Fear: calm. India VIX is the 30-day implied volatility of Nifty.',
+  };
+  for (const asked of ['Hello Tara can you tell me is market closed today', 'Is the market open?', 'Who are you?'])
+    assert.equal(fromThePage(asked, today), '');
+});

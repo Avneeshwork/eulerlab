@@ -1,7 +1,9 @@
 """Talking with a desk: you ask, the agent answers from its own records (ADR-245).
 
     the office page ─► ask(desk, question)
-        records: what it is doing, its last runs, its tasks, its job, the rest of the office
+        the date or NSE's hours: answered from the clock and NSE's list, no model (ADR-260)
+        records: what it is doing, its last runs, its tasks, its job, the rest of the office,
+                 and what our own data says about the question (`everyday.held`)
         ─► the desk's own model (then the backup, ADR-242), under the shared rules
         ─► every figure checked against those records (`grounding.check`)
         ─► data/agents/talk.jsonl: your question and the answer, append-only
@@ -10,9 +12,12 @@
 or reach an order: no tool is offered to the model. To make a desk do something you
 leave it an instruction, which is a note (`controls.note`) its next request carries.
 
-**An answer always comes.** A desk with no model, an outage, a spent allowance or an
-answer with a figure the records do not hold gets the plain account written here by
-code, and says that is what it is.
+**The answer is to the question, or it says it is not one.** On an outage, a spent
+allowance or a figure the records do not hold, a question about the desk's own work gets
+the plain account written here by code, a question our data answers gets that, and any
+other is told that it cannot be answered now and why. It used to get the plain account
+whatever was asked. A desk that runs on fixed rules has no model for its work, so its
+chats use the assistant's.
 
 **It does not eat the desk's work.** Chats have their own allowance a day, so ten
 questions in the morning do not leave the idea lab without a request at night. A paid
@@ -23,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,6 +36,7 @@ from typing import Any
 
 from eulerlab.agents import controls, grounding, log, office, runtime
 from eulerlab.agents.spec import CEO, all_effective, home
+from eulerlab.assistant import everyday
 from eulerlab.filecache import FileMemo
 
 FILE = "talk.jsonl"
@@ -42,7 +49,7 @@ ASKS_A_DAY = 60
 
 SYSTEM = """You are {title} at a small quant research fund, sitting at your desk. The CEO has walked over and is talking to you.
 Your job: {job}
-Answer in the first person, in plain English, in at most 90 words. Say the answer first. No headings, no lists, no jargon, no file names unless asked.
+Answer exactly what was asked, in the first sentence, in the first person, in plain English, in at most 90 words. Do not report on your work unless asked about it. No headings, no lists, no jargon, no file names unless asked.
 Use only your records below. When they do not hold the answer, say so and say who in the office or what might. Never guess a number.
 This is a conversation: you cannot start work, change a limit or a task, or trade from it. If the CEO asks you to do something, say in one sentence how you would go about it, and that pressing "Give as instruction" puts it into your work."""
 
@@ -207,6 +214,30 @@ def plain(name: str, root: Path | None = None) -> str:
     return " ".join(parts)
 
 
+ABOUT_DESK = re.compile(
+    r"\b(?:who are you|what do you do|(?:are|were|did|have|do) you (?:doing|working|do|find|"
+    r"finish\w*|found|learn\w*|need|run|ok|okay|busy|stuck|free|done|start\w*|read|make|made)"
+    r"|your (?:\w+ )?(?:work|job|runs?|tasks?|day|schedule|hours|findings?|results?|status)"
+    r"|(?:anything|are you|you) (?:is )?stuck|is anything stuck|how are you|status)\b",
+    re.IGNORECASE,
+)
+
+
+WHO = re.compile(r"\b(?:who are you|what do you do|what is your (?:job|work))\b", re.IGNORECASE)
+
+
+def own(name: str, question: str, root: Path | None = None) -> str:
+    """The desk's plain account when the question is about its own work, or a greeting."""
+    asked = everyday.bare(question)
+    agents = all_effective(home(root))
+    if name not in agents or (asked and not ABOUT_DESK.search(asked)):
+        return ""
+    if WHO.search(asked):
+        spec = agents[name].spec
+        return f"I am the {spec.title}. {' '.join(spec.job.split())}"
+    return plain(name, root)
+
+
 def _model(name: str, provider: str, chat_id: str) -> Asker:
     from eulerlab.llm import usage
 
@@ -233,9 +264,13 @@ def ask(
     spec = agents[name].spec
     before = history(name, base, TURNS_KEPT)
     mine = _say(base, name, CEO, question)
-    answer, why = "", _no_model(name, base)
-    if not why:
+    known = everyday.sure(question)
+    ours = known or own(name, question, base) or everyday.held(question)
+    answer, why, spoken = "", "" if known else _no_model(name, base), ""
+    if not known and not why:
         held = records(name, base)
+        if ours:
+            held += f"\n\nWhat our data says about this question:\n{ours}"
         talk = "\n".join(f"{'CEO' if r['by'] == CEO else 'You'}: {r['text']}" for r in before)
         user = "\n\n".join(
             [
@@ -258,9 +293,12 @@ def ask(
                 answer = said[:2000]
             else:
                 why = "its answer used figures its records do not hold: " + ", ".join(loose[:5])
-                why = why if said else "the model sent an empty answer"
+                # The figure is for the log. Saying it here would pass it on.
+                spoken = "My answer used a figure my records do not hold, so I am not giving it"
+                if not said:
+                    why, spoken = "the model sent an empty answer", ""
     how = "model" if answer else "records"
-    reply = _say(base, name, name, answer or plain(name, base), how)
+    reply = _say(base, name, name, answer or ours or everyday.cannot(spoken or why), how)
     # The log keeps that you talked and how it was answered; the words are in `FILE`.
     log.append("talk", name, {"question": mine["id"], "answer": reply["id"], "how": how}, root=base)
     return {"ok": True, "question": mine, "answer": reply, "why": why}
@@ -271,8 +309,6 @@ def _no_model(name: str, root: Path) -> str:
     from eulerlab.agents import guardian
 
     agent = all_effective(root)[name]
-    if not agent.spec.uses_model:
-        return "this desk runs on fixed rules and has no model"
     if guardian.halted(root):
         return "the guardian has halted every agent"
     if controls.state(root).stopped:
