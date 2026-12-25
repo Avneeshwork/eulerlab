@@ -23,7 +23,7 @@ from typing import Protocol
 
 from eulerlab.intraday import bracket, store
 from eulerlab.intraday.bracket import Trade
-from eulerlab.intraday.tweezer import Candle, Plan, Rejected, Rules
+from eulerlab.intraday.tweezer import Candle, Plan, Rules
 from eulerlab.strategies.intraday.crypto import CRYPTO_SIGNALS
 from eulerlab.strategies.intraday.crypto import Detect as Detect
 from eulerlab.strategies.intraday.india import INDIA_SIGNALS
@@ -208,6 +208,33 @@ class SignalScan:
         return (statistics.fmean(returns) / spread) * math.sqrt(252.0)
 
 
+def first_plan(
+    signal: _Signal,
+    candles: Sequence[Candle],
+    bars: range,
+    rules: PaperRules,
+    equity: float,
+    rejections: dict[str, int],
+) -> tuple[int, Plan] | None:
+    """The first of `bars` whose close gives a trade, and the trade. Each bar is
+    judged on itself and earlier ones only, so a live chart (`live/signals.py`)
+    asking a bar at a time gets the backtest's answer."""
+    for index in bars:
+        outcome = signal.detect(candles[: index + 1], rules, equity)
+        if isinstance(outcome, Plan):
+            return index, outcome
+        rejections[outcome.reason] = rejections.get(outcome.reason, 0) + 1
+    return None
+
+
+def adopted_rules(signal_id: str) -> PaperRules:
+    """What this signal runs on: its adopted parameters, else the paper's own."""
+    from eulerlab.intraday import tuned
+
+    adopted = tuned.rules_for(signal_id)
+    return adopted if isinstance(adopted, PaperRules) else PaperRules()
+
+
 def scan_symbol(
     signal_id: str,
     symbol: str,
@@ -231,10 +258,7 @@ def scan_symbol(
     """
     signal = ALL_SIGNALS[signal_id]
     if rules is None:
-        from eulerlab.intraday import tuned
-
-        adopted = tuned.rules_for(signal_id)
-        rules = adopted if isinstance(adopted, PaperRules) else PaperRules()
+        rules = adopted_rules(signal_id)
     candles = candles_for(symbol, start, end, asset_class=asset_class)
     out = SignalScan(signal=signal_id, symbol=symbol, candles=len(candles))
     if not candles:
@@ -253,29 +277,29 @@ def scan_symbol(
 
     bracket_rules = Rules()
     for first, last in bounds:
-        index = max(first, WARMUP_BARS)
-        while index < last - 1:
-            outcome = signal.detect(candles[: index + 1], rules, equity)
-            if isinstance(outcome, Rejected):
-                out.rejections[outcome.reason] = out.rejections.get(outcome.reason, 0) + 1
-                index += 1
-                continue
-
-            assert isinstance(outcome, Plan)
-            out.plans += 1
-            forward = candles[index + 1 : last]
-            trade = bracket.run(outcome, forward, bracket_rules, asset_class=asset_class)
-            out.trades.append(trade)
-            # ONE trade per session, then move to the next one.
-            #
-            # Every signal coded here is a day-trade signal: the paper takes one
-            # setup and is flat at the close. Stepping forward a couple of bars
-            # instead let the same condition re-fire while it stayed true - an
-            # opening-range breakout is "price is above the range high", which
-            # remains true all afternoon. That produced 1,300 trades across 43
-            # sessions on one symbol and a 150% two-month return, which is not a
-            # result, it is the same move counted thirty times.
-            break
+        # ONE trade per session, then move to the next one.
+        #
+        # Every signal coded here is a day-trade signal: the paper takes one
+        # setup and is flat at the close. Stepping forward a couple of bars
+        # instead let the same condition re-fire while it stayed true - an
+        # opening-range breakout is "price is above the range high", which
+        # remains true all afternoon. That produced 1,300 trades across 43
+        # sessions on one symbol and a 150% two-month return, which is not a
+        # result, it is the same move counted thirty times.
+        found = first_plan(
+            signal,
+            candles,
+            range(max(first, WARMUP_BARS), last - 1),
+            rules,
+            equity,
+            out.rejections,
+        )
+        if found is None:
+            continue
+        index, plan = found
+        out.plans += 1
+        forward = candles[index + 1 : last]
+        out.trades.append(bracket.run(plan, forward, bracket_rules, asset_class=asset_class))
     return out
 
 

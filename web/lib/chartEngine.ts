@@ -9,10 +9,12 @@
  * turns, one a frame.
  */
 
-import type { AutoscaleInfo, HistogramData, IChartApi, ISeriesApi, LineData, MouseEventParams, SeriesType, Time, UTCTimestamp } from 'lightweight-charts';
+import type { AutoscaleInfo, HistogramData, IChartApi, IPriceLine, ISeriesApi, LineData, MouseEventParams, SeriesType, Time, UTCTimestamp } from 'lightweight-charts';
 import type { DrawingManager } from 'lightweight-charts-drawing';
 import { indexAt, stampLabel } from './chartBars.ts';
 import type { LiveBar } from './live.ts';
+import { MarkLayer } from './markLayer.ts';
+import { levelsOf, marksOf, type Strategy } from './marks.ts';
 import { STUDIES, toneOf, type Plot, type Study, type Tone } from './studies.ts';
 
 type Lwc = typeof import('lightweight-charts');
@@ -64,6 +66,9 @@ export class ChartEngine {
   private pointed = false;
   private gone = false;
   private wanted: number[] = [];
+  private strategies: Strategy[] = [];
+  private marks: MarkLayer | null = null;
+  private levels: IPriceLine[] = [];
 
   constructor(
     private node: HTMLElement,
@@ -201,6 +206,17 @@ export class ChartEngine {
     if (this.bars.length) for (const one of this.drawn) this.paint(one);
   }
 
+  /** Draw what these strategies did and are doing (ADR-253). */
+  setStrategies(strategies: Strategy[]) {
+    if (this.gone) return;
+    this.strategies = strategies;
+    for (const line of this.levels) this.candles.removePriceLine(line);
+    this.levels = levelsOf(strategies).map(({ price, tone, label, dashed }) =>
+      this.candles.createPriceLine({ price, title: label, color: this.options.colors[tone], lineWidth: 1, lineStyle: dashed ? 2 : 0, axisLabelVisible: true }),
+    );
+    this.paintMarks();
+  }
+
   /** What each indicator reads at a candle, in the order they were added. */
   readings(index: number): { study: Study; values: { value: number; tone: Tone }[] }[] {
     return this.drawn.map(({ study, plots }) => ({
@@ -328,10 +344,24 @@ export class ChartEngine {
     });
   }
 
+  private paintMarks() {
+    if (!this.marks) {
+      if (!this.strategies.length) return;
+      this.marks = new MarkLayer(this.chart, this.candles, () => this.bars);
+      this.candles.attachPrimitive(this.marks);
+    }
+    this.marks.set(
+      marksOf(this.strategies, this.bars, this.options.intraday)
+        .filter(({ index }) => index >= this.first)
+        .map((mark) => ({ ...mark, bar: this.bars[mark.index], color: this.options.colors[mark.tone] + (mark.faint ? 'b3' : '') })),
+    );
+  }
+
   private paintAll() {
     this.candles.setData(this.bars.slice(this.first).map(this.candle));
     this.painted = this.bars[this.bars.length - 1].key;
     for (const one of this.drawn) this.paint(one);
+    this.paintMarks();
     this.drawings.redraw();
   }
 

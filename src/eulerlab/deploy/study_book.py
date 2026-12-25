@@ -254,6 +254,15 @@ def normalise(trade: dict[str, Any], notional: float = 0.0) -> dict[str, Any]:
     }
 
 
+def _clock(day: date, minute: int) -> str:
+    """The time of a session minute, counted from the 09:15 open."""
+    from eulerlab.live.ticks import IST
+
+    return (
+        datetime(day.year, day.month, day.day, 9, 15, tzinfo=IST) + timedelta(minutes=minute)
+    ).isoformat()
+
+
 def replay(
     deployment: Deployment,
     oms: Any,
@@ -334,6 +343,12 @@ def replay(
                     "quantity": quantity,
                     "price": round(filled, 4),
                     "cost": round(charge, 2),
+                    # Studies record the minute they entered, not the one they left.
+                    **(
+                        {"at": _clock(day, trade["minute"])}
+                        if side is opening and trade["minute"]
+                        else {}
+                    ),
                 }
             )
     days = [d for d in sessions if deployment.start <= d <= through]
