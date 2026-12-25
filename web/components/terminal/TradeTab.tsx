@@ -6,8 +6,8 @@
  * Dockview does the arranging. Drag a tab to split, stack or float a chart, or
  * use the buttons on each one; a chart can also open in its own window. The
  * arrangement, and each chart's symbol, candles, indicators and scale, are
- * saved in this browser as you go. Orders placed here are paper (ADR-249);
- * nothing on this page can send a real one.
+ * saved in this browser as you go. Orders placed here are paper (ADR-249)
+ * unless you choose a Delta account at the foot of the page (ADR-265).
  */
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -27,6 +27,7 @@ import { readStudies } from '@/lib/studies';
 import { askedSymbol, ownOf, symbolName } from '@/lib/symbols';
 import { LINKS, PRESETS, readNow, readSaved, readWatch, writeNow, writeSaved, writeWatch, type Preset } from '@/lib/workspace';
 import { OwnChart, readFrame, type ChartSettings } from './OwnChart';
+import { Confirm, MoneyBar } from './MoneyBar';
 import { OrderTicket } from './OrderTicket';
 import { PaperNews, PaperStrip } from './PaperStrip';
 import { SymbolSearch } from './SymbolSearch';
@@ -240,6 +241,7 @@ export function TradeTab() {
   return (
     <Together.Provider value={together}>
       <div className="ttrade">
+        <MoneyBar />
         <div className="ttrade-bar">
           <button type="button" className="ttrade-toggle" aria-pressed={list} title="Watchlist" aria-label="Watchlist" onClick={() => setList(!list)}>
             <List size={15} />
@@ -328,6 +330,7 @@ export function TradeTab() {
         </div>
         <PaperStrip onOpen={put} />
         <PaperNews />
+        <Confirm />
       </div>
     </Together.Provider>
   );

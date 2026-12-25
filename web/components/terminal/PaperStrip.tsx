@@ -1,6 +1,6 @@
 'use client';
 
-/** What the paper book holds, what is waiting, and what happened today. */
+/** What the book holds, what is waiting, and what happened today. */
 
 import { useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
@@ -9,6 +9,7 @@ import { act, type Limits, type PaperOrder, type PaperPosition } from '@/lib/pap
 import { digitsOf, leverOf, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
 import { usePaper, useProfits } from '@/lib/usePaper';
+import { PickMoney, WHOSE } from './MoneyBar';
 
 type Tab = 'positions' | 'orders' | 'done' | 'limits';
 const NONE: PaperPosition[] = [];
@@ -79,6 +80,7 @@ function LimitsForm({ limits }: { limits: Limits }) {
 export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
   const book = usePaper((s) => s.book);
   const problem = usePaper((s) => s.problem);
+  const money = usePaper((s) => s.money);
   const [tab, setTab] = useState<Tab>('positions');
   const [open, setOpen] = useState(true);
   const today = useRef<HTMLElement | null>(null);
@@ -130,9 +132,9 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
   );
 
   return (
-    <section className="tstrip" aria-label="Paper trading">
+    <section className="tstrip" data-money={money} aria-label={`${WHOSE[money]} trading`}>
       <div className="tstrip-head">
-        <span className="tpaper" title="Pretend money. Nothing on this page can send a real order">Paper</span>
+        <PickMoney />
         <span>
           Today <b className="tstrip-today" ref={today} />
         </span>
@@ -146,8 +148,8 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
           )
         )}
         {wallet && (
-          <span className="tfine" title="Pretend money for crypto. Margin is set aside from it; profit, charges and funding go in and out">
-            Crypto wallet {rupees(wallet.money)}, {rupees(wallet.free)} free
+          <span className="tfine" title={`${money === 'paper' ? 'Pretend money for crypto.' : 'Your wallet at Delta, at its fixed rate of ₹85 a dollar.'} Margin is set aside from it; profit, charges and funding go in and out`}>
+            {money === 'paper' ? 'Crypto' : 'Delta'} wallet {rupees(wallet.money)}, {rupees(wallet.free)} free
           </span>
         )}
         <div className="mkttoggle">

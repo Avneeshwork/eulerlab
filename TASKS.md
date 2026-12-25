@@ -58,7 +58,9 @@ Verify: `uv run pytest -q tests/test_live_feed.py`; then `make workbench` and op
 | T-4911 | Paper crypto with Delta's leverage, margin, funding and liquidation (ADR-261, research 297) | DONE 2026-12-25. `uv run pytest -q tests/test_manual_paper.py`; tried on the real Delta feed |
 | T-4912 | Hold a paper crypto position over 5:30 am, 1:30 pm or 9:30 pm: does funding appear within three minutes, at the rate Delta's own page shows? | TODO. Operator |
 | T-4913 | Limits for real crypto orders | DECIDED 2026-12-25: the operator sets and changes them on the page; none is preset. Leverage follows Delta. Built with T-4866 |
-| T-4866 | Step 5: real orders through the order path of PR 184, off until the operator switches it on | TODO |
+| T-4866 | Real crypto orders by hand on Delta, off until the operator switches them on (ADR-265, research 299) | BUILT 2026-12-25, against a pretend Delta. `uv run pytest -q tests/test_delta_account.py`. Not used until T-4920 passes |
+| T-4920 | `make delta-demo-check` on the Mac: place, change, cancel, stop hit, lost answer, restart, emergency stop, on Delta's demo account | BLOCKED: the demo key must allow the Mac's address. Operator |
+| T-4921 | A second real key for the emergency stop (`Delta_Stop_Key`, `Delta_Stop_Secret`), then one smallest real trade | TODO after T-4920. Operator, `docs/RUNBOOKS/delta-real-money.md` |
 
 ## New minute-level ideas for Indian stocks and crypto (2026-12-22, ADR-231, research 238)
 
