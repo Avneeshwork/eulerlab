@@ -3466,8 +3466,8 @@ tool-call thread, because gpt-oss-120b kept calling tools from that thread
 **Our own data first (ADR-260).** `assistant/everyday.py` reads the question before any
 model does. `sure` answers the date, NSE's hours and its holidays from the clock and NSE's
 list, and nothing else is asked. `held` covers index levels, one stock's price, your paper
-books, late data, the agents' day, what a term means, the luck bar, stocks on more than one
-list, and what moved the last session; `agents/talk.own` covers a desk's own work. A plain
+books, late data, the agents' day, what a term means, the luck bar, why a stock is on
+a list or on both, and what moved the last session; `agents/talk.own` covers a desk's own work. A plain
 question they answer whole gets that at once (`direct`). For one that wants thought (why,
 should, compare) it goes to the model with the date, so it need not search, and is the
 answer when no model can be reached. Both match the shape of the whole
@@ -4980,22 +4980,38 @@ Piotroski's 9 (ROA > 0, CFO > 0, ΔROA > 0, CFO > profit, Δ(borrowings/assets)
 The tree model needs `scikit-learn` (`research-ml` extra) and holds nothing
 without it.
 
-**Today's lists.** `screener.build` builds the view for the panel's last day
-with `adjusted_view` (the engine's `_view_history` rule: each row divided by
-the factors of actions after it and on or before the day), runs the six and the
-five in `config/screener.yaml` through `decide`, and records per liquid stock:
-1-month and 12-1 returns, distance to the 52-week high and the 200-day average,
-RSI(2), median turnover, quality and value percentiles, F-score, ROE, P/E, P/B,
-debt/equity, news tone (ADR-135) and which models pick it. Each list carries its
-stored screening run (`screener_models.json`, `india_papers.json`, …).
+**The Ideas page (ADR-263).** `config/screener.yaml` names one long-term and one
+swing model (`research.idea_models.IdeaModels`, at most one of each kind).
+`screener.build` builds the view for the panel's last day with `adjusted_view`
+(the engine's `_view_history` rule: each row divided by the factors of actions
+after it and on or before the day) and asks each model for its stocks:
+
+- *`source: strategy`*: `decide` on the view cut to the strategy's lookback. For
+  Stocks on the Move, rating = share of the stocks with a `clenow_score` that this
+  one scores above (ties half), × 100. `trend` splits the score into its factors,
+  yearly pace `exp(slope)^252 − 1` and R². Any other strategy is rated by weight.
+- *`source: promoters`*: `promoter_book`, H-0162's rule from
+  `daily_books.promoter_trades`, which books a position only when it closes; this one
+  lists those still open, and as day 0 a disclosure made after the last session. A
+  test holds the two to the same trades. Rating = the stake's percentile among all
+  disclosures in liquid stocks since the holdout ended.
+
+`evidence` reads each model's stored reports and returns every calendar year beside
+NIFTYBEES between the same two days. `paper` reads its paper book when the page is
+asked for. `reasons` records per liquid stock, and per listed stock outside them,
+1-month and 12-1 returns, distance to the 52-week high, median turnover, quality and
+value percentiles, F-score, ROE, P/E, P/B, debt/equity, news tone (ADR-135) and any
+results day within a week.
 
 **History.** `record` appends each model's picks once per `as_of` to
-`screener_history.jsonl`. `outcome` measures a selection from the first session
-after `as_of` (the engine's fill) for `HOLD` sessions (5 swing, 21 long) or to
-the latest close, on today's adjusted view, equal-weighted, against NIFTYBEES
-over the same sessions; `track` summarises complete ones: mean excess and the
-share beating Nifty. `/api/screener` serves `screener.json`; Workbench →
-Screener draws it.
+`screener_history.jsonl`; a model that holds for a set time is recorded by what it
+buys next. `outcome` measures a selection from the first session after `as_of` for
+the model's `hold` sessions or to the latest close, on today's adjusted view,
+equal-weighted, against NIFTYBEES over the same sessions; `track` summarises them.
+
+**The assistant.** The `stock_ideas` tool and `everyday._ideas` both speak through
+`say_lists`, `say_stock` and `say_both`, so "why is X on the list" is answered with or
+without a model. The panel beside the table is the page's own conversation (`lib/desk`).
 
 ### Blends and the pre-registered choice (ADR-137, research 151)
 
@@ -5005,12 +5021,9 @@ Screener draws it.
 part's. Four are declared: `screen_long_blend` (quality momentum 0.7, tree
 ranker 0.3; 21 sessions) and three swing blends at 5 sessions: A = Sharpe
 momentum (paper setting, `india_sharpe_momentum`) + Weinstein stage 2, B =
-52-week breakout + Weinstein, C = all three in thirds. `screener.choose` marks
-`main_long` from `config/screener.yaml`, reads each candidate's Sharpe from the
-two half-period summaries (`halves`), and marks as chosen the candidate whose
-smaller half-Sharpe is largest (ties: fewer parts), only if that exceeds
-`robust_floor` (0.5). Lists are ordered main, chosen, new, then the rest. Each
-tab of the page opens on its main or chosen list.
+52-week breakout + Weinstein, C = all three in thirds. The choice between
+them (best worse-half Sharpe above 0.5) picked the swing list until ADR-263 took the
+blends off the page.
 
 ### The consensus list (ADR-138, research 152)
 
@@ -5019,15 +5032,8 @@ runs each part on the view narrowed to its lookback and returns its long names;
 `votes(view)` counts, per stock, the parts picking it; `target_weights` holds the
 stocks with votes ≥ `min_votes`, equally (none: cash). `screen_consensus_3of5`
 uses `CONSENSUS_PARTS` (Stocks on the Move, Sharpe momentum paper setting,
-Weinstein stage 2, quality momentum, physical momentum), 3 votes, 21 sessions,
-and is `main_long` in `config/screener.yaml`. `screener.build` stores, for every
-list, each pick's weight, and for a consensus its votes and each part's picks.
-The page ranks the main list by votes, then weight, quality percentile and 12-1
-momentum, and shows the first 10, 20 or all.
-`screener.parts_of` reads both kinds of combined strategy: a `Blend`'s
-(strategy, share) pairs and a `Consensus`'s (id, strategy) pairs, each part an
-equal vote (the first build read only the first kind and failed on the
-consensus, 2026-11-04).
+Weinstein stage 2, quality momentum, physical momentum), 3 votes, 21 sessions. It
+left the page with ADR-263.
 
 ### Top-down screening, likely movers and the brief's stock ideas (research 182)
 
@@ -5072,11 +5078,9 @@ NIFTYBEES over two days, Clenow's filter, 15 best by his score). `screener.build
 and flags) and `movers` in `screener.json`.
 
 **The brief.** `market_brief` reads `screener.json`; `brief_content.ideas` turns
-it into sections: where the strength is (top 5 sectors and strong industries,
-with the top-5-sectors model's backtest), the main long and chosen swing lists
-(first 10, each pick with its sector, 12-1 momentum, nearness to the high,
-quality percentile and P/E, the list's annualised return, Sharpe and worst fall
-beside it), the top-down lists, and the likely movers with the evidence of each
+it into sections: where the strength is (top 5 sectors and strong industries),
+the two models' lists (first 10, each with its rating and first reason, under the
+model's own test), and results due, results reactions and earnings drift with their
 setup. `brief_text` prints them as STOCK IDEAS; the workbench draws them before
 the news.
 

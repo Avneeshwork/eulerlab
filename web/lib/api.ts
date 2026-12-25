@@ -2603,6 +2603,10 @@ export type ScreenerStock = {
   quality_pct?: number | null;
   value_pct?: number | null;
   news_tone?: { mean: number; n: number };
+  sector?: string;
+  /** The day its results are due, when that is within a week. */
+  results_on?: string;
+  /** Which of the page's models hold it. */
   models: string[];
 };
 
@@ -2619,34 +2623,54 @@ export type ScreenerSelection = {
   beat_nifty: number;
 };
 
-export type ScreenerList = {
+/** One stock a model holds today (ADR-263). */
+export type StockIdea = {
+  symbol: string;
+  /** 0 to 100 on what the model itself ranks by. */
+  rating: number | null;
+  reasons: { label: string; value: string }[];
+  weight?: number;
+  /** For a model that holds for a set time: the session it is in, 0 when it buys at the next open. */
+  day?: number;
+  days?: number;
+  bought_on?: string | null;
+  bought_at?: number | null;
+  since?: number | null;
+};
+
+/** One stored report of a model, year by year against Nifty. */
+export type IdeaEvidence = {
+  label: string;
+  strategy: string;
+  error?: string;
+  window?: [string, string];
+  sharpe?: number | null;
+  total_return?: number | null;
+  annualised?: number | null;
+  max_drawdown?: number | null;
+  years?: { year: number; return: number; nifty: number | null; to: string }[];
+  years_up?: number;
+  years_ahead?: number;
+  years_compared?: number;
+};
+
+/** One of the page's two models, as `config/screener.yaml` describes it. */
+export type IdeaModel = {
   id: string;
   kind: 'long' | 'swing';
   title: string;
-  new: boolean;
-  picks: string[];
-  error: string;
-  backtest: {
-    sharpe?: number | null;
-    total_return?: number | null;
-    max_drawdown?: number | null;
-    fills?: number | null;
-    window?: [string, string] | null;
-    benchmark?: { symbol?: string; total_return?: number } | null;
-  };
+  hold: number;
+  what: string;
+  how: string[];
+  rating: string;
+  weak: string[];
   gate: string;
-  /** The fixed 70:30 long-term blend (ADR-137). */
-  main?: boolean;
-  /** The swing blend research 151's rule chose. */
-  chosen?: boolean;
-  /** Sharpe in 2016-2020 and 2021-2026, for the pre-registered choice. */
-  halves?: (number | null)[];
-  parts?: { id: string; share: number }[];
-  /** Each stock's weight in this model's book today. */
-  weights?: Record<string, number>;
-  /** For a consensus: how many parts pick each stock, and each part's picks. */
-  votes?: Record<string, number>;
-  part_picks?: Record<string, string[]>;
+  ideas: StockIdea[];
+  error: string;
+  /** The last day whose promoter disclosures were read. */
+  disclosures_to?: string;
+  evidence: IdeaEvidence[];
+  paper: { id: string; since: string; as_of: string; total_return: number } | null;
   track: {
     selections: ScreenerSelection[];
     complete: number;
@@ -2659,11 +2683,9 @@ export type Screener = {
   as_of: string;
   built: string;
   universe: string;
-  lists: ScreenerList[];
+  models: IdeaModel[];
   stocks: Record<string, ScreenerStock>;
   caveats: string[];
-  history: { recorded_today: number; since: string };
-  choice?: { main_long: string; chosen_swing: string; why: string; rule: string };
 };
 
 export type CompanyHit = {
@@ -3371,62 +3393,6 @@ export const agentsApi = {
 };
 
 /** The stock research agent's ranked ideas (ADR-222). */
-export interface StockIdea {
-  symbol: string;
-  side: 'long' | 'short';
-  rank: number;
-  forecast_bps: number;
-  edge_over_cost_bps: number;
-  families_bps: Record<string, number>;
-  signals: Record<string, { value: number | null; z: number | null; bps: number }>;
-  signals_known: string;
-  close: number | null;
-  fundamentals: { pe?: number | null; pb?: number | null; roe?: number | null; debt_equity?: number | null; fscore?: number | null };
-  sector: string | null;
-  results_due: string | null;
-  news: { mean?: number; n?: number; headlines?: string[] } | null;
-  note?: { text: string; model: string; grounded: boolean };
-}
-
-export interface StockResearchBook {
-  kind: 'swing' | 'intraday';
-  hold_sessions: number;
-  for_session_after: string;
-  cost_band_bps: number;
-  universe: number;
-  ideas: StockIdea[];
-  realistic?: { window: string; with_minute_bars: number; sharpe_official: number | null; sharpe_0925_1510: number | null; sharpe_executable: number | null; net_bps_each_executable: number } | null;
-  model: {
-    fingerprint: string;
-    experiment: string;
-    fitted_at: string;
-    trained_through: string;
-    weights_month: string | null;
-    weights: Record<string, number>;
-    backtest: {
-      count?: number;
-      net_sharpe?: number | null;
-      sharpe_at_2x_costs?: number | null;
-      years_positive?: string;
-      net_bps_each?: number | null;
-      halves_sharpe?: (number | null)[];
-      cost_share?: number | null;
-      out_of_sample_from?: string;
-    };
-  };
-}
-
-export interface StockResearch {
-  as_of: string;
-  built_at: string;
-  books: Record<string, StockResearchBook>;
-  note: string;
-  forward?: { scored: number; summary: Record<string, { nights: number; ideas: number; mean_net_bps: number; mean_excess_bps: number; hit_rate: number }> };
-}
-
-export const stockResearch = () =>
-  get<({ ok: true } & StockResearch) | { ok: false; error: string }>('/api/stock-research');
-
 export type IndiaHeadlines = {
   live: boolean;
   as_of: string;

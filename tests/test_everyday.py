@@ -243,24 +243,6 @@ def test_improving_a_strategy_is_not_left_to_the_model(monkeypatch: pytest.Monke
     assert "SHARPE TO QUOTE, at fills an order could get: -0.53" in record
 
 
-def test_stocks_on_more_than_one_list(monkeypatch: pytest.MonkeyPatch) -> None:
-    from eulerlab.api import screener_routes
-
-    lists = [{"main": True, "picks": ["INFY", "TCS"]}, {"chosen": True, "picks": ["TCS", "SBIN"]}]
-    ideas = [{"symbol": "SBIN", "side": "short"}, {"symbol": "INFY", "side": "long"}]
-    monkeypatch.setattr(
-        screener_routes, "lists", lambda: {"ok": True, "as_of": "2026-12-24", "lists": lists}
-    )
-    monkeypatch.setattr(
-        screener_routes,
-        "stock_ideas",
-        lambda: {"ok": True, "as_of": "2026-11-27", "books": {"swing": {"ideas": ideas}}},
-    )
-    said = everyday.direct("Which picks are on more than one list?")
-    assert said.startswith("2 stocks are on more than one list:")
-    assert "- TCS: long-term, swing" in said and "SBIN" not in said and "2026-11-27" in said
-
-
 @pytest.mark.parametrize(
     "question",
     [

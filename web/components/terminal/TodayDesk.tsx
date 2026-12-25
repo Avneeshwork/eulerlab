@@ -2,7 +2,7 @@
 
 /**
  * What is on your desk today, with the buttons that act on it (ADR-258): the decisions
- * that wait, how each paper book stands, and the next session's stock ideas. It asks
+ * that wait, how each paper book stands, and the two models' stock ideas. It asks
  * again every minute while the page is in front of you.
  */
 
@@ -10,11 +10,12 @@ import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowRight, CandlestickChart, Inbox, Lightbulb, NotebookTabs, RotateCw } from 'lucide-react';
 
-import { agentsApi, api, stockResearch } from '@/lib/api';
-import type { AgentItem, Deployment, StockResearch } from '@/lib/api';
+import { agentsApi, api, screener } from '@/lib/api';
+import type { AgentItem, Deployment, IdeaModel, Screener } from '@/lib/api';
 import { bookTotals, groupOf } from '@/lib/books';
 import { plainReason } from '@/lib/plainReason';
 import { plainTitle } from '@/lib/strategyDesk';
+import { dayOf } from '@/lib/ideas';
 import { openTrade } from '@/lib/symbols';
 import { usePoll } from '@/lib/usePoll';
 import { INBOX_NOTE, InboxList } from './InboxList';
@@ -85,20 +86,21 @@ function Books({ books, onChanged, onProblem }: { books: Deployment[]; onChanged
   });
 }
 
-type Kind = 'swing' | 'intraday';
+type Kind = IdeaModel['kind'];
 
-function Ideas({ ideas, kind }: { ideas: StockResearch; kind: Kind }) {
-  const list = ideas.books?.[kind]?.ideas ?? [];
-  if (!list.length) return <p className="tempty">No idea cleared its costs in the last list.</p>;
-  return list.map((i) => (
+function Ideas({ page, kind }: { page: Screener; kind: Kind }) {
+  const list = page.models.find((m) => m.kind === kind)?.ideas ?? [];
+  if (!list.length) return <p className="tempty">This model holds nothing today.</p>;
+  return list.slice(0, 10).map((i) => (
     <div key={i.symbol} className="td-row">
       <a href={`/terminal/company/${encodeURIComponent(i.symbol)}`} title="Open the company page">
         <b>
-          {i.symbol} <span className="tbadge" data-tone={i.side === 'long' ? 'up' : 'down'}>{i.side === 'long' ? 'Buy' : 'Sell'}</span>
+          {i.symbol} <span className="tbadge" data-tone="brand">{i.rating ?? '—'}</span>
         </b>
         <em>
-          {i.close ? `₹${i.close.toLocaleString('en-IN')}` : i.sector} · {signed(i.edge_over_cost_bps / 10_000, 2)} forecast after costs
-          {i.results_due ? ` · results ${i.results_due}` : ''}
+          {page.stocks[i.symbol] ? `₹${page.stocks[i.symbol].close.toLocaleString('en-IN')} · ` : ''}
+          {i.reasons[0]?.label.toLowerCase()} {i.reasons[0]?.value}
+          {i.day !== undefined && ` · ${dayOf(i)}`}
         </em>
       </a>
       <button type="button" className="tbtn sm" title="Open the live chart, with the paper order ticket beside it" onClick={() => openTrade(`NSE:${i.symbol}`)}>
@@ -111,8 +113,8 @@ function Ideas({ ideas, kind }: { ideas: StockResearch; kind: Kind }) {
 export function TodayDesk() {
   const [items, setItems] = useState<AgentItem[] | null>(null);
   const [books, setBooks] = useState<Deployment[] | null>(null);
-  const [ideas, setIdeas] = useState<StockResearch | null>(null);
-  const [kind, setKind] = useState<Kind>('swing');
+  const [ideas, setIdeas] = useState<Screener | null>(null);
+  const [kind, setKind] = useState<Kind>('long');
   const [failed, setFailed] = useState<Record<string, string>>({});
   const read = useCallback(() => {
     // Each keeps what it last showed when a read fails, and says the read failed.
@@ -121,7 +123,7 @@ export function TodayDesk() {
       ask.then((got) => (take(got), note(what))).catch((e) => note(what, e instanceof Error ? e.message : String(e)));
     void get('inbox', agentsApi.inbox(), (r) => setItems(r.items));
     void get('books', api.deployments(), (r) => setBooks(r.deployments));
-    void get('ideas', stockResearch(), (r) => (r.ok ? setIdeas(r) : undefined));
+    void get('ideas', screener(), (r) => (r.ok ? setIdeas(r) : undefined));
   }, []);
   const running = (books ?? []).some((b) => b.running);
   usePoll(read, DESK, running);
@@ -152,19 +154,19 @@ export function TodayDesk() {
         icon={<Lightbulb size={18} aria-hidden="true" />}
         title="Stock ideas"
         sum={ideas ? `after ${ideas.as_of}` : undefined}
-        info="The research models' ranking for the next session. The percent is the forecast move less costs. None of these models has passed the gate, so they are ideas, not signals."
-        more={['screener', 'The full lists and screener']}
+        info="What the two models on the Ideas page hold today. The number is the stock's rating out of 100, on what its model ranks by."
+        more={['screener', 'Both lists, with the reasons']}
       >
         {ideas ? (
           <>
             <div className="mkttoggle" role="group" aria-label="How long to hold">
-              {(['swing', 'intraday'] as const).map((k) => (
+              {(['long', 'swing'] as const).map((k) => (
                 <button key={k} type="button" className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>
-                  {k === 'swing' ? `Swing, ${ideas.books?.swing?.hold_sessions ?? 5} days` : 'Intraday'}
+                  {k === 'long' ? 'Long term' : 'Swing'}
                 </button>
               ))}
             </div>
-            <Ideas ideas={ideas} kind={kind} />
+            <Ideas page={ideas} kind={kind} />
           </>
         ) : failed.ideas === '' ? (
           <p className="tempty">No list has been made yet.</p>

@@ -1,21 +1,18 @@
-"""The stock screener: which liquid stocks each model would hold today, and why (ADR-136).
+"""The Ideas page: what the long-term and the swing model hold today, and why (ADR-136, ADR-263).
 
 `build` loads the price panel once, builds today's view exactly as the engine
 builds a decision date's view (rows adjusted for corporate actions known by
-then), runs each model in `config/screener.yaml` and
-`backtest/screener_models.py` on it, and writes `OUT`:
+then), runs the two models named in `config/screener.yaml` on it, and writes `OUT`:
 
-- for each model: its kind (long-term or swing), the stocks it would hold,
-  and its stored screening backtest (Sharpe, return, drawdown, against
-  NIFTYBEES over the same window);
-- for each of the liquid 250: the reasons, i.e. momentum, trend, RSI(2),
-  nearness to the 52-week high, liquidity, and, when known, quality and value
-  ranks, F-score, ROE, P/E and P/B from the annual statements known by today,
-  and its news tone; and which models pick it.
+- for each model: the stocks it holds, each with a rating and the reasons
+  (`research/idea_models.py`), and how its stored reports did year by year;
+- for each of the liquid 250 and every stock listed: momentum, trend, liquidity,
+  and, when known, quality and value ranks, F-score, ROE, P/E and P/B from the
+  annual statements known by today, its sector and its news tone;
+- the market brief's sectors and likely movers.
 
-A list is what a model would hold, not advice. No model here has passed the
-gate (CLAUDE.md: the gate decides), and every list carries its backtest and
-that status. Nothing here trades, spends a trial or reads the holdout.
+A list is what a model holds, not advice. Nothing here trades, spends a trial or
+reads the holdout.
 """
 
 from __future__ import annotations
@@ -29,25 +26,17 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from eulerlab.backtest.event_driven import FAR_FUTURE
-from eulerlab.backtest.strategy import MarketView, Strategy, decide
-from eulerlab.config import CONFIG_DIR
+from eulerlab.backtest.strategy import MarketView
 from eulerlab.features.panel import PanelRow
 from eulerlab.paths import data_path
+from eulerlab.research import idea_models
 
 OUT = data_path("derived/screener.json")
 HISTORY = data_path("derived/screener_history.jsonl")
-# Each kind's holding period: the sessions to its next decision.
-HOLD = {"long": 21, "swing": 5}
 BENCHMARK = "NIFTYBEES"
-
-
-def config(config_dir: Path | None = None) -> dict[str, Any]:
-    path = (config_dir or CONFIG_DIR) / "screener.yaml"
-    loaded = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return loaded if isinstance(loaded, dict) else {}
+LOOKBACK = 791
+"""Sessions of history: three years of results days for the movers' typical move."""
 
 
 def isin_map(rows: Sequence[PanelRow]) -> dict[str, str]:
@@ -98,99 +87,6 @@ def _events() -> dict[str, list[tuple[date, float]]]:
     for ev in out.values():
         ev.sort()
     return out
-
-
-def backtests(paths: Sequence[str]) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
-    """Each strategy's stored screening run, first file that holds it wins; and each file's benchmark."""
-    runs: dict[str, dict[str, Any]] = {}
-    bench: dict[str, Any] = {}
-    for p in paths:
-        path = Path(p)
-        if not path.exists():
-            continue
-        got = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(got.get("runs"), dict):  # research 182's file: id -> full, halves, 2x
-            got = _from_topdown(got)
-        for r in got.get("runs") or []:
-            if r.get("id") and r["id"] not in runs:
-                runs[str(r["id"])] = r | {
-                    "window": r.get("window") or got.get("window"),
-                    "benchmark": r.get("benchmark") or got.get("benchmark"),
-                }
-        bench.setdefault("window", got.get("window"))
-        bench.setdefault("benchmark", got.get("benchmark"))
-    return runs, bench
-
-
-def _from_topdown(got: Mapping[str, Any]) -> dict[str, Any]:
-    """`topdown_screen.json` as a summary file: each id's full-window run, with its window."""
-    bench = got.get("benchmark") or {}
-    runs = []
-    for sid, v in (got.get("runs") or {}).items():
-        full = dict(v.get("full") or {})
-        if full.get("error"):
-            continue
-        events = (full.get("window") or [""])[0] != "2016-01-01"
-        runs.append({"id": sid, **full, "benchmark": bench.get("events" if events else "full")})
-    window = next((r.get("window") for r in runs), None)
-    return {"runs": runs, "window": window, "benchmark": bench.get("full")}
-
-
-def parts_of(strategy: Any) -> list[dict[str, Any]]:
-    """A blend's or consensus's parts as ids and shares.
-
-    A `Blend` holds (strategy, share) pairs; a `Consensus` holds (id, strategy)
-    pairs, each part an equal vote.
-    """
-    raw = list(getattr(strategy, "parts", []) or [])
-    out: list[dict[str, Any]] = []
-    for a, b in raw:
-        if isinstance(a, str):
-            out.append({"id": a, "share": round(1 / len(raw), 3)})
-        else:
-            out.append(
-                {"id": str(getattr(a, "name", type(a).__name__)), "share": round(float(b), 3)}
-            )
-    return out
-
-
-def choose(
-    lists: list[dict[str, Any]],
-    cfg: Mapping[str, Any],
-    halves: Sequence[Mapping[str, Mapping[str, Any]]],
-) -> dict[str, Any]:
-    """Apply research 151's rule: mark the main long list and the swing candidate with the best worse half."""
-    main = str(cfg.get("main_long") or "")
-    floor = float(cfg.get("robust_floor", 0.5))
-    candidates = [str(x) for x in cfg.get("swing_candidates") or []]
-    worse: dict[str, float] = {}
-    for item in lists:
-        item["main"] = item["id"] == main
-        got = [h.get(item["id"], {}).get("sharpe") for h in halves]
-        if any(isinstance(g, int | float) for g in got):
-            item["halves"] = got
-        if (
-            item["id"] in candidates
-            and halves
-            and len(got) == len(halves)
-            and all(isinstance(g, int | float) for g in got)
-        ):
-            worse[item["id"]] = min(float(g) for g in got if isinstance(g, int | float))
-    parts = {item["id"]: len(item.get("parts") or []) for item in lists}
-    ranked = sorted(worse, key=lambda k: (-worse[k], parts.get(k, 9), k))
-    chosen = ranked[0] if ranked and worse[ranked[0]] > floor else ""
-    for item in lists:
-        item["chosen"] = item["id"] == chosen
-    if not worse:
-        why = "the half-period runs are not held yet"
-    elif not chosen:
-        why = f"no swing blend's worse half reached Sharpe {floor} (best {worse[ranked[0]]:.2f})"
-    else:
-        why = f"{chosen}: worse-half Sharpe {worse[chosen]:.2f}, the best of " + ", ".join(
-            f"{k} {worse[k]:.2f}" for k in ranked
-        )
-    lists.sort(key=lambda x: (not x["main"], not x["chosen"], not x.get("new"), x["id"]))
-    return {"main_long": main, "chosen_swing": chosen, "why": why, "rule": "research 151"}
 
 
 def _rank_pct(values: Mapping[str, float]) -> dict[str, float]:
@@ -261,20 +157,28 @@ def history(path: Path | None = None) -> list[dict[str, Any]]:
 def record(
     lists: Sequence[Mapping[str, Any]], as_of: str, now: datetime, path: Path | None = None
 ) -> int:
-    """Append each model's picks for `as_of` once. Returns how many were added."""
+    """Append each model's picks for `as_of` once. Returns how many were added.
+
+    A model whose entries carry a `day` is recorded by what it buys next, so a stock is
+    measured once, from the day the model bought it."""
     p = path or HISTORY
     have = {(str(r["as_of"]), str(r["model"])) for r in history(p)}
+    fresh = {
+        str(item["id"]): [i["symbol"] for i in item.get("ideas") or [] if i.get("day", 0) == 0]
+        for item in lists
+    }
     rows = [
         {
             "as_of": as_of,
             "model": item["id"],
             "kind": item["kind"],
-            "picks": list(item["picks"]),
+            "hold": item["hold"],
+            "picks": fresh[str(item["id"])],
             "event_time": as_of,
             "knowledge_time": now.isoformat(),
         }
         for item in lists
-        if (as_of, str(item["id"])) not in have and not item.get("error")
+        if (as_of, str(item["id"])) not in have and fresh[str(item["id"])]
     ]
     if rows:
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -333,7 +237,7 @@ def track(
         if date.fromisoformat(str(r["as_of"])) >= view.as_of:
             continue
         got = outcome(
-            view, r["picks"], date.fromisoformat(str(r["as_of"])), HOLD.get(str(r["kind"]), 21)
+            view, r["picks"], date.fromisoformat(str(r["as_of"])), int(r.get("hold") or 21)
         )
         if got is not None:
             by.setdefault(str(r["model"]), []).append(
@@ -412,144 +316,102 @@ def _news_tone() -> dict[str, Any]:
     return dict(got.get("stocks") or {}) if isinstance(got, dict) else {}
 
 
-def _models(cfg: Mapping[str, Any]) -> list[tuple[str, str, str, Strategy]]:
-    from eulerlab.strategies.daily import screener as sm
-    from eulerlab.strategies.daily.published import BUILDERS
-
-    out = [(s.id, sm.KIND[s.id], s.title, s.build()) for s in sm.STRATEGIES]
-    for e in cfg.get("existing") or []:
-        builder = BUILDERS.get(str(e["id"]))
-        if builder is not None:
-            out.append(
-                (str(e["id"]), str(e.get("kind", "long")), str(e.get("title", e["id"])), builder())
-            )
-    return out
+def _benchmark(
+    histories: Mapping[str, Sequence[PanelRow]],
+    day: date,
+    events: Mapping[str, Sequence[tuple[date, float]]],
+) -> dict[str, float]:
+    """NIFTYBEES's whole history in today's units, by day."""
+    rows = histories.get(BENCHMARK) or []
+    view = adjusted_view({BENCHMARK: rows}, day, len(rows), events)
+    return {r.day.isoformat(): r.close for r in view.history.get(BENCHMARK) or []}
 
 
 def build(*, now: datetime | None = None, out: Path | None = None) -> dict[str, Any]:
     """Today's lists. Loads the panel (about 1.8 GB in memory)."""
+    from eulerlab import movers
     from eulerlab.features.panel import by_symbol, read_panel, trading_days
-    from eulerlab.strategies.daily import screener as sm
     from eulerlab.strategies.daily.india_papers import liquid_universe
 
     now = now or datetime.now(UTC)
-    cfg = config()
+    models = idea_models.models()
     rows = read_panel()
     histories = by_symbol(rows)
     day = trading_days(rows)[-1]
-    models = _models(cfg)
-    longest = max(int(getattr(m, "lookback", 0) or 0) for *_, m in models) + 5
-    view = adjusted_view(histories, day, longest, _events())
     del rows
-    runs, bench = backtests(list(cfg.get("summaries") or []))
+    events = _events()
+    view = adjusted_view(histories, day, LOOKBACK, events)
+    nifty = _benchmark(histories, day, events)
+    del histories
     names = liquid_universe(view)
     table = reasons(view, names)
     funnel = top_down(view, names, table)
-    from eulerlab import movers
-
     try:
         moving = movers.build(view, names, table)
     except Exception as exc:  # the lists must not fail for want of the movers
         moving = {"error": f"{type(exc).__name__}: {str(exc)[:120]}"}
-    tone = _news_tone()
-    lists = []
-    for mid, kind, title, strategy in models:
-        lookback = int(getattr(strategy, "lookback", 0) or 0)
-        narrowed = MarketView(
-            as_of=view.as_of,
-            history={
-                s: list(h[-lookback:]) if lookback else list(h) for s, h in view.history.items()
-            },
-        )
+    items: list[dict[str, Any]] = []
+    for model in models:
+        item: dict[str, Any] = model.model_dump() | {"ideas": [], "error": ""}
         try:
-            longs, _ = decide(strategy, narrowed)
-            error = ""
+            if model.source == "promoters":
+                item["ideas"], item["disclosures_to"] = idea_models.promoter_ideas(model, day)
+            else:
+                item["ideas"] = idea_models.strategy_ideas(model, view)
         except Exception as exc:  # one model failing must not empty the page
-            longs, error = {}, f"{type(exc).__name__}: {str(exc)[:120]}"
-        picks = sorted(longs, key=lambda s: (-longs[s], s))
-        votes: dict[str, int] = {}
-        part_picks: dict[str, list[str]] = {}
-        if hasattr(strategy, "picks") and not error:
-            part_picks = strategy.picks(narrowed)
-            for chosen in part_picks.values():
-                for s in chosen:
-                    votes[s] = votes.get(s, 0) + 1
-        for s in picks:
-            table.setdefault(s, {}).setdefault("models", []).append(mid)
-        run = runs.get(mid, {})
-        lists.append(
-            {
-                "id": mid,
-                "kind": kind,
-                "weights": {s: round(float(longs[s]), 4) for s in picks},
-                "votes": votes,
-                "part_picks": part_picks,
-                "title": title,
-                "new": mid in sm.BY_ID,
-                "picks": picks,
-                "error": error,
-                "backtest": {
-                    k: run.get(k)
-                    for k in (
-                        "sharpe",
-                        "total_return",
-                        "max_drawdown",
-                        "fills",
-                        "costs",
-                        "window",
-                        "benchmark",
-                    )
-                },
-                "gate": "not promoted: screening backtest only; the gate decides (`make validate`, `make gate`)",
-            }
-        )
-    halves = [backtests([p])[0] for p in cfg.get("halves") or []]
-    for item in lists:
-        built = next((m for mid_, *_x, m in models if mid_ == item["id"]), None)
-        item["parts"] = parts_of(built)
-    choice = choose(lists, cfg, halves)
-    added = record(lists, day.isoformat(), now)
-    tracked = track(view, history())
-    for item in lists:
-        item["track"] = tracked.get(str(item["id"])) or {"selections": [], "complete": 0}
+            item["error"] = f"{type(exc).__name__}: {str(exc)[:120]}"
+        item["evidence"] = idea_models.evidence(model, nifty)
+        items.append(item)
+    listed = {i["symbol"] for item in items for i in item["ideas"]}
+    outside = sorted(s for s in listed if s not in table and view.history.get(s))
+    # Ranked against the liquid 250 only, so a stock outside it gets no percentile.
+    for s, row in reasons(view, outside).items():
+        table[s] = row | {"quality_pct": None, "value_pct": None}
+    tone = _news_tone()
+    due = {str(d["symbol"]): d for d in moving.get("results_due") or []}
     for s, row in table.items():
-        row.setdefault("models", [])
-        t = tone.get(s)
-        if t:
+        row["models"] = [m["id"] for m in items if any(i["symbol"] == s for i in m["ideas"])]
+        if t := tone.get(s):
             row["news_tone"] = {"mean": t.get("mean"), "n": t.get("n")}
+        if d := due.get(s):
+            row["results_on"] = d["meeting"]
+    record(items, day.isoformat(), now)
+    tracked = track(view, history())
+    for item in items:
+        item["track"] = tracked.get(str(item["id"])) or {"selections": [], "complete": 0}
     result = {
         "as_of": day.isoformat(),
         "built": now.isoformat(),
         "universe": "the 250 most-traded stocks by median turnover over 60 sessions, as of today",
-        "lists": lists,
+        "models": items,
         "stocks": dict(sorted(table.items())),
-        "benchmark": bench,
-        "choice": choice,
         "topdown": funnel,
         "movers": moving,
-        "history": {
-            "recorded_today": added,
-            "since": min((str(r["as_of"]) for r in history()), default=""),
-        },
         "caveats": [
-            "Past selections are recorded from the day this page was built and measured from the next "
-            "session's close over the model's own holding period (swing 5 sessions, long-term 21), "
-            "against NIFTYBEES, before costs.",
-            "A list is what a model would hold today, not advice. No model has passed the gate.",
-            "Backtests are screening runs (Tier B, after Indian costs, 2016-2026): no trial was spent, "
-            "so they have not been through the noise bar.",
-            "Fundamentals count from 90 days after each year end (A-107) and carry later restatements; "
-            "only companies listed in 2026 have them, so fundamental models pick survivors.",
-            "The existing five are all momentum: they are close to one bet (HISTORY #44).",
-            "The long-term list is the operator's choice in config/screener.yaml (since 2026-11-08 "
-            "Stocks on the Move, research 182: picked after seeing the results). The swing list is chosen by research 151's pre-registered rule: best Sharpe "
-            "in the worse of 2016-2020 and 2021-2026.",
+            "A list is what the model holds, not advice.",
+            "The tests bought the whole list. Nobody has tested whether its higher-rated stocks "
+            "do better than its lower-rated ones.",
+            "Tests are after Indian costs. Fundamentals count from 90 days after each year end "
+            "(A-107) and are shown for information: neither model uses them.",
         ],
     }
     p = out or OUT
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(result, sort_keys=True, default=_jsonable), encoding="utf-8")
     return result
+
+
+def today() -> dict[str, Any]:
+    """The page as last built, with each model's paper book as it stands now. {} when unbuilt,
+    or when the file is from before the page was cut to two models."""
+    if not OUT.exists():
+        return {}
+    page = json.loads(OUT.read_text(encoding="utf-8"))
+    if not isinstance(page, dict) or "models" not in page:
+        return {}
+    for model in page["models"]:
+        model["paper"] = idea_models.paper(model)
+    return page
 
 
 def _jsonable(value: Any) -> Any:
@@ -584,12 +446,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 0
     result = build()
-    for item in result["lists"]:
-        bt = item["backtest"]
-        print(
-            f"{item['kind']:5} {item['id']:34} {len(item['picks']):3} picks"
-            f"  sharpe {bt.get('sharpe')}  {item['error']}"
-        )
+    for item in result["models"]:
+        print(f"{item['kind']:5} {item['id']:34} {len(item['ideas']):3} stocks  {item['error']}")
     print(f"screener: {len(result['stocks'])} stocks, as of {result['as_of']}")
     return 0
 

@@ -450,6 +450,22 @@ def _company(args: Mapping[str, Any]) -> str:
 # --- prices ---------------------------------------------------------------------------------
 
 
+def _stock_ideas(args: Mapping[str, Any]) -> str:
+    from eulerlab import screener
+    from eulerlab.research import idea_models
+
+    page = screener.today()
+    if not page:
+        return "Today's stock lists are not built on this machine yet (`make screener`)."
+    asked = str(args.get("symbol") or "").strip().upper()
+    if asked:
+        return idea_models.say_stock(page, asked)
+    about = [f"{m['title']}: {m['what']} {m['gate']} Rating: {m['rating']}" for m in page["models"]]
+    return "\n".join(
+        [idea_models.say_lists(page), idea_models.say_both(page), *about, *page["caveats"]]
+    )
+
+
 def _panel_rows(symbol: str, days: int) -> list[dict[str, Any]] | None:
     """One symbol's recent bars, oldest first. None when there is no panel.
 
@@ -645,6 +661,13 @@ TOOLS: dict[str, Tool] = {
         "P/E. Give part of a name to get matching symbols.",
         _text("symbol", "NSE symbol, for example RELIANCE, or part of a company name.", True),
         _company,
+    ),
+    "stock_ideas": Tool(
+        "The Ideas page: the stocks the long-term model and the swing model hold today, each with "
+        "its rating out of 100. With a symbol: why that stock is on a list, or that it is on "
+        "neither. Use it for any question about which stocks are picked and why.",
+        _text("symbol", "NSE symbol, for example RELIANCE. Empty gives both lists."),
+        _stock_ideas,
     ),
     "prices": Tool(
         "Recent daily prices of one NSE symbol from the price panel.",
