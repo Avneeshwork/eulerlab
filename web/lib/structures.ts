@@ -40,7 +40,6 @@ export type Board = {
   strikes: number[];
 };
 export type NoBoard = { ok: false; error: string };
-export type Shape = { id: string; name: string; view: string };
 export type AskedLeg = { key: string; side: 1 | -1; lots: number };
 export type Look = {
   level: number;

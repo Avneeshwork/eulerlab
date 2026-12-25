@@ -5,7 +5,7 @@ import type { DraftState, Form } from './content';
 import type { Direction, Reel, Style } from './film';
 import type { Signal, StrategyChoice, StrategyTrades } from './marks';
 import type { Money, PaperBook, Review, Terms } from './paper';
-import type { AskedLeg, Board, BookMoney, Look, NoBoard, Shape, StructureBook, StructureReview } from './structures';
+import type { AskedLeg, Board, BookMoney, Look, NoBoard, StructureBook, StructureReview } from './structures';
 import type { ClosedTrade } from './trades';
 
 export type Feature = { name: string; description: string };
@@ -2241,9 +2241,6 @@ export const api = {
     get<Board | NoBoard>(`${STRUCTURES}/board?name=${encodeURIComponent(name)}&expiry=${expiry}&around=${around}`),
   optionExpiries: (name: string) =>
     get<{ ok: boolean; error?: string; expiries: string[] }>(`${STRUCTURES}/expiries?name=${encodeURIComponent(name)}`),
-  structureShapes: () => get<{ shapes: Shape[] }>(`${STRUCTURES}/shapes`),
-  readyStructure: (shape: string, name: string, expiry: string) =>
-    ask<{ name: string; legs: AskedLeg[] }>(`${STRUCTURES}/ready?shape=${shape}&name=${encodeURIComponent(name)}&expiry=${expiry}`),
   structureLook: (legs: AskedLeg[]) => tell<Look>(`${STRUCTURES}/look`, { legs }),
   structureMargin: (legs: AskedLeg[]) => tell<{ margin: number | null; why: string }>(`${STRUCTURES}/margin`, { legs }),
   structureBook: (money: BookMoney) => ask<StructureBook>(`${STRUCTURES}/${money}/book`),

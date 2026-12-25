@@ -45,13 +45,7 @@
 .so-build { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px; }
 .so-build[data-money='real'] { border-color: var(--down); }
 .so-build > .so-none { padding: 2px 0; }
-.so-ready { display: grid; gap: 5px; }
-.so-ready > div { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-.so-ready span { width: 74px; color: var(--ink-3); font-size: 11.5px; }
-.so-ready button { padding: 3px 6px; border: 1px solid var(--rule-2); border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 11.5px; cursor: pointer; }
-.so-ready button:hover { border-color: var(--brand); }
-.so-ready button[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-wash); color: var(--brand); font-weight: 600; }
-.so-legs { display: grid; gap: 5px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.so-legs { display: grid; gap: 5px; }
 .so-legs header { display: flex; gap: 10px; align-items: center; margin-bottom: 2px; }
 .so-legs header b { flex: 1; font-size: 14px; }
 .so-legs header label { display: flex; gap: 6px; align-items: center; color: var(--ink-3); }

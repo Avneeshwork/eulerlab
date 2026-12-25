@@ -28,7 +28,7 @@ Dhan's own documentation site returned only its first page to our reader. Its co
 
 ## Decision
 
-ADR-282. Volatility and Greeks are worked out here from the middle of bid and offer, not taken from Dhan, so the chain, the payoff and the ready-made structures agree with each other.
+ADR-282. Volatility and Greeks are worked out here from the middle of bid and offer, not taken from Dhan, so the chain and the payoff agree with each other.
 
 **Confidence.** High on hours, taxes and largest orders. Medium on field names, until the check has run against the real account.
 

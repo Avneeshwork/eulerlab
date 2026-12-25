@@ -1837,8 +1837,7 @@ are read at 0, at each strike, and from the slope above the last one. A slope be
 zero there is a loss without limit. Chance of profit is the share of a lognormal
 around F, with the volatility at the money, that lands where the profit is above
 zero. With legs on different days it is all read on the first expiry, with the later
-legs at model value, and marked as not exact. The ready-made structures (`ready.py`)
-place strikes in units of one expected move, F x volatility x sqrt(time).
+legs at model value, and marked as not exact.
 
 `book.py` holds structures, one book for paper and one for real money; only the
 broker behind the `OMS` differs (`PaperExchange`, or `broker/dhan_options.py`).

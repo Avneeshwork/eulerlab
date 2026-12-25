@@ -7,7 +7,7 @@
 **2026-12-25:** Gemini, free, answers your typed and spoken questions first, and stands behind Groq for the agents (ADR-269). Google may keep and read what it is sent; trading accounts, live books, logins and keys are kept back in code, and those questions go to Groq.
 
 **2026-12-25:** agents carry on with the second free model halfway through a job, and share Groq's tokens a day as well as its requests (ADR-268). Their timers on the Mac are still not loaded, so nothing runs by itself yet (T-4870).
-**2026-12-25:** a live option chain to trade structures from (ADR-282, research 311): Trade ► Options, Live. Press prices or pick one of twelve ready-made structures, see payoff, margin, break-evens and the most it can lose, and open it whole on paper. Real money through Dhan is built and **switched off**; no order has been sent. Proved on a pretend Dhan only: needs a market morning (T-4937) and `make dhan-options-check`.
+**2026-12-25:** a live option chain to trade structures from (ADR-282, research 311): Trade ► Options, Live. Press prices to put legs together, see payoff, margin, break-evens and the most it can lose, and open it whole on paper. Real money through Dhan is built and **switched off**; no order has been sent. Proved on a pretend Dhan only: needs a market morning (T-4937) and `make dhan-options-check`.
 
 **2026-12-25:** two models on the Ideas page (ADR-263): Stocks on the Move for the long term, promoter buying (H-0162) for swing. Each stock has a rating and the reasons; "About this model" shows every year against Nifty and the weak points; ask or compare beside the table. The other 20 models left the page, the nightly build and the brief, not the repository. On the Mac: run `make screener` once after updating (T-4915).
 

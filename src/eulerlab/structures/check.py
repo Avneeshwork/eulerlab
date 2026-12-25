@@ -22,9 +22,8 @@ from eulerlab.live import options
 from eulerlab.live.ticks import utc_now
 from eulerlab.oms.broker import BrokerError
 from eulerlab.structures import desk
-from eulerlab.structures.board import Chains, build
+from eulerlab.structures.board import Board, Chains, build
 from eulerlab.structures.book import CHECKED
-from eulerlab.structures.ready import SHAPES, NoStrikes, place
 
 ON = "NIFTY"
 
@@ -50,11 +49,10 @@ def look(client: DhanClient, chains: Chains, say: Callable[[str], None] = print)
         wrong.append("the chain names options that are not on Dhan's own list")
     now = utc_now()
     held = build(ON, date.fromisoformat(expiry), snapshot, _none, listed[expiry], now)
-    try:
-        legs = place(SHAPES["condor"], held) if held else []
-    except NoStrikes as exc:
-        legs = []
-        say(f"  note  {exc}, so the margin was not asked for. Run this again in market hours")
+    legs = _condor(held) if held else []
+    if not legs:
+        say("  note  too few strikes have a bid and an offer now, so the margin was not asked for")
+        say("        Run this again in market hours")
     if held and legs:
         wants = []
         for key, side in legs:
@@ -79,6 +77,21 @@ def look(client: DhanClient, chains: Chains, say: Callable[[str], None] = print)
     if not legs:
         wrong.append("the margin was not checked")
     return wrong
+
+
+def _condor(board: Board) -> list[tuple[str, int]]:
+    """(option, +1 or -1): calls and puts sold two strikes out, protected four out."""
+    middle = board.strikes.index(board.near)
+    out = []
+    for steps, right, side in ((-4, "PE", 1), (-2, "PE", -1), (2, "CE", -1), (4, "CE", 1)):
+        if not 0 <= middle + steps < len(board.strikes):
+            return []
+        key = board.key(board.strikes[middle + steps], right)
+        quote = board.quotes.get(key)
+        if not (quote and quote.bid and quote.ask):
+            return []
+        out.append((key, side))
+    return out
 
 
 def _none(_key: str) -> None:

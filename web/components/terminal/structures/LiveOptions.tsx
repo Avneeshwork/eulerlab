@@ -8,8 +8,7 @@ import './structures.css';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PaperNews } from '@/components/terminal/PaperStrip';
 import { api } from '@/lib/api';
-import { say } from '@/lib/paper';
-import { nameOf, press, type AskedLeg, type Board, type BookMoney, type Shape } from '@/lib/structures';
+import { nameOf, press, type AskedLeg, type Board, type BookMoney } from '@/lib/structures';
 import { usePoll } from '@/lib/usePoll';
 import { COMMON } from '../OptionPicker';
 import { Builder } from './Builder';
@@ -73,17 +72,12 @@ export function LiveOptions({ lead }: { lead: ReactNode }) {
   const [expiry, setExpiry] = useState('');
   const [trouble, setTrouble] = useState('');
   const [around, setAround] = useState<number>(WIDTHS[0]);
-  const [shapes, setShapes] = useState<Shape[]>([]);
   const [legs, setLegs] = useState<AskedLeg[]>([]);
   const [lots, setLots] = useState(1);
-  const [called, setCalled] = useState('');
   const [money, setMoney] = useState<BookMoney>('paper');
   const { board, problem } = useBoard(name, expiry, around);
   const { book, problem: unread, act } = useBook(money);
 
-  useEffect(() => {
-    api.structureShapes().then(({ shapes: found }) => setShapes(found)).catch((failed) => setTrouble(wordsOf(failed)));
-  }, []);
   useEffect(() => {
     let current = true;
     setExpiries([]);
@@ -105,7 +99,6 @@ export function LiveOptions({ lead }: { lead: ReactNode }) {
 
   const change = (next: AskedLeg[]) => {
     setLegs(next);
-    if (next.length !== legs.length) setCalled('');
     if (!next.length) setLots(1);
   };
   const pick = (next: string) => {
@@ -113,15 +106,6 @@ export function LiveOptions({ lead }: { lead: ReactNode }) {
     setName(next);
     change([]);
   };
-  const ready = (shape: string) =>
-    api.readyStructure(shape, name, expiry).then(
-      (found) => {
-        setLegs(found.legs);
-        setCalled(found.name);
-      },
-      (failed) => say(wordsOf(failed), 'bad'),
-    );
-
   return (
     <div className="so-page">
       <div className="so-bar">
@@ -154,7 +138,7 @@ export function LiveOptions({ lead }: { lead: ReactNode }) {
           <Held book={book} problem={unread} money={money} act={act} />
         </div>
         {board && (
-          <Builder board={board} shapes={shapes} legs={legs} lots={lots} name={called || nameOf(legs)} money={money} book={book} act={act} onLegs={change} onLots={setLots} onShape={(shape) => void ready(shape)} />
+          <Builder board={board} legs={legs} lots={lots} name={nameOf(legs)} money={money} book={book} act={act} onLegs={change} onLots={setLots} />
         )}
       </div>
       <PaperNews />

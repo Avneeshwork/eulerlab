@@ -27,7 +27,6 @@ from eulerlab.oms.killswitch import KillSwitch
 from eulerlab.structures import board, book, check
 from eulerlab.structures.board import Chains, build
 from eulerlab.structures.book import Limits, StructureBook, Wish
-from eulerlab.structures.ready import SHAPES, NoStrikes, place
 from eulerlab.structures.value import Leg, curve, ends_at, profit, sensitivities, summarise
 from pretend_dhan import EXPIRY, STRIKES, PretendDhan, contracts, key
 
@@ -178,34 +177,6 @@ def test_when_dhan_fails_the_last_chain_stays_and_the_reason_is_told(pretend: Pr
     broken = True
     again, problem = chains.get("NIFTY", EXPIRY)
     assert again is first and "Dhan says this account may not" in problem
-
-
-# --- ready-made ------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("shape", SHAPES)
-def test_every_ready_structure_lands_on_strikes_that_make_sense(
-    shape: str, pretend: PretendDhan
-) -> None:
-    made = the_board(pretend)
-    legs = place(SHAPES[shape], made)
-    assert len({k for k, _ in legs}) == len(SHAPES[shape].legs)
-    priced = []
-    for name, side in legs:
-        quote = made.quotes[name]
-        price = quote.ask if side > 0 else quote.bid
-        assert price
-        priced.append(book.leg_of(name, side * 65, price))
-    at = summarise(priced, 26_000, vol=0.12, now=NOW)
-    assert at.breakevens
-    naked = shape in ("short-straddle", "short-strangle")
-    assert (at.least is None) == naked
-
-
-def test_a_ready_structure_needs_prices(pretend: PretendDhan) -> None:
-    pretend.no_offers = {k for k in contracts() if k.endswith("CE")}
-    with pytest.raises(NoStrikes):
-        place(SHAPES["straddle"], the_board(pretend))
 
 
 # --- the book ---------------------------------------------------------------------------------------
@@ -671,16 +642,16 @@ def test_the_page_reads_a_chain_builds_from_it_and_opens_on_paper(page: TestClie
     where = {"name": "nifty", "expiry": EXPIRY}
     seen = page.get(f"{root}/board", params={**where, "around": 3}).json()
     assert seen["ok"] and len(seen["rows"]) == 7 and seen["lot"] == 65
-    ready = page.get(f"{root}/ready", params={**where, "shape": "condor"}).json()
-    looked = page.post(f"{root}/look", json={"legs": ready["legs"]}).json()
+    legs = [{"key": key(k, r), "side": side, "lots": 1} for k, r, side in CONDOR]
+    looked = page.post(f"{root}/look", json={"legs": legs}).json()
     assert looked["net"] > 0 > looked["least"] and len(looked["prices"]) == 4
-    margin = page.post(f"{root}/margin", json={"legs": ready["legs"]}).json()
+    margin = page.post(f"{root}/margin", json={"legs": legs}).json()
     assert margin == {"margin": 90_000.0, "why": ""}
-    body = {"name": ready["name"], "legs": ready["legs"]}
+    body = {"name": "4 legs", "legs": legs}
     found = page.post(f"{root}/paper/review", json=body).json()
     pressed = {"ticket": "ticket-1", "token": found["pass"]}
     book = page.post(f"{root}/paper/open", json=pressed).json()
-    assert [s["name"] for s in book["open"]] == ["Iron condor"]
+    assert [s["name"] for s in book["open"]] == ["4 legs"]
     late = page.post(f"{root}/paper/open", json={**pressed, "ticket": "ticket-2"})
     assert late.status_code == 409 and "too old" in late.json()["detail"]
 

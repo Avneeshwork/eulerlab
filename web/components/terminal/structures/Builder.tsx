@@ -9,12 +9,11 @@ import { Info } from '@/components/terminal/ui';
 import { api } from '@/lib/api';
 import { say } from '@/lib/paper';
 import { rupeeMove, rupees } from '@/lib/paperMath';
-import { change, keyOf, partsOf, scaled, type AskedLeg, type Board, type BookMoney, type Look, type Shape, type StructureBook, type StructureReview } from '@/lib/structures';
+import { change, keyOf, partsOf, scaled, type AskedLeg, type Board, type BookMoney, type Look, type StructureBook, type StructureReview } from '@/lib/structures';
 import { usePoll } from '@/lib/usePoll';
 import { Payoff } from './Payoff';
 import { wordsOf, type Act } from './useBook';
 
-const VIEWS: Record<string, string> = { up: 'It goes up', down: 'It goes down', 'big move': 'A big move', calm: 'It stays calm' };
 const LOOK_EVERY = { busyMs: 3_000, idleMs: 30_000 };
 const day = (expiry: string) => new Date(`${expiry}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 const whole = (value: number) => value.toLocaleString('en-IN', { maximumFractionDigits: 0 });
@@ -117,9 +116,8 @@ function Question({ name, legs, look, review, onAnswer }: { name: string; legs: 
   );
 }
 
-export function Builder({ board, shapes, legs, lots, name, money, book, act, onLegs, onLots, onShape }: {
+export function Builder({ board, legs, lots, name, money, book, act, onLegs, onLots }: {
   board: Board;
-  shapes: Shape[];
   /** One lot's worth of the structure: `lots` multiplies it. */
   legs: AskedLeg[];
   lots: number;
@@ -129,7 +127,6 @@ export function Builder({ board, shapes, legs, lots, name, money, book, act, onL
   act: Act;
   onLegs: (legs: AskedLeg[]) => void;
   onLots: (lots: number) => void;
-  onShape: (shape: string) => void;
 }) {
   const asked = scaled(legs, lots);
   const { look, problem } = useLook(asked, board.open);
@@ -158,23 +155,11 @@ export function Builder({ board, shapes, legs, lots, name, money, book, act, onL
 
   const off = money === 'real' && !book?.on;
   const why = !board.open ? 'The market is closed. Options trade from 9:15 AM on trading days' : off ? 'Real money is switched off. Switch it on in the bar above' : !book ? 'The book is not answering' : '';
-  const views = [...new Set(shapes.map((shape) => shape.view))];
 
   return (
     <aside className="so-build" data-money={money} aria-label="Structure">
-      <div className="so-ready">
-        {views.map((view) => (
-          <div key={view}>
-            <span>{VIEWS[view] ?? view}</span>
-            {shapes.filter((shape) => shape.view === view).map((shape) => (
-              <button key={shape.id} type="button" aria-pressed={name === shape.name && legs.length > 0} onClick={() => onShape(shape.id)}>{shape.name}</button>
-            ))}
-          </div>
-        ))}
-      </div>
-
       {!legs.length ? (
-        <p className="so-none">Pick a ready-made structure, or press prices in the chain: an offer to buy, a bid to sell.</p>
+        <p className="so-none">Press prices in the chain to build a structure: an offer to buy, a bid to sell.</p>
       ) : (
         <>
           <div className="so-legs">

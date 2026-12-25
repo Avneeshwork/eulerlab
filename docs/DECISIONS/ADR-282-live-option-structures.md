@@ -9,3 +9,5 @@
 **Why.** Buying first means protection is there before the option it protects, and Dhan's margin for the pair is lower. Limit orders only, because Dhan turns market orders into limits anyway (research 311). A limit on the whole is what the operator thinks in; per-leg stops can leave one side open.
 
 **Cost if wrong.** Between two legs the market can move: opened again and closed, a structure costs the gap and charges on the legs that filled. Stops and targets work only while the workbench runs, because Dhan cannot hold one for several legs.
+
+**Changed 2026-12-26.** Twelve ready-made structures stood above the legs. The operator asked for them to go ("remove these suggestions"), so structures are built from the chain only.

@@ -21,7 +21,6 @@ from eulerlab.structures import desk
 from eulerlab.structures.board import Board, build, view
 from eulerlab.structures.book import Limits, Money, StructureBook, Wish, leg_of, round_trip
 from eulerlab.structures.look import look
-from eulerlab.structures.ready import SHAPES, NoStrikes, place
 from eulerlab.structures.value import Leg
 
 router = APIRouter(prefix="/api/manual/structures")
@@ -131,29 +130,6 @@ def board(name: str, expiry: str, around: int = 10) -> dict[str, Any]:
         "lot": listed.lot if listed else 0,
         **view(held, max(0, min(around, 200))),
     }
-
-
-@router.get("/ready")
-def ready(shape: str, name: str, expiry: str) -> dict[str, Any]:
-    """One ready-made structure on today's strikes."""
-    if shape not in SHAPES:
-        raise HTTPException(404, "no such structure")
-    held, problem = _board(name.strip().upper(), expiry)
-    if held is None:
-        raise HTTPException(409, problem or "No option prices have arrived yet")
-    try:
-        legs = place(SHAPES[shape], held)
-    except NoStrikes as exc:
-        raise HTTPException(409, str(exc)) from exc
-    return {
-        "name": SHAPES[shape].name,
-        "legs": [{"key": key, "side": side, "lots": 1} for key, side in legs],
-    }
-
-
-@router.get("/shapes")
-def shapes() -> dict[str, Any]:
-    return {"shapes": [{"id": k, "name": s.name, "view": s.view} for k, s in SHAPES.items()]}
 
 
 def _priced(asked: Sequence[LegAsked]) -> tuple[list[tuple[Leg, str]], dict[date, Board]]:
