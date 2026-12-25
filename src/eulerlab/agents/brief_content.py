@@ -990,27 +990,18 @@ def telegram(brief: Mapping[str, Any]) -> str:
 # --- stock ideas (research 182) ----------------------------------------------------------
 
 
-def _cagr(bt: Mapping[str, Any]) -> float | None:
-    total, window = bt.get("total_return"), bt.get("window") or []
-    if not isinstance(total, int | float) or len(window) != 2 or total <= -1:
-        return None
-    years = (date.fromisoformat(str(window[1])) - date.fromisoformat(str(window[0]))).days / 365.25
-    return (1 + float(total)) ** (1 / years) - 1 if years > 0 else None
-
-
 def _evidence(item: Mapping[str, Any]) -> str:
-    bt = item.get("backtest") or {}
-    sharpe, dd = bt.get("sharpe"), bt.get("max_drawdown")
-    if not isinstance(sharpe, int | float):
-        return "no stored backtest yet"
-    cagr = _cagr(bt)
-    window = bt.get("window") or ["?", "?"]
-    return (
-        f"backtest {str(window[0])[:4]}-{str(window[1])[:4]}: "
-        + (f"{cagr:+.0%} a year, " if cagr is not None else "")
-        + f"Sharpe {float(sharpe):.2f}"
-        + (f", worst fall {float(dd):.0%}" if isinstance(dd, int | float) else "")
-    )
+    """The model's own test: the first stored report that `config/screener.yaml` names."""
+    got = next((e for e in item.get("evidence") or [] if not e.get("error")), None)
+    if got is None or not isinstance(got.get("sharpe"), int | float):
+        return "no stored test on this machine"
+    said = f"tested {got['label']}: "
+    if isinstance(got.get("annualised"), int | float):
+        said += f"{float(got['annualised']):+.0%} a year, "
+    said += f"{got['years_up']} of {len(got['years'])} years up"
+    if isinstance(got.get("max_drawdown"), int | float):
+        said += f", worst fall {float(got['max_drawdown']):.0%}"
+    return said
 
 
 def _stock(s: str, row: Mapping[str, Any]) -> str:
@@ -1028,13 +1019,22 @@ def _stock(s: str, row: Mapping[str, Any]) -> str:
     return f"{s} ({', '.join(bits)})" if bits else s
 
 
+def _idea(idea: Mapping[str, Any], row: Mapping[str, Any]) -> str:
+    """A listed stock with its rating, where its holding stands, and the model's first reason."""
+    bits = [f"rated {idea['rating']}"] if idea.get("rating") is not None else []
+    if idea.get("day") == 0:
+        bits.append("new, buys at the next open")
+    elif idea.get("day"):
+        bits.append(f"day {idea['day']} of {idea['days']}")
+    bits += [f"{r['label'].lower()} {r['value']}" for r in idea["reasons"][:1]]
+    return f"{_stock(str(idea['symbol']), row)}: {', '.join(bits)}"
+
+
 def ideas(screen: Mapping[str, Any], *, top: int = 10) -> dict[str, Any]:
-    """The brief's stock ideas from the screener page (`make screener`): sectors, lists, movers."""
-    if not screen.get("lists"):
+    """The brief's stock ideas from the Ideas page (`make screener`): sectors, two models, movers."""
+    if not screen.get("models"):
         return {"available": False, "why": "the screener has not been built (`make screener`)"}
     stocks: Mapping[str, Mapping[str, Any]] = screen.get("stocks") or {}
-    lists = {str(x["id"]): x for x in screen["lists"]}
-    choice = screen.get("choice") or {}
     out: dict[str, Any] = {"available": True, "as_of": screen.get("as_of"), "sections": []}
 
     funnel = screen.get("topdown") or {}
@@ -1051,37 +1051,22 @@ def ideas(screen: Mapping[str, Any], *, top: int = 10) -> dict[str, Any]:
                 "Strongest industries inside them: "
                 + "; ".join(f"{x['industry']} {float(x['return_6m']):+.0%}" for x in strong)
             )
-        ts = lists.get("screen_topdown_sectors")
-        if ts:
-            lines.append(f"Holding the top 5 sectors alone: {_evidence(ts)}.")
     if lines:
         out["sections"].append({"title": "Where the strength is", "lines": lines})
 
-    def list_lines(mid: str, label: str) -> list[str]:
-        item = lists.get(mid)
-        if not item or item.get("error"):
-            return []
-        picks = list(item.get("picks") or [])[:top]
-        return [
-            f"{label}: {item.get('title')} — {_evidence(item)}.",
-            *[f"{i}. {_stock(s, stocks.get(s) or {})}" for i, s in enumerate(picks, 1)],
-        ] + ([] if picks else ["holds nothing today (cash)"])
-
-    for kind, mid, label in (
-        ("long", str(choice.get("main_long") or ""), "Long-term list, monthly"),
-        ("swing", str(choice.get("chosen_swing") or ""), "Swing list, weekly"),
-    ):
-        got = list_lines(mid, label)
-        if got:
-            out["sections"].append({"title": f"{kind.title()} picks", "lines": got})
-    extra = [
-        list_lines(m, "Top-down")
-        for m in ("screen_topdown_quality_momentum", "screen_topdown_discount")
-        if m not in (choice.get("main_long"), choice.get("chosen_swing"))
-    ]
-    flat = [x for got in extra for x in got[: 1 + 5]]
-    if flat:
-        out["sections"].append({"title": "Top-down lists (research 182)", "lines": flat})
+    for item in screen["models"]:
+        title = "Long-term picks" if item["kind"] == "long" else "Swing picks"
+        if item.get("error"):
+            lines = [f"{item['title']} did not run today: {item['error']}"]
+        else:
+            lines = [f"{item['title']}: {_evidence(item)}."]
+            lines += [
+                f"{i}. {_idea(x, stocks.get(x['symbol']) or {})}"
+                for i, x in enumerate(item["ideas"][:top], 1)
+            ]
+            if not item["ideas"]:
+                lines.append("holds nothing today (cash)")
+        out["sections"].append({"title": title, "lines": lines})
 
     mv = screen.get("movers") or {}
     ev = mv.get("evidence") or {}
@@ -1112,21 +1097,14 @@ def ideas(screen: Mapping[str, Any], *, top: int = 10) -> dict[str, Any]:
                 for d in drift[:15]
             )
         )
-    br = mv.get("breakouts") or []
-    if br:
-        lines.append(
-            "52-week breakouts on 2x volume today: "
-            + ", ".join(b["symbol"] + ("*" if b.get("top_sector") else "") for b in br[:12])
-            + (" (* in a top sector)" if any(b.get("top_sector") for b in br[:12]) else "")
-        )
     if lines:
-        lines += [f"Evidence: {ev[k]}" for k in ("H-0187", "drift", "breakouts") if ev.get(k)]
+        lines += [f"Evidence: {ev[k]}" for k in ("H-0187", "drift") if ev.get(k)]
         lines += [f"Not covered: {g}" for g in mv.get("gaps") or []]
         out["sections"].append({"title": "Likely big movers", "lines": lines})
     out["caveat"] = (
-        "Screening backtests after Indian costs, not advice; no list has passed the gate. "
-        "Backtests carry survivorship bias (fundamentals and sector tags exist only for companies "
-        "alive in 2026) and today's sector tags applied to the past. A 20%-a-year backtest came "
-        "with 30-55% falls on the way."
+        "Tests after Indian costs, not advice. "
+        + " ".join(f"{m['title']}: {m['gate']}" for m in screen["models"])
+        + " Both were picked after their results were seen, which flatters them. The tests bought "
+        "the whole list; nobody has tested whether a higher rating does better."
     )
     return out

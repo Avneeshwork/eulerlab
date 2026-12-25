@@ -28,7 +28,8 @@ OPENS, CLOSES = time(9, 15), time(15, 30)
 
 CAN = (
     "market hours and holidays, index levels, a stock's price, how your paper books are "
-    "doing, which data is behind, what the agents did and what a term means"
+    "doing, why a stock is on a list, which data is behind, what the agents did and what a "
+    "term means"
 )
 """What is still answered with no model, for the reply that says a question was not."""
 
@@ -312,6 +313,24 @@ def _stock(text: str) -> str:
     return telegram_words.price(symbol)
 
 
+def _ideas(text: str) -> str:
+    """The two models' lists: why a stock is there, two compared, what is on both."""
+    from eulerlab import screener
+    from eulerlab.research import idea_models
+
+    page = screener.today()
+    if not page:
+        return ""
+    if re.search(r"\b(?:both|more than one)\b", text):
+        return idea_models.say_both(page)
+    listed = {i["symbol"] for m in page["models"] for i in m["ideas"]}
+    named = [w for w in re.findall(r"[A-Z0-9&-]+", text.upper()) if w in listed]
+    if len(named) > text.startswith("compare"):
+        return "\n".join(idea_models.say_stock(page, s) for s in dict.fromkeys(named))
+    # "Why is X on the list" about a stock that is on neither: X is not looked up here.
+    return "" if text.startswith(("why", "compare")) else idea_models.say_lists(page)
+
+
 def _rupees(value: float) -> str:
     return f"{'-' if value < 0 else '+'}₹{abs(value):,.0f}"
 
@@ -429,6 +448,13 @@ _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
     (
         r"\bagents?\b.*\b(?:today|do|did|done|doing|fail\w*|stuck)\b|\banything (?:failing|stuck)\b",
         _agents,
+    ),
+    (
+        r"^why (?:is|was) \S+ (?:on|in) (?:the|this|your|my) (?:\S+ )?list$|^compare [\w&-]+(?:(?:,| and| with| to| vs)+ [\w&-]+)+$"
+        r"|\bon (?:both|more than one) (?:lists?|models?)$"
+        r"|^(?:what|which) (?:stocks? )?(?:is|are) (?:on )?(?:the |your |today's )*"
+        r"(?:(?:swing|long[- ]term|stock) )?(?:list|picks|stock ideas)(?: today)?$",
+        _ideas,
     ),
     (r"\b(?:gainers?|losers?|movers?|biggest (?:rise|fall)s?)\b", _movers),
     (

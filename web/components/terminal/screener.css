@@ -1,15 +1,7 @@
-/* The stock screener (ADR-136). Uses the terminal's tokens; no new colours. */
+/* The Ideas page (ADR-261). Uses the terminal's tokens; no new colours. */
 .scr { display: grid; gap: 16px; }
 .scr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.scr-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-.scr-filter input { width: 72px; }
-.scr-models { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
-.scr-model { display: grid; gap: 8px; }
-.scr-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; }
-.scr-warn { color: var(--down, #c0392b); }
 .scr-table td, .scr-table th { white-space: nowrap; }
-.scr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-details.tpanel > summary { cursor: pointer; font-weight: 600; }
 /* Sticky, solid header: rows scroll under it, never through it. */
 .scr .tscroll { max-height: 70vh; overflow: auto; }
 .terminal .scr-table thead th {
@@ -19,7 +11,56 @@ details.tpanel > summary { cursor: pointer; font-weight: 600; }
   background: var(--surface-solid);
   box-shadow: inset 0 -1px 0 var(--rule);
 }
+.terminal .scr-table td, .terminal .scr-table th { padding: 9px 7px; vertical-align: middle; }
+/* The stock's name stays in view when the table is swiped sideways. */
+.terminal .scr-table tbody tr:not(.idea-more-row) td:nth-child(2) { position: sticky; left: 0; z-index: 1; background: var(--surface-solid); }
+.scr-table tr[data-open] td { border-bottom-color: transparent; }
 
-/* The research list: its blocks sat on top of one another. */
-.sr-panel { display: grid; gap: var(--s4); }
-.sr-panel > .ui-sub { margin: 0; }
+.idea-page { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.idea-main { display: grid; gap: var(--s4); min-width: 0; }
+.idea-head { display: grid; gap: var(--s3); }
+.idea-head h2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: 0; font-size: 20px; font-weight: 650; }
+.idea-head h2 .tbtn { display: inline-flex; align-items: center; gap: 6px; }
+.idea-head p { margin: 4px 0 0; color: var(--ink-2); font-size: var(--t-body); max-width: var(--measure); }
+
+.idea-sort { display: inline-flex; align-items: center; gap: 3px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.idea-sort:hover { color: var(--brand); }
+.idea-stock { display: inline-flex; align-items: center; gap: 6px; }
+.idea-rating { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.idea-rating b { min-width: 24px; text-align: right; font-weight: 650; }
+.idea-rating > i { display: block; width: 52px; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.idea-rating > i > i { display: block; height: 100%; border-radius: 3px; background: var(--brand); }
+.idea-why { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.idea-open { display: inline-flex; padding: 4px; border: 0; border-radius: var(--r-xs); background: none; color: var(--ink-3); cursor: pointer; }
+.idea-open:hover { background: var(--surface-2); color: var(--brand); }
+.terminal .idea-more-row td { white-space: normal; background: var(--sunken); }
+
+.idea-desk { position: sticky; top: 12px; display: grid; gap: var(--s3); }
+.idea-desk h3, .idea-desk p { margin: 0; }
+.idea-picked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.idea-picked .ui-chip { display: inline-flex; align-items: center; gap: 4px; background: none; cursor: pointer; }
+.idea-said { display: grid; gap: var(--s2); max-height: 320px; overflow-y: auto; font-size: var(--t-small); line-height: 1.5; }
+.idea-said p { white-space: pre-line; overflow-wrap: anywhere; }
+.idea-said p[data-role='user'] { justify-self: end; padding: 6px 10px; border-radius: var(--r-sm); background: var(--brand-wash); }
+.idea-said p[data-failed] { color: var(--caveat); }
+.idea-more { display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 0; border: 0; background: none; color: var(--brand); font: inherit; cursor: pointer; }
+.idea-asks { display: grid; gap: 6px; }
+.idea-asks button { padding: 7px 10px; border: 1px solid var(--rule-2); border-radius: var(--r-sm); background: none; color: var(--ink-2); font: inherit; font-size: var(--t-small); text-align: left; cursor: pointer; }
+.idea-asks button:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
+.idea-asks button:disabled { opacity: 0.5; cursor: default; }
+.idea-desk form { display: flex; gap: 6px; }
+.idea-desk form input { flex: 1; min-width: 0; height: var(--control-h-sm); padding: 0 10px; border: 1px solid var(--rule-2); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-small); }
+
+.idea-about { display: grid; gap: var(--s5); }
+.idea-about section { display: grid; gap: var(--s2); }
+.idea-about h3, .idea-about p, .idea-about ul, .idea-about ol { margin: 0; }
+.idea-about li + li { margin-top: 4px; }
+.idea-about details { display: grid; gap: var(--s3); }
+.idea-about details > * + * { margin-top: var(--s3); }
+.idea-about summary { cursor: pointer; font-weight: 600; }
+
+@media (max-width: 1280px) {
+  .idea-page { grid-template-columns: minmax(0, 1fr); }
+  .idea-desk { position: static; }
+}
+.idea-more-row .tbtn { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--s3); }

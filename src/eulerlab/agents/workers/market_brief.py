@@ -130,7 +130,7 @@ def _reports() -> dict[str, Any]:
 
 
 def _screener() -> dict[str, Any]:
-    """Today's screener page (`make screener`): lists, sector ranking, likely movers."""
+    """The Ideas page (`make screener`): two models, sector ranking, likely movers."""
     from eulerlab import screener
 
     try:
@@ -839,7 +839,7 @@ def brief_text(brief: dict[str, Any], read_text: str, detail: str) -> str:
     if ideas.get("available"):
         lines += [
             "",
-            f"STOCK IDEAS (screener of {ideas.get('as_of')}; screening backtests, not advice)",
+            f"STOCK IDEAS (the two models' lists of {ideas.get('as_of')}; not advice)",
         ]
         for sec in ideas["sections"]:
             lines += [f"{sec['title']}:", *[f"- {x}" for x in sec["lines"]]]

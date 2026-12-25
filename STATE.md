@@ -4,6 +4,8 @@
 **Blocked:** the agents are not halted, but none has run on a schedule since 15 December: their jobs are off, Anthropic has no credit and the Mac's disk is 99% full (T-4868 to T-4870). Research 192 has the agent fund's first real-data numbers. Built 2026-11-14 (ADR-190): every model request kept in full (`make agent-replay`), and the autopilot researches with tools (screens on 2016-2023 only, each counted) before it writes; not yet run on real data (T-4617). Also built (ADR-191): agents define new signals as formulas that code checks for look-ahead and copies, measure IC and event studies before screening, and keep a research agenda across nights (`make agenda`). Weak signals can be combined into one walk-forward book (ADR-192, `make combine`), and every screened rule can be scored forward to measure the backtest haircut (ADR-193, `make forward-shadow`, not scheduled). HISTORY #91: the swing book would have dropped every swing after 2024-11-30 (no book affected yet); fixed. The engine can price fills with spread and impact (ADR-194, `make reprice`), off until calibrated. Screens price each fill once and run across cores (ADR-195). Agent evals keep every run and show the trend (ADR-197, `make agent-evals-trend`); the scout and engineer get their first baselines from `make agent-evals MODEL=1` (T-4595). Gap audit: issue #161.
 **Next:** build and start the containers (`docker compose up -d`, T-4553), then the regulatory research for a subscription platform (#112) and the multi-user design (#113). Also: live-price paper from the first session after the jobs are loaded (T-4525), then the pilot decision (T-4528).
 
+**2026-12-25:** two models on the Ideas page (ADR-261): Stocks on the Move for the long term, promoter buying (H-0162) for swing. Each stock has a rating and the reasons; "About this model" shows every year against Nifty and the weak points; ask or compare beside the table. The other 20 models left the page, the nightly build and the brief, not the repository. On the Mac: run `make screener` once after updating (T-4912).
+
 **2026-12-25:** economy figures on release day (ADR-259): a half-hourly job, `make india-macro-due`, asks a source only when its number should be out and is not held, asks again the same day, and says on the Economy tab and once on Telegram when one is late. Tested on past release dates; no real release has landed under it yet (T-4906).
 
 **2026-12-25:** agents answer the question asked (ADR-260): market hours, holidays, index levels, prices, your books and terms come from our own data, with or without a model, and a desk that cannot answer says so and why.
@@ -124,11 +126,6 @@ what is open is in `TASKS.md`.*
   2.58, deflated 0.965; paper book built) and H-0185 (weak).
   The six earlier stock rules have paper books (`deploy/mis_book.py`, ADR-147); none started
   yet (T-4495). Since 2026-11-07 the operator's scope is NSE cash stocks only.
-- **Screener and stock ideas (research 182, ADR-156).** Picking the top 5
-  sectors first lowered every model's return; the long-term list is now Stocks
-  on the Move (21.5% a year 2016-2026, worst fall -29%), swing A unchanged. The
-  brief shows top sectors, both lists, results due with typical moves, fresh
-  results reactions, earnings-drift picks and breakouts. Screening runs only.
 - **Holdout spent (ADR-143, 2026-11-06).** The operator read 2024-12 to
   2026-10 for these fifteen. 2016-2026: H-0001 Sharpe 1.28-1.55 (drawdown
   -44% to -63%), H-0098 1.72 (drawdown -10%), the other momentum cards
@@ -172,12 +169,6 @@ what is open is in `TASKS.md`.*
   A ₹1 lakh stock round trip costs 12.24 bps; no price-only rule cleared it.
   Also alive as a screen: the expiry-day Nifty straddle (H-0041, options,
   net Sharpe 0.95; T-4459). NSE reports were backfilled to 2021 for this.
-- **Screener.** Workbench → Screener lists what six new models (quality,
-  value, F-score, a tree ranker monthly; pullback and breakout weekly) and the
-  five best stored strategies would hold today, each with its backtest and a
-  forward record of past picks; none is gate-promoted (ADR-136). The long-term
-  buy list is the stocks 3 of the top 5 long-term models pick (ADR-138); the
-  swing list is chosen among three pre-registered blends (ADR-137).
 - **Paper trading** runs forward with operator capital (`make paper-daily`),
   with loss limits that act: reduce-only at 10% drawdown, halt at 20%.
   Live is refused in code until the Kite adapter is proven (S-015).
