@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -27,16 +28,20 @@ from eulerlab.ingest import market_news, news
 
 # ASSUMPTION: A-237, Google states no limit; this asks five searches at most this often.
 FRESH_S = 300.0
-KEEP = 60
-"""Stories sent to the page, newest first."""
+SHARE = 15
+"""Stories kept for each topic. The newest overall would be all economy on a holiday: company
+stories come out in market hours."""
 PER_TOPIC = 30
 
 SEARCHES: tuple[tuple[str, str], ...] = (
     ("Markets", "Nifty OR Sensex"),
-    ("Companies", '"share price" OR "quarterly results" NSE BSE'),
+    (
+        "Companies",
+        '"shares jump" OR "shares surge" OR "shares fall" OR "shares slump" OR "order win" (NSE OR BSE)',
+    ),
     ("Economy", "India RBI OR GDP OR inflation OR GST"),
     ("Flows", 'FII OR FPI OR "DII data" OR "foreign investors" India'),
-    ("Rupee and oil", "rupee OR crude India"),
+    ("Rupee and oil", 'rupee OR "crude oil" India'),
 )
 TOPICS = tuple(topic for topic, _ in SEARCHES)
 STORED = {
@@ -50,6 +55,23 @@ STORED = {
 ELSEWHERE = re.compile(r"\([A-Z][A-Z0-9.]*:(?!IN\b|NS\b|BO\b|NSE\b|BSE\b)[A-Z]{2,4}\)")
 """A share listed abroad, as in "(DII.A:CA)", a Canadian one that a search for DII found."""
 
+PAGE = re.compile(
+    r"(share|stock)([/ ]+(share|stock))? price\b.*(nse|bse|live|today|forecast|quote)"
+    r"|(share|stock) price\W*$|trading window|^compare with|^news by .* on tradingview"
+    r"|\bto inr\b|^auction tracker",
+    re.IGNORECASE,
+)
+"""A price page or a filing notice that Google lists as a story."""
+MOVED = re.compile(
+    r"\b(surg|jump|rall|ris|gain|fall|drop|slump|slip|tumbl|zoom|soar|crash)", re.IGNORECASE
+)
+"""A story may carry the same words: "GMDC share price today: Shares surge 7.5%"."""
+
+
+def is_news(title: str) -> bool:
+    return not ELSEWHERE.search(title) and (not PAGE.search(title) or bool(MOVED.search(title)))
+
+
 Row = dict[str, Any]
 Ask = Callable[[str, str, datetime], list[Row]]
 
@@ -62,12 +84,12 @@ def ask(topic: str, words: str, now: datetime) -> list[Row]:
     return [
         r
         for r in market_news.search_rss(search, rules, now)
-        if not noise.search(r["title"]) and not ELSEWHERE.search(r["title"])
+        if not noise.search(r["title"]) and is_news(r["title"])
     ]
 
 
 def tidy(rows: Iterable[Row], now: datetime) -> list[Row]:
-    """Newest first, one row a story, with every topic that found it."""
+    """Newest first, one row a story, with every topic that found it, and a share for each."""
     by: dict[str, Row] = {}
     for r in sorted(rows, key=lambda r: str(r["event_time"]), reverse=True):
         title = str(r["title"])
@@ -85,7 +107,13 @@ def tidy(rows: Iterable[Row], now: datetime) -> list[Row]:
             "at": str(r["event_time"]),
             "topics": topics,
         }
-    return list(by.values())[:KEEP]
+    kept: Counter[str] = Counter()
+    out = []
+    for r in by.values():
+        if any(kept[t] < SHARE for t in r["topics"]):
+            kept.update(r["topics"])
+            out.append(r)
+    return out
 
 
 def stored(now: datetime) -> list[Row]:

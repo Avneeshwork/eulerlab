@@ -25,6 +25,9 @@ The operator wants to speak to the desks and hear the answers. Which part of tha
 4. A reading voice says whether it is on the computer (`localService`). Only those are used.
 5. Google's stories are not in time order, and each title ends with its publisher. `live/headlines.py` handles both.
 6. A search for DII also finds a Canadian share whose ticker is DII; it topped the list on the operator's Mac. The search is now narrower, and a title naming a share listed abroad, as in "(DII.A:CA)", is dropped.
+7. Google also lists brokers' price pages and "trading window closed" notices as stories. The first Companies search returned nothing else. Six others were tried on the Mac. The one kept asks for shares that jump, surge, fall or slump on pages that name NSE or BSE: of its newest 15 stories, 12 were about Indian companies and one was foreign. The pages are dropped by their titles, as are token prices in rupees and cricket auctions.
+8. Company stories come out in market hours, so on a holiday the newest sixty stories hold almost none. Each topic keeps its own newest fifteen.
+9. Some publishers put a new date on an old story. That is not caught.
 
 ## Decision
 

@@ -38,6 +38,13 @@ def test_stories_are_newest_first_and_said_once() -> None:
     assert out[0]["topics"] == ["Flows", "Markets"]
 
 
+def test_a_busy_topic_leaves_room_for_a_quiet_one() -> None:
+    busy = [row(f"Rates story {i}", "Economy", i) for i in range(80)]
+    out = headlines.tidy([*busy, row("Paytm shares fall", "Companies", 900)], NOW)
+    assert len(out) == headlines.SHARE + 1
+    assert out[0]["title"] == "Rates story 0" and out[-1]["topics"] == ["Companies"]
+
+
 def test_a_failed_search_costs_only_its_topic(monkeypatch: pytest.MonkeyPatch) -> None:
     def ask(topic: str, words: str, now: datetime) -> list[dict[str, Any]]:
         if topic == "Flows":
@@ -78,15 +85,23 @@ def test_the_page_is_answered_before_google_is(monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.parametrize(
-    ("title", "abroad"),
+    ("title", "news"),
     [
-        ("Buy (DII.A:CA) now", True),
-        ("Infosys (INFY:NSE) rises", False),
-        ("Nifty: up (again)", False),
+        ("How To Trade (DII.A) (DII.A:CA)", False),
+        ("Infosys (INFY:NSE) wins an order", True),
+        ("LTM Share Price, Stock Price Today - NSE/BSE Live", False),
+        ("CARLSBERG INDIA LTD. Stock/Share price , NSE/BSE Forecast News and Live Quotes", False),
+        ("LEAP INDIA LIMITED Share Price", False),
+        ("CONCOR Trading Window Closed Ahead of Q3 FY27 Results", False),
+        ("Compare with KRITI INDUS.", False),
+        ("REVRG to INR: Evergy Tokenized Stock (Reality) Price in Indian Rupee", False),
+        ("Auction Tracker IPL 2018: Purse, Rules & Format Explained", False),
+        ("GMDC share price today: Shares surge 7.5% on massive volume spike", True),
+        ("Yes Bank shares jump nearly 7% as SMFG keeps door open to higher stake", True),
     ],
 )
-def test_a_share_listed_abroad_is_told_apart(title: str, abroad: bool) -> None:
-    assert bool(headlines.ELSEWHERE.search(title)) is abroad
+def test_price_pages_and_shares_abroad_are_not_news(title: str, news: bool) -> None:
+    assert headlines.is_news(title) is news
 
 
 def test_google_is_asked_for_its_india_edition(monkeypatch: pytest.MonkeyPatch) -> None:
