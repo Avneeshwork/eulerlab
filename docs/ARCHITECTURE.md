@@ -4311,13 +4311,17 @@ month; `make health` stays red while credit is gone. `timeout_seconds` is per pr
 **Gemini, and what it is never sent (ADR-269).** Google may keep, read and learn from
 what its free tier is sent. The operator allows that for everything but trading accounts.
 Google's host is refused unless the provider is marked `no_accounts`, and then
-`assistant/private.py` stands in the way three times: `check` reads the whole request just
-before it is sent and refuses one that asks about an account or a login or holds a live
-book; lookups made for it leave live books out (`withheld`); figures on the Trade, Live
+`assistant/private.py` stands in the way: `check` reads the whole request just before it is
+sent and refuses one that asks about an account or a login, or holds a live book, the name
+of a strategy that runs one, a written account figure, a key, an email, phone, PAN, Aadhaar
+or card number. A question that names a broker, or your own money, shares or login, counts as
+one about an account, in English, Hinglish and Hindi; `talk`
+refuses to go on with a talk whose earlier turns held one, and with any earlier answer while
+a live book exists; lookups made for it leave live books out (`withheld`); figures on the Trade, Live
 charts and Broker logins pages are not passed on, nor those on the book pages while a live
 book exists. A refusal is `chat.KeptBack`; the question goes to the next model, which keeps
-nothing. `chat.ask_any` asks `chat_first` (`gemini-flash`, `gemini-helium`, `gemini-lite`)
-before Groq; `chat.first_choices` says which of them may be asked now. Agents ask Groq first
+nothing. `chat.ask_any` asks `chat_first` (`gemini-flash`, `gemini-lite`)
+before Groq, and passes over one that failed in the last five minutes; `chat.first_choices` says which of them may be asked now. Agents ask Groq first
 and reach Gemini when it cannot answer.
 
 **One matter, one row.** `tasks.raise_once` adds a "came up again" note to an

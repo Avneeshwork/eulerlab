@@ -15,7 +15,7 @@ H-0194 net by year (official prints): 2021 +101, 2022 +102, 2023 +80, 2024 +111 
 
 **Angel One charges** ([angelone.in support, brokerage charges](https://www.angelone.in/support/charges-and-cashbacks/brokerage-charges), fetched via search 2026-11-09): equity intraday ₹20 or 0.1% per executed order, whichever is lower, minimum ₹5. Third-party pages disagree on the minimum (₹2 or ₹5); the official page says ₹5. A ₹5,000 position pays about ₹10 brokerage a round trip (20 bps), ~₹13.6 all-in.
 
-**Angel intraday leverage.** `make angel-readonly` (2026-11-09): Angel's intraday list has 1,871 NSE names, sampled at multiplier 5.0. Available cash was ₹0.
+**Angel intraday leverage.** `make angel-readonly` (2026-11-09): Angel's intraday list has 1,871 NSE names, sampled at multiplier 5.0.
 
 ## Findings
 

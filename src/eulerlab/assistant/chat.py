@@ -748,6 +748,9 @@ on 2026-10-17 a free model trickled for 470 seconds and then broke off."""
 TOTAL_SECONDS = 420
 """The whole walk's limit, inside the web proxy's ten minutes (`web/next.config.mjs`)."""
 
+BUSY_SECONDS = 300
+"""How long a `chat_first` model that failed is passed over."""
+
 DEAD_SECONDS = 1800
 """How long a model that turned a request away is skipped."""
 
@@ -1019,6 +1022,8 @@ def ask(
     turns = _history(messages)
     if not turns or turns[-1]["role"] != "user":
         raise Unanswered("Ask a question.")
+    if chosen.no_accounts and (why := private.talk(messages)):
+        raise KeptBack(f"Not sent to {chosen.name}: {why}.")
     thread: list[dict[str, Any]] = [{"role": "system", "content": system}, *turns]
     used: list[dict[str, Any]] = []
     evidence: list[str] = []
@@ -1138,9 +1143,16 @@ def instructions(held: str = "", page: str = "", facts: str = "") -> str:
     )
 
 
+def instructions_for(chosen: client.Provider, held: str, page: str, facts: str) -> str:
+    """`instructions`, without what may be an account's when `chosen` is Google's."""
+    if chosen.no_accounts:
+        held, facts = private.own_answer(held), private.page_facts(page, facts)
+    return instructions(held, page, facts)
+
+
 def first_choices() -> list[client.Provider]:
-    """The `chat_first` models that may be asked now: a key is set and the day's free
-    requests are not used up. In the order of `config/llm.yaml` (ADR-269)."""
+    """The `chat_first` models that may be asked now: a key is set, the day's free requests
+    are not used up and it did not fail in the last few minutes. In the order of `config/llm.yaml` (ADR-269)."""
     try:
         loaded = client.load_config()
     except client.LLMUnavailable:
@@ -1150,6 +1162,8 @@ def first_choices() -> list[client.Provider]:
         try:
             one = provider(loaded, name)
         except Refused:
+            continue
+        if _DEAD.get((one.base_url, one.model), 0.0) > time.monotonic():
             continue
         spent = usage.day_requests(one.name, one.model)
         if not one.requests_per_day or spent < one.requests_per_day:
@@ -1183,7 +1197,7 @@ def ask_any(
     chosen = first or provider()
     failures: list[str] = []
     for candidate in first_choices():
-        shown = given or instructions(held, page, private.page_facts(page, facts))
+        shown = given or instructions_for(candidate, held, page, facts)
         try:
             return ask(
                 messages,
@@ -1195,6 +1209,10 @@ def ask_any(
             )
         except KeptBack:
             break  # the others are the same company
+        except ModelUnavailable as exc:
+            # Google's strong models are often too busy (503): do not wait on them each time.
+            if not isinstance(exc, TooLarge):
+                _DEAD[candidate.base_url, candidate.model] = time.monotonic() + BUSY_SECONDS
         except Refused:
             continue
     # Only where the panel already says your question goes, or this machine; same host first.

@@ -90,7 +90,7 @@ def assistant_chat(request: ChatRequest) -> dict[str, Any]:
         turns = [turn.model_dump() for turn in request.messages]
         if request.provider or request.model:
             chosen = chat.selected_provider(name=request.provider, model=request.model)
-            system = chat.instructions(held, request.page, request.facts)
+            system = chat.instructions_for(chosen, held, request.page, request.facts)
             answer = chat.ask(turns, chosen=chosen, system=system, tool_names=chat.PANEL_TOOLS)
         else:
             answer = chat.ask_any(turns, page=request.page, facts=request.facts, held=held)
