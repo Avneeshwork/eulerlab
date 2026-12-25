@@ -1,7 +1,7 @@
 """The assistant's two routes: can it answer, and answer this.
 
-Our own data goes first (ADR-260): a question about the date or NSE's hours is answered
-from the clock and NSE's holiday list with no model. For the rest, what `everyday.held`
+Our own data goes first (ADR-260): a plain question it answers whole (`everyday.direct`)
+gets that at once, with no model. For the rest, what `everyday.held`
 or the desk's own records say goes to the model, and is the answer when no model can be
 reached; `why` then says what went wrong.
 
@@ -83,7 +83,7 @@ def _ours(text: str, why: str = "") -> dict[str, Any]:
 @router.post("/chat")
 def assistant_chat(request: ChatRequest) -> dict[str, Any]:
     question = request.messages[-1].content
-    if known := everyday.sure(question):
+    if known := everyday.direct(question):
         return _ours(known)
     held = everyday.held(question) or talk.own(request.desk, question)
     try:

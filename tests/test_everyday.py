@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -115,6 +115,100 @@ def _ask(question: str, **more: Any) -> dict[str, Any]:
     return routes.assistant_chat(routes.ChatRequest(messages=[turn], **more))
 
 
+def _closes(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eulerlab import market_context
+    from eulerlab.live import headlines
+
+    days = (date(2026, 12, 23), date(2026, 12, 24))
+    moves = {"Nifty 50": 0.99, "Nifty IT": 0.97, "Nifty FMCG": 0.98, "Nifty Bank": 1.01}
+    moves |= {"Nifty Auto": 1.02}
+    rows = {
+        name: [
+            market_context.IndexDay(day, close, None, None, None)
+            for day, close in zip(days, (100.0, 100.0 * to), strict=True)
+        ]
+        for name, to in moves.items()
+    }
+    monkeypatch.setattr(market_context, "indices", lambda: rows)
+    told = [
+        {"title": "Nifty falls as IT slides", "publisher": "a.com", "topics": ["Markets"]},
+        {"title": "New SEBI rule", "publisher": "b.com", "topics": ["Markets"]},
+    ]
+    monkeypatch.setattr(headlines.HEADLINES, "latest", lambda: {"items": told})
+
+    class Friday(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return CHRISTMAS
+
+    monkeypatch.setattr(everyday, "datetime", Friday)
+
+
+def test_why_the_market_moved_claims_no_cause(monkeypatch: pytest.MonkeyPatch) -> None:
+    _closes(monkeypatch)
+    said = everyday.direct("Why did Nifty fall on Thursday?")
+    assert said.startswith("No data here proves why") and "-1.00% on the day" in said
+    assert "Best sectors: Auto +2.00%, Bank +1.00%. Worst: IT -3.00%, FMCG -2.00%." in said
+    assert "Nifty falls as IT slides (a.com)" in said and "SEBI" not in said
+    for other in ("Why did Nifty fall on Monday?", "Why did the market fall last month?"):
+        assert everyday.held(other) == "", "these figures are of the last session only"
+
+
+def test_how_is_the_market_starts_with_open_or_shut(monkeypatch: pytest.MonkeyPatch) -> None:
+    _closes(monkeypatch)
+    said = everyday.direct("How is the market today?")
+    assert said.startswith("The market is closed today") and "Nifty 50: 99.00" in said
+
+
+def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eulerlab.api import server
+
+    def row(title: str, sharpe: float, verdict: str, **more: Any) -> dict[str, Any]:
+        table = {"verdict": verdict, "period": ["2016-01-01", "2026-01-01"]}
+        return {"title": title, "sharpe": sharpe, "table": table, **more}
+
+    rows = [
+        row("H-0001 · Gap", 1.9, "beats_bar"),
+        row("Dead", 3.0, "beats_bar", gate_verdict="KILL"),
+        row("Momentum", 1.2, "positive"),
+    ]
+    monkeypatch.setattr(server, "fleet", lambda: {"bar": 1.55, "strategies": rows})
+    said = everyday.direct("Which strategies beat the luck bar?")
+    assert said.startswith("1 of 2 backtested strategies beat the luck bar, a Sharpe of 1.55.")
+    assert "- Gap: Sharpe 1.90" in said and "Dead" not in said
+
+
+def test_stocks_on_more_than_one_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eulerlab.api import screener_routes
+
+    lists = [{"main": True, "picks": ["INFY", "TCS"]}, {"chosen": True, "picks": ["TCS", "SBIN"]}]
+    ideas = [{"symbol": "SBIN", "side": "short"}, {"symbol": "INFY", "side": "long"}]
+    monkeypatch.setattr(
+        screener_routes, "lists", lambda: {"ok": True, "as_of": "2026-12-24", "lists": lists}
+    )
+    monkeypatch.setattr(
+        screener_routes,
+        "stock_ideas",
+        lambda: {"ok": True, "as_of": "2026-11-27", "books": {"swing": {"ideas": ideas}}},
+    )
+    said = everyday.direct("Which picks are on more than one list?")
+    assert said.startswith("2 stocks are on more than one list:")
+    assert "- TCS: long-term, swing" in said and "SBIN" not in said and "2026-11-27" in said
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Should I stop the book that is losing the most?",
+        "What does Sharpe mean for my worst book?",
+        "Compare my books with Nifty",
+        "How would I improve my worst book?",
+    ],
+)
+def test_a_question_that_wants_thought_goes_to_a_model(question: str) -> None:
+    assert everyday.direct(question) == ""
+
+
 def test_market_hours_never_wait_for_a_model(monkeypatch: pytest.MonkeyPatch) -> None:
     def never(*_: Any, **__: Any) -> chat.Answer:
         raise AssertionError("a model was asked")
@@ -131,8 +225,9 @@ def test_with_no_model_our_data_answers_or_it_says_it_cannot(
         raise chat.Refused("Today's free requests are used up.")
 
     monkeypatch.setattr(chat, "ask_any", down)
-    known = _ask("What does Sharpe mean?")
-    assert known["text"].startswith("Sharpe ratio") and "used up" in known["why"]
+    assert _ask("What does Sharpe mean?")["why"] == "", "no model was asked"
+    known = _ask("How would I explain my books?")
+    assert known["ours"] and "used up" in known["why"]
     desk = _ask("What are you doing now?", desk="operations")
     assert desk["ok"] and desk["ours"], "about its own work, from its own records"
     unknown = _ask("Why did gold fall?", desk="market_brief", page="Today", facts="Trend: up")

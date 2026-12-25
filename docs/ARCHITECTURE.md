@@ -3455,9 +3455,11 @@ tool-call thread, because gpt-oss-120b kept calling tools from that thread
 **Our own data first (ADR-260).** `assistant/everyday.py` reads the question before any
 model does. `sure` answers the date, NSE's hours and its holidays from the clock and NSE's
 list, and nothing else is asked. `held` covers index levels, one stock's price, your paper
-books, late data, the agents' day and what a term means; `agents/talk.own` covers a desk's
-own work. What they say goes to the model with the question and the date, so it need not
-search, and is the answer when no model can be reached. Both match the shape of the whole
+books, late data, the agents' day, what a term means, the luck bar, stocks on more than one
+list, and what moved the last session; `agents/talk.own` covers a desk's own work. A plain
+question they answer whole gets that at once (`direct`). For one that wants thought (why,
+should, compare) it goes to the model with the date, so it need not search, and is the
+answer when no model can be reached. Both match the shape of the whole
 question, not a word in it, and give nothing when unsure. Then the reply is that it cannot
 be answered now, and why. The panel allows 4 requests a question (`PANEL_ROUNDS`). The
 office's desks and the Telegram bot use the same functions.
