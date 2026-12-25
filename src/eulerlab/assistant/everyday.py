@@ -297,6 +297,38 @@ _WHY = (
 )
 
 
+_FELL = re.compile(
+    r"\b(?:f[ae]ll\w*|drop\w*|slip\w*|slump\w*|tumbl\w*|crash\w*|shed\w*|down|low\w*)\b",
+    re.IGNORECASE,
+)
+_ROSE = re.compile(
+    r"\b(?:ros?e|ris\w+|jump\w*|surg\w*|rall\w+|gain\w*|soar\w*|zoom\w*|up|reclaim\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def _about(title: str, at: str, day: date, before: float, close: float) -> bool:
+    """Whether a headline can be about that session: its date, its direction, its figures.
+
+    Some publishers put today's date on an old story, so on 2026-12-25 "Nifty reclaims
+    24,000" stood beside a close of 25,280."""
+    if datetime.fromisoformat(at).astimezone(IST).date() != day:
+        return False
+    if not re.search(r"\b(?:nifty|sensex|markets?|d-street|dalal)\b", title, re.IGNORECASE):
+        return False
+    right, wrong = (_FELL, _ROSE) if close < before else (_ROSE, _FELL)
+    if not right.search(title) or wrong.search(title):
+        return False
+    move = abs(close / before - 1) * 100
+    said = re.findall(r"(\d+(?:\.\d+)?) ?(?:%|per ?cent)", title)
+    levels = [
+        float(n.replace(",", ""))
+        for n in re.findall(r"nifty\D{0,30}(\d\d,\d{3})", title, re.IGNORECASE)
+    ]
+    low, high = min(before, close) * 0.995, max(before, close) * 1.005
+    return all(abs(float(n) - move) <= 0.5 for n in said) and all(low <= n <= high for n in levels)
+
+
 def _why(text: str) -> str:
     """What moved and what the headlines say. The cause is not ours to state."""
     from eulerlab import market_context
@@ -317,7 +349,8 @@ def _why(text: str) -> str:
     told = [
         f"- {r['title']} ({r['publisher']})"
         for r in headlines.HEADLINES.latest()["items"]
-        if {"Markets", "Flows"} & set(r["topics"]) and headlines.MOVED.search(r["title"])
+        if {"Markets", "Flows"} & set(r["topics"])
+        and _about(str(r["title"]), str(r["at"]), last, rows[-2].close, rows[-1].close)
     ][:4]
     return "\n".join(
         ln
@@ -325,7 +358,7 @@ def _why(text: str) -> str:
             "No data here proves why, so I will not claim a cause. What moved:",
             _index_line("Nifty 50", datetime.now(IST)),
             _sectors(),
-            "What the newest headlines say (their words, not checked):" if told else "",
+            f"What headlines of {_day(last)} say (their words, not checked):" if told else "",
             *told,
         )
         if ln
@@ -372,7 +405,10 @@ def _stock(text: str) -> str:
         return say
     if symbol not in telegram_words._names():
         return ""
-    return telegram_words.price(symbol)
+    said = telegram_words.price(symbol)
+    # A broker still quotes on a holiday. "Now" would read as live trading.
+    is_open = _today(datetime.now(IST), _named())[0]
+    return said if is_open else said.replace("\nNow ", "\nLast price ", 1)
 
 
 def _rupees(value: float) -> str:
@@ -518,9 +554,15 @@ def _both_lists(_: str) -> str:
 
 
 def _data(_: str) -> str:
-    from eulerlab import telegram_bot
+    from eulerlab.ingest import coverage
 
-    return telegram_bot.data()
+    late = [r for r in coverage.table() if r.status in ("behind", "stale", "missing")]
+    if not late:
+        return "No dataset is behind. Everything is up to date."
+    head = "One dataset is" if len(late) == 1 else f"{len(late)} datasets are"
+    lines = [f"- {r.name}: {r.status}, last {r.last or 'never'}" for r in late[:8]]
+    more = [f"and {len(late) - 8} more on the Data page"] if len(late) > 8 else []
+    return "\n".join([f"{head} behind:", *lines, *more])
 
 
 def _movers(_: str) -> str:
@@ -541,15 +583,33 @@ def _term(text: str) -> str:
     if found is None:
         return ""
     term = found[1].replace("-", " ")
-    best: list[tuple[int, int, str]] = []
+    best: list[tuple[int, int, str, str]] = []
     for page in catalog.pages():
         called = [page.id, *re.split(r"[(),:&]| / | and ", page.name.lower())]
         names = [n.replace("-", " ").strip() for n in called]
         if term in names:
-            best.append((0, names.index(term), f"{page.name}: {page.one_line}"))
+            best.append((0, names.index(term), f"{page.name}: {page.one_line}", page.text))
         elif any(n.startswith(f"{term} ") for n in names):
-            best.append((1, len(page.name), f"{page.name}: {page.one_line}"))
-    return min(best)[2] if best else ""
+            best.append((1, len(page.name), f"{page.name}: {page.one_line}", page.text))
+    if not best:
+        return ""
+    _, _, said, page_text = min(best)
+    read = re.search(r"^\*\*How to read it:\*\*\s*(?:- )?(.+)$", page_text, re.MULTILINE)
+    limits = re.search(
+        r"^\*\*What it does not tell you:\*\*\s*(?:- )?(.+)$", page_text, re.MULTILINE
+    )
+    return "\n".join(
+        [
+            said,
+            *([f"How to read it: {_unmarked(read[1])}"] if read else []),
+            *([f"It does not tell you: {_unmarked(limits[1])}"] if limits else []),
+        ]
+    )
+
+
+def _unmarked(text: str) -> str:
+    """Markdown's marks taken off, for a plain reply."""
+    return re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text).replace("**", "").replace("`", "").strip()
 
 
 _MINE = r"\b(?:my|paper|the) (?:\w+ )?(?:books?|portfolio|deployments?|p&l|pnl|profit|loss)\b"
