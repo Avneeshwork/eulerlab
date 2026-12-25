@@ -184,8 +184,8 @@ def replay(
         day = entry_ts.date()
         if day < deployment.start or day > through:
             continue
-        legs = [(Side.BUY, trade.plan.shares, trade.entry_price)]
-        legs += [(Side.SELL, leg.shares, leg.price) for leg in trade.exits]
+        legs = [(Side.BUY, trade.plan.shares, trade.entry_price, entry_ts)]
+        legs += [(Side.SELL, leg.shares, leg.price, leg.ts) for leg in trade.exits]
         cash = 0.0
         first = client_order_id(deployment.strategy_id, day, symbol, 0)
         if oms.state(first) is None and traded_through is not None and day <= traded_through:
@@ -194,7 +194,7 @@ def replay(
             # replay skips it the same way, so book and broker still agree.
             revisions.append(revision(day, symbol))
             continue
-        for seq, (side, quantity, price) in enumerate(legs):
+        for seq, (side, quantity, price, at) in enumerate(legs):
             if quantity <= 0:
                 continue
             coid, view = place(day, side, quantity, price, seq)
@@ -217,6 +217,7 @@ def replay(
                     "quantity": quantity,
                     "price": round(filled, 4),
                     "cost": round(charge, 2),
+                    "at": at.isoformat(),
                 }
             )
         by_day[day] = by_day.get(day, 0.0) + cash

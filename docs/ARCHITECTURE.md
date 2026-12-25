@@ -1739,6 +1739,17 @@ prices a backtest reads; minute bars are raw. Intraday answers are kept in the
 API's memory for the day (24 at most), because a 4-hour chart reads 400 days
 of minute files and took 7 to 8 seconds.
 
+**Strategies on the chart (ADR-252).** `/api/live/strategies` lists what has
+something to draw on a symbol, `/trades` returns stored trades and
+`/signals` what the minute rules say now; all three are `live/marks.py`. The
+score beside a name is this symbol's alone: closed trades, share won, and the
+plain mean of each trade's return after costs. Trades per symbol are counted
+once per report and kept in `data/derived/chart_trade_counts.json`. Signals use
+`paper_scan.first_plan` on finished one-minute candles, asked once a minute per
+symbol however many charts show it, and `bracket.run` with the forced close left
+out while the session runs. `web/lib/marks.ts` turns trades into arrows on
+candles; `useStrategies` fetches them.
+
 **Paper orders (ADR-249).** `/api/manual/*` takes orders for one hand-traded
 paper book. An order goes through the same `OMS` as the live pilot, with its own
 journal in `data/manual/`, to `PaperExchange`, which fills it from live prices.

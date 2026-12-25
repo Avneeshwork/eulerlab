@@ -17,7 +17,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from eulerlab.live import history, options
+from eulerlab import workspace
+from eulerlab.live import history, marks, options
 from eulerlab.live.feeds import FeedError
 from eulerlab.live.hub import ANGEL, HUB, Watcher
 from eulerlab.manual import desk
@@ -99,3 +100,33 @@ def option_chain(underlying: str) -> dict[str, Any]:
         return {"ok": True, "expiries": options.chain(underlying.strip().upper())}
     except options.DhanError as exc:
         return {"ok": False, "error": str(exc), "expiries": {}}
+
+
+MAX_STRATEGIES = 12
+
+
+def _picked(ids: str) -> list[str]:
+    return list(dict.fromkeys(i for i in ids.split(",") if i))[:MAX_STRATEGIES]
+
+
+@router.get("/strategies")
+def strategies(key: str) -> dict[str, Any]:
+    """Every strategy with trades or signals to draw on this symbol (ADR-252)."""
+    return {"strategies": marks.choices(key, workspace.resolve(None))}
+
+
+@router.get("/trades")
+def strategy_trades(key: str, ids: str) -> dict[str, Any]:
+    """These strategies' stored trades on this symbol."""
+    return {"strategies": marks.stored(key, _picked(ids), workspace.resolve(None))}
+
+
+@router.get("/signals")
+def strategy_signals(key: str, ids: str) -> dict[str, Any]:
+    """What the minute rules among these say now, from finished candles."""
+    try:
+        return {"signals": marks.live(key, _picked(ids), ANGEL), "problem": ""}
+    except FeedError as exc:
+        return {"signals": {}, "problem": str(exc)}
+    except Exception as exc:  # the broker's library and network raise many kinds
+        return {"signals": {}, "problem": f"{type(exc).__name__}: {str(exc)[:160]}"}

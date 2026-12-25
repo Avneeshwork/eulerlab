@@ -57,7 +57,8 @@ class _Fill:
     cost: float
 
 
-def _fills(rows: list[dict[str, Any]]) -> list[_Fill]:
+def fills_of(rows: list[dict[str, Any]]) -> list[_Fill]:
+    """Stored paper fills, in the form `trades.round_trips` pairs up."""
     return [
         _Fill(
             day=date.fromisoformat(str(row["day"])),
@@ -123,7 +124,7 @@ def build(
         window_days=len(days),
         equity=weighted,
         days=days,
-        fills=_fills(rows),
+        fills=fills_of(rows),
         rejections=[
             (str(r.get("day", "")), str(r.get("symbol", "")), str(r.get("reason", "")))
             for r in state.get("rejections") or []

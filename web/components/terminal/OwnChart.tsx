@@ -10,7 +10,7 @@
  * set, the last candle moves with the venue's price (ADR-241).
  *
  * This file joins the parts up: `useCandles` fetches, `ChartEngine` draws,
- * `DrawTools` and `StudyMenu` are the controls. Prices go straight to the
+ * `DrawTools`, `StudyMenu` and `StrategyMenu` are the controls. Prices go straight to the
  * engine once a frame; React sees them four times a second, for the readout.
  *
  * On the Charts page it stands alone and remembers its settings in the
@@ -35,8 +35,10 @@ import { useCandles } from '@/lib/useCandles';
 import { place as placeOrder, lotsOf, paperState, productOf } from '@/lib/paper';
 import { sizeOf } from '@/lib/paperMath';
 import { useLive } from '@/lib/useLive';
+import { useStrategies } from '@/lib/useStrategies';
 import { useTerms } from '@/lib/usePaper';
 import { DrawingText, DrawRail, SelectedDrawing } from './DrawTools';
+import { StrategyLines, StrategyMenu } from './StrategyMenu';
 import { StudyMenu } from './StudyMenu';
 import { TradeLayer } from './TradeLayer';
 
@@ -57,7 +59,8 @@ const RANGES: [string, number | null][] = [
   ['All', null],
 ];
 
-export type ChartSettings = { frame: Frame; studies: Study[]; log: boolean };
+/** `strategies` are drawn on the Trade page only. Layouts saved before them have none. */
+export type ChartSettings = { frame: Frame; studies: Study[]; log: boolean; strategies?: string[] };
 
 export const readFrame = (saved: unknown): Frame => FRAMES.find(([value]) => value === saved)?.[0] ?? 'D';
 
@@ -312,6 +315,9 @@ export function OwnChart({
   }, [drawn, base]);
   useEffect(() => engine.current?.setStudies(settings.studies), [drawn, settings.studies]);
   useEffect(() => engine.current?.setLog(settings.log), [drawn, settings.log]);
+  const picks = settings.strategies ?? [];
+  const { strategies, idle, problem: silent } = useStrategies(fill ? live : null, picks, hidden);
+  useEffect(() => engine.current?.setStrategies(strategies), [drawn, strategies]);
 
   // --- live prices -------------------------------------------------------------
   /** Take the venue's own candles for the last few periods. */
@@ -469,6 +475,7 @@ export function OwnChart({
               ))}
             </select>
             {menu}
+            {live && <StrategyMenu symbol={live} picked={picks} onChange={(next) => change({ strategies: next })} />}
           </span>
         ) : (
           <span className="tfine">{note ? (minutes === null ? `${bars.length} bars · ${note}` : note) : 'loading…'}</span>
@@ -534,6 +541,7 @@ export function OwnChart({
                   </div>
                 ),
               )}
+              <StrategyLines strategies={strategies} idle={idle} problem={silent} venue={venue} />
               {live && terms?.ok && (
                 <span className="tnow" ref={quoteNode}>
                   {(['sell', 'buy'] as const).map((side) => {
