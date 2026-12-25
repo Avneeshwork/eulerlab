@@ -21,11 +21,11 @@ import wave
 from array import array
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 from eulerlab.agents import content_desk
 from eulerlab.agents.spec import all_effective, home
-from eulerlab.film.plan import Plan, Shot, Style
+from eulerlab.film.plan import Plan, Shot
 
 FPS = 30
 RATE = 48_000
@@ -180,9 +180,9 @@ def slug(plan: Plan) -> str:
 
 
 def _versions(plan: Plan, base: Path) -> list[tuple[int, Path]]:
-    name, styles = slug(plan), "|".join(get_args(Style))
+    name = slug(plan)
     found = [
-        (re.fullmatch(rf"{name}-v(\d+)(?:-(?:{styles}))?(?:-draft)?\.mp4", p.name), p)
+        (re.fullmatch(rf"{name}-v(\d+)(?:-[a-z0-9]+)?(?:-draft)?\.mp4", p.name), p)
         for p in (base / name).glob("*.mp4")
     ]
     return sorted((int(m[1]), p) for m, p in found if m)

@@ -4182,8 +4182,10 @@ their `/studio` page.
 
 Four styles, chosen per video and changed at any time without losing a take. Three are
 drawn by `studio/flat.ts`, where one character acts out each scene: `flat` on plain paper,
-`stick` (a stickman in an Indian street, office or field, with cuts to close-ups) and
-`royal` (a king in a palace hall, a treasury or a moonlit city, with a slow camera).
+`stick` (a trader as a stickman: a trading floor, a classroom, a financial district; the
+camera cuts to close-ups and shots change behind rising candles) and `professor` (a
+professor in a lecture hall, a library or an office at night; the camera glides and shots
+change behind a sliding board). Prices on the painted screens are made up and carry no name.
 `skins.ts` holds what differs: colours, who plays the hero (`hero.ts`) and which place
 (`places.ts`, painted once per film) each scene uses. `3d` (`studio/film.ts`, `props.ts`,
 `actor.ts`) is people and objects in three.js. All take the same shot list, and

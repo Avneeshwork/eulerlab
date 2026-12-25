@@ -672,16 +672,18 @@ const ACTS: Record<Scene, Act> = { presenter, chart, bars, coins, dice, scales, 
 /** How far a close view of the hero may be, and what it looks at. */
 type Camera = { at: Spot; zoom: number };
 /**
- * The camera of a painted film. The stickman's cuts: wide, close on the face, wide again. The
- * king's never cuts: it drifts nearer. Scenes that keep adding things to read stay wide.
+ * The camera of a painted film. The trader's cuts: wide, close on the face, wide again. The
+ * professor's glides: it opens on the face and draws back to show the idea, and the last
+ * shot ends close again. Scenes that keep adding things to read stay wide.
  */
-function camera(n: Now, who: Hero): Camera {
+function camera(n: Now, who: Hero, last: boolean): Camera {
   const wide: Camera = { at: [0, 0], zoom: 1 + 0.05 * (n.t / n.long) };
   const [x, y] = headOf(who);
   const talk = n.shot.scene === 'presenter';
-  if (C.cast === 'royal') {
-    const u = talk && n.long > 3 ? smooth(n.t, n.long * 0.45, n.long * 0.45 + 1.8) : 0;
-    return { at: [x * 0.8 * u, (y + 90) * u], zoom: wide.zoom + 0.4 * u };
+  if (C.cast === 'professor') {
+    if (!talk) return { at: [mix(-26, 26, smooth(n.t, 0, n.long)), 0], zoom: 1.05 };
+    const u = Math.max(1 - smooth(n.t, 0.35, 1.5), last ? smooth(n.t, n.long * 0.6, n.long * 0.6 + 1.4) : 0);
+    return { at: [x * 0.85 * u, (y + 80) * u], zoom: wide.zoom + 0.42 * u };
   }
   if (['board', 'calendar', 'bars'].includes(n.shot.scene)) return wide;
   // A face that fills a third of the picture, whatever size the scene made them.
@@ -695,6 +697,43 @@ function camera(n: Now, who: Hero): Camera {
   }
   const [from, to] = [n.long * 0.66, n.long * 0.86];
   return n.long > 4.2 && n.t >= from && n.t < to ? face(from, close * 0.85) : wide;
+}
+
+/**
+ * What passes over the picture between two shots; `u` goes from -1, nothing yet, through 0,
+ * all covered, to 1, all gone. The trader's screens change behind a run of candles, the
+ * professor's as a lecture-hall board slides past.
+ */
+function change(g: CanvasRenderingContext2D, w: number, h: number, u: number): void {
+  if (Math.abs(u) >= 1) return;
+  if (C.cast === 'professor') {
+    const x = -u * w * 1.12;
+    g.fillStyle = '#6b4327';
+    g.fillRect(x - w * 0.06, 0, w * 1.12, h);
+    g.fillStyle = '#1f3b36';
+    g.fillRect(x, 0, w, h);
+    g.strokeStyle = 'rgba(240,245,235,0.55)';
+    g.lineWidth = 7;
+    g.lineJoin = 'round';
+    g.beginPath();
+    [0.62, 0.5, 0.56, 0.4, 0.47, 0.3, 0.36, 0.2].forEach((v, i) => g.lineTo(x + w * (0.1 + i * 0.114), h * (0.2 + v * 0.7)));
+    g.stroke();
+    return;
+  }
+  const count = w > h ? 13 : 8;
+  const wide = w / count;
+  for (let i = 0; i < count; i += 1) {
+    // One after another, from the left: up from the floor, then off through the top.
+    const v = clamp((1 - Math.abs(u)) * 1.7 - (u < 0 ? i : count - 1 - i) * (0.7 / count));
+    const tall = h * 1.04 * v;
+    const top = u < 0 ? h - tall : 0;
+    g.fillStyle = [C.green, C.green, C.red, C.green, C.red][i % 5];
+    g.fillRect(i * wide - 1, top, wide + 2, tall);
+    g.fillStyle = 'rgba(255,255,255,0.14)';
+    g.fillRect(i * wide, top, wide * 0.22, tall);
+    g.fillStyle = C.ink;
+    g.fillRect((i + 0.5) * wide - 4, u < 0 ? top - 70 * v : tall, 8, 70 * v);
+  }
 }
 
 export class DrawnFilm implements Picture {
@@ -792,10 +831,12 @@ export class DrawnFilm implements Picture {
   private stage(n: Now, index: number): void {
     const { g, reel, at: sheet, backdrop } = this;
     const scale = this.canvas.width / sheet.w;
+    const last = index === reel.shots.length - 1;
     const act = ACTS[n.shot.scene];
     const who = act.who(n);
-    const { at: look, zoom } = camera(n, who);
-    const place = this.skin.places![n.shot.scene];
+    const { at: look, zoom } = camera(n, who, last);
+    const some = this.skin.places![n.shot.scene];
+    const place = some[index % some.length];
     g.setTransform(scale, 0, 0, scale, 0, 0);
     g.globalAlpha = 1;
     g.save();
@@ -815,12 +856,8 @@ export class DrawnFilm implements Picture {
     act.front?.(n, who);
     g.restore();
     backdrop.light(g, place, n.time);
-    if (C.cast !== 'royal') return;
-    // A story turns its pages through the dark.
-    const last = index === reel.shots.length - 1;
-    const dark = Math.max(index ? 1 - smooth(n.t, 0, 0.3) : 0, last ? 0 : smooth(n.t, n.long - 0.22, n.long));
-    g.fillStyle = `rgba(12,2,6,${dark})`;
-    if (dark > 0) g.fillRect(0, 0, sheet.w, sheet.h);
+    if (index && n.t < 0.26) change(g, sheet.w, sheet.h, n.t / 0.26);
+    else if (!last && n.t > n.long - 0.22) change(g, sheet.w, sheet.h, (n.long - n.t) / -0.22);
   }
 
   dispose(): void {
