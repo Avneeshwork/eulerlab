@@ -102,22 +102,28 @@ def capture(
     landing: Landing,
     *,
     today: date,
+    again: bool = False,
     log: Callable[[str], None] = print,
 ) -> int:
-    """Land each financial year not yet held, and the current one again. Returns files landed."""
+    """Land each financial year not yet held, and the current one again. Returns files landed.
+
+    `again` asks for the current year even when it landed today, and lands it
+    only if the answer changed (ADR-259).
+    """
     held = {(day, seg) for day, seg in landing.entries()}
     segments = {seg for _, seg in held}
     landed = 0
     now_fy = current_fy(today)
     for start in range(FIRST_FY, now_fy + 1):
         seg = f"consumption-{fy_label(start)}"
-        if (today.isoformat(), seg) in held or (seg in segments and start < now_fy):
+        if ((today.isoformat(), seg) in held and not again) or (seg in segments and start < now_fy):
             continue
         body = post(URL, form(start))
         if not products(body):
             log(f"  {seg}: no products in the answer (not landed)")
             continue
-        landing.write(
+        write = landing.write_if_new if again else landing.write
+        entry = write(
             trade_date=today,
             segment=seg,
             file_format="json",
@@ -127,6 +133,9 @@ def capture(
             inner_name="consumption",
             suffix="json",
         )
+        if entry is None:
+            log(f"  {seg}: unchanged")
+            continue
         landed += 1
         log(f"  {seg}: {len(products(body))} products")
     return landed
@@ -138,13 +147,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--landing", type=Path, default=DEFAULT_LANDING)
     parser.add_argument("--rebuild", action="store_true")
+    parser.add_argument(
+        "--again", action="store_true", help="ask even if it landed today; land only what differs"
+    )
     args = parser.parse_args(argv)
     landing = Landing(args.landing)
     today = datetime.now(IST).date()
     print(f"== PPAC fuel consumption ({today}) ==", flush=True)
     failed = 0
     try:
-        capture(HttpClient(interval_s=2.0).post, landing, today=today)
+        capture(HttpClient(interval_s=2.0).post, landing, today=today, again=args.again)
     except Exception as exc:  # one source failing must not stop the nightly run
         failed = 1
         print(f"  FAILED {type(exc).__name__}: {exc}")

@@ -13,11 +13,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from eulerlab.india_macro import release, signals
+from eulerlab.india_macro import on_time, release, signals
 from eulerlab.india_macro.store import DERIVED, all_rows
 from eulerlab.ingest import rbi
 
@@ -28,19 +28,6 @@ HISTORY_POINTS = 400
 years of a monthly series, over a year of a daily one, so the big chart's ranges
 have data. Was 120, which left a daily series four months long."""
 STUDY = DERIVED / "release_moves.json"
-POLICY_TIME = time(10, 0)
-"""The governor's statement starts at 10:00 IST on the decision day."""
-
-CALENDAR: tuple[tuple[str, str, str, str], ...] = (
-    ("CPI", "cpi", "2024", "cpi_yoy"),
-    ("WPI", "wpi", "2022-23", "wpi_yoy"),
-    ("IIP", "iip", "2022-23", "iip_yoy"),
-    ("GDP", "nas", "2022-23", "gdp_real_yoy"),
-    ("Fuel demand", "ppac", "", "diesel_demand_yoy"),
-    ("Core sector", "ici", "", "core_yoy"),
-    ("GST collections", "gst", "", "gst_gross_yoy"),
-    ("Power demand (month)", "power", "", "power_demand_yoy"),
-)
 
 
 def _months_after(period: str, months: int) -> tuple[int, int]:
@@ -49,7 +36,29 @@ def _months_after(period: str, months: int) -> tuple[int, int]:
     return index // 12, index % 12 + 1
 
 
-def upcoming(now: datetime, *, days: int = 35, root: Path = DERIVED) -> list[dict[str, str]]:
+def overdue(
+    now: datetime, *, root: Path = DERIVED, holidays: frozenset[date] = frozenset()
+) -> list[on_time.Missing]:
+    """Releases past their due time and not held, the ones the half-hourly job is asking for.
+
+    The daily power report is left out until it is late: a few hours without
+    yesterday's is every day, not news."""
+    found = on_time.missing(
+        now,
+        on_time.newest_held(now, root),
+        holidays=holidays,
+        decisions=rbi.scheduled_decisions(root / rbi.SCHEDULE.name),
+    )
+    return [m for m in found if m.late(now) or (m.due <= now and m.release.every != "day")]
+
+
+def upcoming(
+    now: datetime,
+    *,
+    days: int = 35,
+    root: Path = DERIVED,
+    holidays: frozenset[date] = frozenset(),
+) -> list[dict[str, str]]:
     """Releases due from `now` to `days` ahead, by the release calendar.
 
     The next period of each dataset after the newest one held, RBI's weekly
@@ -58,28 +67,31 @@ def upcoming(now: datetime, *, days: int = 35, root: Path = DERIVED) -> list[dic
     """
     out: list[dict[str, str]] = []
     horizon = now + timedelta(days=days)
-    held = signals.snapshot(as_of=now, names=[c[3] for c in CALENDAR], root=root)
-    for label, dataset, base, name in CALENDAR:
-        item = held.get(name, {})
+    dated = [r for r in on_time.RELEASES if r.dataset]
+    held = signals.snapshot(as_of=now, names=[r.signal for r in dated], root=root)
+    for r in dated:
+        item = held.get(r.signal, {})
         if not item.get("available"):
             continue
-        step = 3 if dataset == "nas" else 1
+        step = 3 if r.every == "quarter" else 1
         for ahead in (step, 2 * step):
             year, month = _months_after(str(item["period"]), ahead)
-            due = release.release_time(dataset, base, year, month)
+            due = release.release_time(r.dataset, r.base, year, month, holidays)
             if now < due <= horizon:
                 out.append(
                     {
-                        "release": label,
+                        "release": r.label,
                         "period": f"{year:04d}-{month:02d}",
                         "due": due.isoformat(),
-                        "signal": name,
+                        "signal": r.signal,
                     }
                 )
-    day = now.astimezone(release.IST).date()
+    # From the last Friday, whose release a holiday may have moved past today.
+    day = now.astimezone(release.IST).date() - timedelta(days=6)
     while datetime.combine(day, release.AFTER_CLOSE, tzinfo=release.IST) <= horizon:
         friday = day + timedelta(days=(4 - day.weekday()) % 7)
-        due = datetime.combine(friday, release.AFTER_CLOSE, tzinfo=release.IST)
+        out_on = release.next_session(friday, holidays)
+        due = datetime.combine(out_on, release.AFTER_CLOSE, tzinfo=release.IST)
         if now < due <= horizon:
             out.append(
                 {
@@ -91,7 +103,7 @@ def upcoming(now: datetime, *, days: int = 35, root: Path = DERIVED) -> list[dic
             )
         day = friday + timedelta(days=1)
     for decided in rbi.scheduled_decisions(root / rbi.SCHEDULE.name):
-        due = datetime.combine(decided, POLICY_TIME, tzinfo=release.IST)
+        due = datetime.combine(decided, on_time.POLICY_TIME, tzinfo=release.IST)
         if now < due <= horizon:
             out.append(
                 {
@@ -101,7 +113,7 @@ def upcoming(now: datetime, *, days: int = 35, root: Path = DERIVED) -> list[dic
                     "signal": "repo_rate",
                 }
             )
-    return sorted(out, key=lambda r: (r["due"], r["release"]))
+    return sorted(out, key=lambda row: (row["due"], row["release"]))
 
 
 def _band(cpi: float | None) -> str:
@@ -183,7 +195,23 @@ def release_moves(path: Path = STUDY) -> dict[str, Any] | None:
     return loaded
 
 
-def payload(now: datetime, *, root: Path = DERIVED, names: Sequence[str] = ()) -> dict[str, Any]:
+def _late(m: on_time.Missing, now: datetime) -> dict[str, str]:
+    return {
+        "release": m.release.label,
+        "period": m.period,
+        "due": m.due.isoformat(),
+        "signal": m.release.signal,
+        "status": "late" if m.late(now) else "waiting",
+    }
+
+
+def payload(
+    now: datetime,
+    *,
+    root: Path = DERIVED,
+    names: Sequence[str] = (),
+    holidays: frozenset[date] = frozenset(),
+) -> dict[str, Any]:
     """The whole tab, as of `now`."""
     if not all_rows(root):
         return {
@@ -191,6 +219,7 @@ def payload(now: datetime, *, root: Path = DERIVED, names: Sequence[str] = ()) -
             "reason": "the India macro store is empty: run `make india-macro`",
         }
     snap = signals.snapshot(as_of=now, names=names, root=root)
+    state = on_time.read_state(root)
     groups = []
     order = list(signals.GROUP_LABELS)
     order += sorted({s.group for s in signals.SIGNALS} - set(order))
@@ -221,6 +250,11 @@ def payload(now: datetime, *, root: Path = DERIVED, names: Sequence[str] = ()) -
         "as_of": now.astimezone(release.IST).isoformat(),
         "regime": regime(snap),
         "groups": groups,
-        "upcoming": upcoming(now, root=root),
+        "overdue": [_late(m, now) for m in overdue(now, root=root, holidays=holidays)],
+        "upcoming": upcoming(now, root=root, holidays=holidays),
+        "checks": {
+            "at": state.get("checked_at"),
+            "problems": sorted(state.get("problems", {})),
+        },
         "release_moves": release_moves(root / STUDY.name),
     }

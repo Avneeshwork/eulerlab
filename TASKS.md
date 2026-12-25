@@ -890,6 +890,8 @@ Verify: `uv run pytest -q tests/test_india_macro.py tests/test_india_macro_rbi.p
 | T-4739 | Release-day study by sector index and on earlier index closes | DONE 2026-11-29: twelve sector indices per release, plus core sector, GST and power releases. The stored closes already start in February 2012 and none exist earlier (research 194), so there is no pre-2012 pass. Research 211 updated |
 | T-4740 | GST collections before June 2024 from PIB's monthly releases, so GST growth has history before GSTN's reports | TODO |
 | T-4741 | Finish the Grid-India power backfill from 2020-21 (operator 2026-11-29: "2020-2026 then we will see"; 2013-2019 later with `make power-backfill FIRST=2013 LAST=2019`, about 600 MB a year, uploaded and deleted a year at a time) and check the energy-met series has no missing days | TODO |
+| T-4905 | Fetch each official number on its release day, ask again the same day, say when one is late (ADR-259) | DONE 2026-12-25. `uv run pytest -q tests/test_india_macro_on_time.py`; `make india-macro-due DRY=1` |
+| T-4906 | Watch the first real release under the `economy` job: IIP for November, Monday 28 December at 16:00 | TODO |
 
 ## FII/DII cash flows (2026-10-29)
 

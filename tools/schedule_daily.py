@@ -82,8 +82,9 @@ def _when(job: Job, hour: int, minute: int) -> str:
             "  <array>\n"
             + "".join(
                 f"    <dict>\n      <key>Hour</key><integer>{h}</integer>\n"
-                f"      <key>Minute</key><integer>{minute}</integer>\n    </dict>\n"
+                f"      <key>Minute</key><integer>{m}</integer>\n    </dict>\n"
                 for h in job.hours
+                for m in job.minutes or (minute,)
             )
             + "  </array>\n"
         )

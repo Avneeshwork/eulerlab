@@ -211,6 +211,43 @@ class Landing:
         self.append(entry)
         return entry
 
+    def write_if_new(
+        self,
+        *,
+        trade_date: date,
+        segment: str,
+        file_format: str,
+        url: str,
+        payload: bytes,
+        rows: int,
+        inner_name: str,
+        suffix: str = "zip",
+    ) -> ManifestEntry | None:
+        """`write`, for a source asked more than once in a day (ADR-259).
+
+        None when the segment's newest landing holds these very bytes. A
+        different answer on a day already landed gets a file of its own
+        (`..._pages-2.jsonl`), so the first is never written over.
+        """
+        landed = [e for e in self.landings() if e.segment == segment]
+        if landed and max(landed, key=lambda e: e.knowledge_time).sha256 == sha256_of(payload):
+            return None
+        taken = {e.path for e in landed}
+        name, count = file_format, 1
+        while str(relative_path(trade_date, segment, name, suffix)) in taken:
+            count += 1
+            name = f"{file_format}-{count}"
+        return self.write(
+            trade_date=trade_date,
+            segment=segment,
+            file_format=name,
+            url=url,
+            payload=payload,
+            rows=rows,
+            inner_name=inner_name,
+            suffix=suffix,
+        )
+
     def verify(self) -> list[str]:
         """Re-hash every landed file and report anything that changed.
 

@@ -85,6 +85,8 @@ button.ec-card[aria-pressed='true'], button.ec-tile[aria-pressed='true'] { borde
 .ec-cal { list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 4px; }
 .ec-cal li { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ec-cal time { font-weight: 600; }
+.ec-status { font-weight: 600; }
+.ec-cal li[data-status='late'] .ec-status, .ec-warned { color: var(--ec-warn); }
 .ec-cal button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
 .ec-cal button:hover { color: var(--ec-ink); text-decoration: underline; text-underline-offset: 3px; }
 
@@ -104,6 +106,7 @@ button.ec-card[aria-pressed='true'], button.ec-tile[aria-pressed='true'] { borde
   .ec-move .ec-bar { grid-column: 1 / -1; grid-row: 2; }
   .ec-cal li { grid-template-columns: 90px 1fr; }
   .ec-cal li .ec-mute { display: none; }
+  .ec-status { grid-column: 2; }
 }
 .ec-refresh { margin-left: auto; }
 .ec-move > .ec-sector-moves { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--ec-muted); font-variant-numeric: tabular-nums; }

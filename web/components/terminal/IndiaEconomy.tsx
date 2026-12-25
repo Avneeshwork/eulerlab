@@ -280,8 +280,34 @@ function Regime({ r, picked, onPick }: { r: Ready['regime']; picked: string; onP
   );
 }
 
-function Upcoming({ items, onPick }: { items: Ready['upcoming']; onPick: (name: string) => void }) {
-  if (!items.length) return null;
+const istDay = (at: string | number | Date) => new Date(at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+/** What the page says about a release past its time: late from the next morning, until then expected. */
+function overdueWord(item: Ready['overdue'][number]) {
+  if (item.status === 'late') return 'late';
+  return istDay(item.due) === istDay(Date.now()) ? 'due today' : 'not out yet';
+}
+
+/** When the release job last looked. A day without a look means its schedule is off or the Mac was. */
+function Checked({ checks }: { checks: Ready['checks'] }) {
+  const at = checks.at ? new Date(checks.at) : null;
+  if (!at || Date.now() - at.getTime() > 24 * 3_600_000)
+    return <span className="tfine ec-warned">New releases are not being checked for{at ? ` since ${at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}` : ''}</span>;
+  const time = at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+  const day = istDay(at) === istDay(Date.now()) ? '' : 'yesterday ';
+  return (
+    <span className="tfine">
+      checked for releases {day}
+      {time}
+      {checks.problems.length > 0 && <span className="ec-warned"> · no answer from {checks.problems.map((p) => SOURCE_NAME[p] ?? p).join(', ')}</span>}
+    </span>
+  );
+}
+
+const SOURCE_NAME: Record<string, string> = { mospi: 'MoSPI', rbi: 'RBI', ppac: 'PPAC', oea: 'OEA', gstn: 'GSTN', grid_india: 'Grid-India' };
+
+function Upcoming({ items, overdue, onPick }: { items: Ready['upcoming']; overdue: Ready['overdue']; onPick: (name: string) => void }) {
+  if (!items.length && !overdue.length) return null;
   return (
     <section>
       <h3 className="report-h">
@@ -291,10 +317,23 @@ function Upcoming({ items, onPick }: { items: Ready['upcoming']; onPick: (name: 
           and fuel demand the next month, GDP the end of the second month after the quarter, RBI&apos;s weekly statistics
           on Fridays, core sector the 20th, GST the 1st, the month&apos;s power demand the day after it ends), moved past
           weekends and NSE holidays. RBI policy decisions are the last day of each meeting on RBI&apos;s published schedule,
-          at 10:00. Times err late: a number may come a little earlier.
+          at 10:00. Times err late: a number may come a little earlier. A release past its time stays at the top until it is
+          held; it is called late from 9:00 the next morning, and the job that fetches it keeps asking.
         </Info>
       </h3>
       <ol className="tpanel ec-cal">
+        {overdue.map((r) => (
+          <li key={`${r.release}-${r.due}`} data-status={r.status}>
+            <time>{new Date(r.due).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</time>
+            <button type="button" onClick={() => onPick(r.signal)}>
+              {r.release}
+            </button>
+            <span className="ec-status">
+              {overdueWord(r)}
+              {r.period ? `, for ${periodLabel(r.period)}` : ''}
+            </span>
+          </li>
+        ))}
         {items.map((r) => (
           <li key={`${r.release}-${r.due}`}>
             <time>{new Date(r.due).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</time>
@@ -395,6 +434,7 @@ export function IndiaEconomy() {
       <h3 className="report-h ec-h">
         Economy
         {data?.available && <span className="tfine">as of {data.as_of.slice(0, 16).replace('T', ' ')} IST</span>}
+        {data?.available && <Checked checks={data.checks} />}
         <button
           type="button"
           className="tbtn sm ghost-line ec-refresh"
@@ -433,7 +473,7 @@ export function IndiaEconomy() {
             </div>
           )}
           <div className="ec-under">
-            <Upcoming items={data.upcoming} onPick={pick} />
+            <Upcoming items={data.upcoming} overdue={data.overdue} onPick={pick} />
             {data.release_moves && <Moves study={data.release_moves} />}
           </div>
         </div>

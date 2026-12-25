@@ -14,13 +14,15 @@ the tab (which asks every five minutes) shows a release without a restart
 from __future__ import annotations
 
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from functools import lru_cache
 from typing import Any
 
 from fastapi import APIRouter
 
 from eulerlab.india_macro import dashboard
 from eulerlab.india_macro.store import DERIVED
+from eulerlab.ingest import holidays
 
 router = APIRouter(prefix="/api")
 KEEP_S = 300.0
@@ -38,11 +40,18 @@ def _stamp() -> tuple[tuple[str, float], ...]:
     )
 
 
+@lru_cache(maxsize=1)
+def _closed(day: date) -> frozenset[date]:
+    """NSE's holidays, read once a day: the list may have to come from the bucket."""
+    return holidays.load_holidays(holidays.REFERENCE)
+
+
 @router.get("/india-macro")
 def india_macro(fresh: int = 0) -> dict[str, Any]:
     global _held
     now = time.monotonic()
     stamp = _stamp()
     if fresh or _held is None or now - _held[0] > KEEP_S or _held[1] != stamp:
-        _held = (now, stamp, dashboard.payload(datetime.now(UTC)))
+        at = datetime.now(UTC)
+        _held = (now, stamp, dashboard.payload(at, holidays=_closed(at.date())))
     return _held[2]

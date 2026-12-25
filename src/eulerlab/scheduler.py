@@ -76,7 +76,8 @@ def slots(job: Job, day: datetime) -> list[datetime]:
     """Every minute the job is meant to start on `day`, in IST."""
     base = day.astimezone(IST).replace(hour=0, minute=0, second=0, microsecond=0)
     if job.hours:
-        return [base.replace(hour=h, minute=job.minute) for h in job.hours]
+        past = job.minutes or (job.minute,)
+        return [base.replace(hour=h, minute=m) for h in job.hours for m in past]
     if job.weekdays and base.isoweekday() not in job.weekdays:
         return []
     return [base.replace(hour=job.hour, minute=job.minute)]
