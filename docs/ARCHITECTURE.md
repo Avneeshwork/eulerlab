@@ -2266,7 +2266,7 @@ also run in the system's sandbox (S-083).
 
 **Backups (ADR-255).** `make agents-backup` sends what no download can replace
 to the private bucket: orders, paper books, agent memory, and one file with the
-commits and edits GitHub lacks. `make daily-run` ends with it. `make health` is
+commits and edits GitHub lacks. `make daily-run` ends with it, the Data button does not. `make health` is
 red after 48 hours without one.
 
 **Where data lives.** Every module used to spell `Path("data/landing/...")`
