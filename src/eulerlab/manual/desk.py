@@ -125,7 +125,7 @@ def _share_book(name: Broker, stop: threading.Event) -> None:
         )
         return _SHARES[name]
 
-    _keep(name, stop, folder, make, lambda: _SHARES.pop(name, None))
+    keep(name, stop, folder, make, lambda: _SHARES.pop(name, None))
 
 
 def broker(name: Broker) -> shares.ShareBook:
