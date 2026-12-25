@@ -1,4 +1,4 @@
-# 300 — How trading platforms show open trades, closing and history
+# 301 — How trading platforms show open trades, closing and history
 
 **Question.** The operator, 2026-12-25: "think proper about how to show live trade where to keep history and order closing and other feature take reference and do". What do platforms he may know do?
 

@@ -2,7 +2,7 @@
 
 **Context.** Operator, 2026-12-25: "think proper about how to show live trade where to keep history and order closing and other feature take reference and do".
 **Options.** (a) One list of the day's orders, as before; (b) four lists, as TradingView and Bybit have: open trades, waiting orders, closed trades, all orders.
-**Choice.** (b), with Delta's own 25, 50, 75 and 100% close, at the market or at a price (research 300).
+**Choice.** (b), with Delta's own 25, 50, 75 and 100% close, at the market or at a price (research 301).
 **Why.** The questions differ: how am I doing, what may still happen, what did I make, and what did I send.
 **Cost if wrong.** A screen to change. The paper history is worked out from the order journal, so nothing is lost.
 
