@@ -1,0 +1,125 @@
+/* The live option chain and its structures (ADR-282). */
+.so-page { display: grid; grid-template-columns: minmax(0, 1fr); padding-bottom: 72px; gap: 10px; font-size: 13px; }
+.so-page [data-way='up'] { color: var(--up); }
+.so-page [data-way='down'] { color: var(--down); }
+.so-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.so-bar .mkttoggle { margin: 0; }
+.so-bar .tmoney { margin-left: auto; }
+.so-bar label { display: flex; gap: 6px; align-items: center; color: var(--ink-3); }
+.so-bar form input { width: 104px; }
+.so-none { margin: 0; padding: 12px; color: var(--ink-3); }
+
+.so-facts { display: flex; flex-wrap: wrap; gap: 6px 26px; align-items: baseline; margin: 0; }
+.so-facts > div { display: flex; gap: 7px; align-items: baseline; }
+.so-facts dt { color: var(--ink-3); font-size: 12px; }
+.so-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.so-facts > div:first-child dd { font-size: 17px; }
+.so-facts .tlive { margin-left: auto; }
+
+.so-main { display: grid; grid-template-columns: minmax(0, 1fr) 388px; gap: 10px; align-items: start; }
+.so-chain, .so-build { background: var(--surface-solid); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.so-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.so-chain { max-height: 640px; overflow: auto; }
+.so-chain table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.so-chain thead { position: sticky; top: 0; z-index: 2; background: var(--surface-solid); }
+.so-chain thead th { padding: 6px 8px; color: var(--ink-3); font-size: 11.5px; font-weight: 400; text-align: right; white-space: nowrap; }
+.so-chain thead small { color: var(--ink-4); }
+.so-phone { display: none; }
+.so-chain .so-sides th { padding: 0 8px 5px; border-bottom: 1px solid var(--rule-2); color: var(--ink); font-weight: 600; text-align: center; }
+.so-chain td { height: 34px; padding: 0 8px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; }
+.so-chain td small { display: inline-block; min-width: 38px; margin-left: 4px; font-size: 11px; }
+.so-chain .so-strike { padding: 0 10px; border-bottom: 1px solid var(--rule); background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 600; text-align: center; }
+/* In the money: calls below the level, puts above it. */
+.so-chain tr[data-in='call'] td:nth-child(-n + 6), .so-chain tr[data-in='put'] td:nth-child(n + 8) { background: color-mix(in srgb, var(--caveat) 6%, transparent); }
+.so-chain tr[data-near] .so-strike { color: var(--brand); }
+.so-chain tr[data-after] > * { box-shadow: inset 0 2px 0 var(--brand); }
+.so-oi { position: relative; min-width: 62px; }
+.so-oi i { position: absolute; inset: 9px auto 9px 0; border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--brand) 20%, transparent); }
+.so-oi:last-child i { inset: 9px 0 9px auto; border-radius: 4px 0 0 4px; }
+.so-oi span { position: relative; }
+.so-chain .so-price { padding: 0 3px; }
+.so-price button { width: 100%; min-width: 62px; height: 26px; padding: 0 7px; border: 1px solid color-mix(in srgb, var(--side) 30%, transparent); border-radius: 6px; background: none; color: var(--side); font: inherit; text-align: right; cursor: pointer; }
+.so-price button:hover { background: color-mix(in srgb, var(--side) 14%, transparent); }
+.so-price button[aria-pressed='true'] { border-color: var(--side); background: var(--side); color: #fff; font-weight: 600; }
+
+.so-build { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px; }
+.so-build[data-money='real'] { border-color: var(--down); }
+.so-build > .so-none { padding: 2px 0; }
+.so-legs { display: grid; gap: 5px; }
+.so-legs header { display: flex; gap: 10px; align-items: center; margin-bottom: 2px; }
+.so-legs header b { flex: 1; font-size: 14px; }
+.so-legs header label { display: flex; gap: 6px; align-items: center; color: var(--ink-3); }
+.so-leg { display: grid; grid-template-columns: 40px 118px 38px 44px 40px 1fr 20px; gap: 5px; align-items: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.so-leg output { text-align: right; }
+.so-leg label { display: flex; gap: 2px; align-items: center; color: var(--ink-3); }
+.so-leg label input { width: 26px; height: 24px; padding: 0 4px; border: 1px solid var(--rule-2); border-radius: 5px; background: none; color: var(--ink); font: inherit; text-align: center; }
+.so-way, .so-right { height: 24px; padding: 0; border: 1px solid var(--rule-2); border-radius: 5px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.so-way { border-color: transparent; background: color-mix(in srgb, var(--side) 15%, transparent); color: var(--side); font-weight: 600; }
+.so-day { color: var(--ink-3); white-space: nowrap; }
+.so-x { display: grid; place-items: center; width: 20px; height: 24px; padding: 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+.so-x:hover { color: var(--ink); }
+.so-step { display: inline-flex; height: 24px; border: 1px solid var(--rule-2); border-radius: 5px; overflow: hidden; }
+.so-step button { display: grid; place-items: center; width: 22px; padding: 0; border: 0; background: var(--surface-2); color: var(--ink-2); cursor: pointer; }
+.so-step button:disabled { opacity: 0.4; cursor: default; }
+.so-step input, .so-step select { flex: 1; width: 44px; min-width: 0; padding: 0 2px; border: 0; background: none; color: var(--ink); font: inherit; text-align: center; text-align-last: center; appearance: none; }
+.terminal .so-step select { width: 44px; min-height: 0; padding: 0 2px; background: none; font-size: 12px; }
+.so-word { color: var(--side); }
+.tconfirm .so-word { color: var(--side); font-weight: 600; }
+.tconfirm[data-money='real'] h2 { color: var(--ink); }
+
+.so-sums { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin: 0; padding-top: 10px; border-top: 1px solid var(--rule); }
+.so-sums > div:last-child { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+.so-sums dt, .so-feel dt { display: flex; gap: 4px; align-items: center; color: var(--ink-3); font-size: 12px; }
+.so-sums dd, .so-feel dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.so-feel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.so-payoff { margin: 0; }
+.so-payoff figcaption { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; min-height: 34px; color: var(--ink-3); font-size: 11.5px; }
+.so-payoff figcaption span { display: flex; gap: 5px; align-items: center; }
+.so-payoff figcaption i { width: 16px; border-top: 2px solid var(--ink); }
+.so-payoff figcaption i[data-now] { border-top: 2px dashed var(--brand); }
+.so-payoff output { flex-basis: 100%; min-height: 16px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.so-payoff svg { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; }
+.so-payoff text { fill: var(--ink-3); font-size: 10px; font-variant-numeric: tabular-nums; }
+.so-payoff .so-here { fill: var(--ink-2); font-weight: 600; }
+.so-grid line { stroke: var(--rule); }
+.so-zero line { stroke: var(--ink-4); }
+.so-level, .so-hover line { stroke: var(--ink-4); stroke-dasharray: 2 3; }
+.so-gain { fill: color-mix(in srgb, var(--up) 18%, transparent); }
+.so-loss { fill: color-mix(in srgb, var(--down) 15%, transparent); }
+.so-end { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.so-now { fill: none; stroke: var(--brand); stroke-width: 2; stroke-dasharray: 5 4; }
+.so-even, .so-hover circle { fill: var(--ink); stroke: var(--surface-solid); stroke-width: 2; }
+.so-hover circle[data-now] { fill: var(--brand); }
+.so-rules { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--rule); color: var(--ink-2); }
+.so-rules label { white-space: nowrap; display: flex; gap: 6px; align-items: center; }
+.so-rules select { height: 26px; padding: 0 6px; border: 1px solid var(--rule-2); border-radius: 6px; background: none; color: var(--ink); font: inherit; }
+.so-go { height: 38px; border: 0; border-radius: 8px; background: var(--brand); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.so-go[data-money='real'] { background: #b3221a; }
+.so-go:disabled { opacity: 0.45; cursor: default; }
+
+.so-held .so-scroll { max-height: 340px; overflow: auto; border-top: 1px solid var(--rule); }
+.so-held > .so-none, .so-held > form { border-top: 1px solid var(--rule); }
+.tstrip.so-held :is(td, th) { padding-inline: 8px; }
+.tstrip.so-held :is(td, th):last-child { padding-right: 10px; }
+.so-more { display: inline-flex; gap: 3px; align-items: center; }
+.so-held td > small { margin-left: 16px; white-space: pre; }
+.so-does { text-align: right; }
+.so-held .so-state { margin-right: 8px; color: var(--caveat); font-weight: 600; }
+.so-held .so-close { padding: 2px 10px; border: 1px solid var(--down); border-radius: 5px; background: none; color: var(--down); font: inherit; cursor: pointer; }
+.so-held .so-does button + button { margin-left: 6px; }
+.tstrip.so-held td.so-reason { white-space: normal; text-align: left; }
+.tstrip.so-held .so-why > td { padding: 2px 10px 8px 26px; color: var(--ink-3); white-space: normal; text-align: left; }
+.so-parts { color: var(--ink); }
+.so-tick { display: flex; gap: 6px; align-items: center; }
+
+@media (max-width: 1240px) { .so-main { grid-template-columns: minmax(0, 1fr); } .so-build { order: -1; } }
+@media (max-width: 760px) {
+  .so-leg { grid-template-columns: 34px minmax(0, 1fr) 32px 0 34px 42px 16px; }
+  .so-day { visibility: hidden; }
+  .so-held td > small { white-space: normal; }
+  .so-phone { display: inline; }
+  .so-chain .so-sides, .so-chain thead small { display: none; }
+  .so-chain :is(td, thead tr:first-child th):is(:nth-child(-n + 4), :nth-child(n + 10)) { display: none; }
+  .so-chain .so-price button { min-width: 0; padding: 0 4px; }
+  .so-bar .tmoney { margin-left: 0; }
+}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from functools import lru_cache
 from typing import Any
@@ -88,3 +88,18 @@ def market_open(venue: str, now: datetime | None = None) -> bool:
     local = (now or utc_now()).astimezone(IST)
     # Options trade past the index's 15:30 since December 2026 (research 290).
     return dtime(9, 15) <= local.time() < dtime(15, 30) and _trading_day(local.date())
+
+
+def tradable(key: str, now: datetime | None = None) -> bool:
+    """Whether an order for this symbol can fill now."""
+    venue, now = key.partition(":")[0], now or utc_now()
+    if market_open(venue, now):
+        return True
+    # Options trade to 15:45, except those that expire that day (research 294).
+    local = now.astimezone(IST)
+    return (
+        venue == "OPT"
+        and key.split(":")[2] != local.date().isoformat()
+        and local.time() >= dtime(15, 30)
+        and market_open(venue, now - timedelta(minutes=15))
+    )

@@ -16,12 +16,13 @@
 
 'use client';
 
-import { Info } from '@/components/terminal/ui';
+import { Info, Seg } from '@/components/terminal/ui';
 import { useEffect, useState } from 'react';
 
 import { api } from '@/lib/api';
 import { PayoffBuilder } from './PayoffBuilder';
 import { OiTracker, StraddleHistory, VolSurface } from './OptionsTools';
+import { LiveOptions } from './structures/LiveOptions';
 import {
   GammaChart,
   MaxPainChart,
@@ -152,7 +153,21 @@ function num(value: number | null): string {
   return value === null ? '—' : value.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 }
 
+/** Live from Dhan, to trade from; or NSE's end-of-day files, to study. */
 export function OptionsTab() {
+  const [when, setWhen] = useState<'live' | 'day'>('live');
+  const pick = <Seg label="Prices" value={when} onChange={setWhen} options={[['live', 'Live'], ['day', 'End of day']]} />;
+  return when === 'live' ? (
+    <LiveOptions lead={pick} />
+  ) : (
+    <>
+      {pick}
+      <EndOfDay />
+    </>
+  );
+}
+
+function EndOfDay() {
   const [underlying, setUnderlying] = useState('NIFTY');
   const [expiry, setExpiry] = useState('');
   const [chain, setChain] = useState<Chain | null>(null);

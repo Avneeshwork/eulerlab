@@ -15,7 +15,7 @@ import os
 import threading
 import urllib.request
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -25,6 +25,8 @@ from eulerlab.paths import data_path
 INSTRUMENTS = "https://images.dhan.co/api-data/api-scrip-master-detailed.csv"
 """Dhan's public list, no login. The address is the one its own package uses."""
 CACHE = data_path("cache/dhan_instruments.json")
+LAYOUT = 2
+"""Goes up when `Contract` changes, so a list kept earlier in the day is read again."""
 TOKEN_CACHE = data_path("cache/dhan_token.json")
 """Where the options download on the Mac keeps the token it renewed."""
 TOKEN_NAMES = ("Dhan_token", "DHAN_ACCESS_TOKEN")
@@ -40,12 +42,15 @@ class DhanError(RuntimeError):
 class Contract:
     security_id: int
     segment: str
-    """`NSE_FNO`, `BSE_FNO`, or `NSE_EQ` for a share."""
+    """`NSE_FNO`, `BSE_FNO`, `NSE_EQ` for a share, or `IDX_I` for an index."""
     kind: str
-    """`OPTIDX`, `OPTSTK`, `ES` for a share, `ETF` for a fund."""
+    """`OPTIDX`, `OPTSTK`, `ES` for a share, `ETF` for a fund, `INDEX`."""
     lot: int
     tick: float = 0.0
     """The smallest price step, in rupees. Dhan lists it in paise."""
+    freeze: int = 0
+    """The exchange refuses an option order of this many units or more: 1756 for NIFTY,
+    whose largest order is 27 lots of 65 (research 311). 0: unknown."""
 
 
 # --- login ------------------------------------------------------------------------------
@@ -92,11 +97,17 @@ def token(now: datetime | None = None) -> str:
 
 
 def parse(rows: Iterable[Mapping[str, str]]) -> dict[str, Contract]:
-    """Chart key -> contract, for every listed option and NSE share. Refuses a
-    list without the columns it reads, rather than returning none."""
+    """Chart key -> contract, for every listed option, NSE share and index. An index
+    is `IDX:NIFTY`: it has a number but cannot be traded. Refuses a list without the
+    columns it reads, rather than returning none."""
     out: dict[str, Contract] = {}
     for row in rows:
         try:
+            if row["INSTRUMENT"] == "INDEX":
+                if row["EXCH_ID"] in ("NSE", "BSE"):
+                    number = int(row["SECURITY_ID"])
+                    out[f"IDX:{row['UNDERLYING_SYMBOL']}"] = Contract(number, "IDX_I", "INDEX", 1)
+                continue
             if row["INSTRUMENT"] == "EQUITY":
                 if row["EXCH_ID"] != "NSE" or row["SERIES"] != "EQ":
                     continue
@@ -113,6 +124,8 @@ def parse(rows: Iterable[Mapping[str, str]]) -> dict[str, Contract]:
                 continue
             if row["EXCH_ID"] not in ("NSE", "BSE"):  # commodity index options
                 continue
+            if row["INSTRUMENT"] == "OPTSTK" and row["EXCH_ID"] == "BSE":
+                continue  # the same shares under the same names, and hardly traded
             strike = float(row["STRIKE_PRICE"])
             expiry = row["SM_EXPIRY_DATE"][:10]
             key = f"OPT:{row['UNDERLYING_SYMBOL']}:{expiry}:{strike:g}:{row['OPTION_TYPE']}"
@@ -122,6 +135,7 @@ def parse(rows: Iterable[Mapping[str, str]]) -> dict[str, Contract]:
                 kind=row["INSTRUMENT"],
                 lot=int(float(row["LOT_SIZE"])),
                 tick=float(row["TICK_SIZE"]) / 100,
+                freeze=int(float(row["SM_FREEZE_QTY"] or 0)),
             )
         except KeyError as exc:
             msg = f"Dhan's instrument list has no {exc} column; its layout has changed"
@@ -149,7 +163,7 @@ def contracts() -> dict[str, Contract]:
         found: dict[str, Contract] = {}
         if CACHE.exists():
             saved = json.loads(CACHE.read_text(encoding="utf-8"))
-            if saved.get("day") == today.isoformat():
+            if (saved.get("day"), saved.get("layout")) == (today.isoformat(), LAYOUT):
                 found = {k: Contract(*v) for k, v in saved["contracts"].items()}
         if not found:
             try:
@@ -158,14 +172,21 @@ def contracts() -> dict[str, Contract]:
                 msg = f"Dhan's instrument list did not download: {str(exc)[:120]}"
                 raise DhanError(msg) from exc
             CACHE.parent.mkdir(parents=True, exist_ok=True)
-            rows = {k: [c.security_id, c.segment, c.kind, c.lot, c.tick] for k, c in found.items()}
-            CACHE.write_text(json.dumps({"day": today.isoformat(), "contracts": rows}))
+            rows = {k: [*astuple(c)] for k, c in found.items()}
+            CACHE.write_text(
+                json.dumps({"day": today.isoformat(), "layout": LAYOUT, "contracts": rows})
+            )
         _HELD = (today, found)
         return found
 
 
 def contract(key: str) -> Contract | None:
     return contracts().get(key)
+
+
+def underlying_of(name: str) -> Contract | None:
+    """The index or share that options named `name` are on."""
+    return contract(f"IDX:{name}") or contract(f"NSE:{name}")
 
 
 def chain(underlying: str) -> dict[str, list[float]]:

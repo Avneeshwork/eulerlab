@@ -22,10 +22,12 @@ from eulerlab.live import headlines, history, marks, options
 from eulerlab.live.feeds import FeedError
 from eulerlab.live.hub import ANGEL, HUB, Watcher
 from eulerlab.manual import desk
+from eulerlab.structures import desk as structures_desk
 
 router = APIRouter(prefix="/api/live")
 
-MAX_KEYS = 50
+MAX_KEYS = 200
+"""A chain of twenty strikes either side of the money is 82, beside a page of charts."""
 BATCH_S = 0.01
 """Prices that arrive together are sent together. Shorter than one screen refresh
 (17 ms), so the wait is never the reason a price is drawn a frame late."""
@@ -47,7 +49,7 @@ async def _events(watcher: Watcher) -> AsyncIterator[str]:
             if status != said or time.monotonic() - at >= STATUS_S:
                 said, at = status, time.monotonic()
                 yield _event("status", status)
-            if (now := desk.version()) != orders:
+            if (now := desk.version() + structures_desk.version()) != orders:
                 orders = now
                 yield _event("orders", now)
             ticks = watcher.take()

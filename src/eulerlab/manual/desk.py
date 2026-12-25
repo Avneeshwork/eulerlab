@@ -45,7 +45,7 @@ def start(stop: threading.Event) -> None:
         ).start()
 
 
-def _keep(
+def keep(
     name: str,
     stop: threading.Event,
     folder: Path,
@@ -79,7 +79,7 @@ def _paper(stop: threading.Event) -> None:
         global _BOOK
         _BOOK = None
 
-    _keep("paper", stop, book.ROOT, make, done)
+    keep("paper", stop, book.ROOT, make, done)
 
 
 def folder_of(name: Name) -> Path:
@@ -104,7 +104,12 @@ def _account(name: Name, stop: threading.Event) -> None:
         )
         return _ACCOUNTS[name]
 
-    _keep(name, stop, folder, make, lambda: _ACCOUNTS.pop(name, None))
+    keep(name, stop, folder, make, lambda: _ACCOUNTS.pop(name, None))
+
+
+def why(name: str) -> str:
+    """Why a book is not there."""
+    return _WHY.get(name, _NOT_RUNNING)
 
 
 def shares_folder(name: Broker) -> Path:
@@ -120,7 +125,7 @@ def _share_book(name: Broker, stop: threading.Event) -> None:
         )
         return _SHARES[name]
 
-    _keep(name, stop, folder, make, lambda: _SHARES.pop(name, None))
+    keep(name, stop, folder, make, lambda: _SHARES.pop(name, None))
 
 
 def broker(name: Broker) -> shares.ShareBook:
@@ -131,13 +136,13 @@ def broker(name: Broker) -> shares.ShareBook:
 
 def current() -> book.ManualBook:
     if _BOOK is None:
-        raise NotRunning(_WHY.get("paper", _NOT_RUNNING))
+        raise NotRunning(why("paper"))
     return _BOOK
 
 
 def delta(name: Name) -> account.AccountBook:
     if name not in _ACCOUNTS:
-        raise NotRunning(_WHY.get(name, _NOT_RUNNING))
+        raise NotRunning(why(name))
     return _ACCOUNTS[name]
 
 
