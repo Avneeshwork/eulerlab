@@ -35,7 +35,7 @@ SEARCHES: tuple[tuple[str, str], ...] = (
     ("Markets", "Nifty OR Sensex"),
     ("Companies", '"share price" OR "quarterly results" NSE BSE'),
     ("Economy", "India RBI OR GDP OR inflation OR GST"),
-    ("Flows", "FII OR DII OR FPI"),
+    ("Flows", 'FII OR FPI OR "DII data" OR "foreign investors" India'),
     ("Rupee and oil", "rupee OR crude India"),
 )
 TOPICS = tuple(topic for topic, _ in SEARCHES)
@@ -47,6 +47,9 @@ STORED = {
 }
 """The stored table's India topics, by the names shown here."""
 
+ELSEWHERE = re.compile(r"\([A-Z][A-Z0-9.]*:(?!IN\b|NS\b|BO\b|NSE\b|BSE\b)[A-Z]{2,4}\)")
+"""A share listed abroad, as in "(DII.A:CA)", a Canadian one that a search for DII found."""
+
 Row = dict[str, Any]
 Ask = Callable[[str, str, datetime], list[Row]]
 
@@ -56,7 +59,11 @@ def ask(topic: str, words: str, now: datetime) -> list[Row]:
     rules = market_news.setup().model_copy(update={"page_size": PER_TOPIC})
     search = market_news.Search(topic=topic, keywords=words, country="IN")
     noise = market_news._words(rules.ignore)
-    return [r for r in market_news.search_rss(search, rules, now) if not noise.search(r["title"])]
+    return [
+        r
+        for r in market_news.search_rss(search, rules, now)
+        if not noise.search(r["title"]) and not ELSEWHERE.search(r["title"])
+    ]
 
 
 def tidy(rows: Iterable[Row], now: datetime) -> list[Row]:
