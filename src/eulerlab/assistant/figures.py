@@ -27,7 +27,9 @@ from pathlib import Path
 from typing import Any
 
 MAX_ROWS = 40
-MAX_CHARS = 5000
+MAX_CHARS = 3200
+"""Under the tools' own cut (`tools.MAX_CHARS`), which does not say how many rows there were."""
+COUNTED = 5000
 MAX_SECONDS = 5.0
 FRESH_S = 60.0
 """A table is built again after this long, so a follow-up question does not wait for it."""
@@ -121,6 +123,33 @@ def _strategy_months() -> Rows:
             if path is not None:
                 out += [(r.id, r.title, month, made) for month, made in _MONTHS(path)]
     return out
+
+
+LEAST_FALLING = 12
+"""Fewer falling months than this with a position say little about a falling market."""
+
+
+def _falling_market() -> Rows:
+    """Research 300's figures (`make falling-market`), so every answer uses one definition."""
+    import json
+
+    from eulerlab.assistant import library
+    from eulerlab.paths import data_path
+
+    path = data_path("derived", "falling_market.json")
+    if not path.exists():
+        return []
+    held = {r["id"]: r for r in json.loads(path.read_text(encoding="utf-8"))["strategies"]}
+    return [
+        (
+            r.id, r.title, f["market"], _pct(f["falling"]), _pct(f["rest"]), f["months"],
+            f["won"], _pct(f["worst"]), _pct(f["market_falling"]),
+        )
+        for r in library.rows()[1]
+        # Measured on another run than the page now shows: not this strategy's figure.
+        if (f := held.get(r.id)) and f["configuration"] == r.run
+        and f["active"] >= LEAST_FALLING and not library.why_not(r)
+    ]  # fmt: skip
 
 
 # --- paper and live books -------------------------------------------------------------
@@ -325,12 +354,22 @@ TABLES: dict[str, Table] = {
             "win_rate_pct", "trades", "tested_from", "tested_to", "years", "nifty_annual_pct",
             "beats_luck_bar", "paper_books", "unreliable_return_pct", "why_unreliable",
         ),
-        "one row a backtested strategy, after costs; worst_fall_pct is positive, 39 means it once "
+        "one row a backtested strategy, after costs, over its whole test and never one year; "
+        "worst_fall_pct is positive, 39 means it once "
         "fell 39%; a NULL annual return has its reason in why_unreliable",
         _strategies,
     ),
     "strategy_months": Table(
         ("id", "name", "month", "return_pct"), "backtest by month, 2024-03", _strategy_months
+    ),
+    "falling_market": Table(
+        (
+            "id", "name", "index_name", "falling_month_pct", "other_month_pct", "falling_months",
+            "falling_months_won", "worst_falling_month_pct", "index_falling_month_pct",
+        ),
+        "each strategy's average month when its own index fell; use it for any question about a "
+        "falling market, and strategy_months with index_months only if it holds nothing",
+        _falling_market,
     ),
     "books": Table(
         (
@@ -400,7 +439,11 @@ def described() -> str:
 
 
 ABOUT = f"""Any figure the platform holds, by one SQLite SELECT over these tables. Join, filter, group and rank as needed; let the SELECT do the arithmetic. Also: alike(name, 'words') is 0 to 1 and forgives spelling, use > 0.6 for any name; compound(return_pct) turns monthly returns into one; median, stdev, corr(a, b). Dates are text, 2024-03-31. At most {MAX_ROWS} rows come back.
-{described()}"""
+{described()}
+Examples.
+One year: SELECT name, compound(return_pct) r FROM strategy_months WHERE month LIKE '2024-%' GROUP BY id ORDER BY r DESC LIMIT 3
+One strategy: SELECT * FROM strategies WHERE alike(name, 'quality momentum') > 0.6
+When Nifty rises: SELECT s.name, avg(s.return_pct) r, count(*) n FROM strategy_months s JOIN index_months i ON i.month = s.month AND i.name = 'Nifty 50' WHERE i.return_pct > 0 GROUP BY s.id HAVING n >= 12 ORDER BY r DESC LIMIT 3"""
 
 
 # --- one question ---------------------------------------------------------------------
@@ -600,7 +643,7 @@ def query(sql: str) -> str:
         base.set_progress_handler(lambda: int(time.monotonic() > until), 10_000)
         try:
             cursor = base.execute(nulls_last(sql))
-            found = cursor.fetchmany(MAX_ROWS + 1)
+            found = cursor.fetchmany(COUNTED)
         except (sqlite3.Error, sqlite3.Warning) as exc:
             columns = "\n".join(f"{n}({', '.join(TABLES[n].columns)})" for n in names)
             return f"That SELECT failed: {exc}. The columns are:\n{columns}"
@@ -610,11 +653,14 @@ def query(sql: str) -> str:
     notes = [f"Note: {e}." for e in empty]
     if not found:
         return "\n".join([_nothing(sql, names), *notes])
-    lines = [" | ".join(heads), *(" | ".join(_said(v) for v in row) for row in found[:MAX_ROWS])]
-    text = "\n".join(lines)
-    if len(text) > MAX_CHARS:
-        text = text[:MAX_CHARS].rsplit("\n", 1)[0]
-        notes.append("Note: cut short; ask for fewer rows or columns.")
-    elif len(found) > MAX_ROWS:
-        notes.append(f"Note: only the first {MAX_ROWS} rows; add ORDER BY, or count them.")
-    return "\n".join([text, *notes])
+    lines = [" | ".join(heads)]
+    for row in found[:MAX_ROWS]:
+        line = " | ".join(_said(v) for v in row)
+        if sum(map(len, lines)) + len(lines) + len(line) > MAX_CHARS:
+            break
+        lines.append(line)
+    if len(lines) - 1 < len(found):
+        # First, so that a model never counts a list that was cut.
+        many = f"{COUNTED} or more" if len(found) == COUNTED else str(len(found))
+        lines.insert(0, f"{many} rows in all. The first {len(lines) - 1}:")
+    return "\n".join([*lines, *notes])

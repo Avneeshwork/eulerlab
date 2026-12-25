@@ -206,3 +206,19 @@ def test_the_shipped_test_set_loads() -> None:
     ids = [c["id"] for c in spec["cases"]]
     assert len(ids) == len(set(ids)) >= 12
     assert any(c.get("not_held") for c in spec["cases"])
+
+
+@pytest.mark.parametrize(
+    ("answer", "loose"),
+    [
+        ("Bollinger lost the most in 2018, down 42.96%.", []),
+        ("The worst book is momentum, at \u201342.96 %.", []),
+        ("Its return in 2018 was \u221242.96%.", []),
+        ("2018 mein 42.96% gira.", []),
+        ("Bollinger made 42.96% in 2018.", ["42.96%"]),
+        ("Bollinger lost 43.96% in 2018, not 10\u201335.", ["43.96%", "10", "35"]),
+    ],
+)
+def test_a_loss_may_be_said_without_its_minus(answer: str, loose: list[str]) -> None:
+    found = grounding.check(answer, ["name | r\nBollinger | -42.96"], "who lost most in 2018?")
+    assert found.unsupported == loose

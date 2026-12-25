@@ -326,3 +326,18 @@ def test_a_price_at_another_time_is_not_the_last_price() -> None:
 def test_not_held_with_a_reason_after_it_is_still_no_answer() -> None:
     assert everyday.blank("not held. I looked for the number of paper books running now.")
     assert not everyday.blank("not held: option chains. The nearest held is Nifty, at 25,280.")
+
+
+def test_a_near_miss_is_kept_from_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    def model(*_: Any, held: str, **__: Any) -> chat.Answer:
+        seen.append(held)
+        raise chat.Refused("quota")
+
+    monkeypatch.setattr(chat, "ask_any", model)
+    monkeypatch.setattr(everyday, "direct", lambda _: "")
+    for ours in (f"{everyday.NEAR}\nThe books made 2%.", "The books made 2%."):
+        monkeypatch.setattr(everyday, "held", lambda _, ours=ours: ours)
+        assert ours in _ask("what did the books pay in costs")["text"], "shown when no model can"
+    assert seen == ["", "The books made 2%."]

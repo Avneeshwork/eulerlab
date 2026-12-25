@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
+from datetime import date
+from pathlib import Path
+from typing import Any
 
 import pytest
 
-from eulerlab.assistant import ask_eval, chat, figures, tools
+from eulerlab import paths
+from eulerlab.assistant import ask_eval, chat, figures, library, tools
 
 STRATEGIES = {
     # id, name, annual, fall
@@ -148,7 +153,10 @@ def test_an_unreadable_table_is_said_and_not_hidden(monkeypatch: pytest.MonkeyPa
 def test_long_answers_are_cut_and_say_so(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(figures, "MAX_ROWS", 2)
     said = figures.query("select id, month from strategy_months")
-    assert len(said.splitlines()) == 4 and "only the first 2 rows" in said
+    assert said.startswith("6 rows in all. The first 2:\n") and len(said.splitlines()) == 4
+    monkeypatch.setattr(figures, "MAX_CHARS", 30)
+    assert figures.query("select * from strategy_months").startswith("6 rows in all. The first 0:")
+    assert figures.MAX_CHARS < tools.MAX_CHARS
 
 
 def test_a_month_is_measured_from_the_month_before() -> None:
@@ -185,3 +193,31 @@ def test_a_desk_is_asked_in_a_folder_of_its_own(monkeypatch: pytest.MonkeyPatch)
     case = {"id": "x", "desk": "research", "ask": "number of tested ideas", "expect": ["3"]}
     (row,) = ask_eval.run([case], desks=True)
     assert row["wrong"] == [] and row["by"] == "the desk's model"
+
+
+def test_a_falling_market_is_the_librarys_own_measure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Research 300 fixed what a falling month is, so a query must not answer differently."""
+
+    def row(name: str, **more: Any) -> library.Row:
+        given = {"sharpe": 1.0, "beats": False, "annual": 0.1, "fall": 0.2, "wins": 0.5} | {
+            "trades": 9, "start": date(2016, 1, 1), "end": date(2026, 1, 1), "nifty": 1.0,
+            "repriced": False, "costed": True, "run": "r1",
+        }  # fmt: skip
+        return library.Row(id=name, title=name, **(given | more))
+
+    def fell(name: str, **more: Any) -> dict[str, Any]:
+        given = {"configuration": "r1", "market": "Nifty", "falling": 0.0115, "rest": None}
+        given |= {"months": 29, "active": 16, "won": 9, "worst": -0.0137, "market_falling": -0.03}
+        return {"id": name, **given, **more}
+
+    held = [fell("kept"), fell("older", configuration="r0"), fell("few", active=4), fell("gross")]
+    (tmp_path / "derived").mkdir()
+    (tmp_path / "derived" / "falling_market.json").write_text(json.dumps({"strategies": held}))
+    monkeypatch.setattr(paths, "data_path", tmp_path.joinpath)
+    listed = [row("kept"), row("older"), row("few"), row("gross", costed=False), row("none")]
+    monkeypatch.setattr(library, "rows", lambda: (1.5, listed))
+    kept = ("kept", "kept", "Nifty", 1.15, None, 29, 9, -1.37, -3.0)
+    assert figures._falling_market() == [kept]
+    assert len(kept) == len(figures.TABLES["falling_market"].columns)

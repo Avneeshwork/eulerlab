@@ -3494,7 +3494,7 @@ office's desks and the Telegram bot use the same functions.
 It answers only when it knows every word of the question (`_whole`, `library.plain`).
 
 **Any other figure is one SELECT (ADR-266).** The model's `figures` tool takes a SQLite
-SELECT over 15 tables (`assistant/figures.py`, `TABLES`) made from the functions the pages
+SELECT over 16 tables (`assistant/figures.py`, `TABLES`) made from the functions the pages
 use. Only the tables a query names are built, in memory, and kept 60 seconds. SQLite's
 authorizer refuses everything but reading; a query stops after 5 seconds and returns at most
 40 rows. `alike(name, 'words')` forgives spelling, `compound` turns monthly returns into one,

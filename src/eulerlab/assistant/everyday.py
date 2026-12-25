@@ -769,7 +769,13 @@ def direct(question: str) -> str:
     ):
         return ""
     said = held(question)
-    return "" if said.startswith(NEAR) else said
+    return "" if near(said) else said
+
+
+def near(ours: str) -> bool:
+    """Whether our own answer may be about something else. It is for when no model answers:
+    a model that was handed one repeated it (ADR-266)."""
+    return ours.startswith(NEAR)
 
 
 def _quietly(answer: Callable[[str], str], text: str) -> str:

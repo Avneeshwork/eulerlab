@@ -291,7 +291,7 @@ def ask(
         lately = [r["text"] for r in before[-4:] if r["by"] == CEO]
         about = any(ABOUT_DESK.search(everyday.bare(t)) for t in [*lately, question])
         held = records(name, base, brief=not about)
-        if ours:
+        if ours and not everyday.near(ours):
             held += f"\n\nWhat our data says about this question:\n{ours}"
         talk = "\n".join(f"{'CEO' if r['by'] == CEO else 'You'}: {r['text']}" for r in before)
         system = "\n\n".join(
