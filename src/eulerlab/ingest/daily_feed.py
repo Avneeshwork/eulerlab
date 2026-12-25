@@ -679,6 +679,7 @@ TERMINAL_ONLY: dict[str, str] = {
     "screener": "loads the whole price panel to build today's lists; nightly, after the panel (ADR-136)",
     "fundamentals-annual": "rebuilt after each weekly fundamentals fetch, not by a refresh button",
     "eulerlab.agents.runtime": "the after-close note is an agent's run, not a data refresh; the AI tab runs agents",
+    "agents-backup": "sends orders, books and commits to the bucket at the end of the night; not a data refresh (ADR-255)",
 }
 """What `make daily` runs that the button deliberately does not, and why."""
 

@@ -46,8 +46,10 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import os
 import re
 import subprocess
+import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -365,12 +367,129 @@ SUITE_TIMEOUT = 2400
 off and crashed the engineering agent's run (HISTORY #77)."""
 
 
+# --- the model's code runs without the operator's keys (ADR-255) ---------------------------------
+
+PLAIN_ENV = frozenset(
+    {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "TERM", "TMPDIR", "LANG", "TZ"}
+    | {"SSL_CERT_FILE", "SSL_CERT_DIR", "UV_CACHE_DIR", "EULERLAB_DATA_DIR"}
+)
+"""All that a command run here is given. The API has read `.env` into its own
+environment, and a child inherits that unless told otherwise."""
+PUSH_ENV = frozenset({"SSH_AUTH_SOCK", "GH_TOKEN", "GITHUB_TOKEN", "GIT_SSH_COMMAND"})
+SECRET_FILES = (
+    ".env",
+    ".env.killswitch",
+    ".kite_session.json",
+    data_path("cache/fyers_session.json"),
+)
+SECRET_FOLDERS = (".ssh", ".aws", ".config/gh", "Library/Keychains")
+"""Under the home folder."""
+SANDBOX = Path("/usr/bin/sandbox-exec")
+
+RISKY_IMPORTS = frozenset(
+    {"subprocess", "socket", "ctypes", "multiprocessing", "importlib", "runpy", "pty", "signal"}
+    | {"urllib", "http", "requests", "aiohttp", "httpx", "websocket", "ftplib", "smtplib"}
+    | {"dotenv", "pickle", "marshal", "builtins", "webbrowser"}
+)
+RISKY_NAMES = frozenset({"eval", "exec", "compile", "__import__", "__builtins__", "globals"})
+RISKY_ATTRIBUTES = frozenset(
+    {"environ", "getenv", "system", "popen", "fork", "kill", "rmtree", "__subclasses__"}
+    | {"__globals__", "__builtins__", "load_env", "import_module"}
+)
+
+
+def _pushes(cmd: Sequence[str]) -> bool:
+    return cmd[0] == "gh" or list(cmd[:2]) == ["git", "push"]
+
+
+def _environment(cmd: Sequence[str]) -> dict[str, str]:
+    names = PLAIN_ENV | (PUSH_ENV if _pushes(cmd) else frozenset())
+    return {k: v for k, v in os.environ.items() if k in names or k.startswith("LC_")}
+
+
+def confined(cmd: Sequence[str], cwd: Path, repo: Path = REPO) -> list[str]:
+    """`cmd`, on a Mac inside the system's sandbox when it runs the model's code: no
+    network, no reading of keys, no writing outside the worktree.
+
+    A commit runs that code too, through the repository's hooks. Elsewhere there is
+    no sandbox: the bare environment and `unsafe` are what there is."""
+    commits = list(cmd[:2]) == ["git", "commit"]
+    if not (cmd[0] == "env" or commits) or not SANDBOX.exists():
+        return list(cmd)
+
+    def paths(kind: str, found: Sequence[Path]) -> str:
+        return " ".join(f"({kind} {json.dumps(os.path.realpath(p))})" for p in found)
+
+    write = [cwd, Path(tempfile.gettempdir()), Path("/dev"), Path.home() / ".cache"]
+    if commits:
+        write.append(repo / ".git")
+    rules = [
+        "(version 1)",
+        "(allow default)",
+        "(deny network*)",
+        "(deny file-write*)",
+        f"(allow file-write* {paths('subpath', write)})",
+        f"(deny file-write* {paths('subpath', [repo / '.git/hooks', repo / '.git/config'])})",
+        f"(deny file-read* {paths('literal', [repo / f for f in SECRET_FILES])})",
+        f"(deny file-read* {paths('subpath', [Path.home() / f for f in SECRET_FOLDERS])})",
+    ]
+    return [str(SANDBOX), "-p", "\n".join(rules), *cmd]
+
+
+def _reaches(source: str) -> set[str]:
+    """What in `source` could reach the system, the network or a key."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return set()  # ruff and mypy report it, and neither runs it
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found |= {a.name for a in node.names if a.name.split(".")[0] in RISKY_IMPORTS}
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            names = {a.name for a in node.names}
+            if module.split(".")[0] in RISKY_IMPORTS or module == "eulerlab.env":
+                found.add(module)
+            found |= {f"{module}.{n}" for n in names & (RISKY_ATTRIBUTES | {"env"})}
+        elif isinstance(node, ast.Name) and node.id in RISKY_NAMES:
+            found.add(node.id)
+        elif isinstance(node, ast.Attribute) and node.attr in RISKY_ATTRIBUTES:
+            found.add(node.attr)
+        elif (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and re.fullmatch(r"\S*(\.env|session\.json|\.ssh\S*)", node.value)
+        ):
+            found.add(node.value)
+    return found
+
+
+def unsafe(new: str, old: str = "") -> list[str]:
+    """What the model added that no fix needs. What the file already used may stay."""
+    return sorted(_reaches(new) - _reaches(old))
+
+
+def _added(tree: Path, repo: Path, files: Sequence[str]) -> list[str]:
+    out: list[str] = []
+    for name in filter(None, files):
+        before = (repo / name).read_text(encoding="utf-8") if (repo / name).exists() else ""
+        out += unsafe((tree / name).read_text(encoding="utf-8"), before)
+    return out
+
+
 def _run(cmd: Sequence[str], cwd: Path, timeout: int = RUN_TIMEOUT) -> tuple[int, str]:
     """Return code and the output's tail. A command past `timeout` is a failed check
     (code 124, as `timeout(1)` reports), never an exception that ends the run."""
     try:
         done = subprocess.run(
-            list(cmd), cwd=cwd, capture_output=True, text=True, check=False, timeout=timeout
+            confined(cmd, cwd),
+            cwd=cwd,
+            env=_environment(cmd),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
         )
     except subprocess.TimeoutExpired:
         return 124, f"did not finish in {timeout} s: {' '.join(cmd)[:200]}"
@@ -516,7 +635,9 @@ def fix(
                 attempt.outcome = f"diff too wide: {sorted(changed)}"
                 return attempt
             attempt.checks = []
-            for name, cmd in _commands(file, tests, repo):
+            if reach := _added(tree, repo, [file, attempt.test]):
+                attempt.checks = [("safe", False, f"not allowed in a fix: {', '.join(reach)}")]
+            for name, cmd in [] if reach else _commands(file, tests, repo):
                 rc, text = run(cmd, tree)
                 attempt.checks.append((name, rc == 0, text[-1500:]))
             if attempt.green:
@@ -721,7 +842,10 @@ def code_feature(
             if not changed <= {file, test}:
                 attempt.outcome = f"diff too wide: {sorted(changed)}"
                 return attempt
-            wrong = coded.problems(new_file)
+            wrong = coded.problems(new_file) + [
+                f"the test may not use {what}"
+                for what in unsafe((tree / test).read_text(encoding="utf-8"))
+            ]
             attempt.checks = [("pure", not wrong, "; ".join(wrong) or "ok")]
             if not wrong:
                 for check, cmd in _feature_commands(file, test, repo):

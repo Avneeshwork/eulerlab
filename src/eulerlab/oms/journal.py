@@ -38,6 +38,7 @@ database off, the journal is the file described above.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from dataclasses import dataclass
@@ -164,10 +165,19 @@ class Journal:
         # handle buys nothing measurable and costs a file descriptor that has
         # to survive forks, restarts and exceptions correctly.
         self._drop_torn_tail()
-        with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(entry.to_json() + "\n")
-            handle.flush()
-            os.fsync(handle.fileno())
+        size = self.path.stat().st_size if self.path.exists() else 0
+        try:
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.write(entry.to_json() + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+        except OSError:
+            # The caller is told this event was not recorded, so none of it may
+            # stay: the next event takes the same number, and two events with one
+            # number make the journal unreadable (a full disk, ADR-255).
+            with contextlib.suppress(OSError):
+                os.truncate(self.path, size)
+            raise
         self._next_seq += 1
         if self._cache is not None:
             self._cache.append(entry)

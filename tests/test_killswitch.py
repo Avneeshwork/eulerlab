@@ -154,3 +154,10 @@ def test_limits_reject_an_unknown_key(tmp_path: Path) -> None:
 
 def test_the_committed_limits_file_parses() -> None:
     assert load_limits().max_daily_loss > 0
+
+
+def test_a_log_that_cannot_be_written_does_not_keep_trading_on(tmp_path: Path) -> None:
+    (tmp_path / "log").mkdir()  # opening it to write fails, as on a full disk
+    switch = KillSwitch(tmp_path / "KILL", tmp_path / "log")
+    switch.trip("stop")
+    assert switch.is_tripped() and switch.reason() == "stop"

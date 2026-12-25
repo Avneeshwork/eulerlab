@@ -1,7 +1,8 @@
 """`make agents-backup` / `make agents-restore`: the agents' memory, kept in B2 (ADR-128).
 
 Operator, 2026-11-03: "all things memory should be retained and store in B2".
-What the agents know lives in four places, none of them in git and, until
+Since ADR-255 also the order journals, the paper books and the commits that
+exist only on this machine. What the agents know lives in four places, none of them in git and, until
 now, none of them in the bucket:
 
     data/agents/              every run's output, the lab's memory of each idea
@@ -15,7 +16,7 @@ now, none of them in the bucket:
 journals are rows, so `backup` first exports them to `db_export/`
 (`db/export.py`) and sends that tree; `make db-restore` loads it back into an
 empty database. The kill-switch logs stay files on purpose (ADR-166) and are
-sent as their own trees.
+sent with the folders they are in.
 
 **Compared by content, not size.** The landing-zone mirror compares sizes and
 refuses to replace a bucket copy with a smaller file, which is right for raw
@@ -32,8 +33,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
+import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -59,18 +63,24 @@ TREES: tuple[Tree, ...] = (
     Tree("papers", Path("research/papers"), "memory/research/papers/"),
     Tree("ledger", data_path("derived"), "derived/", pattern="trials.jsonl"),
     Tree("database", data_path("db_export"), "memory/database/"),
-    Tree("kill-log", data_path("oms"), "memory/oms/", pattern="**/killswitch_log.jsonl"),
-    Tree(
-        "kill-dep",
-        data_path("deployments"),
-        "memory/deployments/",
-        pattern="*/killswitch_log.jsonl",
-    ),
+    # Orders and books (ADR-255): what was traded, on paper and for real.
+    Tree("oms", data_path("oms"), "memory/oms/"),
+    Tree("books", data_path("deployments"), "memory/deployments/"),
+    Tree("live", data_path("live_money"), "memory/live_money/"),
+    Tree("chart", data_path("manual"), "memory/manual/"),
+    Tree("desk", data_path("desk"), "memory/desk/"),
+    Tree("jobs", data_path("jobs"), "memory/jobs/"),
+    Tree("commits", data_path("git_backup"), "memory/git/"),
 )
+STAMP = data_path("backup/last.json")
+BUNDLE = data_path("git_backup/unpushed.bundle")
+WORK_REF = "refs/backup/work-in-progress"
 
 SKIP_PARTS = frozenset({"worktrees", "__pycache__", ".git"})
 """Folders never sent: the engineering agent's temporary git checkouts, caches."""
-SKIP_SUFFIXES = (".lock", ".partial", ".tmp")
+SKIP_SUFFIXES = (".lock", ".partial", ".tmp", ".reserve")
+SKIP_NAMES = frozenset({"heartbeat.json", "deadman_beat.json", "KILL_SWITCH"})
+"""Signs of life, stale at once. The switch itself: a restore must not trip or clear it."""
 
 
 class Store(Protocol):
@@ -97,6 +107,7 @@ def files(tree: Tree) -> list[Path]:
         if p.is_file()
         and not SKIP_PARTS & set(p.relative_to(tree.root).parts)
         and not p.name.endswith(SKIP_SUFFIXES)
+        and p.name not in SKIP_NAMES
     )
 
 
@@ -133,17 +144,55 @@ def restore(store: Store, prefix: str, trees: Sequence[Tree] = TREES) -> list[Re
             result.failed.append(f"{tree.root} is not empty; restore only into an empty folder")
             out.append(result)
             continue
-        for key in sorted(store.list_md5(prefix + tree.key)):
+        for key, md5 in sorted(store.list_md5(prefix + tree.key).items()):
             relative = key[len(prefix + tree.key) :]
             target = (tree.root / relative).resolve()
             if not relative or tree.root.resolve() not in target.parents:
                 result.failed.append(f"{key}: outside {tree.root}; skipped")
                 continue
+            payload = store.get(key)
+            if hashlib.md5(payload, usedforsecurity=False).hexdigest() != md5:
+                result.failed.append(f"{key}: arrived damaged; not written")
+                continue
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(store.get(key))
+            target.write_bytes(payload)
             result.sent += 1
         out.append(result)
     return out
+
+
+def bundle_commits(repo: Path = Path(), bundle: Path | None = None) -> str:
+    """Put what GitHub does not have in one file for the backup, and say what that was.
+
+    Commits on local branches that no branch of `origin` holds, and tracked files
+    changed since the last commit. The bucket is private; the repository is not,
+    so these are never pushed. New files git was never told about are left out.
+    To get them back: clone from GitHub, then
+    `git fetch <file> 'refs/*:refs/restored/*'`.
+    """
+    bundle = bundle or BUNDLE
+
+    def git(*args: str) -> str:
+        done = subprocess.run(
+            ["git", *args], cwd=repo, capture_output=True, text=True, check=False, timeout=300
+        )
+        if done.returncode:
+            raise RuntimeError(f"git {args[0]}: {done.stderr.strip()[-200:]}")
+        return done.stdout.strip()
+
+    work = git("stash", "create")  # a commit of the changed files; moves nothing
+    if work:
+        git("update-ref", WORK_REF, work)
+    which = ["--branches", *([WORK_REF] if work else []), "--not", "--remotes=origin"]
+    count = int(git("rev-list", "--count", *which))
+    if not count:
+        bundle.unlink(missing_ok=True)
+        return "nothing that GitHub lacks"
+    bundle.parent.mkdir(parents=True, exist_ok=True)
+    tmp = bundle.with_suffix(".tmp")
+    git("bundle", "create", "-q", str(tmp.resolve()), *which)
+    tmp.replace(bundle)
+    return f"{count} commits that GitHub lacks"
 
 
 def export_database() -> None:
@@ -172,8 +221,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     except MissingCredentials as exc:
         print(f"agents-backup: {exc}")
         return 2
+    problems = 0
     if not args.restore:
         export_database()
+        try:
+            print(f"commits: {bundle_commits()}")
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            problems += 1
+            print(f"commits: NOT backed up: {exc}")
     results = (
         restore(store, config.prefix)
         if args.restore
@@ -184,7 +239,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"{r.tree:<7} {verb} {r.sent}, unchanged {r.same}, failed {len(r.failed)}")
         for problem in r.failed[:10]:
             print(f"  {problem}")
-    return 1 if any(r.failed for r in results) else 0
+    problems += sum(len(r.failed) for r in results)
+    if not problems and not args.restore and not args.dry_run:
+        STAMP.parent.mkdir(parents=True, exist_ok=True)
+        STAMP.write_text(json.dumps({"at": datetime.now(UTC).isoformat(timespec="seconds")}))
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

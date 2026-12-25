@@ -16,4 +16,14 @@ const nextConfig = {
     return [{ source: '/api/:path*', destination: `${api}/api/:path*` }];
   },
 };
+// No other site may show the workbench inside its own page and collect the clicks (ADR-255).
+nextConfig.headers = async () => [
+  {
+    source: '/:path*',
+    headers: [
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+    ],
+  },
+];
 export default nextConfig;
