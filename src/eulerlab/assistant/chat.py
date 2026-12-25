@@ -82,7 +82,7 @@ _ZDR_MODELS: tuple[float, list[dict[str, str]]] = (0.0, [])
 _ZDR_MODELS_TTL = 600
 
 LOOKING_UP = """- For any figure, about strategies, books, holdings, trades, stocks, indices, flows, the economy, data or agents, send `figures` one SELECT that works out the whole answer, comparisons included. If it fails or finds nothing, fix it and try once more.
-- The question may be misspelled, spoken, or part Hindi. Work out what was meant. A short follow-up ("and the worst?", "2023 mein?") keeps the subject of the talk so far. When two readings are likely, answer the likelier one and say which it is.
+- The question may be misspelled, spoken, or part Hindi. Work out what was meant. A short follow-up ("and the worst?", "2023 mein?") keeps the subject of the talk so far: look it up by the full name given there. When two readings are likely, answer the likelier one and say which it is.
 - Give a lookup's figures as they are, and say loss, fall or sold for one below zero. Nobody can know a future price: say so.
 - Answer in English, or in Hindi in English letters when that is how they asked.
 """
@@ -501,7 +501,7 @@ all by the afternoon, and then your own question was the one refused."""
 def leave_some(chosen: client.Provider) -> None:
     """Turn an agent away once it is into the requests kept for your questions."""
     agent, _ = usage.agent_run()
-    if not agent or not chosen.requests_per_day:
+    if not agent or usage.is_yours() or not chosen.requests_per_day:
         return
     room = int(chosen.requests_per_day * (1 - KEPT_FOR_YOU))
     if usage.day_requests(chosen.name, chosen.model) >= room:

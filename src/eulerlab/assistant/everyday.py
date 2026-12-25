@@ -541,7 +541,7 @@ def _ranking(text: str) -> str:
     said = library.answer(by, worst)
     if said and not library.plain(text) and not _THINK.search(text):
         # The part that was not understood may be the part that matters.
-        return f"{NEAR} It is on {library.MEASURES[by].name}.\n{said}"
+        return ""
     if not said or by != "sharpe" or re.search(r"\bsharpe|risk", text):
         return said
     word = "worst" if worst else "best"
@@ -684,9 +684,6 @@ _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
 )  # fmt: skip
 
 
-NEAR = "This may not be what you asked for."
-
-
 def held(question: str) -> str:
     """What our own data says about the question, or "" when it is not one of these."""
     known = sure(question)
@@ -700,7 +697,7 @@ def held(question: str) -> str:
     for pattern, answer in _ROUTES:
         if re.search(pattern, text):
             said = _quietly(answer, text)
-            return said if not said or _whole(answer, text) else f"{NEAR}\n{said}"
+            return said if _whole(answer, text) else ""
     return _quietly(_stock, text) or _quietly(_term, text)
 
 
@@ -723,7 +720,8 @@ _KNOWN = {
 def _whole(answer: Callable[[str], str], text: str) -> bool:
     """Whether an answer is about the whole question. "What have my books paid in costs" was
     read the books' profit, because it held the word "books" (ADR-266)."""
-    if answer not in _KNOWN:
+    if answer not in _KNOWN or _THINK.search(text):
+        # "Should I stop the worst book" is for a model, which needs to know the book.
         return True
     known = rf"\b(?:{_COMMON}|{_KNOWN[answer]})\b|[^\w\s]"
     return not re.sub(known, " ", text).strip()
@@ -769,14 +767,7 @@ def direct(question: str) -> str:
         and not re.search(f"{_WHY}|{_BETTER}|{_LISTED}", text)
     ):
         return ""
-    said = held(question)
-    return "" if near(said) else said
-
-
-def near(ours: str) -> bool:
-    """Whether our own answer may be about something else. It is for when no model answers:
-    a model that was handed one repeated it (ADR-266)."""
-    return ours.startswith(NEAR)
+    return held(question)
 
 
 def _quietly(answer: Callable[[str], str], text: str) -> str:

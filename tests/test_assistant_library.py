@@ -105,9 +105,8 @@ def test_one_kind_of_market_is_worked_out_by_the_model(question: str) -> None:
     assert everyday.direct(question) == ""
 
 
-def test_a_part_not_understood_is_said() -> None:
-    said = everyday.held("what is the most common trading strategy")
-    assert said.startswith("This may not be what you asked for. It is on Sharpe.")
+def test_with_no_model_a_ranking_it_only_half_understands_is_not_given() -> None:
+    assert everyday.held("what is the most common trading strategy") == ""
 
 
 def test_the_model_can_rank_too() -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -240,9 +241,35 @@ def test_an_average_over_nothing_says_what_the_column_holds() -> None:
     assert said.startswith("No row matched.") and "index_months.name holds: Nifty 50" in said
 
 
-def test_a_figure_over_several_names_says_so() -> None:
-    counted = "select count(*) from strategy_months where name like '%i%' and return_pct < 0"
-    said = figures.query(counted)
-    assert "over 2 names together: 'Piotroski value'; 'Quality momentum'" in said
-    assert "Note" not in figures.query(counted.replace("%i%", "quality%"))
-    assert "Note" not in figures.query(f"{counted} group by name")
+BLENDS = [
+    ("d", "Blend: quality momentum 70%, trees 30%", "2023-01", -1.0),
+    ("e", "Volatility-adjusted momentum, top 10", "2023-01", 5.0),
+    ("f", "risk adjusted momentum", "2023-01", 1.0),
+]
+
+
+@pytest.mark.parametrize(
+    ("words", "months", "note"),
+    [
+        ("quality momentum", 3, ""),
+        ("qualty momentem", 3, ""),
+        ("volatility adjusted momentum", 1, ""),
+        ("momentum", 6, "'momentum' matched 4: 'Blend: quality momentum 70%, trees 30%';"),
+        ("carry", 0, ""),
+    ],
+)
+def test_a_name_means_the_closest_and_the_one_named_just_so(
+    monkeypatch: pytest.MonkeyPatch, words: str, months: int, note: str
+) -> None:
+    rows = [*MONTHS, *BLENDS]
+    monkeypatch.setitem(figures._BUILT, "strategy_months", (time.monotonic(), rows))
+    ways = [f"alike(m.name, '{words}') > 0.6"]
+    ways += [f"m.name like '%{words}%'"] if words == "quality momentum" else []
+    for way in ways:
+        said = figures.query(f"select count(*) from strategy_months m where {way}")
+        assert said.splitlines()[1] == str(months)
+        assert note in said if note else "matched" not in said
+
+
+def test_a_name_with_a_quote_in_it_is_still_a_name() -> None:
+    assert figures.query("select count(*) from books where alike(name, 'clenow''s stocks') > 0.6")

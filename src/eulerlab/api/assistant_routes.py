@@ -86,15 +86,14 @@ def assistant_chat(request: ChatRequest) -> dict[str, Any]:
     if known := everyday.direct(question):
         return _ours(known)
     held = everyday.held(question) or talk.own(request.desk, question)
-    sure = "" if everyday.near(held) else held
     try:
         turns = [turn.model_dump() for turn in request.messages]
         if request.provider or request.model:
             chosen = chat.selected_provider(name=request.provider, model=request.model)
-            system = chat.instructions(sure, request.page, request.facts)
+            system = chat.instructions(held, request.page, request.facts)
             answer = chat.ask(turns, chosen=chosen, system=system, tool_names=chat.PANEL_TOOLS)
         else:
-            answer = chat.ask_any(turns, page=request.page, facts=request.facts, held=sure)
+            answer = chat.ask_any(turns, page=request.page, facts=request.facts, held=held)
     except (chat.Refused, LLMUnavailable) as exc:
         if held:
             return _ours(held, str(exc))

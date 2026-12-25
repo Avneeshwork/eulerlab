@@ -547,6 +547,9 @@ def test_agents_leave_part_of_the_day_for_your_questions(
         with pytest.raises(chat.ModelUnavailable, match="kept for your own questions"):
             chat.leave_some(model)
         chat.leave_some(SMALL.model_copy(update={"requests_per_day": 10}))
+    with usage.asking("research", "t-1", yours=True):
+        chat.leave_some(model)  # a desk you are talking to answers you (ADR-266)
+    assert not usage.is_yours()
 
 
 @pytest.mark.parametrize(

@@ -592,36 +592,47 @@ def nulls_last(sql: str) -> str:
     return "".join(out).rstrip()
 
 
-MATCHED = re.compile(
-    r"\bname\s+like\s+'([^']*)'|\balike\(\s*(?:\w+\.)?name\s*,\s*'([^']*)'\s*\)", re.IGNORECASE
-)
-SUMMED = re.compile(r"\b(?:count|sum|avg|min|max|compound|median|stdev|corr)\s*\(", re.IGNORECASE)
+ALIKE = re.compile(r"\balike\(\s*(?:\w+\.)?(\w+)\s*,\s*'((?:[^']|\'\')*)'\s*\)", re.IGNORECASE)
+LIKE = re.compile(r"((?:\w+\.)?name)\s+like\s+'%?((?:[^'%_]|\'\')+)%?'", re.IGNORECASE)
 
 
-def _mixed(sql: str, names: list[str]) -> str:
-    """A note when one figure was worked out over several names. "Quality momentum" also
-    matched a blend that holds some of it, and its losing months were added in."""
-    if not SUMMED.search(sql) or re.search(r"\bgroup\s+by\b", sql, re.IGNORECASE):
-        return ""
-    for like, words in MATCHED.findall(sql):
-        pattern = re.escape(like.lower()).replace("%", ".*").replace("_", ".")
-        for name in names:
-            columns = TABLES[name].columns
-            if "name" not in columns:
-                continue
-            held = {str(r[columns.index("name")]) for r in _rows(name)}
-            hit = sorted(
-                n
-                for n in held
-                if (alike(n, words) > 0.6 if words else re.fullmatch(pattern, n.lower()))
-            )
-            if len(hit) > 1:
-                shown = "; ".join(f"'{n[:80]}'" for n in hit[:5])
-                return (
-                    f"This is over {len(hit)} names together: {shown}. If one was asked for, "
-                    "ask again with name = that one."
-                )
-    return ""
+def _meant(words: str, values: Iterable[str]) -> set[str]:
+    """The values meant by these words: the closest, and of those the one named just so.
+
+    "Quality momentum" is also in the name of a blend that holds some of it, and "volatility
+    adjusted momentum" is two thirds alike with "risk adjusted momentum". A model took either
+    without a word (ADR-266). One word, such as momentum, may mean every value that has it."""
+    scores = {v: alike(v, words) for v in values}
+    top = max(scores.values(), default=0.0)
+    if top <= 0:
+        return set()
+    best = {v for v, score in scores.items() if score == top}
+    count = len(_words(words))
+    just_so = {v for v in best if len(_words(v)) == count}
+    return just_so if count > 1 and just_so else best
+
+
+def _resolve(sql: str, names: list[str]) -> tuple[str, dict[str, set[str]]]:
+    """The SELECT with each LIKE on several words of a name read as `alike`, and what each
+    `alike` in it means."""
+
+    def spoken(found: re.Match[str]) -> str:
+        if len(_words(found[2])) < 2:
+            return found[0]
+        return f"alike({found[1]}, '{found[2]}') > 0.6"
+
+    sql = LIKE.sub(spoken, sql)
+    meant: dict[str, set[str]] = {}
+    for column, words in ALIKE.findall(sql):
+        words = words.replace("''", "'")
+        values = {
+            str(row[TABLES[name].columns.index(column.lower())])
+            for name in names
+            if column.lower() in TABLES[name].columns
+            for row in _rows(name)
+        }
+        meant[words] = _meant(words, values) | meant.get(words, set())
+    return sql, meant
 
 
 def _nothing(sql: str, names: list[str]) -> str:
@@ -650,6 +661,10 @@ def query(sql: str) -> str:
     names = _named(sql)
     if not names:
         return f"Name a table: {', '.join(TABLES)}."
+    try:
+        sql, meant = _resolve(sql, names)
+    except Exception:  # an unreadable table is said below, beside the ones that could be read
+        meant = dict[str, set[str]]()
     base = sqlite3.connect(":memory:")
     try:
         empty = []
@@ -665,7 +680,12 @@ def query(sql: str) -> str:
                 empty.append(f"{name} holds nothing on this machine")
             marks = ", ".join("?" * len(table.columns))
             base.executemany(f"INSERT INTO {name} VALUES ({marks})", rows)
-        base.create_function("alike", 2, alike, deterministic=True)
+        base.create_function(
+            "alike",
+            2,
+            lambda v, w: alike(v, w) if w not in meant or str(v) in meant[w] else 0.0,
+            deterministic=True,
+        )
         base.create_function(
             "sqrt", 1, lambda v: math.sqrt(v) if v is not None and v >= 0 else None
         )
@@ -686,8 +706,10 @@ def query(sql: str) -> str:
     finally:
         base.close()
     notes = [f"Note: {e}." for e in empty]
-    if mixed := _mixed(sql, names):
-        notes.append(f"Note: {mixed}")
+    for words, those in meant.items():
+        if len(those) > 1:
+            shown = "; ".join(f"'{v[:80]}'" for v in sorted(those)[:5])
+            notes.append(f"Note: '{words}' matched {len(those)}: {shown}. Say so, or name one.")
     # A sum or an average over no rows is one empty row, which looked like an answer.
     if all(v is None for row in found for v in row):
         return "\n".join([_nothing(sql, names), *notes])

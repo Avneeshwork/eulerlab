@@ -249,7 +249,7 @@ def _look_up(
     was "not held" (ADR-266). It looks things up as the panel does now."""
     from eulerlab.llm import usage
 
-    with usage.asking(name, chat_id):
+    with usage.asking(name, chat_id, yours=True):
         try:
             said = chat.ask_any(turns, first=chat.selected_provider(name=provider), system=system)
         except chat.Refused as exc:
@@ -291,7 +291,7 @@ def ask(
         lately = [r["text"] for r in before[-4:] if r["by"] == CEO]
         about = any(ABOUT_DESK.search(everyday.bare(t)) for t in [*lately, question])
         held = records(name, base, brief=not about)
-        if ours and not everyday.near(ours):
+        if ours:
             held += f"\n\nWhat our data says about this question:\n{ours}"
         talk = "\n".join(f"{'CEO' if r['by'] == CEO else 'You'}: {r['text']}" for r in before)
         system = "\n\n".join(

@@ -313,9 +313,8 @@ def test_a_ready_answer_is_given_only_to_the_whole_question(
     routes_now = tuple((p, ours.get(f, f)) for p, f in everyday._ROUTES)
     monkeypatch.setattr(everyday, "_KNOWN", known)
     monkeypatch.setattr(everyday, "_ROUTES", routes_now)
-    assert everyday.direct(question) == ("OURS" if whole else "")
-    # With no model to ask, it is still the nearest thing held, and says so.
-    assert everyday.held(question) == ("OURS" if whole else f"{everyday.NEAR}\nOURS")
+    # With no model either: "I can't answer that" is better than an answer to something else.
+    assert everyday.direct(question) == everyday.held(question) == ("OURS" if whole else "")
 
 
 def test_a_price_at_another_time_is_not_the_last_price() -> None:
@@ -326,18 +325,3 @@ def test_a_price_at_another_time_is_not_the_last_price() -> None:
 def test_not_held_with_a_reason_after_it_is_still_no_answer() -> None:
     assert everyday.blank("not held. I looked for the number of paper books running now.")
     assert not everyday.blank("not held: option chains. The nearest held is Nifty, at 25,280.")
-
-
-def test_a_near_miss_is_kept_from_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[str] = []
-
-    def model(*_: Any, held: str, **__: Any) -> chat.Answer:
-        seen.append(held)
-        raise chat.Refused("quota")
-
-    monkeypatch.setattr(chat, "ask_any", model)
-    monkeypatch.setattr(everyday, "direct", lambda _: "")
-    for ours in (f"{everyday.NEAR}\nThe books made 2%.", "The books made 2%."):
-        monkeypatch.setattr(everyday, "held", lambda _, ours=ours: ours)
-        assert ours in _ask("what did the books pay in costs")["text"], "shown when no model can"
-    assert seen == ["", "The books made 2%."]
