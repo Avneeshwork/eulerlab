@@ -65,7 +65,7 @@ export function Bots() {
             return (
               <tr key={b.id}>
                 <td className="tstrip-bot" title={plainTitle(b.title ?? b.strategy_id)}>{plainTitle(b.title ?? b.strategy_id)}</td>
-                <td>{b.reducing_now ? 'Only selling' : `Traded to ${day(b.state.traded_through ?? '')}`}</td>
+                <td>{b.reducing_now ? 'Only selling' : `Checked to ${day(b.state.traded_through ?? '')}`}</td>
                 <td>{rupees(put(b))}</td>
                 <td data-way={last ? way(last.made) : undefined}>{last ? `${rupeeMove(last.made)} on ${day(last.day)}` : ''}</td>
                 <td data-way={way(made(b))}>{rupeeMove(made(b))}{share(made(b), put(b))}</td>

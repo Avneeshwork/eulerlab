@@ -466,7 +466,7 @@ Operator: agents that learn, verify against data, fix their own failures and sto
 | T-4528 | Operator decision: add a `forward_test.pilot` block to the mandate (for example ₹1 lakh, one strategy, ₹2,000 daily loss halt, 10 live-price sessions) or keep 60 sessions before any live money. Editing the mandate halts the agents until `make agents-resume` | TODO. Operator decision |
 | T-4529 | Operator: one supervised one-share order (buy and sell back) to prove S-015: `make angel-proof SYMBOL=SBIN CONFIRM=SEND` (writes `data/oms/angel_proof.json`) or the Kite one (`data/oms/kite_proof.json`); and a kill switch drill (`make kill-stop REASON=drill`, then reset) | TODO. Operator, before any pilot |
 | T-4530 | H-0168 needs that morning's results disclosures, so the evening plan cannot shadow it; add a 09:05 refresh of results disclosures to the open sweep | TODO |
-| T-4531 | Paper books read nothing before the holdout end (2026-10-17), so H-0161's and H-0175's 20-session ratios are ready only around 14 Nov; decide whether a book may read pre-holdout days as history (not as evidence) | TODO. Operator decision |
+| T-4531 | Paper books read nothing before the holdout end (2026-10-17), so H-0161's and H-0175's 20-session ratios are ready only around 14 Nov; decide whether a book may read pre-holdout days as history (not as evidence) | DONE 2026-12-25 for engine cards (ADR-271): yes, daily prices only. H-0161 and the minute-bar books keep the old rule |
 | T-4532 | Show the lessons, guardian trips, feedback log and readiness on the AI and Live tabs | TODO |
 | T-4533 | Research note with sources: Kite order rate limits, SEBI's retail algo rules for API orders, and Zerodha's MIS-allowed list (H-0175 shorts small caps) | TODO, before any pilot |
 | T-4534 | Surveillance list dated before the open now counts in every paper book and the live-price plan (HISTORY #86); H-0187's long side added to live-price paper (A-126) | DONE 2026-11-08 |
@@ -2498,3 +2498,13 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4939 | Put the real-money switch of `structures/book.py` on `RealBook` (ADR-281) once that is on main, and one limits form for both pages | TODO |
 | T-4940 | Hindi and Hinglish typed and spoken, answered in the same language; misheard names, cut-off speech and "a stock that will rise" answered; the public web when our data has nothing (ADR-270) | DONE 2026-12-25. `uv run pytest -q tests/test_assistant_hindi.py tests/test_assistant_web.py`; `web/lib/voice.test.ts` |
 | T-4941 | Speak Hindi to a desk on the Mac: press EN beside the microphone so it shows हिं, let Chrome fetch its Hindi pack once, and ask. Is it heard right, and does a Hindi voice answer? | OPEN, operator |
+
+## Paper books that never traded (2026-12-25, ADR-271)
+
+Operator, 2026-12-25: "need to enquire why all of them showed as example"; then "Fix all, allow older daily prices".
+
+| ID | Task | Status |
+|---|---|---|
+| T-4950 | Engine-card and ranking books load the history their rule needs; new promoter and bulk-deal disclosures are read; no promotion without a trade; clearer labels | DONE 2026-12-25. `uv run pytest -q tests/test_engine_book.py tests/test_ladder.py` |
+| T-4951 | H-0052, H-0096 and H-0146 have no minute bars for 7 sessions (25 Nov, 1, 16 to 18, 21 and 22 Dec 2026) but are marked as run to 24 Dec, so trades on those days will be listed as "not sent" when the bars land. Decide whether a minute book should stop at the first missing session | TODO. Operator decision |
+| T-4952 | Restart any of the 14 deleted books that are still wanted | TODO. Operator |

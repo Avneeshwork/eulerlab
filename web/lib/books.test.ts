@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { booksDue, bookTotals, groupOf, lastDay, sayBooks } from './books.ts';
+import { backtestFigures, booksDue, bookTotals, groupOf, lastDay, noTrades, sayBooks } from './books.ts';
 
 const book = (status: string, state: object) => ({ status, capital: 100, state });
 
@@ -15,6 +15,19 @@ test('only books that have traded count towards the total', () => {
   ];
   assert.deepEqual(books.map(groupOf), ['trading', 'trading', 'waiting', 'stuck', 'ended']);
   assert.deepEqual(bookTotals(books), { trading: 2, waiting: 1, stuck: 1, ended: 1, put: 200, made: 5, back: 0.025 });
+});
+
+test('a book that booked nothing is not shown as a 0% result', () => {
+  assert.equal(noTrades({ fills_total: 0 }), true);
+  assert.equal(noTrades({ fills_total: 2 }), false);
+  assert.equal(noTrades({}), false);
+});
+
+test('a realistic Sharpe never stands beside a return from another test', () => {
+  assert.equal(backtestFigures(-0.556, 0.1156, true), ': Sharpe -0.56 at realistic fills');
+  assert.equal(backtestFigures(1.895, 0.1156, false), ': Sharpe 1.90 · +11.6%/yr');
+  assert.equal(backtestFigures(1.2, null, false), ': Sharpe 1.20');
+  assert.equal(backtestFigures(null, 0.1, false), ' report');
 });
 
 test('money added or taken out is not profit', () => {

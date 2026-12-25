@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import dataclasses
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -31,8 +32,20 @@ def test_a_gated_strategy_gets_a_paper_book() -> None:
 
 def test_paper_moves_to_live_prices_after_enough_clean_sessions() -> None:
     assert ladder.decide(_f("paper", paper_book="d1", paper_sessions=4)) is None
-    move = ladder.decide(_f("paper", paper_book="d1", paper_sessions=5, decay="healthy"))
+    move = ladder.decide(
+        _f("paper", paper_book="d1", paper_sessions=5, paper_trades=2, decay="healthy")
+    )
     assert move is not None and move.to == "live_price_paper" and move.action == ""
+
+
+def test_a_book_that_never_traded_neither_climbs_nor_fails() -> None:
+    """Fourteen books with no trade were promoted on 2026-11-30 for "no decay" (ADR-271)."""
+    assert ladder.decide(_f("paper", paper_book="d1", paper_sessions=30)) is None
+    lost = ("forward or backtest Sharpe not measured yet",)
+    idle = _f("live_price_paper", paper_book="d1", paper_sessions=70, forward_ready=False)
+    assert ladder.decide(dataclasses.replace(idle, forward_reasons=lost)) is None
+    down = ladder.decide(_f("paper", paper_book="d1", paper_sessions=30, guardian_hold="held"))
+    assert down is not None and down.to == "registered", "trouble still demotes it"
 
 
 @pytest.mark.parametrize(
@@ -53,7 +66,7 @@ def test_trouble_demotes_one_rung(trouble: dict[str, str]) -> None:
 
 
 def test_the_forward_test_is_scored_once_and_only_when_it_can_be() -> None:
-    base = {"paper_book": "d1", "paper_sessions": 70, "decay": "healthy"}
+    base = {"paper_book": "d1", "paper_sessions": 70, "paper_trades": 40, "decay": "healthy"}
     reasons = ("40 trading days of 60 required",)
     early = _f("live_price_paper", **base, forward_ready=False, forward_reasons=reasons)
     assert ladder.decide(early) is None, "the one score is not spent before the sessions exist"
@@ -90,7 +103,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setenv("EULERLAB_DATA_DIR", str(tmp_path / "data"))
     state: dict[str, Any] = {
         "H-0301": {},
-        "H-0302": {"paper_book": "d2", "paper_sessions": 9, "decay": "healthy"},
+        "H-0302": {"paper_book": "d2", "paper_sessions": 9, "paper_trades": 4, "decay": "healthy"},
         "started": [],
     }
     from eulerlab import forward
@@ -129,7 +142,7 @@ def test_a_gated_strategy_reaches_live_price_paper_with_no_human_action(
     assert world["started"] == ["H-0301"], "only the one with no book had one started"
     assert ladder.step(NOW) == [{"strategy": "H-0302", "from": "paper", "to": "live_price_paper",
                                  "why": "9 sessions on paper with no decay, loss limit or hold", "done": ""}]  # fmt: skip
-    world["H-0301"]["paper_sessions"] = 5
+    world["H-0301"].update(paper_sessions=5, paper_trades=2)
     ladder.step(NOW)
     assert ladder.at_stage("live_price_paper") == ["H-0301", "H-0302"]
     assert "H-0303" not in ladder.stages()

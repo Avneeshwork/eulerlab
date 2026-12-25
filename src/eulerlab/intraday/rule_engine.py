@@ -509,14 +509,15 @@ def as_of_open(data: Data, day: date) -> Data:
 
 
 class LiveData(Data):
-    """The same data after the holdout end only, for a paper book (`deploy/engine_book.py`).
+    """The same data for a recent window, for paper and live books (`deploy/engine_book.py`).
 
-    Nothing on or before `since` is read, so a rule that needs history (a
-    20-session mean, a 250-session high) trades nothing until that much has
-    passed, as H-0065's book does.
+    Prices and delivery on or before `since` are not read. Dated events (bulk
+    deals, results, promoter disclosures) are read after `events_since`, which
+    is `since` unless given: a paper book looks back for its averages and highs
+    but takes events only from its forward period (ADR-271).
     """
 
-    def __init__(self, *, since: date, through: date) -> None:
+    def __init__(self, *, since: date, through: date, events_since: date | None = None) -> None:
         from datetime import timedelta
 
         from eulerlab.deploy import daily_books
@@ -539,19 +540,23 @@ class LiveData(Data):
         }
         self.delivery = od.delivery_ratios(since=since)
         self.t2t = trade_for_trade.load()
-        bulk = rep._parsed("bulk_deals", rep.bulk_net)
+        # `through` is passed on purpose: left out, the reader stops at the
+        # research window's end and every newer event is lost (HISTORY 2026-12-25).
+        self.events_since = events_since or since
+        after = self.events_since + timedelta(days=1)
         self.buys, self.sells = rep.bulk_events(
-            [(d, v) for d, v in bulk if d > since], self.sessions
+            rep._parsed("bulk_deals", rep.bulk_net, after, through), self.sessions
         )
-        self.results = daily_books.results_times(since=since, through=through)
+        self.results = daily_books.results_times(since=self.events_since, through=through)
         self.since = since
 
     @cached_property
     def promoters(self) -> Mapping[str, Mapping[date, float]]:
         from eulerlab.strategies.studies import nse_reports as rep
 
-        sast = [x for _, found in rep._parsed("sast", rep.promoter_buys) for x in found]
-        return rep.promoter_events([x for x in sast if x[1].date() > self.since], self.sessions)
+        files = rep._parsed("sast", rep.promoter_buys, self.events_since, self.end)
+        sast = [x for _, found in files for x in found if x[1].date() > self.events_since]
+        return rep.promoter_events(sast, self.sessions)
 
 
 # --- the engine -------------------------------------------------------------------------
@@ -654,14 +659,18 @@ class Engine:
         return liquid
 
     def events(self, spec: Rule) -> list[Event]:
+        return self.events_from(spec, spec.first)
+
+    def events_from(self, spec: Rule, start: date) -> list[Event]:
+        """The rule's entries on or after `start`, such as a paper book's first day."""
         if not isinstance(spec, RuleSpec):
             # A language-v2 rule: its entries come from the tables (ADR-175).
             from eulerlab.research import fast_eval
 
-            return fast_eval.events_for(self, spec)
+            return [e for e in fast_eval.events_for(self, spec) if e[0] >= start]
         d = self.data
         out: list[Event] = []
-        first = spec.first
+        first = max(spec.first, start)
         for day in d.sessions:
             if not first <= day <= d.end or d.prev(day) is None or day in self.short:
                 continue
@@ -694,9 +703,11 @@ class Engine:
     def window(self, spec: Rule) -> list[date]:
         return [x for x in self.data.sessions if spec.first <= x <= self.data.end]
 
-    def swings(self, spec: Rule) -> list[Any]:
-        """A swing rule's positions (`other_data_screen.Swing`), at most ten open."""
-        return list(dm.swing_book(self.data, self.events(spec), spec.hold, self.prices))
+    def swings(self, spec: Rule, start: date | None = None) -> list[Any]:
+        """A swing rule's positions (`other_data_screen.Swing`), at most ten open.
+        With `start`, an entry before it neither trades nor fills one of the ten."""
+        events = self.events(spec) if start is None else self.events_from(spec, start)
+        return list(dm.swing_book(self.data, events, spec.hold, self.prices))
 
     def pieces(self, spec: Rule) -> list[Any]:
         """The trades (intraday) or the daily pieces of each position (swing)."""

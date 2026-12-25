@@ -8,8 +8,8 @@ Each rung's entry test is written here, before any strategy reaches it:
 
     paper                 the gate said PROMOTE or PAPER. A paper book is started at the
                           constitution's test capital if none exists.
-    live_price_paper      `MIN_PAPER_SESSIONS` sessions on paper, not decayed, no loss
-                          limit tripped, no guardian hold. From here the book is also
+    live_price_paper      `MIN_PAPER_SESSIONS` sessions on paper with at least one trade, not
+                          decayed, no loss limit tripped, no guardian hold. From here the book is also
                           priced on live quotes each morning (`deploy/live_shadow.py`),
                           which measures its slippage against the backtest's fills.
     ready_for_real_money  the 2026 forward test, scored **once**: the mandate's
@@ -69,6 +69,8 @@ class Facts:
     paper_book: str = ""
     """The id of its active paper deployment, or ''."""
     paper_sessions: int = 0
+    paper_trades: int = 0
+    """Fills in its paper book. A book that never traded has proved nothing (ADR-271)."""
     decay: str = "too little history"
     loss_limit: str = ""
     """Why the book is reducing or halted, or ''."""
@@ -116,6 +118,8 @@ def decide(f: Facts) -> Move | None:
     if f.stage == "registered" and f.verdict in ("PROMOTE", "PAPER"):
         why = f"the gate said {f.verdict}"
         return Move(f.strategy, f.stage, "paper", why, "" if f.paper_book else "start_paper")
+    if f.paper_book and not f.paper_trades:
+        return None  # no trade yet: neither a clean record nor a failed forward test
     if f.stage == "paper" and f.paper_book and f.paper_sessions >= MIN_PAPER_SESSIONS:
         why = f"{f.paper_sessions} sessions on paper with no decay, loss limit or hold"
         return Move(f.strategy, f.stage, "live_price_paper", why)
@@ -194,6 +198,7 @@ def facts_for(strategy: str, stage: Stage, verdict: str) -> Facts:
     )
     state = deployments.read_state(book) if book else None
     live = forward.state_returns(state, book.capital if book else None)
+    trades = int((state or {}).get("fills_total") or 0)
     shadow = live_shadow.read_summary().get(strategy) or {}
     reading = decay.read(backtest_returns(strategy), live)
     limit = ""
@@ -216,6 +221,7 @@ def facts_for(strategy: str, stage: Stage, verdict: str) -> Facts:
         verdict=verdict,
         paper_book=book.id if book else "",
         paper_sessions=len(live),
+        paper_trades=trades,
         decay=reading.state,
         loss_limit=limit,
         guardian_hold="" if hold.met else hold.evidence,
@@ -225,6 +231,7 @@ def facts_for(strategy: str, stage: Stage, verdict: str) -> Facts:
         evidence={
             "paper_book": book.id if book else "",
             "paper_sessions": len(live),
+            "paper_trades": trades,
             "decay": reading.as_dict(),
             "slippage_bps_median": shadow.get("median_slippage_bps"),
             "live_price_sessions": shadow.get("sessions"),

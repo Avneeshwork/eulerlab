@@ -64,7 +64,8 @@ GROSS = 0.99
 rejects and a backtest does not."""
 
 HISTORY_BUFFER = 400
-"""Trading days loaded before the start, for lookbacks and the liquidity rank."""
+"""Trading days loaded before the start, for lookbacks and the liquidity rank. A
+strategy that looks back further gets its own lookback (`_rows_for`)."""
 
 
 class HistoryChanged(RuntimeError):
@@ -137,10 +138,12 @@ def make_oms(deployment: Deployment) -> OMS:
     )
 
 
-def _rows_for(rows: Sequence[PanelRow], start: date) -> tuple[list[PanelRow], int]:
+def _rows_for(
+    rows: Sequence[PanelRow], start: date, lookback: int = 0
+) -> tuple[list[PanelRow], int]:
     days = trading_days(rows)
     first = next((i for i, d in enumerate(days) if d >= start), len(days))
-    since = days[max(0, first - HISTORY_BUFFER)]
+    since = days[max(0, first - max(HISTORY_BUFFER, lookback))]
     kept = [r for r in rows if r.day >= since]
     kept_days = trading_days(kept)
     warmup = next((i for i, d in enumerate(kept_days) if d >= start), len(kept_days))
@@ -332,7 +335,8 @@ def _run(deployment: Deployment, rows: Sequence[PanelRow]) -> dict[str, Any]:
     if not report.clean:
         return _halt(deployment, oms, state, f"orders still unresolved: {report.render()}")
 
-    kept, warmup = _rows_for(rows, deployment.start)
+    strategy = _strategy(deployment.strategy_id)
+    kept, warmup = _rows_for(rows, deployment.start, int(getattr(strategy, "lookback", 0) or 0))
     days = trading_days(kept)
     # The engine needs two sessions after the start before it runs at all
     # (`event_driven.run` returns nothing for `len(days) <= warmup + 2`).
@@ -352,7 +356,6 @@ def _run(deployment: Deployment, rows: Sequence[PanelRow]) -> dict[str, Any]:
         store.write_state(deployment, state)
         return state
 
-    strategy = _strategy(deployment.strategy_id)
     executor = ForwardExecutor(
         oms,
         traded_through=traded_through,
