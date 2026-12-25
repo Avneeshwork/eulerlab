@@ -3084,9 +3084,10 @@ second tap, a click elsewhere or Escape. Hover tooltips remain only for values.
 The breadth series is still computed (Participation and the new-high lists use
 it), but its chart is not drawn.
 
-### Overview: decide, watch, read (ADR-258)
+### Overview: watch, read, decide (ADR-258)
 
-`TodayDesk.tsx` has three panels, each with its buttons: agents' items to
+The market board comes first, then the pulse, and your desk at the bottom.
+`TodayDesk.tsx`, the desk, has three panels, each with its buttons: agents' items to
 approve or dismiss (`InboxList.tsx`, shared with the Office), paper books with
 the stuck ones first, and stock ideas with a button to their live chart.
 
