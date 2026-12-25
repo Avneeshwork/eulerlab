@@ -21,3 +21,5 @@ Given the right strategy, the model still advised changes "proven" by cards that
 Where only some of a card's trades have minute bars, the answer and `claim_record` say how many. Cards are read again only when a file changes, so the answer takes 0.2 s, not 4.
 
 "Highest annual return" was answered "not held". The Library page works the yearly return out as it is shown, and none of the model's lookups had it; the last-round instruction then told the model to say those two words. `assistant/library.py` now ranks the page's own strategies on annual return, fall, win rate, trades or Sharpe, with no model, and `strategy_results` gives the model the same list. A return is ranked only after costs, on three years or more, at prices an order could get; a higher one that is left out is named with the reason. A reply that says only "not held" is never shown.
+
+No stored figure says how a strategy does in a falling or rising market, so that is said, with the smallest falls beside it; the model had picked a strategy for the word "short" in its title.

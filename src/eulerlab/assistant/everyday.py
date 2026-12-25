@@ -532,11 +532,21 @@ def _luck(_: str) -> str:
 
 def _ranking(text: str) -> str:
     """The strategies at the asked end of the asked figure, and the paper books when none is."""
+    if library.in_a_market(text):
+        calm = library.answer("worst_fall")
+        return calm and (
+            "We hold no figure for how a strategy does in one kind of market, so I cannot rank "
+            "them on that. The nearest held is how far each once fell, over its whole test, "
+            f"good years and bad.\n{calm}"
+        )
     found = library.asked(text)
     if found is None:
         return ""
     by, worst = found
     said = library.answer(by, worst)
+    if said and not library.plain(text) and not _THINK.search(text):
+        # The part that was not understood may be the part that matters.
+        return f"This may not be the figure you asked for: it is on {library.MEASURES[by].name}.\n{said}"
     if not said or by != "sharpe" or re.search(r"\bsharpe|risk", text):
         return said
     word = "worst" if worst else "best"
@@ -723,7 +733,7 @@ def direct(question: str) -> str:
     if len(text.split()) > LONGEST or (
         (
             _THINK.search(_RISK_NAMED.sub("", text))
-            or (library.asked(text) and not library.plain(text))
+            or (library.asked(text) and not library.plain(text) and not library.in_a_market(text))
         )
         and not re.search(f"{_WHY}|{_BETTER}|{_LISTED}", text)
     ):
