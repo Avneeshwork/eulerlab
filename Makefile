@@ -942,7 +942,7 @@ db-restore:
 account:
 	@uv run --extra db python -m eulerlab.accounts $(ARGS)
 
-# Delta crypto by hand (ADR-264). The check is pretend money on the demo account; the
+# Delta crypto by hand (ADR-265). The check is pretend money on the demo account; the
 # stop cancels every order and closes every position, on the real one unless told.
 .PHONY: delta-demo-check delta-stop
 delta-demo-check:

@@ -1,4 +1,4 @@
-"""The emergency stop for a Delta account, as a program of its own (ADR-264).
+"""The emergency stop for a Delta account, as a program of its own (ADR-265).
 
     make delta-stop                    the real account
     make delta-stop ACCOUNT=demo       the demo one

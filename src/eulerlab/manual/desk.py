@@ -1,5 +1,5 @@
 """The books this process runs, and the threads that keep them: the paper one,
-and one for each Delta account (ADR-249, ADR-264)."""
+and one for each Delta account (ADR-249, ADR-265)."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 'use client';
 
-/** Whose money the Trade page uses: paper, Delta's demo account, or real (ADR-264).
+/** Whose money the Trade page uses: paper, Delta's demo account, or real (ADR-265).
  *  Real money is red from edge to edge, off until its words are typed, and every
  *  order that opens something is read back before it goes. */
 

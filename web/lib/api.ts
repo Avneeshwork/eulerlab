@@ -2203,7 +2203,7 @@ export const api = {
     get<{ signals: Record<string, Signal[]>; problem: string }>(
       `/api/live/signals?key=${encodeURIComponent(key)}&ids=${encodeURIComponent(ids.join(','))}`,
     ),
-  /** The hand-traded books: paper (ADR-249), and a Delta account (ADR-264). */
+  /** The hand-traded books: paper (ADR-249), and a Delta account (ADR-265). */
   paperBook: (money: Money) => get<PaperBook>(`${manual(money)}/book`),
   paperTerms: (money: Money, key: string) => get<Terms>(`${manual(money)}/instrument?key=${encodeURIComponent(key)}`),
   paperCost: (query: { key: string; side: string; quantity: number; price: number; product: string }) =>

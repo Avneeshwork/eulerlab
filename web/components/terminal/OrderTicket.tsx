@@ -2,7 +2,7 @@
 
 /** The order ticket for the active chart: side, size, price, stop, target, the
  *  best five bids and offers, and what it will cost. Paper (ADR-249), or a Delta
- *  account, where a second press sends it (ADR-264). */
+ *  account, where a second press sends it (ADR-265). */
 
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';

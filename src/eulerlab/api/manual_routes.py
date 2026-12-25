@@ -1,5 +1,5 @@
 """Orders from the chart. The paper ones cannot reach a broker (ADR-249); those under
-`/delta/` go to a Delta account, demo or real (ADR-264)."""
+`/delta/` go to a Delta account, demo or real (ADR-265)."""
 
 from __future__ import annotations
 
@@ -208,7 +208,7 @@ def settle(body: Settle) -> dict[str, Any]:
     return _book().view()
 
 
-# --- a Delta account: demo or real money (ADR-264) --------------------------------------
+# --- a Delta account: demo or real money (ADR-265) --------------------------------------
 # Under /api/manual/, so only the operator's own workspace reaches it.
 
 

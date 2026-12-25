@@ -1,11 +1,11 @@
-"""One Delta Exchange India account: signed requests, and the order adapter (ADR-264).
+"""One Delta Exchange India account: signed requests, and the order adapter (ADR-265).
 
 There are two accounts and they never mix. Each has its own address and its own
 key names, tied together in `ACCOUNTS`, so the demo key can only ever be sent to
 Delta's demo address and the real key only to the real one. Redirects are
 refused, because following one would hand the key to another address.
 
-Endpoints, fields and signing are research 297 and 298. Not one of the private
+Endpoints, fields and signing are research 297 and 299. Not one of the private
 ones has been answered yet: `docs/STUBS.md` S-084 says what is still to be seen.
 """
 

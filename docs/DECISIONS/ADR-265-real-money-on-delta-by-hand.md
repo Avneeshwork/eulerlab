@@ -1,4 +1,4 @@
-# ADR-264 — Real crypto orders by hand: a separate book on the Delta account, off until switched on
+# ADR-265 — Real crypto orders by hand: a separate book on the Delta account, off until switched on
 
 **Context.** The operator wants paper and real trading on the same Trade page (2026-12-25), with Delta's own leverage and with stops, targets and limits only he sets (ADR-261, ADR-262).
 **Options.** (a) Point the paper book at a real broker; (b) a book of its own whose positions, orders and balance are Delta's answers, used for both Delta's demo account and the real one.

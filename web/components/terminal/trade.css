@@ -225,7 +225,7 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 .tverdict[data-verdict='KILL'] { color: var(--down); }
 .tchart-legend .tverdict { pointer-events: auto; }
 
-/* Whose money (ADR-264). Real money must never be mistaken for paper. */
+/* Whose money (ADR-265). Real money must never be mistaken for paper. */
 .tpaper[data-money='demo'] { border-color: var(--accent); color: var(--accent); }
 .tpaper[data-money='real'] { border: 1px solid var(--down); background: var(--down); color: #fff; }
 .tstrip-head .tmoney { margin: 0; }

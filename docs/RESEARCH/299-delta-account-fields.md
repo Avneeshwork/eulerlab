@@ -1,4 +1,4 @@
-# 298 — What do Delta's private endpoints take and answer?
+# 299 — What do Delta's private endpoints take and answer?
 
 **Date:** 2026-12-25 · **Confidence:** medium. Field names come from documents and other people's code. None has been seen in an answer to our own key
 
@@ -25,11 +25,11 @@
 
 ## Decision
 
-ADR-264. The page needs `make delta-demo-check` to pass before real money can be switched on, because of the list below.
+ADR-265. The page needs `make delta-demo-check` to pass before real money can be switched on, because of the list below.
 
 ## Not found
 
 - What a look-up by our own number answers for a finished or unknown order.
 - Whether changing one half of a bracket keeps the other, and whether stops vanish when the position closes. The check looks at both.
-- The full list of payment names (A-241), and whether `amount` is negative for a charge.
+- The full list of payment names (A-243), and whether `amount` is negative for a charge.
 - Whether Delta can answer that an order number is a duplicate, and in what words.

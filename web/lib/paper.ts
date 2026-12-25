@@ -1,6 +1,6 @@
 /**
  * The hand-traded book, as the page sees it: paper (ADR-249), or a Delta
- * account, demo or real (ADR-264). One is shown at a time, and the page always
+ * account, demo or real (ADR-265). One is shown at a time, and the page always
  * opens on paper.
  *
  * The server owns it. The page holds one copy, fetched again whenever the live

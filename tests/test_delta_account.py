@@ -1,4 +1,4 @@
-"""Trading a Delta account by hand (ADR-264), against a pretend Delta that keeps
+"""Trading a Delta account by hand (ADR-265), against a pretend Delta that keeps
 its own orders, positions and wallet."""
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ PRODUCT = 84
 
 
 class FakeDelta:
-    """Answers as research 298 says Delta does."""
+    """Answers as research 299 says Delta does."""
 
     def __init__(self) -> None:
         self.price = 50_000.0

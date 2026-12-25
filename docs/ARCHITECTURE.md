@@ -1798,7 +1798,7 @@ and the charge is cut to what is left, so the loss is the margin at most. Fundin
 = -rate x contracts held x contract size x mark price x rupee rate, booked once
 for each funding time by a separate thread that asks Delta what was paid.
 
-**A Delta account, demo or real (ADR-264).** `/api/manual/delta/{demo|real}/*`
+**A Delta account, demo or real (ADR-265).** `/api/manual/delta/{demo|real}/*`
 goes to `manual/account.py`, one `AccountBook` for each account, through the same
 `OMS` to `broker/delta_account.py`. Unlike the paper book it works nothing out
 from its own fills: every two seconds while in use it reads positions, waiting
@@ -1971,6 +1971,8 @@ Cards stop there; papers go into the library (ADR-126).
       -> drop papers already known by any name, and ones sharing no topic word
       -> read arXiv HTML (first 16,000 chars), else OpenAlex's open-access HTML copy,
          else the abstract, or Crossref's, else OpenAlex's; record which (version_read)
+      -> public_reader (Gemini Helium, free) reads up to 60,000 characters and writes notes;
+         when it cannot, the next model reads the first 16,000 itself (ADR-264)
       -> research_agent model (one retry) -> JSON reply -> library.Paper + Card
       -> research/papers/<id>.yaml for every paper judged, even "not a trading idea"
       -> card.validate + critic.review
@@ -4257,6 +4259,19 @@ answered instead. `chat.Refused.outage` tells "no model could be reached" from
 "the model was reached and did not answer" (`chat.Unanswered`), which waiting
 would not fix. Engineering's fix keeps its file in the doctor's queue when no
 model could try it.
+
+**Money kept for the backup (ADR-264).** `agent_backup_reserve_inr` (Rs 200) of the
+monthly budget is the backup's alone: `spend.refuse_if_spent` refuses every other paid
+model once those models together have spent budget less reserve, and refuses the backup
+at the full budget. `llm/alerts.py` sends one Telegram message when Anthropic refuses
+for lack of credit (again only after a paid answer in between) and one at 80% of the
+month; `make health` stays red while credit is gone. `timeout_seconds` is per provider:
+240 for Opus, Sonnet and Fable, 60 for the rest.
+
+**A model that may learn from what it is sent (ADR-264).** A provider marked
+`public_only` is refused by `chat.provider` and `client.complete`, so no agent, panel or
+fallback reaches it. Only `research/public_reader.py` does, and its request is a fixed
+instruction plus a published paper's title, year and text.
 
 **One matter, one row.** `tasks.raise_once` adds a "came up again" note to an
 open task with the same title, owner and author instead of a new task; the

@@ -1,4 +1,4 @@
-"""Hand trading on a Delta Exchange India account: the demo one or the real one (ADR-264).
+"""Hand trading on a Delta Exchange India account: the demo one or the real one (ADR-265).
 
 The same code runs both, so what is tried on the demo account is what runs with
 real money. Delta is the source of truth: positions, waiting orders, history and
@@ -67,7 +67,7 @@ from eulerlab.oms.states import OrderState
 PHRASE = "REAL MONEY"
 TESTED = "check-1.json"
 """The number goes up when the way orders are sent changes, so the test is run again."""
-# ASSUMPTION: A-240 — the waits below are chosen by hand, not measured.
+# ASSUMPTION: A-242 — the waits below are chosen by hand, not measured.
 EVERY_S = 2.0
 """Between readings of the account while it is in use."""
 STALE_S = 10.0
@@ -92,7 +92,7 @@ TRADING = frozenset(
         "settlement",
     }
 )
-# ASSUMPTION: A-241 — which of Delta's payment names are trading results.
+# ASSUMPTION: A-243 — which of Delta's payment names are trading results.
 
 
 @dataclass(frozen=True)

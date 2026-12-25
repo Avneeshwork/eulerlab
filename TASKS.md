@@ -58,9 +58,9 @@ Verify: `uv run pytest -q tests/test_live_feed.py`; then `make workbench` and op
 | T-4911 | Paper crypto with Delta's leverage, margin, funding and liquidation (ADR-261, research 297) | DONE 2026-12-25. `uv run pytest -q tests/test_manual_paper.py`; tried on the real Delta feed |
 | T-4912 | Hold a paper crypto position over 5:30 am, 1:30 pm or 9:30 pm: does funding appear within three minutes, at the rate Delta's own page shows? | TODO. Operator |
 | T-4913 | Limits for real crypto orders | DECIDED 2026-12-25: the operator sets and changes them on the page; none is preset. Leverage follows Delta. Built with T-4866 |
-| T-4866 | Real crypto orders by hand on Delta, off until the operator switches them on (ADR-264, research 298) | BUILT 2026-12-25, against a pretend Delta. `uv run pytest -q tests/test_delta_account.py`. Not used until T-4917 passes |
-| T-4917 | `make delta-demo-check` on the Mac: place, change, cancel, stop hit, lost answer, restart, emergency stop, on Delta's demo account | BLOCKED: the demo key must allow the Mac's address. Operator |
-| T-4918 | A second real key for the emergency stop (`Delta_Stop_Key`, `Delta_Stop_Secret`), then one smallest real trade | TODO after T-4917. Operator, `docs/RUNBOOKS/delta-real-money.md` |
+| T-4866 | Real crypto orders by hand on Delta, off until the operator switches them on (ADR-265, research 299) | BUILT 2026-12-25, against a pretend Delta. `uv run pytest -q tests/test_delta_account.py`. Not used until T-4920 passes |
+| T-4920 | `make delta-demo-check` on the Mac: place, change, cancel, stop hit, lost answer, restart, emergency stop, on Delta's demo account | BLOCKED: the demo key must allow the Mac's address. Operator |
+| T-4921 | A second real key for the emergency stop (`Delta_Stop_Key`, `Delta_Stop_Secret`), then one smallest real trade | TODO after T-4920. Operator, `docs/RUNBOOKS/delta-real-money.md` |
 
 ## New minute-level ideas for Indian stocks and crypto (2026-12-22, ADR-231, research 238)
 
@@ -2479,3 +2479,6 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4914 | Ideas page cut to two models, with ratings, reasons, a model panel and an assistant (ADR-263) | DONE 2026-12-25 — `uv run pytest -q tests/test_idea_models.py`; `web/lib/ideas.test.ts` |
 | T-4915 | On the Mac after updating: `make screener`. Until then the Ideas page says it is not built, because the old file lists the old models | OPEN |
 | T-4916 | Does a higher rating earn more? Test by thirds of each list on stored history, pre-registered first; the page says it is untested | OPEN — operator's call, it spends a trial |
+| T-4917 | Gemini Helium reads public papers; Rs 200 kept for the backup; credit and budget alerts; longer answers for Opus and Sonnet (ADR-264) | DONE 2026-12-25. `uv run pytest -q tests/test_public_reader.py` |
+| T-4918 | Read the free limit at aistudio.google.com/rate-limit into `config/llm.yaml` | OPEN — operator |
+| T-4919 | After two weeks of runs, compare cards drafted from Helium's notes with earlier ones | OPEN — from 2027-01-08 |

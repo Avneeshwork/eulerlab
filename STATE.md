@@ -6,6 +6,8 @@
 
 **2026-12-25:** two models on the Ideas page (ADR-263): Stocks on the Move for the long term, promoter buying (H-0162) for swing. Each stock has a rating and the reasons; "About this model" shows every year against Nifty and the weak points; ask or compare beside the table. The other 20 models left the page, the nightly build and the brief, not the repository. On the Mac: run `make screener` once after updating (T-4915).
 
+**2026-12-25:** AI that lasts the month (ADR-264): Gemini Helium, free, reads published papers for the research agent and can be sent nothing else; Rs 200 of the Rs 1,000 is kept for the Haiku backup; Telegram says when credit runs out or 80% is spent; Opus and Sonnet get 240 seconds. No Claude credit yet, so the paid parts are tested offline only (T-4868).
+
 **2026-12-25:** economy figures on release day (ADR-259): a half-hourly job, `make india-macro-due`, asks a source only when its number should be out and is not held, asks again the same day, and says on the Economy tab and once on Telegram when one is late. Tested on past release dates; no real release has landed under it yet (T-4906).
 
 **2026-12-25:** agents answer the question asked (ADR-260): market hours, holidays, index levels, prices, your books and terms come from our own data, with or without a model, and a desk that cannot answer says so and why.
@@ -30,7 +32,7 @@
 
 **2026-12-24:** agents that turn up (ADR-242, `docs/RUNBOOKS/agents-back-on.md`): Claude requests now count against the Rs 1,000 cap (they were logged as 0 tokens); when Groq fails an agent asks Claude Haiku, then fixed rules; a task that found no model waits and runs again; a repeated alert is one row; `make agents-tidy` clears stuck tasks. Tested offline only; the backup needs credit.
 
-**2026-12-25:** real crypto orders from the Trade page (ADR-264, research 298), **switched off and not yet tried on Delta**: Paper, Demo and Real money side by side, a phrase to switch real money on for one day, a second press for each order that opens something, stops held by Delta, and `make delta-stop`. It cannot be switched on until `make delta-demo-check` passes, which waits for the Mac's address to be allowed on the demo key (T-4917).
+**2026-12-25:** real crypto orders from the Trade page (ADR-265, research 299), **switched off and not yet tried on Delta**: Paper, Demo and Real money side by side, a phrase to switch real money on for one day, a second press for each order that opens something, stops held by Delta, and `make delta-stop`. It cannot be switched on until `make delta-demo-check` passes, which waits for the Mac's address to be allowed on the demo key (T-4920).
 
 **2026-12-25:** paper crypto with leverage (ADR-261, research 297): Delta's own choices for each coin, a ₹1,00,000 paper wallet, margin, funding, and liquidation by Delta's fair price, drawn on the chart. Stops and targets only when the operator sets them. Limits on loss, order size, position and orders a day are now settings on the page, none preset (ADR-262).
 

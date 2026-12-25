@@ -302,6 +302,17 @@ def _private_usage_log(
 
 
 @pytest.fixture(autouse=True)
+def _private_ai_alerts(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No test marks the operator's credit as gone, or messages their phone about it."""
+    from eulerlab.llm import alerts
+
+    monkeypatch.setattr(alerts, "STATE", tmp_path_factory.mktemp("ai") / "ai_alerts.json")
+    monkeypatch.setattr(alerts, "tell", lambda _text: None)
+
+
+@pytest.fixture(autouse=True)
 def _private_traces(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
