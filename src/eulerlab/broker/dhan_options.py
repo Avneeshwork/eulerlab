@@ -150,7 +150,8 @@ def margin(client: DhanClient, legs: Sequence[tuple[str, int, float]]) -> float:
     body = {"includePosition": True, "includeOrders": True, "scripList": rows}
     answer = client.call("POST", "/margincalculator/multi", body=body)
     told = answer.get("data", answer) if isinstance(answer, dict) else {}
-    total = told.get("total_margin", told.get("totalMargin")) if isinstance(told, dict) else None
+    # The first is what a real account answered on 2026-12-26; its documents say the second.
+    total = told.get("totalMargin", told.get("total_margin")) if isinstance(told, dict) else None
     if total in (None, ""):
         msg = "Dhan's margin answer has no total in it"
         raise DhanRefused("", msg)

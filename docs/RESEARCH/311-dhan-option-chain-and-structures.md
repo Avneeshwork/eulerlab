@@ -26,6 +26,13 @@ Dhan's own documentation site returned only its first page to our reader. Its co
 - 10 orders a second, 250 a minute, 1,000 an hour and 7,000 a day. A four-leg structure is far inside this.
 - Good platforms put a price press, the legs and the payoff on one screen. Ours does too.
 
+## Read from the real account, 2026-12-26, 12:30 AM IST (no order sent)
+
+- Margin for several legs works with `scripList` and `includeOrders`, and answers `totalMargin`, not `total_margin` as the documents say. On made-up prices, one lot of four NIFTY legs 100 points wide on each side needs ₹77,992; its two sold legs alone need ₹286,428. So Dhan does count protection across legs.
+- `/fundlimit` has `availabelBalance`, as expected.
+- `/optionchain`, `/optionchain/expirylist` and `/marketfeed/ltp` all answered 502 for that minute. The chain is still unread.
+- `/ip/getIP` answered 200 with "Something went wrong", so whether an address is registered is unknown.
+
 ## Decision
 
 ADR-282. Volatility and Greeks are worked out here from the middle of bid and offer, not taken from Dhan, so the chain and the payoff agree with each other.

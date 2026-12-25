@@ -113,7 +113,7 @@ class PretendDhan:
         if path == "/optionchain":
             return 200, self.chain(body)
         if path == "/margincalculator/multi":
-            return 200, {"total_margin": str(self.margin), "hedge_benefit": ""}
+            return 200, {"totalMargin": self.margin, "hedgeBenefit": 0.0}
         if path == "/fundlimit":
             return 200, {"availabelBalance": self.free}
         if path == "/ip/getIP":
