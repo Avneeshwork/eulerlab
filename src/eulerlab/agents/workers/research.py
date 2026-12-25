@@ -221,7 +221,7 @@ def memory_of_tests(fb: idea_memory.Feedback) -> str:
 
 def run(ctx: Context) -> WorkerResult:
     from eulerlab.quality import contract
-    from eulerlab.research import paper_agent, paper_search, quantpedia
+    from eulerlab.research import paper_agent, paper_search, public_reader, quantpedia
 
     lab = lab_feedback(ctx)
     # Research comes first and chooses its own topic (ADR-128): a task's or your
@@ -271,7 +271,13 @@ def run(ctx: Context) -> WorkerResult:
     sources = [str(x) for x in ctx.options.get("sources") or paper_search.DEFAULT_SOURCES]
     ctx.step(f"Sources: {', '.join(sources)}")
     result = paper_agent.run(
-        topic, limit=limit, ask=ask, log=ctx.notes.append, guidance=guidance, sources=sources
+        topic,
+        limit=limit,
+        ask=ask,
+        log=ctx.notes.append,
+        guidance=guidance,
+        sources=sources,
+        reader=public_reader.from_config(ctx.notes.append),
     )
     if result.failures and not result.drafts:
         return WorkerResult(

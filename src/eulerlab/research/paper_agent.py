@@ -34,7 +34,8 @@ is dropped.
 **Where the text goes.** To the provider named `research_agent` in
 `config/llm.yaml`, through the assistant's locks (`assistant.chat`): approved
 hosts only, zero retention enforced or confirmed, `.env` values scrubbed. Paper
-text is not stored; the draft records what was read and how much.
+text is not stored; the draft records what was read and how much. Before that,
+the published paper alone goes to `public_reader` for notes (ADR-264).
 """
 
 from __future__ import annotations
@@ -53,7 +54,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from eulerlab.features.formula import describe as formula_ops
-from eulerlab.research import budget, card, critic, library, paper_search, scout
+from eulerlab.research import budget, card, critic, library, paper_search, public_reader, scout
 from eulerlab.research.codegen import describe_library
 
 DRAFTS = Path("research/agent_drafts")
@@ -65,6 +66,9 @@ VALIDATION_ID = "H-0000"
 """Used only to run `card.validate`, which checks the id's shape."""
 
 DEFAULT_LIMIT = 5
+DRAFT_CHARS = 16_000
+"""How much of a paper the drafting model is sent itself: about 6,000 tokens with the
+instructions, which is what Groq's free minute holds. The public reader takes it all."""
 RETRY_WAIT = 10.0
 """Seconds before the one retry of a paper whose model request failed."""
 DEFAULT_SPACING = 60.0
@@ -251,9 +255,11 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60] or "paper"
 
 
-def _user_message(candidate: paper_search.Candidate, text: str) -> str:
-    body = text or candidate.abstract
+def _user_message(candidate: paper_search.Candidate, text: str, notes: str = "") -> str:
+    body = notes or text or candidate.abstract
     which = "Full text (first part)" if text else "Abstract"
+    if notes:
+        which = f"Reading notes on the {'full text' if text else 'abstract'}, by another model"
     return (
         f"Title: {candidate.title}\n"
         f"Authors: {', '.join(candidate.authors[:12])}\n"
@@ -602,11 +608,16 @@ def run(
     model: str = "",
     log: Callable[[str], Any] = print,
     guidance: str = "",
+    reader: Callable[[paper_search.Candidate, str], str] | None = None,
 ) -> Run:
     """Search, read and draft up to `limit` new papers on `topic`.
 
     `guidance` is the idea lab's feedback (`idea_memory.guidance`): our own
     record, appended to the system prompt, never text from a paper.
+
+    `reader` (`public_reader.from_config`) reads the whole paper first and gives
+    notes, and the drafting model then works from those. It is handed the paper
+    and nothing else; when it gives "", the drafting model reads the paper itself.
     """
     system = f"{SYSTEM}\n\n{guidance}" if guidance.strip() else SYSTEM
     years = scout.available_years() if years is None else years
@@ -647,7 +658,8 @@ def run(
             draft.outcome = "off topic"
             continue
         reading = paper_search.read(candidate, get=get)
-        text = reading.text
+        whole = reading.text
+        text = whole[:DRAFT_CHARS]
         if reading.where == "arXiv HTML":
             sleep(paper_search.ARXIV_SPACING)
         if not text and len(candidate.abstract) < paper_search.MIN_ABSTRACT and candidate.doi:
@@ -669,10 +681,15 @@ def run(
             sleep(spacing)
         log(f"reading: {candidate.title[:70]} ({draft.read})")
         made += 1
+        notes = reader(candidate, whole) if reader is not None else ""
+        if notes:
+            if whole:
+                draft.read = f"first {len(whole):,} characters of the {reading.where}"
+            draft.read += ", through a public model's notes"
         reply: Reply | None = None
         for attempt in (1, 2):
             try:
-                answer = ask(system, _user_message(candidate, text), Reply.parse)
+                answer = ask(system, _user_message(candidate, text, notes), Reply.parse)
                 reply = Reply.parse(answer.text)
                 break
             except Exception as exc:
@@ -873,6 +890,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         sources=[s.strip() for s in args.sources.split(",") if s.strip()],
         model=args.model,
         spacing=args.spacing,
+        reader=public_reader.from_config(print),
     )
     print(result.render())
     return 0 if result.cost.affordable else 1

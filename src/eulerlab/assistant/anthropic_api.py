@@ -42,13 +42,23 @@ refusal category. Opt-in per provider (`refusal_fallback`). Claude Haiku 5.5
 has none, so it must not send it."""
 
 
+LONG_WAIT_SECONDS = 60
+
+
 class Refusal(RuntimeError):
     """The model declined, or the request could not be served."""
 
     def __init__(
-        self, message: str, *, retryable: bool, usage: dict[str, Any] | None = None
+        self,
+        message: str,
+        *,
+        retryable: bool,
+        usage: dict[str, Any] | None = None,
+        no_credit: bool = False,
     ) -> None:
         super().__init__(message)
+        self.no_credit = no_credit
+        """The account is out of prepaid credit: only the operator can fix it."""
         self.usage = usage
         """What the request cost, when the model ran before it declined."""
         self.retryable = retryable
@@ -210,7 +220,11 @@ def post(chosen: client.Provider, payload: dict[str, Any], *, timeout: float) ->
     request = json.loads(redact.scrub(json.dumps(to_request(payload))))
     if chosen.effort:
         request["output_config"] = {"effort": chosen.effort}
-    sdk = anthropic.Anthropic(api_key=key, base_url=chosen.base_url, timeout=timeout, max_retries=1)
+    # The SDK sends a timed-out request again, and both are paid for. Not after a long wait.
+    retries = 0 if timeout > LONG_WAIT_SECONDS else 1
+    sdk = anthropic.Anthropic(
+        api_key=key, base_url=chosen.base_url, timeout=timeout, max_retries=retries
+    )
     try:
         if chosen.refusal_fallback:
             reply = sdk.beta.messages.create(**request, betas=[FALLBACK_BETA], fallbacks="default")
@@ -227,7 +241,9 @@ def post(chosen: client.Provider, payload: dict[str, Any], *, timeout: float) ->
     except anthropic.BadRequestError as exc:
         detail = redact.scrub(str(exc.message))[:300]
         if "credit balance" in detail.lower():
-            raise Refusal(f"{chosen.name}: no API credit left. {detail}", retryable=False) from exc
+            raise Refusal(
+                f"{chosen.name}: no API credit left. {detail}", retryable=False, no_credit=True
+            ) from exc
         raise Refusal(f"{chosen.model} rejected the request: {detail}", retryable=True) from exc
     except anthropic.APIStatusError as exc:
         raise Refusal(f"{chosen.name} returned HTTP {exc.status_code}.", retryable=True) from exc

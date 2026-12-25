@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from eulerlab.assistant import anthropic_api, everyday, redact, tools
-from eulerlab.llm import client, trace, usage
+from eulerlab.llm import alerts, client, trace, usage
 
 ALLOWED_HOSTS = frozenset(
     {"openrouter.ai", "api.groq.com", "api.anthropic.com", "localhost", "127.0.0.1"}
@@ -183,6 +183,11 @@ def provider(config: client.LLMConfig | None = None, name: str = "") -> client.P
     except client.LLMUnavailable as exc:
         raise Refused(str(exc)) from exc
     host = host_of(chosen)
+    if chosen.public_only:
+        raise Refused(
+            f"{chosen.name} may keep and read what it is sent, so it is sent published "
+            "papers only. See docs/DECISIONS/ADR-264."
+        )
     if host not in ALLOWED_HOSTS:
         raise Refused(
             f"{host} is not an approved host for the assistant. Approved: "
@@ -566,14 +571,17 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
     apart from Claude, which goes through Anthropic's SDK with the same scrub."""
     if chosen.api == "anthropic":
         try:
-            body = anthropic_api.post(chosen, payload, timeout=TIMEOUT_SECONDS)
+            body = anthropic_api.post(chosen, payload, timeout=chosen.timeout_seconds)
             for model, used in anthropic_api.charges(body.get("usage"), chosen.model):
                 usage.record(chosen.name, model, used)
+            alerts.paid_answer()
             return body
         except anthropic_api.Refusal as exc:
             if exc.usage:
                 for model, used in anthropic_api.charges(exc.usage, chosen.model):
                     usage.record(chosen.name, model, used)
+            if exc.no_credit:
+                alerts.no_credit()
             if exc.retryable:
                 raise ModelUnavailable(str(exc)) from exc
             raise Refused(str(exc)) from exc
@@ -818,7 +826,8 @@ def complete_any(
         else:
             tried += 1
             try:
-                answer = _within(min(ATTEMPT_SECONDS, left), system, user, current)
+                allowed = max(ATTEMPT_SECONDS, current.timeout_seconds + 10)
+                answer = _within(min(allowed, left), system, user, current)
                 answered += 1
                 if accept is not None:
                     accept(answer.text)

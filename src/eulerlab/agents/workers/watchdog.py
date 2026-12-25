@@ -47,7 +47,7 @@ from eulerlab.agents.runtime import (
     untrusted,
 )
 from eulerlab.agents.spec import CEO, Effective, all_effective
-from eulerlab.llm import usage
+from eulerlab.llm import client, usage
 
 IST = ZoneInfo("Asia/Kolkata")
 BAD = ("failed", "over_budget", "refused")
@@ -204,7 +204,12 @@ def check_model_use(
                     "its later runs today get no AI help",
                 )
             )
-    rows = usage.rows(since=now - timedelta(hours=24))
+    # A reader of published papers has its own free allowance and is meant to read them
+    # whole (ADR-264); these limits are about the one the agents share.
+    apart = {p.name for p in client.load_config().providers if p.public_only}
+    rows = [
+        r for r in usage.rows(since=now - timedelta(hours=24)) if r.get("provider") not in apart
+    ]
     by_agent: dict[str, list[int]] = defaultdict(list)
     for row in rows:
         by_agent[str(row.get("agent") or "?")].append(int(row.get("total") or 0))
