@@ -467,12 +467,22 @@ def answer(ask: str, about: str = "") -> str:
         return "ask must be tried_near, replicated or failed."
     if not rows:
         return "Nothing held matches." if about else "Nothing held."
+    from eulerlab.research import realistic_sharpe
+
+    filled = realistic_sharpe.load()
     lines = [
         f"{r['card']} ({r['path']}) {r['outcome']}"
         + (f", gate {r['verdict']}" if r["verdict"] else "")
         + f": {r['title']}. Claim {r['claim']}"
         + (f" from {r['paper']}" if r["paper"] else "")
-        + (f". Result: {r['why'][:200]}" if r["why"] else "")
+        # The screen's own Sharpe is at the official open or close, which an order
+        # does not get; quoted alone it made losing cards look good (ADR-260).
+        + (
+            f". SHARPE TO QUOTE, at fills an order could get: {filled[r['card']].sharpe:.2f}"
+            if r["card"] in filled
+            else ""
+        )
+        + (f". Result of the first screen: {r['why'][:200]}" if r["why"] else "")
         for r in rows
     ]
     notes = notes_on(r["card"] for r in rows)
