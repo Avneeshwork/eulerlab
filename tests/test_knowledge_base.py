@@ -199,3 +199,14 @@ def test_the_queue_lists_papers_with_data_here_and_no_card_in_their_own_form(lib
 
 def test_an_empty_queue_says_so() -> None:
     assert "own form" in knowledge.render_queue([])
+
+
+def test_a_card_is_read_again_only_when_it_changes(tmp_path: Path) -> None:
+    card = tmp_path / "H-9001.yaml"
+    card.write_text("id: H-9001\ntitle: First\n", encoding="utf-8")
+    before = knowledge._parsed.cache_info().misses
+    assert [c["title"] for c in knowledge._yaml_files(tmp_path)] == ["First"]
+    knowledge._yaml_files(tmp_path)
+    assert knowledge._parsed.cache_info().misses == before + 1
+    card.write_text("id: H-9001\ntitle: Changed\n", encoding="utf-8")
+    assert [c["title"] for c in knowledge._yaml_files(tmp_path)] == ["Changed"]
