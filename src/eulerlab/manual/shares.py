@@ -215,6 +215,9 @@ class ShareBook(RealBook):
             cap_bps=self.caps.exit_cap_bps * min(4, 1 + tries),
         )
 
+    def cost(self, key: str, side: str, quantity: int, price: float, product: str) -> float:
+        return self._charge(self.terms(key), side, price, quantity, product)
+
     def _charge(self, inst: Instrument, side: str, price: float, size: int, product: str) -> float:
         """This broker's brokerage, taxes and fees on one order, in rupees."""
         if price <= 0 or size <= 0:
@@ -458,6 +461,7 @@ class ShareBook(RealBook):
                 "value": worth,
                 "margin": margin,
                 "fee": fee,
+                "both": both,
                 "worst": 0.0 if reduces else worst,
                 "liquidation": None,
                 "lot": inst.lot,
