@@ -287,3 +287,11 @@ def test_a_month_given_as_its_number_is_that_month() -> None:
 
 def test_a_name_with_a_quote_in_it_is_still_a_name() -> None:
     assert figures.query("select count(*) from books where alike(name, 'clenow''s stocks') > 0.6")
+
+
+def test_the_whole_test_is_not_taken_for_one_year() -> None:
+    said = figures.query(
+        "select name from strategies where tested_from <= '2024-12-31' and tested_to >= '2024-01-01'"
+    )
+    assert "about the whole test" in said and "WHERE year = 2024" in said
+    assert "whole test" not in figures.query("select name, tested_from from strategies")

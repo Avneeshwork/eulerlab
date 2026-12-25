@@ -660,6 +660,10 @@ def _nothing(sql: str, names: list[str]) -> str:
     return "No row matched.\n" + "\n".join(hints)
 
 
+OVER_A_YEAR = re.compile(r"\btested_(?:from|to)\b\W{1,6}'?(20\d\d)", re.IGNORECASE)
+"""Asked for the best of 2024, a model took the best of all years among those tested then."""
+
+
 def query(sql: str) -> str:
     """The rows a SELECT returns, as text, or what was wrong with it."""
     sql = sql.strip().rstrip(";").strip()
@@ -717,6 +721,12 @@ def query(sql: str) -> str:
         if len(those) > 1:
             shown = "; ".join(f"'{v[:80]}'" for v in sorted(those)[:5])
             notes.append(f"Note: '{words}' matched {len(those)}: {shown}. Say so, or name one.")
+    if "strategy_months" not in names and (year := OVER_A_YEAR.search(sql)):
+        notes.append(
+            "Note: the strategies table is about the whole test, not one year. For one year ask: "
+            f"SELECT name, compound(return_pct) r FROM strategy_months WHERE year = {year[1]} "
+            "GROUP BY strategy_id ORDER BY r DESC LIMIT 3"
+        )
     # A sum or an average over no rows is one empty row, which looked like an answer.
     if all(v is None for row in found for v in row):
         return "\n".join([_nothing(sql, names), *notes])
