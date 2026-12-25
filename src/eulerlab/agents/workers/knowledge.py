@@ -137,7 +137,12 @@ def run(ctx: Context) -> WorkerResult:
         used_provider[:] = [chosen]
         ctx.model = f"{chosen.name}:{chosen.model}"
         return chat.ask(
-            asked, post=counted, chosen=chosen, system=system, tool_names=TOOLS, rounds=ROUNDS
+            asked,
+            post=chat.carrying_on(counted, ctx.notes.append),
+            chosen=chosen,
+            system=system,
+            tool_names=TOOLS,
+            rounds=ROUNDS,
         )
 
     answer = with_backup(wanted, first_try, ctx.notes.append)
@@ -167,7 +172,7 @@ def run(ctx: Context) -> WorkerResult:
                     ),
                 },
             ],
-            post=counted,
+            post=chat.carrying_on(counted, ctx.notes.append),
             chosen=chosen,
             system=system,
             tool_names=TOOLS,

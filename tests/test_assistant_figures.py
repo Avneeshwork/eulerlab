@@ -218,7 +218,7 @@ def test_a_falling_market_is_the_librarys_own_measure(
     """Research 300 fixed what a falling month is, so a query must not answer differently."""
 
     def row(name: str, **more: Any) -> library.Row:
-        given = {"sharpe": 1.0, "beats": False, "annual": 0.1, "fall": 0.2, "wins": 0.5} | {
+        given: dict[str, Any] = {"sharpe": 1.0, "beats": False, "annual": 0.1, "fall": 0.2, "wins": 0.5} | {
             "trades": 9, "start": date(2016, 1, 1), "end": date(2026, 1, 1), "nifty": 1.0,
             "repriced": False, "costed": True, "run": "r1",
         }  # fmt: skip

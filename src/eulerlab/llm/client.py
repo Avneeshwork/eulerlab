@@ -103,6 +103,7 @@ class Provider(BaseModel):
     answer and were cut off at 60 seconds (ADR-264)."""
 
     requests_per_day: int | None = Field(default=None, gt=0)
+    tokens_per_day: int | None = Field(default=None, gt=0)
     """The host's requests-a-day limit for this model, if it has one. Agents stop
     short of it, so your own questions still get an answer (ADR-250)."""
 

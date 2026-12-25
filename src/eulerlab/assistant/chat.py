@@ -157,6 +157,14 @@ class TooLarge(ModelUnavailable):
         super().__init__(message, served=False)
 
 
+class KeptForYou(ModelUnavailable):
+    """An agent reached the share of the day's allowance kept for the operator. The model
+    itself is fine, so it is not skipped: that kept it from the operator's own question too."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, served=False)
+
+
 @dataclass(frozen=True)
 class Answer:
     text: str
@@ -494,23 +502,30 @@ def fit(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 KEPT_FOR_YOU = 0.3
-"""The share of a model's daily requests no agent may use (ADR-250). Groq's free
+"""The share of a model's daily requests and tokens no agent may use (ADR-250, ADR-268). Groq's free
 allowance fell from 1,000 a day to 100 (research 295); fifteen agents could use it
 all by the afternoon, and then your own question was the one refused."""
 
 
 def leave_some(chosen: client.Provider) -> None:
-    """Turn an agent away once it is into the requests kept for your questions."""
+    """Turn an agent away once it is into the requests or tokens kept for your questions.
+
+    A tool loop sends about 3,000 tokens a request, so Groq's 200,000 tokens a day run
+    out at some 65 requests, before its 100 requests do (221,009 tokens in 73 requests
+    on 25 December 2026)."""
     agent, _ = usage.agent_run()
-    if not agent or usage.is_yours() or not chosen.requests_per_day:
+    if not agent or usage.is_yours():
         return
-    room = int(chosen.requests_per_day * (1 - KEPT_FOR_YOU))
-    if usage.day_requests(chosen.name, chosen.model) >= room:
-        raise ModelUnavailable(
-            f"{chosen.model} has answered {room} requests in 24 hours; the rest of its "
-            f"{chosen.requests_per_day} are kept for your own questions.",
-            served=False,
-        )
+    limits = (chosen.requests_per_day, chosen.tokens_per_day)
+    if not any(limits):
+        return
+    used = usage.day_use(chosen.name, chosen.model)
+    for limit, spent, what in zip(limits, used, ("requests", "tokens"), strict=True):
+        if limit and spent >= int(limit * (1 - KEPT_FOR_YOU)):
+            raise KeptForYou(
+                f"{chosen.model} has used {spent:,} {what} in 24 hours; the rest of its "
+                f"{limit:,} are kept for your own questions."
+            )
 
 
 def _used_up(exc: urllib.error.HTTPError) -> str:
@@ -756,6 +771,43 @@ def _alternatives(chosen: client.Provider) -> list[client.Provider]:
     return unique
 
 
+def carrying_on(post: Post, say: Callable[[str], None] | None = None) -> Post:
+    """`post` for a tool loop that goes on with a sister model when its own stops answering.
+
+    A loop whose fifth request was refused lost the first four and began again with
+    another model. The next model on the same host takes the thread as it stands, so
+    nothing looked up is lost. Same host only: the key and the data terms are the same.
+    Free models only. A model that stopped is not asked again in this loop."""
+    now: list[client.Provider] = []
+
+    def send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
+        if not now:
+            now.append(chosen)
+        while True:
+            current = now[-1]
+            try:
+                return post(current, {**payload, "model": current.model})
+            except TooLarge:
+                raise
+            except ModelUnavailable as exc:
+                tried = {p.model for p in now}
+                sister = next(
+                    (
+                        p
+                        for p in (_alternatives(chosen) if chosen.free else [])
+                        if p.base_url == chosen.base_url and p.model not in tried
+                    ),
+                    None,
+                )
+                if sister is None:
+                    raise
+                if say is not None:
+                    say(f"{current.name} stopped ({str(exc)[:120]}); {sister.name} carries on")
+                now.append(sister)
+
+    return send
+
+
 def _within(seconds: float, system: str, user: str, chosen: client.Provider) -> Answer:
     """`complete`, abandoned after `seconds`; the late answer is discarded."""
     pool = ThreadPoolExecutor(max_workers=1)
@@ -845,7 +897,7 @@ def complete_any(
             except ModelUnavailable as exc:
                 answered += exc.served
                 too_large |= isinstance(exc, TooLarge)
-                if not exc.served and not isinstance(exc, TooLarge):
+                if not exc.served and not isinstance(exc, TooLarge | KeptForYou):
                     _DEAD[key] = time.monotonic() + DEAD_SECONDS
                 failures.append(f"{current.model}: {exc}")
             except ValueError as exc:

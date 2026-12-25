@@ -2485,3 +2485,5 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4918 | Read the free limit at aistudio.google.com/rate-limit into `config/llm.yaml` | OPEN — operator |
 | T-4919 | After two weeks of runs, compare cards drafted from Helium's notes with earlier ones | OPEN — from 2027-01-08 |
 | T-4932 | Agents work out any stored figure with one SELECT; ready answers only for questions they wholly understand; 55 unplanned questions scored (ADR-267) | DONE 2026-12-25. `uv run pytest -q tests/test_assistant_figures.py`; `make ask-eval` uses about 150 free requests, `ONLY=typo,falling` a few |
+| T-4933 | Agents that use tools carry on with the second free model; tokens a day are shared; an outage run is run again (ADR-268) | DONE 2026-12-25. `uv run pytest -q tests/test_agents_turn_up.py` |
+| T-4934 | Haiku 5.5 first for chat and agents, the free Groq models behind it (research 302) | OPEN — operator's choice, and it needs Claude credit (T-4868) |

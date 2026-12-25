@@ -4292,6 +4292,14 @@ answered instead. `chat.Refused.outage` tells "no model could be reached" from
 would not fix. Engineering's fix keeps its file in the doctor's queue when no
 model could try it.
 
+**A tool loop that is refused halfway (ADR-268).** `chat.carrying_on` sends the same
+thread to the next free model on the same host, so what was looked up is kept. If no
+sister model answers, `with_backup` asks the whole question again: the backup, then
+each free model, four at most. Agents stop at 70% of a model's `requests_per_day` or
+`tokens_per_day`, whichever comes first (`chat.leave_some`); that is not the model
+failing, so your own question still reaches it. The watchdog runs again, once a day,
+an agent in its `rerun_ok` list whose newest run found no model.
+
 **Money kept for the backup (ADR-264).** `agent_backup_reserve_inr` (Rs 200) of the
 monthly budget is the backup's alone: `spend.refuse_if_spent` refuses every other paid
 model once those models together have spent budget less reserve, and refuses the backup

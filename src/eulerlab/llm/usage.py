@@ -110,10 +110,16 @@ def rows(since: datetime | None = None, path: Path | None = None) -> list[dict[s
     return out
 
 
+def day_use(provider: str, model: str, *, now: datetime | None = None) -> tuple[int, int]:
+    """(requests, tokens) this model answered in the last 24 hours, every process counted."""
+    since = (now or datetime.now(UTC)) - timedelta(hours=24)
+    mine = [r for r in rows(since) if r.get("provider") == provider and r.get("model") == model]
+    return len(mine), sum(int(r.get("total") or 0) for r in mine)
+
+
 def day_requests(provider: str, model: str, *, now: datetime | None = None) -> int:
     """How many requests this model answered in the last 24 hours, every process counted."""
-    since = (now or datetime.now(UTC)) - timedelta(hours=24)
-    return sum(1 for r in rows(since) if r.get("provider") == provider and r.get("model") == model)
+    return day_use(provider, model, now=now)[0]
 
 
 def run_tokens(agent: str, run: str, path: Path | None = None) -> int:

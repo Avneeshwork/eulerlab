@@ -80,6 +80,7 @@ providers:
     tokens_per_minute: 8000
     # ASSUMPTION: A-230, Groq cut this from 1,000 (research 295); each model has its own.
     requests_per_day: 100
+    tokens_per_day: 200000
     note: "Hosted, free: 100 requests and 200,000 tokens a day, 8,000 tokens a minute (research 295). Turn on Zero Data Retention in its console and set EULERLAB_ASSISTANT_ZDR=1. Paid Developer plan raises the limits."
     temperature: 0.1
 
@@ -94,6 +95,7 @@ providers:
     tokens_per_minute: 8000
     # ASSUMPTION: A-230.
     requests_per_day: 100
+    tokens_per_day: 200000
     note: "Hosted, free: 100 requests and 200,000 tokens a day of its own (research 295). Stands in for `groq` when that is used up."
     temperature: 0.1
 
