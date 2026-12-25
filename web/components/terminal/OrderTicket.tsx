@@ -1,0 +1,268 @@
+'use client';
+
+/** The order ticket for the active chart: side, size, price, stop, target, the
+ *  best five bids and offers, and what it will cost. Paper only (ADR-249). */
+
+import { useEffect, useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { fmt } from '@/lib/chartBars';
+import { freshness, type LiveTick } from '@/lib/live';
+import { editDraft, keepLots, keepProduct, lotsOf, place, productOf, setDraft, type Draft, type Kind, type Listed } from '@/lib/paper';
+import { digitsOf, gain, kindAt, onTick, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
+import { symbolName } from '@/lib/symbols';
+import { useLive } from '@/lib/useLive';
+import { usePaper, useTerms } from '@/lib/usePaper';
+
+const KINDS: [Kind, string, string][] = [
+  ['now', 'Now', 'Fills at once at the best price shown, up to a cap a little past it'],
+  ['limit', 'Limit', 'Waits for your price or better'],
+  ['stop', 'Stop', 'Starts once the price trades at your level'],
+];
+const PRODUCTS = { intraday: 'Intraday', delivery: 'Delivery', carry: '' };
+
+/** A number you can type freely; it counts once it reads as a price. */
+function PriceInput({ label, value, step, digits, optional, onChange, hint }: {
+  label: string;
+  value: number | null;
+  step: number;
+  digits: number;
+  optional?: boolean;
+  onChange: (next: number | null) => void;
+  hint?: string;
+}) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const shown = typed ?? (value === null ? '' : value.toFixed(digits));
+  return (
+    <label className="tkt-row">
+      <span>{label}</span>
+      <input
+        inputMode="decimal"
+        placeholder={optional ? 'none' : ''}
+        value={shown}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          const next = Number(event.target.value);
+          if (!event.target.value.trim()) onChange(null);
+          else if (next > 0) onChange(onTick(next, step));
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          setTyped(null);
+          if (value !== null) onChange(onTick(value + (event.key === 'ArrowUp' ? step : -step), step));
+        }}
+        onBlur={() => setTyped(null)}
+      />
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+
+function Depth({ tick, digits, lot, onPick }: { tick: LiveTick | null; digits: number; lot: number; onPick: (price: number) => void }) {
+  const bids = tick?.b ?? [];
+  const asks = tick?.a ?? [];
+  const most = Math.max(1, ...bids.map(([, q]) => q), ...asks.map(([, q]) => q));
+  const rows = Math.max(bids.length, asks.length, 1);
+  const cell = (level: readonly [number, number] | undefined, side: 'bid' | 'ask') => {
+    if (!level) return <span className="tkt-level" data-side={side} />;
+    const [price, size] = level;
+    return (
+      <button type="button" className="tkt-level" data-side={side} title={`Use ${fmt(price, digits)}`} style={{ '--share': `${(size / most) * 100}%` } as React.CSSProperties} onClick={() => onPick(price)}>
+        <b>{fmt(price, digits)}</b>
+        <span>{(size / lot).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+      </button>
+    );
+  };
+  return (
+    <div className="tkt-depth" aria-label="Best bids and offers">
+      <span>Bid</span>
+      <span>Offer</span>
+      {Array.from({ length: rows }, (_, i) => [
+        <div key={`b${i}`}>{cell(bids[i], 'bid')}</div>,
+        <div key={`a${i}`}>{cell(asks[i], 'ask')}</div>,
+      ])}
+    </div>
+  );
+}
+
+function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
+  const { key, tick: step, lot } = terms;
+  const digits = digitsOf(step);
+  const worth = terms.multiplier * terms.rate;
+  const [tick, setTick] = useState<LiveTick | null>(null);
+  const newest = useRef<LiveTick | null>(null);
+  const timer = useRef(0);
+  const { status, lineUp } = useLive(key, (ticks) => {
+    newest.current = ticks[ticks.length - 1];
+    if (!timer.current)
+      timer.current = window.setTimeout(() => {
+        timer.current = 0;
+        setTick(newest.current);
+      }, 150);
+  });
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const clock = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(clock);
+  }, []);
+  const fresh = freshness(status, tick?.r ?? null, now, lineUp);
+
+  const book = usePaper((s) => s.book);
+  const problem = usePaper((s) => s.problem);
+  const position = book?.positions.find((p) => p.key === key);
+  const quantity = draft.lots * lot;
+  const signed = draft.side === 'buy' ? quantity : -quantity;
+  const market = tick ? (draft.side === 'buy' ? tick.a?.[0]?.[0] : tick.b?.[0]?.[0]) ?? tick.p : null;
+  const entry = draft.kind === 'now' ? market : draft.price;
+  const closes = Boolean(position && position.quantity * signed < 0 && quantity <= Math.abs(position.quantity));
+
+  const [bill, setBill] = useState<{ cost: number; round_trip: number; value: number } | null>(null);
+  const asked = entry === null ? null : Number(entry.toPrecision(3)); // the bill barely moves with each price
+  useEffect(() => {
+    if (!asked || quantity <= 0) return setBill(null);
+    let current = true;
+    const wait = window.setTimeout(() => {
+      api
+        .paperCost({ key, side: draft.side, quantity, price: asked, product: draft.product })
+        .then((next) => current && setBill(next))
+        .catch(() => current && setBill(null));
+    }, 250);
+    return () => {
+      current = false;
+      window.clearTimeout(wait);
+    };
+  }, [key, draft.side, draft.product, quantity, asked]);
+
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(0); // starts the price boxes afresh
+  const why =
+    problem ? problem
+    : !book ? 'Opening the paper order book'
+    : draft.lots < 1 ? 'Enter a size'
+    : entry === null ? (draft.kind === 'now' ? 'Waiting for a price' : 'Enter a price')
+    : closes ? ''
+    : book.killed ? `The kill switch is on: ${book.killed}`
+    : book.stopped ? `Today's loss limit of ${rupees(book.limit)} is reached`
+    : fresh.tone === 'closed' ? 'The market is closed'
+    : fresh.tone !== 'live' ? 'Prices are late, so new orders wait'
+    : '';
+  const send = async () => {
+    setSending(true);
+    const done = await place({
+      key,
+      side: draft.side,
+      quantity,
+      kind: draft.kind,
+      product: draft.product,
+      ...(draft.kind !== 'now' && draft.price !== null ? { price: draft.price } : {}),
+      ...(!closes && draft.stop !== null ? { stop: draft.stop } : {}),
+      ...(!closes && draft.target !== null ? { target: draft.target } : {}),
+    });
+    setSending(false);
+    if (!done) return;
+    setSent(sent + 1);
+    editDraft({ kind: 'now', price: null, stop: null, target: null });
+  };
+  const pickKind = (kind: Kind) => editDraft({ kind, price: kind === 'now' ? null : (draft.price ?? (tick ? onTick(tick.p, step) : null)) });
+  const guardHint = (at: number | null) => (at !== null && entry !== null ? rupeeMove(gain(signed, entry, at, worth)) : undefined);
+
+  return (
+    <form
+      className="tkt-body"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!why && !sending) void send();
+      }}
+    >
+      <div className="tkt-sides" role="group" aria-label="Side">
+        {(['buy', 'sell'] as const).map((side) => (
+          <button key={side} type="button" data-side={side} aria-pressed={draft.side === side} onClick={() => editDraft({ side, stop: null, target: null })}>
+            {side === 'buy' ? 'Buy' : 'Sell'}
+          </button>
+        ))}
+      </div>
+      <div className="mkttoggle" role="group" aria-label="Kind of order">
+        {KINDS.map(([kind, label, title]) => (
+          <button key={kind} type="button" className={draft.kind === kind ? 'on' : ''} title={title} onClick={() => pickKind(kind)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {terms.products.length > 1 && (
+        <div className="mkttoggle" role="group" aria-label="How long to hold">
+          {terms.products.map((product) => (
+            <button
+              key={product}
+              type="button"
+              className={(position?.product ?? draft.product) === product ? 'on' : ''}
+              disabled={Boolean(position) && position?.product !== product}
+              title={product === 'intraday' ? 'Closes by itself at 3:25 pm. Lower tax, and you can sell first' : 'Keep for as long as you like. Higher tax, buy only'}
+              onClick={() => {
+                keepProduct(product);
+                editDraft({ product });
+              }}
+            >
+              {PRODUCTS[product]}
+            </button>
+          ))}
+        </div>
+      )}
+      <label className="tkt-row">
+        <span>{key.startsWith('OPT:') ? 'Lots' : key.startsWith('DELTA:') ? 'Contracts' : 'Shares'}</span>
+        <input
+          type="number"
+          min={1}
+          step={1}
+          value={draft.lots || ''}
+          onChange={(event) => {
+            const lots = Math.max(0, Math.floor(Number(event.target.value)));
+            editDraft({ lots });
+            if (lots) keepLots(key, lots);
+          }}
+        />
+        {lot > 1 && <small>{quantity} units</small>}
+        {terms.multiplier !== 1 && <small>{Number((quantity * terms.multiplier).toPrecision(6))} {symbolName(key).replace(/USD$/, '')}</small>}
+      </label>
+      {draft.kind !== 'now' && <PriceInput label="Price" value={draft.price} step={step} digits={digits} onChange={(price) => editDraft({ price })} />}
+      {!closes && <PriceInput key={`stop${sent}`} label="Stop" value={draft.stop} step={step} digits={digits} optional onChange={(stop) => editDraft({ stop })} hint={guardHint(draft.stop)} />}
+      {!closes && <PriceInput key={`target${sent}`} label="Target" value={draft.target} step={step} digits={digits} optional onChange={(target) => editDraft({ target })} hint={guardHint(draft.target)} />}
+      <button type="submit" className="tkt-go" data-side={draft.side} disabled={Boolean(why) || sending}>
+        Paper {draft.side} {sizeOf(key, quantity, lot)}
+        {entry !== null && <small>{draft.kind === 'now' ? `at about ${fmt(entry, digits)}` : `${draft.kind} ${fmt(entry, digits)}`}</small>}
+      </button>
+      <p className="tkt-why" role="status">
+        {why || (closes ? 'This closes what you hold' : bill ? `Worth ${rupees(bill.value)}. Charges ${rupees(bill.cost)}, or ${rupees(bill.round_trip)} with the way out` : ' ')}
+      </p>
+      <Depth
+        tick={tick}
+        digits={digits}
+        lot={lot}
+        onPick={(price) => editDraft({ price, kind: tick ? kindAt(draft.side, price, tick.p) : 'limit' })}
+      />
+    </form>
+  );
+}
+
+export function OrderTicket({ symbol }: { symbol: string | null }) {
+  const terms = useTerms(symbol);
+  const draft = usePaper((s) => s.draft);
+  useEffect(() => {
+    if (!terms?.ok) return setDraft(null);
+    setDraft({ key: terms.key, side: 'buy', kind: 'now', product: productOf(terms), lots: lotsOf(terms.key), price: null, stop: null, target: null });
+    return () => setDraft(null);
+  }, [terms]);
+  return (
+    <aside className="tkt" aria-label="Paper order ticket">
+      <div className="tkt-head">
+        <b>{symbol ? symbolName(symbol) : 'No chart'}</b>
+        <span className="tpaper">Paper</span>
+      </div>
+      {terms?.ok && draft?.key === terms.key ? (
+        <Ticket key={terms.key} terms={terms} draft={draft} />
+      ) : (
+        <p className="tkt-none">{!symbol ? 'Open a chart to trade its symbol.' : terms && !terms.ok ? terms.error : 'Loading…'}</p>
+      )}
+    </aside>
+  );
+}

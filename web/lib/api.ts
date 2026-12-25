@@ -2,6 +2,7 @@
 // surfaces as a compile error rather than as `undefined` in the UI.
 
 import type { DraftState, Form } from './content';
+import type { PaperBook, Terms } from './paper';
 
 export type Feature = { name: string; description: string };
 
@@ -2182,6 +2183,25 @@ export const api = {
       error?: string;
       bars: { time: number | string; open: number; high: number; low: number; close: number; volume: number }[];
     }>(`/api/live/recent?key=${encodeURIComponent(key)}&minutes=${minutes}&since=${since}${held ? '&held=true' : ''}`),
+  /** The hand-traded paper book (ADR-249). */
+  paperBook: () => get<PaperBook>('/api/manual/book'),
+  paperTerms: (key: string) => get<Terms>(`/api/manual/instrument?key=${encodeURIComponent(key)}`),
+  paperCost: (query: { key: string; side: string; quantity: number; price: number; product: string }) =>
+    get<{ cost: number; round_trip: number; value: number }>(
+      `/api/manual/cost?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`,
+    ),
+  /** Throws the server's own words when it refuses. */
+  paperAct: async (what: string, body: unknown): Promise<PaperBook> => {
+    const response = await fetch(`/api/manual/${what}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    toLogin(response);
+    if (response.ok) return (await response.json()) as PaperBook;
+    const reply = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new Error(typeof reply?.detail === 'string' ? reply.detail : `The workbench server answered ${response.status}`);
+  },
   /** Expiry date to strikes, soonest first. */
   liveOptions: (underlying: string) =>
     get<{ ok: boolean; error?: string; expiries: Record<string, number[]> }>(

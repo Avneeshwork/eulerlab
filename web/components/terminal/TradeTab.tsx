@@ -6,7 +6,8 @@
  * Dockview does the arranging. Drag a tab to split, stack or float a chart, or
  * use the buttons on each one; a chart can also open in its own window. The
  * arrangement, and each chart's symbol, candles, indicators and scale, are
- * saved in this browser as you go. Nothing here can send an order.
+ * saved in this browser as you go. Orders placed here are paper (ADR-249);
+ * nothing on this page can send a real one.
  */
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
@@ -20,11 +21,13 @@ import {
   type SerializedDockview,
 } from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
-import { ChevronDown, Columns2, Crosshair, ExternalLink, List, Maximize2, Minimize2, PictureInPicture2, Plus, Rows2, Trash2, type LucideIcon } from 'lucide-react';
+import { ChevronDown, Columns2, Crosshair, ExternalLink, List, Maximize2, Minimize2, PictureInPicture2, Plus, ReceiptIndianRupee, Rows2, Trash2, type LucideIcon } from 'lucide-react';
 import { readStudies } from '@/lib/studies';
 import { ownOf, symbolName } from '@/lib/symbols';
 import { LINKS, PRESETS, readNow, readSaved, readWatch, writeNow, writeSaved, writeWatch, type Preset } from '@/lib/workspace';
 import { OwnChart, readFrame, type ChartSettings } from './OwnChart';
+import { OrderTicket } from './OrderTicket';
+import { PaperNews, PaperStrip } from './PaperStrip';
 import { SymbolSearch } from './SymbolSearch';
 import { Watchlist } from './Watchlist';
 import './trade.css';
@@ -165,6 +168,7 @@ export function TradeTab() {
   const dock = useRef<DockviewApi | null>(null);
   const [watch, setWatch] = useState<string[]>(readWatch);
   const [list, setList] = useState(true);
+  const [ticket, setTicket] = useState(true);
   const [together, setTogether] = useState(true);
   const [saved, setSaved] = useState<Record<string, SerializedDockview>>(readSaved);
   const [name, setName] = useState('');
@@ -236,6 +240,9 @@ export function TradeTab() {
         <div className="ttrade-bar">
           <button type="button" className="ttrade-toggle" aria-pressed={list} title="Watchlist" aria-label="Watchlist" onClick={() => setList(!list)}>
             <List size={15} />
+          </button>
+          <button type="button" className="ttrade-toggle" aria-pressed={ticket} title="Order ticket" aria-label="Order ticket" onClick={() => setTicket(!ticket)}>
+            <ReceiptIndianRupee size={15} />
           </button>
           <div className="mkttoggle" role="group" aria-label="Layout">
             {(Object.keys(PRESETS) as Preset[]).map((preset) => (
@@ -314,7 +321,10 @@ export function TradeTab() {
           <div className="ttrade-dock">
             <DockviewReact components={components} rightHeaderActionsComponent={GroupActions} theme={theme} popoutUrl="/popout" onReady={ready} />
           </div>
+          {ticket && <OrderTicket symbol={active} />}
         </div>
+        <PaperStrip onOpen={put} />
+        <PaperNews />
       </div>
     </Together.Provider>
   );

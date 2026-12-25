@@ -82,6 +82,7 @@ from eulerlab.api import (
     kite_routes,
     live_feed_routes,
     live_money_routes,
+    manual_routes,
     office_routes,
     research_routes,
     risk_routes,
@@ -153,6 +154,7 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
             target=autoupdate.watch, args=(stop,), daemon=True, name="autoupdate"
         ).start()
     from eulerlab import telegram_bot
+    from eulerlab.manual import desk
 
     # The words the operator can send the bot (`telegram_bot.COMMANDS`), all
     # read-only. `EULERLAB_TELEGRAM_BOT=0` switches the listener off.
@@ -160,6 +162,9 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
         threading.Thread(
             target=telegram_bot.listen, args=(stop,), daemon=True, name="telegram-bot"
         ).start()
+    # Stops and targets must be followed with no page open (ADR-249).
+    # `EULERLAB_MANUAL=0` switches the paper order book off.
+    desk.start(stop)
     # Read the price panel now, in the background, not on the first request.
     # The read takes about 19 seconds; left to the first request, the first
     # screen opened after a restart waited for all of it (29 s measured
@@ -215,6 +220,7 @@ app.include_router(company_routes.router)
 app.include_router(screener_routes.router)
 app.include_router(kite_routes.router)
 app.include_router(live_feed_routes.router)
+app.include_router(manual_routes.router)
 app.include_router(fyers_routes.router)
 app.include_router(risk_routes.router)
 app.include_router(agent_routes.router)

@@ -20,6 +20,7 @@ from fastapi.responses import StreamingResponse
 from eulerlab.live import history, options
 from eulerlab.live.feeds import FeedError
 from eulerlab.live.hub import ANGEL, HUB, Watcher
+from eulerlab.manual import desk
 
 router = APIRouter(prefix="/api/live")
 
@@ -39,11 +40,15 @@ async def _events(watcher: Watcher) -> AsyncIterator[str]:
     try:
         said: dict[str, Any] = {}
         at = 0.0
+        orders = -1
         while True:
             status = HUB.status(watcher.keys)
             if status != said or time.monotonic() - at >= STATUS_S:
                 said, at = status, time.monotonic()
                 yield _event("status", status)
+            if (now := desk.version()) != orders:
+                orders = now
+                yield _event("orders", now)
             ticks = watcher.take()
             if ticks:
                 yield _event("ticks", [t.wire() for t in ticks])
