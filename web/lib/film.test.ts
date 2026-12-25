@@ -7,7 +7,7 @@ import type { Reel, ReelShot, Shape } from './film.ts';
 const shot = (frames: number, more: Partial<ReelShot> = {}): ReelShot => ({
   scene: 'presenter', gesture: 'talk', shape: 'rise', title: '', labels: [], say: 'One two.', frames, voiced: false, take: '', mouth: [], chapter: '', ...more,
 });
-const reel: Reel = { fps: 30, lead: 0.15, title: '', wide: false, shots: [shot(30), shot(60), shot(10)] };
+const reel: Reel = { fps: 30, lead: 0.15, title: '', wide: false, style: 'flat', shots: [shot(30), shot(60), shot(10)] };
 
 test('every frame belongs to one shot, and the last one holds at the end', () => {
   assert.equal(total(reel), 100);

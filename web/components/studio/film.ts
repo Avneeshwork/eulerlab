@@ -1,5 +1,5 @@
 /**
- * The film itself (ADR-257): one picture for any frame number. The preview on the Content
+ * The 3D film (ADR-257): one picture for any frame number. The preview on the Content
  * screen and the saved video both come from `draw`, so what you approve is what you get.
  * 3D: the host, the objects and the stage. 2D behind: the sky. 2D on top: banner, title, captions.
  */
@@ -7,38 +7,32 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
-import { captionAt, captions, chapters, clamp, mix, mouthAt, pop, shotAt, smooth, total } from '@/lib/film';
-import type { Caption, Reel, Scene } from '@/lib/film';
+import { dice } from '@/lib/dice';
+import { clamp, mix, mouthAt, pop, shotAt, smooth, total } from '@/lib/film';
+import type { Reel, Scene } from '@/lib/film';
 
-import { dice, paints } from '../terminal/office3d/paint';
+import { paints } from '../terminal/office3d/paint';
 import type { Paints, Palette } from '../terminal/office3d/paint';
 import { Actor } from './actor';
-import { FONT, TONES, propFor, wrap } from './props';
+import { Words, sheetOf } from './over';
+import type { Picture, Sheet } from './over';
+import { TONES, propFor } from './props';
 import type { Prop } from './props';
 
-/**
- * Where everything goes. A Short stacks title, object, host and caption; a long video puts
- * the host on the left and the object beside them. Flat things in pixels, 3D in metres;
- * a view is where the camera stands, then where it looks.
- */
-type Layout = {
-  w: number; h: number; banner: number; title: [y: number, size: number, width: number, lines: number];
-  shade: number; caption: [y: number, size: number, width: number]; room: number; foot: number;
-  host: [x: number, z: number]; prop: [x: number, y: number, z: number, size: number];
+/** Where the 3D things go, in metres; a view is where the camera stands, then where it looks. */
+type Layout = Sheet & {
+  shade: number; host: [x: number, z: number]; prop: [x: number, y: number, z: number, size: number];
   close: number[]; far: number[]; floor: number; spread: number;
 };
-const SHORT: Layout = {
-  w: 1080, h: 1920, banner: 104, title: [218, 82, 940, 3], shade: 1180, caption: [1620, 62, 1000], room: 29, foot: 1862,
-  host: [-0.5, 0.5], prop: [0.06, 2.46, -0.35, 0.92],
-  close: [0.42, 1.7, 5.3, 0, 1.3, 0], far: [0.5, 2.15, 8.9, 0.02, 1.9, 0], floor: 1, spread: 6.5,
-};
-const LONG: Layout = {
-  w: 1920, h: 1080, banner: 60, title: [142, 66, 1700, 1], shade: 760, caption: [940, 54, 1640], room: 54, foot: 1040,
-  host: [-1.35, 0.3], prop: [0.85, 1.02, 0, 1],
-  close: [0.35, 1.35, 4.9, 0, 0.98, 0], far: [0.4, 1.45, 6.7, 0, 0.92, 0], floor: 1.75, spread: 12,
-};
-export const layoutOf = (reel: Reel): Layout => (reel.wide ? LONG : SHORT);
-const BANNER = 'ONLY FOR EDUCATIONAL PURPOSE';
+/** A Short stacks the object over the host; a long video puts them side by side. */
+const layoutOf = (reel: Reel): Layout => ({
+  ...sheetOf(reel),
+  ...(reel.wide
+    ? { shade: 760, host: [-1.35, 0.3], prop: [0.85, 1.02, 0, 1], close: [0.35, 1.35, 4.9, 0, 0.98, 0], far: [0.4, 1.45, 6.7, 0, 0.92, 0], floor: 1.75, spread: 12 }
+    : { shade: 1180, host: [-0.5, 0.5], prop: [0.06, 2.46, -0.35, 0.92], close: [0.42, 1.7, 5.3, 0, 1.3, 0], far: [0.5, 2.15, 8.9, 0.02, 1.9, 0], floor: 1, spread: 6.5 }),
+});
+const LOOK = { ink: TONES.ink, shadow: 'rgba(0,0,0,0.55)', edge: 'rgba(5,9,22,0.92)', tile: TONES.gold, tileInk: '#1a1240', small: 'rgba(220,228,246,0.82)' };
+
 /** A shot's colours: the sky from top to bottom, the light behind the object, the floor and its ring. */
 type Theme = Record<'top' | 'mid' | 'low' | 'glow' | 'floor' | 'ring', string>;
 const VIOLET: Theme = { top: '#24126b', mid: '#6a35e0', low: '#1a0f4d', glow: '#c58bff', floor: '#4a2bb0', ring: '#ffc94d' };
@@ -63,7 +57,7 @@ function free(material: THREE.Material): void {
   material.dispose();
 }
 
-export class Film {
+export class Film implements Picture {
   private readonly gl: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.1, 60);
@@ -74,8 +68,7 @@ export class Film {
   private readonly at: Layout;
   /** Only the object on screen is held: a long film has a hundred. */
   private prop: { index: number; made: Prop | null } = { index: -1, made: null };
-  private readonly starts: { name: string; at: number }[];
-  private readonly lines: Caption[][];
+  private readonly words: Words;
   /** Holds the object, so it can fly in and float while it does its own moves. */
   private readonly holder = new THREE.Group();
   private readonly glowing: THREE.MeshStandardMaterial[] = [];
@@ -96,8 +89,8 @@ export class Film {
     canvas.height = Math.round(this.at.h * size);
     this.camera.aspect = this.at.w / this.at.h;
     this.camera.updateProjectionMatrix();
-    this.starts = reel.wide ? chapters(reel) : [];
     this.g = canvas.getContext('2d', { alpha: false })!;
+    this.words = new Words(this.g, reel, this.at, LOOK);
     this.gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.gl.setPixelRatio(1);
     this.gl.setSize(canvas.width, canvas.height, false);
@@ -125,7 +118,6 @@ export class Film {
 
     this.host = new Actor('Euler', this.palette, this.paint);
     this.scene.add(this.host.root);
-    this.lines = reel.shots.map((shot) => captions(shot.say, this.at.room));
   }
 
   private stage(): void {
@@ -245,7 +237,15 @@ export class Film {
     this.sky(was, is, cut, time, !stands);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(this.gl.domElement, 0, 0);
-    this.over(frame, index, t, long);
+    const { w, h, shade: dim } = this.at;
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    const shade = g.createLinearGradient(0, dim, 0, h);
+    shade.addColorStop(0, 'rgba(6,10,24,0)');
+    shade.addColorStop(0.55, 'rgba(6,10,24,0.42)');
+    shade.addColorStop(1, 'rgba(6,10,24,0.78)');
+    g.fillStyle = shade;
+    g.fillRect(0, dim, w, h - dim);
+    this.words.draw(index, t, long, (frame + 1) / this.frames, is.ring);
   }
 
   /** Behind the 3D picture: a sky that takes the shot's colours, turning rays and drifting lights. */
@@ -288,133 +288,6 @@ export class Film {
       g.fillStyle = color(i % 2 ? 'glow' : 'ring', 0.1);
       g.fill();
     }
-  }
-
-  /** Everything flat, drawn over the 3D picture at the film's full size. */
-  private over(frame: number, index: number, t: number, long: number): void {
-    const { g, reel } = this;
-    const { w: WIDE, h: HIGH, banner, title: place, shade: dim, foot } = this.at;
-    const shot = reel.shots[index];
-    const scale = this.canvas.width / WIDE;
-    g.setTransform(scale, 0, 0, scale, 0, 0);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-
-    const shade = g.createLinearGradient(0, dim, 0, HIGH);
-    shade.addColorStop(0, 'rgba(6,10,24,0)');
-    shade.addColorStop(0.55, 'rgba(6,10,24,0.42)');
-    shade.addColorStop(1, 'rgba(6,10,24,0.78)');
-    g.fillStyle = shade;
-    g.fillRect(0, dim, WIDE, HIGH - dim);
-
-    g.fillStyle = TONES.gold;
-    g.fillRect(0, 0, WIDE, banner);
-    g.fillStyle = '#14182a';
-    g.font = `800 ${banner * 0.385 + (reel.wide ? 7 : 0)}px ${FONT}`;
-    g.fillText(BANNER, WIDE / 2, banner / 2 + 2);
-    g.fillStyle = 'rgba(8,6,30,0.45)';
-    g.fillRect(0, banner, WIDE, 8);
-    g.fillStyle = THEMES[shot.scene].ring;
-    g.fillRect(0, banner, WIDE * ((frame + 1) / this.frames), 8);
-
-    const opens = reel.wide && shot.chapter && shot.chapter !== reel.shots[index - 1]?.chapter;
-    // A chapter's first shot carries its name, whatever the shot is called.
-    const title = (opens && shot.chapter) || shot.title || (index === 0 ? reel.title : '');
-    if (title) {
-      const gone = 1 - smooth(t, long - 0.2, long);
-      const [top, largest, room, most] = place;
-      let size = largest;
-      let lines: string[] = [];
-      for (; size > 36; size -= 6) {
-        g.font = `800 ${size}px ${FONT}`;
-        lines = wrap(g, title, room);
-        if (lines.length <= most && lines.every((line) => g.measureText(line).width <= room)) break;
-      }
-      g.fillStyle = TONES.ink;
-      g.shadowColor = 'rgba(0,0,0,0.55)';
-      g.shadowBlur = 22;
-      g.textAlign = 'left';
-      let nth = 0;
-      lines.forEach((line, i) => {
-        let x = (WIDE - g.measureText(line).width) / 2;
-        for (const word of line.split(' ')) {
-          // Each word springs up on its own, one just after the other.
-          const wide = g.measureText(word).width;
-          const up = pop(t, 0.12 + nth * 0.07, 0.4);
-          g.save();
-          g.globalAlpha = clamp(up) * gone;
-          g.translate(x + wide / 2, top + i * size * 1.14 + (1 - up) * 46);
-          g.scale(0.7 + 0.3 * up, 0.7 + 0.3 * up);
-          g.fillText(word, -wide / 2, 0);
-          g.restore();
-          x += g.measureText(`${word} `).width;
-          nth += 1;
-        }
-      });
-      g.textAlign = 'center';
-      g.shadowBlur = 0;
-      g.globalAlpha = 1;
-    }
-
-    // Captions run with the voice, not with the silence around it.
-    const said = clamp((t - reel.lead) / Math.max(long - reel.lead - 0.4, 0.1), 0, 0.9999);
-    const now = captionAt(this.lines[index], said);
-    if (now) this.caption(now.caption.words, now.word, (said - now.caption.from) * long);
-
-    g.font = `500 28px ${FONT}`;
-    g.fillStyle = 'rgba(220,228,246,0.82)';
-    const part = this.starts.findIndex((c) => c.name === shot.chapter);
-    if (part >= 0) {
-      g.textAlign = 'left';
-      g.fillText(`${part}  ${shot.chapter}`, 48, foot);
-      g.textAlign = 'center';
-    }
-  }
-
-  private caption(words: string[], spoken: number, age: number): void {
-    const { g } = this;
-    const [middle, size, room] = this.at.caption;
-    g.font = `800 ${size}px ${FONT}`;
-    const space = g.measureText(' ').width;
-    // A new caption springs up; the word being said sits on a gold tile.
-    const spring = 0.86 + 0.14 * pop(age, 0, 0.28);
-    g.save();
-    g.translate(this.at.w / 2, middle);
-    g.scale(spring, spring);
-    g.translate(-this.at.w / 2, -middle);
-    const rows: { word: string; i: number; w: number }[][] = [[]];
-    let wide = 0;
-    words.forEach((word, i) => {
-      const w = g.measureText(word).width;
-      if (wide && wide + space + w > room) {
-        rows.push([]);
-        wide = 0;
-      }
-      rows[rows.length - 1].push({ word, i, w });
-      wide += (wide ? space : 0) + w;
-    });
-    g.textAlign = 'left';
-    g.lineJoin = 'round';
-    g.lineWidth = 14;
-    g.strokeStyle = 'rgba(5,9,22,0.92)';
-    rows.forEach((row, r) => {
-      const width = row.reduce((n, { w }) => n + w, 0) + space * (row.length - 1);
-      let x = (this.at.w - width) / 2;
-      const y = middle + (r - (rows.length - 1) / 2) * size * 1.3;
-      for (const { word, i, w } of row) {
-        if (i === spoken) {
-          g.fillStyle = TONES.gold;
-          g.beginPath();
-          g.roundRect(x - size * 0.16, y - size * 0.62, w + size * 0.32, size * 1.2, size * 0.24);
-          g.fill();
-        } else g.strokeText(word, x, y);
-        g.fillStyle = i === spoken ? '#1a1240' : TONES.ink;
-        g.fillText(word, x, y);
-        x += w + space;
-      }
-    });
-    g.restore();
-    g.textAlign = 'center';
   }
 
   /** Give back what an object holds on the graphics chip, but not what the people share. */

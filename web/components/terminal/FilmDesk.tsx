@@ -1,18 +1,18 @@
 'use client';
 
 /**
- * The 3D video of a script (ADR-257): plan the shots, watch them, change what each shows,
+ * The video of a script (ADR-257), flat or 3D: plan the shots, watch them, change what each shows,
  * say each line in your own voice, and save the video on this computer. Nothing is posted.
  */
 
 import { Clapperboard, Mic, Pause, Play, Square, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { Film } from '@/components/studio/film';
+import type { Picture } from '@/components/studio/over';
 import { agentsApi, filmApi } from '@/lib/api';
 import type { ContentDraft, FilmResponse } from '@/lib/api';
-import { GESTURES, SCENES, SHAPES, pasted, shotAt, total } from '@/lib/film';
-import type { Direction, Gesture, Reel, ReelShot, Scene, Shape } from '@/lib/film';
+import { GESTURES, SCENES, SHAPES, STYLES, pasted, shotAt, total } from '@/lib/film';
+import type { Direction, Gesture, Reel, ReelShot, Scene, Shape, Style } from '@/lib/film';
 
 import './film.css';
 
@@ -22,7 +22,7 @@ const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function Preview({ draft, reel, shot, onShot }: { draft: string; reel: Reel; shot: number; onShot: (i: number) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const film = useRef<Film | null>(null);
+  const film = useRef<Picture | null>(null);
   const sound = useRef<HTMLAudioElement | null>(null);
   const at = useRef(0);
   const [frame, setFrame] = useState(0);
@@ -39,13 +39,14 @@ function Preview({ draft, reel, shot, onShot }: { draft: string; reel: Reel; sho
   useEffect(() => {
     let live = true;
     setPlaying(false);
-    import('@/components/studio/film')
-      .then(({ Film: Make }) => {
-        if (!live || !canvas.current) return;
-        film.current = new Make(canvas.current, reel, 0.5);
+    import('@/components/studio/flat')
+      .then(({ filmOf }) => (live && canvas.current ? filmOf(canvas.current, reel, 0.5) : null))
+      .then((made) => {
+        if (!live || !made) return made?.dispose();
+        film.current = made;
         show(Math.min(at.current, total(reel) - 1));
       })
-      .catch((e: unknown) => live && setError(`This browser cannot draw 3D: ${why(e)}`));
+      .catch((e: unknown) => live && setError(`This browser cannot draw the video: ${why(e)}`));
     return () => {
       live = false;
       film.current?.dispose();
@@ -99,7 +100,7 @@ function Preview({ draft, reel, shot, onShot }: { draft: string; reel: Reel; sho
 
   return (
     <div className="fm-preview">
-      <canvas data-wide={reel.wide} ref={canvas} aria-label="Preview of the video" />
+      <canvas key={reel.style} data-wide={reel.wide} ref={canvas} aria-label="Preview of the video" />
       {error && <p className="tnote bad">{error}</p>}
       <div className="fm-bar">
         <button type="button" className="tbtn sm" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(!playing)}>
@@ -324,10 +325,10 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
   const parts = reel?.wide ? pasted(reel) : [];
   const newest = film.videos[film.videos.length - 1];
   return (
-    <section className="fm" aria-label="3D video">
+    <section className="fm" aria-label="Video">
       <header>
         <h4>
-          <Clapperboard size={16} /> 3D video
+          <Clapperboard size={16} /> Video
         </h4>
         <p className="tfine">
           {film.refused
@@ -342,8 +343,24 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
         </p>
         {!film.refused && !unsaved && (
           <button type="button" className={reel && !film.stale ? 'tbtn sm' : 'tbtn go'} disabled={planning || running} onClick={() => void plan()}>
-            {planning ? 'Planning the shots…' : reel ? 'Plan the shots again' : 'Make a 3D video'}
+            {planning ? 'Planning the shots…' : reel ? 'Plan the shots again' : 'Make a video'}
           </button>
+        )}
+        {ready && (
+          <div className="fm-style" role="group" aria-label="Style of the video">
+            {(Object.entries(STYLES) as [Style, string][]).map(([id, name]) => (
+              <button
+                key={id}
+                type="button"
+                className="tbtn sm"
+                aria-pressed={reel.style === id}
+                disabled={running || planning || reel.style === id}
+                onClick={() => void act(() => filmApi.style(draft.id, id))}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
         )}
       </header>
       {ready && now && (

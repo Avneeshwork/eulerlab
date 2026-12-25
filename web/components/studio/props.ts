@@ -6,11 +6,13 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { candles, clamp, mix, pop, smooth } from '@/lib/film';
 import type { ReelShot, Scene } from '@/lib/film';
 
-import { canvasTexture, dice as seeded } from '../terminal/office3d/paint';
+import { dice as seeded } from '@/lib/dice';
+
+import { canvasTexture } from '../terminal/office3d/paint';
 import type { Paints, Palette } from '../terminal/office3d/paint';
 import { Actor } from './actor';
+import { FONT, wrap } from './over';
 
-export const FONT = '-apple-system, "SF Pro Display", Inter, "Segoe UI", sans-serif';
 export const TONES = { brand: '#3d8bff', up: '#30c463', down: '#ff5a4f', gold: '#ffb52e', ink: '#f4f6fb', soft: '#a9b6d3', night: '#16213d' };
 const SERIES = [TONES.brand, TONES.gold, TONES.up, TONES.down];
 
@@ -28,20 +30,6 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.M
 const box = (w: number, h: number, d: number, r = 0.03) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 /** Something never quite at nought: a scale of 0 has no inverse and three.js warns about it. */
 const sized = (o: THREE.Object3D, s: number) => o.scale.setScalar(Math.max(s, 0.0001));
-
-/** Words broken into lines that fit `width` pixels. */
-export function wrap(g: CanvasRenderingContext2D, text: string, width: number): string[] {
-  const lines: string[] = [];
-  let line = '';
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const next = line ? `${line} ${word}` : word;
-    if (line && g.measureText(next).width > width) {
-      lines.push(line);
-      line = word;
-    } else line = next;
-  }
-  return line ? [...lines, line] : lines;
-}
 
 /** A flat card with words on it, `width` metres wide. */
 function card(text: string, width: number, color = TONES.ink, back = 'rgba(14,22,44,0.86)', size = 0.115): THREE.Mesh {

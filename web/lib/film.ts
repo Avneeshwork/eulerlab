@@ -44,7 +44,9 @@ export type ReelShot = Direction & {
   /** The part of a long script this line is in; '' in the opening and the close. */
   chapter: string;
 };
-export type Reel = { fps: number; lead: number; title: string; wide: boolean; shots: ReelShot[] };
+export const STYLES = { flat: 'Flat drawing', '3d': '3D' };
+export type Style = keyof typeof STYLES;
+export type Reel = { fps: number; lead: number; title: string; wide: boolean; style: Style; shots: ReelShot[] };
 
 /** Where each chapter starts, in seconds. YouTube wants the first at 0:00, so the opening is one too. */
 export function chapters(reel: Reel): { name: string; at: number }[] {
