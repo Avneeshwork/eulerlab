@@ -17,7 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from eulerlab.api import manual_routes
-from eulerlab.broker import delta_account
+from eulerlab.broker import delta_account, http
 from eulerlab.broker.delta_account import ACCOUNTS, DEMO_HOST, DeltaClient, Refusal, priced
 from eulerlab.deploy import delta_stop
 from eulerlab.llm import usage
@@ -362,7 +362,7 @@ def test_each_key_goes_only_to_its_own_address(
 
 
 def test_a_redirect_is_not_followed() -> None:
-    handler: Any = delta_account._NoRedirect()
+    handler: Any = http.NoRedirect()
     assert handler.redirect_request(None, None, 302, "", {}, "https://elsewhere.example") is None
 
 

@@ -20,7 +20,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from eulerlab.broker.delta_account import ACCOUNTS, DeltaClient, _send
+from eulerlab.broker.delta_account import ACCOUNTS, DeltaClient
+from eulerlab.broker.http import send as over_the_net
 from eulerlab.deploy.delta_stop import empty
 from eulerlab.live.ticks import utc_now
 from eulerlab.manual.account import TESTED, TRADING, AccountBook, Asked
@@ -36,7 +37,7 @@ STOP_WAIT_S = 120.0
 class Lossy:
     """The network, which can lose an answer after the request has arrived."""
 
-    def __init__(self, send: Any = _send) -> None:
+    def __init__(self, send: Any = over_the_net) -> None:
         self.send, self.lose = send, False
 
     def __call__(self, method: str, address: str, headers: dict[str, str], body: Any) -> Any:
@@ -50,7 +51,7 @@ class Lossy:
 
 class Check:
     def __init__(
-        self, root: Path, *, send: Any = _send, sleep: Callable[[float], None] = time.sleep
+        self, root: Path, *, send: Any = over_the_net, sleep: Callable[[float], None] = time.sleep
     ) -> None:
         self.root, self.sleep = root, sleep
         self.line = Lossy(send)
