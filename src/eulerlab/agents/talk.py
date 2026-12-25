@@ -36,7 +36,7 @@ from typing import Any
 
 from eulerlab.agents import controls, grounding, log, office, runtime
 from eulerlab.agents.spec import CEO, all_effective, home
-from eulerlab.assistant import chat, everyday
+from eulerlab.assistant import chat, everyday, hindi
 from eulerlab.filecache import FileMemo
 
 FILE = "talk.jsonl"
@@ -49,7 +49,7 @@ ASKS_A_DAY = 60
 
 SYSTEM = """You are {title} at a small quant research fund, sitting at your desk. The CEO has walked over and is talking to you.
 Your job: {job}
-Answer exactly what was asked, in the first sentence, in plain English, in at most 90 words. Say "I" only for your own work: the books are the CEO's ("your books"), and FIIs, not you, buy and sell. Do not report on your work unless asked about it. No headings, no lists, no jargon, no file names unless asked.
+Answer exactly what was asked, in the first sentence, in plain words, in at most 90 of them. Say "I" only for your own work: the books are the CEO's ("your books"), and FIIs, not you, buy and sell. Do not report on your work unless asked about it. No headings, no lists, no jargon, no file names unless asked.
 Use your records below for your own work, and the tools for everything else; you may explain a common trading or finance term (a stop order, a dividend) from general knowledge, with no figures. When neither holds the answer, say what is missing and give the nearest figure held. Never guess a number.
 This is a conversation: you cannot start work, change a limit or a task, or trade from it. If the CEO asks you to do something, say in one sentence how you would go about it, and that pressing "Give as instruction" puts it into your work."""
 
@@ -230,7 +230,7 @@ WHO = re.compile(r"\b(?:who are you|what do you do|what is your (?:job|work))\b"
 
 def own(name: str, question: str, root: Path | None = None) -> str:
     """The desk's plain account when the question is about its own work, or a greeting."""
-    asked = everyday.bare(question)
+    asked = everyday.bare(hindi.english(question))
     agents = all_effective(home(root))
     if name not in agents or (asked and not ABOUT_DESK.search(asked)):
         return ""
@@ -281,15 +281,21 @@ def ask(
         raise controls.Refused(msg)
     spec = agents[name].spec
     before = history(name, base, TURNS_KEPT)
+    turns = [
+        {"role": "user" if r["by"] == CEO else "assistant", "content": r["text"]}
+        for r in [*before, {"by": CEO, "text": question}]
+    ]
+    script = hindi.of_talk(turns)
     mine = _say(base, name, CEO, question)
     mine_own = own(name, question, base)
-    known = "" if mine_own else everyday.direct(question)
-    ours = known or mine_own or everyday.held(question)
+    alone = not everyday.follows(turns)
+    known = everyday.direct(question, script) if alone and not mine_own else ""
+    ours = known or mine_own or (everyday.held(question) if alone else "")
     answer, why, spoken = "", "" if known else _no_model(name, base), ""
     if not known and not why:
         # What the desk is doing now is long, and says nothing about a strategy or a stock.
         lately = [r["text"] for r in before[-4:] if r["by"] == CEO]
-        about = any(ABOUT_DESK.search(everyday.bare(t)) for t in [*lately, question])
+        about = any(ABOUT_DESK.search(everyday.bare(hindi.english(t))) for t in [*lately, question])
         held = records(name, base, brief=not about)
         if ours:
             held += f"\n\nWhat our data says about this question:\n{ours}"
@@ -308,10 +314,6 @@ def ask(
             if asker is not None:
                 said = asker(system, f"{talk}\nCEO: {question}").strip()
             else:
-                turns = [
-                    {"role": "user" if r["by"] == CEO else "assistant", "content": r["text"]}
-                    for r in [*before, {"by": CEO, "text": question}]
-                ]
                 provider = runtime.resolve_provider(runtime.routed_provider(spec))
                 said, found = _look_up(name, provider, mine["id"], system, turns)
                 said = said.strip()
@@ -329,7 +331,8 @@ def ask(
                 # The figure is for the log. Saying it here would pass it on.
                 spoken = "My answer used a figure my records do not hold, so I am not giving it"
     how = "model" if answer else "records"
-    reply = _say(base, name, name, answer or ours or everyday.cannot(spoken or why), how)
+    fallback = known or everyday.shown(ours, script) or everyday.cannot(spoken or why, script)
+    reply = _say(base, name, name, answer or fallback, how)
     # The log keeps that you talked and how it was answered; the words are in `FILE`.
     log.append("talk", name, {"question": mine["id"], "answer": reply["id"], "how": how}, root=base)
     return {"ok": True, "question": mine, "answer": reply, "why": why}

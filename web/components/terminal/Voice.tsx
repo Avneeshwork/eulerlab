@@ -13,7 +13,7 @@ import { Mic, Square, Volume2, VolumeX } from 'lucide-react';
 
 import { placePopover } from '@/lib/placePopover';
 import { readPref, writePref } from '@/lib/prefs';
-import { hear, hush, install, placeOf, readAloud, recognizer, setAloud, spoke, useAloud, useReading } from '@/lib/voice';
+import { hear, hush, install, isHindi, placeOf, readAloud, recognizer, setAloud, setTongue, spoke, tongue, useAloud, useReading, useTongue } from '@/lib/voice';
 import type { Place } from '@/lib/voice';
 import './voice.css';
 
@@ -21,7 +21,9 @@ import './voice.css';
 const AWAY = 'voice.away';
 /** They chose the language pack. Chrome wants `install` called again, though it holds the pack. */
 const PACK = 'voice.pack';
-const NO_VOICE = 'This computer has no English voice of its own. On a Mac, add one in System Settings, Accessibility, Spoken Content.';
+/** One pack a language. */
+const packOf = (lang: string) => (lang.startsWith('hi') ? `${PACK}.hi` : PACK);
+const noVoice = (text: string) => `This computer has no ${isHindi(text) ? 'Hindi' : 'English'} voice of its own. On a Mac, add one in System Settings, Accessibility, Spoken Content.`;
 
 function maker(): string {
   const agent = navigator.userAgent;
@@ -81,6 +83,7 @@ export function MicButton({
   /** Moves on with every press, so an answer that comes after they gave up starts nothing. */
   const turn = useRef(0);
   const button = useRef<HTMLButtonElement>(null);
+  const speaks = useTongue();
   useEffect(() => {
     gone.current = false;
     return () => {
@@ -120,11 +123,11 @@ export function MicButton({
     if (step !== 'idle') return setStep('idle');
     if (note) return setNote('');
     setStep('opening');
-    place.current = await placeOf(recognizer());
+    place.current = await placeOf(recognizer(), tongue());
     if (gone.current || mine !== turn.current) return undefined;
     const { where } = place.current;
     if (where === 'here' || (where === 'away' && readPref(AWAY) === 'yes')) return start();
-    if (where === 'download' && readPref(PACK) === 'yes') return download();
+    if (where === 'download' && readPref(packOf(place.current.lang)) === 'yes') return download();
     setStep(where === 'none' ? 'idle' : where);
     if (where === 'none') setNote('This browser cannot turn speech into words. Chrome and Safari can.');
     return undefined;
@@ -137,7 +140,7 @@ export function MicButton({
     const done = kind ? await install(kind, place.current.lang) : false;
     if (gone.current || mine !== turn.current) return;
     if (done) {
-      writePref(PACK, 'yes');
+      writePref(packOf(place.current.lang), 'yes');
       place.current = { ...place.current, where: 'here' };
       start();
     } else {
@@ -146,15 +149,19 @@ export function MicButton({
     }
   };
 
-  const label = step === 'listening' ? 'Stop listening' : 'Speak';
+  const label = step === 'listening' ? 'Stop listening' : speaks === 'hi' ? 'Speak in Hindi' : 'Speak in English';
+  const other = speaks === 'hi' ? 'You speak Hindi. Press to speak English' : 'You speak English. Press to speak Hindi';
   return (
     <span className="vo" data-step={step}>
       <button ref={button} type="button" className="vo-mic" aria-label={label} title={label} aria-pressed={step === 'listening'} disabled={disabled} onClick={() => void press()}>
         {step === 'listening' ? <Square size={12} fill="currentColor" /> : <Mic size={15} />}
       </button>
+      <button type="button" className="vo-tongue" aria-label={other} title={other} disabled={disabled || step !== 'idle'} onClick={() => setTongue(speaks === 'hi' ? 'en' : 'hi')}>
+        {speaks === 'hi' ? 'हिं' : 'EN'}
+      </button>
       {step === 'listening' && (
         <Card by={button.current} role="status">
-          Listening. {onSaid ? 'It is asked when you stop.' : 'Press again when you are done.'}
+          {speaks === 'hi' ? 'Listening for Hindi.' : 'Listening.'} {onSaid ? 'It is asked when you stop.' : 'Press again when you are done.'}
         </Card>
       )}
       {(step === 'away' || step === 'download' || step === 'fetching') && (
@@ -170,7 +177,7 @@ export function MicButton({
           {step === 'download' && (
             <>
               <b>Keep your voice on this computer</b>
-              <span>This browser can turn speech into words here, after it downloads one language pack.</span>
+              <span>This browser can turn speech into words here, after it downloads one {speaks === 'hi' ? 'Hindi' : 'English'} language pack.</span>
             </>
           )}
           {step === 'fetching' && <span>Getting the language pack ready. The first time can take a minute.</span>}
@@ -210,7 +217,7 @@ export function ReadButton({ text }: { text: string }) {
   return (
     <button type="button" className="vo-read" onClick={() => (reading ? hush() : setNone(!readAloud(text)))}>
       {reading ? <Square size={11} fill="currentColor" /> : <Volume2 size={13} />}
-      {none ? NO_VOICE : reading ? 'Stop reading' : 'Read aloud'}
+      {none ? noVoice(text) : reading ? 'Stop reading' : 'Read aloud'}
     </button>
   );
 }

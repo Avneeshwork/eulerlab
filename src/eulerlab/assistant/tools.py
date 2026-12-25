@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from eulerlab.assistant import figures
+from eulerlab.assistant import figures, web
 from eulerlab.paths import data_path
 
 MAX_CHARS = 3500
@@ -672,6 +672,13 @@ TOOLS: dict[str, Tool] = {
         "paper books. Use it first for any question about the current market.",
         _NONE,
         _market_read,
+    ),
+    "web": Tool(
+        "The public web: news headlines of the last 30 days with publisher and date, and "
+        "Wikipedia. For what our own data does not hold: a company's news, a rule or tax, a "
+        "central bank decision, who or what something is. Search in English.",
+        _text("words", "Two to eight plain words, for example: RBI repo rate decision.", True),
+        lambda args: web.search(str(args.get("words") or "")),
     ),
     "agent_outputs": Tool(
         "The latest run of one agent: when, its status, its summary and its items.",

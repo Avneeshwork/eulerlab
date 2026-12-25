@@ -2489,3 +2489,5 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4934 | Haiku 5.5 first for chat and agents, the free Groq models behind it (research 302) | OPEN — operator's choice, and it needs Claude credit (T-4868) |
 | T-4935 | Gemini first for questions and behind Groq for agents, with accounts kept back (ADR-269) | DONE 2026-12-25. `uv run pytest -q tests/test_private.py` |
 | T-4936 | Compare Gemini's real daily limits at aistudio.google.com/rate-limit with `config/llm.yaml` (A-241) | OPEN — operator, needs their Google login |
+| T-4940 | Hindi and Hinglish typed and spoken, answered in the same language; misheard names, cut-off speech and "a stock that will rise" answered; the public web when our data has nothing (ADR-270) | DONE 2026-12-25. `uv run pytest -q tests/test_assistant_hindi.py tests/test_assistant_web.py`; `web/lib/voice.test.ts` |
+| T-4941 | Speak Hindi to a desk on the Mac: press EN beside the microphone so it shows हिं, let Chrome fetch its Hindi pack once, and ask. Is it heard right, and does a Hindi voice answer? | OPEN, operator |
