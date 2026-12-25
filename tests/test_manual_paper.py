@@ -572,7 +572,7 @@ def test_the_terms_come_from_the_exchanges_own_lists(monkeypatch: pytest.MonkeyP
         instruments.instrument("NSE:NOSUCH")
     coin: dict[str, Any] = {"contract_type": "perpetual_futures", "notional_type": "vanilla"}
     coin |= {"tick_size": "0.05", "contract_value": "0.01"}
-    coin |= {"default_leverage": "200.0", "maintenance_margin": "0.25"}
+    coin |= {"initial_margin": "0.5", "maintenance_margin": "0.25"}
     coin |= {
         "max_leverage_notional": "100000",
         "ui_config": {"leverage_slider_values": [1, 50, 200]},

@@ -831,3 +831,7 @@ Believed: with the tab asking every five minutes (ADR-226) and the nightly run f
 **Also believed:** `claim_record` tells an agent how a tried idea did. **True:** it gave only the first screen's Sharpe, at the official open or close. H-0198 read 1.03 there and is -0.53 at fills an order could get, so losing cards were offered as proof of an improvement. Each line now leads with the figure at real fills, where one is held.
 
 **Also believed:** a model with a results lookup can say which strategy did best. **True:** the lookup listed old intraday runs with no annual return, so "highest annual return" was answered "not held" (25 December). And the greeting rule cut "Hi" off "Highest". No stored figure is affected.
+
+## 2026-12-25 — a stop that Delta took and did not keep (research 299)
+
+**Believed:** a stop sent with an order is held by Delta once it accepts the order (ADR-265). **True:** on the demo exchange a stop order was accepted and its own stop left out, with no error. It would have filled with nothing under it. The code now reads every such order back: one that waits is cancelled, one that filled gets its stop at once. **Also believed:** `default_leverage` is the most Delta allows. On the demo exchange it is only the starting value. Real money was never on, so no trade is affected.

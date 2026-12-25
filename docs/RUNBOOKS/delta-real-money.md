@@ -15,6 +15,9 @@
 | Add … to the key's allowed addresses | Your internet address changed. Add the new one at Delta, to every key |
 | Delta did not answer | Look at Delta's app. Stops already placed are held by Delta and still work |
 | May or may not be there | Do not send it again. It is being looked up; new orders wait until it is known |
+| Delta does not hold a stop for this kind of order | The order was cancelled. Send it without the stop, and set the stop once it fills |
+| The order filled WITHOUT its stop | Set the stop on the position now, or close it |
+| Your Delta account uses cross margin | Change it to isolated in Delta's account settings. Nothing can be opened until then; closing works |
 | The kill switch is on | `docs/RUNBOOKS/kill-switch-tripped.md`. Closing still works |
 | Something looks wrong and you want out | `make delta-stop`. It cancels every order and closes every position in the account |
 | `NOT EMPTY` or `NOT STOPPED` | Close everything in Delta's app now |

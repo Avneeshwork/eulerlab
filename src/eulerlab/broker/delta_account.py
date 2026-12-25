@@ -76,6 +76,7 @@ def _words(code: str, context: dict[str, Any]) -> str:
         "order_size_exceed_available": "Delta says there is not enough on offer for that size",
         "risk_limits_breached": "Delta says that is past its risk limit for the coin",
         "immediate_liquidation": "Delta says that position would be closed at once by its margin",
+        "max_leverage_exceeded": "Delta does not allow that much leverage here",
         "out_of_bankruptcy": "Delta says that price is past where the margin runs out",
         "invalid_api_key": "Delta does not know this key",
         "Signature Mismatch": "Delta says the secret does not match the key",
@@ -85,6 +86,8 @@ def _words(code: str, context: dict[str, Any]) -> str:
     if code == "ip_not_whitelisted_for_api_key":
         address = str(context.get("client_ip") or "this computer's internet address")
         return f"Delta refused the key. Add {address} to the key's allowed addresses at Delta"
+    if most := context.get("max_allowed_order_size"):
+        return f"Delta allows at most {most} contracts in one order here"
     return known.get(code, f"Delta refused it: {code.replace('_', ' ')}")
 
 
@@ -191,7 +194,7 @@ class DeltaClient:
         return str(self.call("GET", "/v2/profile").get("margin_mode") or "")
 
     def positions(self) -> list[dict[str, Any]]:
-        rows = self.call("GET", "/v2/positions/margined")
+        rows = self.call("GET", "/v2/positions/margined") or []
         return [p for p in rows if int(p.get("size") or 0)]
 
     def working(self) -> list[dict[str, Any]]:
@@ -238,6 +241,13 @@ class DeltaClient:
     def leverage(self, product: int) -> int:
         found = self.call("GET", f"/v2/products/{product}/orders/leverage")
         return int(float(found["leverage"]))
+
+    def use_isolated_margin(self) -> None:
+        """The demo account only: on the real one that is the operator's to change."""
+        if self.account.name != "demo":
+            msg = "the margin mode of the real account is changed at Delta, by its owner"
+            raise BrokerRejected(msg)
+        self.call("PUT", "/v2/users/margin_mode", body={"margin_mode": "isolated"})
 
     # --- changing ----------------------------------------------------------------------
 

@@ -1,6 +1,6 @@
 # 299 — What do Delta's private endpoints take and answer?
 
-**Date:** 2026-12-25 · **Confidence:** medium. Field names come from documents and other people's code. None has been seen in an answer to our own key
+**Date:** 2026-12-25 · **Confidence:** medium. Orders, brackets, positions and the wallet were seen on the demo exchange with our own key. Payments and liquidations were not
 
 ## Sources
 
@@ -23,13 +23,25 @@
 - **The demo exchange differs:** BTCUSD is product 84 with a price step of 0.1, at most 5,000 contracts and $10,000 at full leverage. The real one has its own numbers, so each account asks its own exchange.
 - **A key works only from its listed addresses.** The Mac's was not listed: `ip_not_whitelisted_for_api_key`, with the address in the answer.
 
+## Seen on the demo exchange, 2026-12-25
+
+One run of about 40 signed calls from the Mac, on BTCUSD, with pretend money.
+
+- **A stop order drops its own stop without a word.** An entry with `stop_order_type` and `bracket_stop_loss_price` was accepted, and the answer carried no bracket at all. On a plain limit order both prices are kept.
+- **The account starts on cross margin.** One position can then use the whole wallet, and the liquidation price is far from the isolated one. Delta's own client changes it with `PUT /v2/users/margin_mode`.
+- **`default_leverage` is not the maximum there.** It says 10 where Delta takes 200 (`max_leverage_exceeded`, `max_leverage` 200). `initial_margin` is 0.5, and 100 / 0.5 = 200. On the real exchange both ways give the same number for all 85 perpetuals.
+- **Our own order number** finds waiting, filled and cancelled orders. An unknown one answers 400 `order_not_found`. A second use answers 400 `duplicate_client_order_id`.
+- **A stop or target on a position** comes back with `bracket_order` and `reduce_only` true. Adding the target left the stop in place, and each moves by itself with `PUT /v2/orders`.
+- **Too large an order** answers `risk_limits_breached` with `max_allowed_order_size`.
+- **An empty list** of positions can come back with no `result`.
+- A price off the listed step was accepted. We round to the step all the same.
+
 ## Decision
 
 ADR-265. The page needs `make delta-demo-check` to pass before real money can be switched on, because of the list below.
 
 ## Not found
 
-- What a look-up by our own number answers for a finished or unknown order.
-- Whether changing one half of a bracket keeps the other, and whether stops vanish when the position closes. The check looks at both.
+- Whether stops vanish when the position closes. The check looks at it.
+- Whether the real exchange also drops the stop of a stop order. The code looks after every order, on both.
 - The full list of payment names (A-243), and whether `amount` is negative for a charge.
-- Whether Delta can answer that an order number is a duplicate, and in what words.

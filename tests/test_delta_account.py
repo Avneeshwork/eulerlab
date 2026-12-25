@@ -23,7 +23,7 @@ from eulerlab.llm import usage
 from eulerlab.manual import account, account_check, desk
 from eulerlab.manual.account import PHRASE, TESTED, AccountBook, Asked
 from eulerlab.manual.book import Limits, Refused
-from eulerlab.oms.broker import BrokerUnreachable
+from eulerlab.oms.broker import BrokerRejected, BrokerUnreachable
 from eulerlab.oms.ems import Governor
 from eulerlab.oms.killswitch import KillSwitch
 
@@ -45,6 +45,7 @@ class FakeDelta:
         self.hosts: set[str] = set()
         self.keys: set[str] = set()
         self.down = False
+        self.drops_guards = True
         self.lose: str = ""
         self.refuse: tuple[int, dict[str, Any]] | None = None
         self.next = 1
@@ -103,6 +104,9 @@ class FakeDelta:
                 return {"margin_mode": self.margin_mode}
             case ("GET", "/v2/positions/margined"):
                 return [self.position()] if self.size else []
+            case ("PUT", "/v2/users/margin_mode"):
+                self.margin_mode = body["margin_mode"]
+                return {}
             case ("GET", "/v2/products/84/orders/leverage"):
                 return {"leverage": str(self.lever)}
             case ("POST", "/v2/products/84/orders/leverage"):
@@ -155,6 +159,7 @@ class FakeDelta:
             "size": self.size,
             "entry_price": str(self.entry),
             "margin": str(self.margin()),
+            "mark_price": str(self.price),
             "liquidation_price": str(self.entry * (1 - way * (1 / self.lever - 0.0025))),
             "realized_funding": "0",
         }
@@ -194,6 +199,8 @@ class FakeDelta:
             and not body["reduce_only"]
         ):
             raise ValueError("insufficient_margin")
+        if "stop_price" in body and self.drops_guards:  # seen on the demo exchange
+            body = {k: v for k, v in body.items() if not k.startswith("bracket")}
         order = self.record(**body)
         way = 1 if body["side"] == "buy" else -1
         reach = body["order_type"] == "market_order" or (
@@ -261,7 +268,8 @@ LISTED = {
     "notional_type": "vanilla",
     "tick_size": "0.1",
     "contract_value": "0.001",
-    "default_leverage": "200.0",
+    "default_leverage": "10.0",
+    "initial_margin": "0.5",
     "maintenance_margin": "0.25",
     "max_leverage_notional": "100000",
     "ui_config": {"leverage_slider_values": [1, 10, 25, 50, 100]},
@@ -505,6 +513,54 @@ def test_delta_holds_the_stop_and_target(exchange: FakeDelta, demo: AccountBook)
     assert demo.view()["positions"] == []
     assert demo.view()["orders"] == []
     assert demo.view()["notes"][-1]["text"].startswith("Stop hit. Sold 3 BTCUSD")
+
+
+def test_an_order_is_never_left_without_the_stop_it_was_given(
+    exchange: FakeDelta, demo: AccountBook
+) -> None:
+    with pytest.raises(Refused, match="so it was cancelled"):
+        send(demo, kind="stop", price=51_000, stop=50_000)
+    assert demo.view()["orders"] == []
+    send(demo, kind="stop", price=51_000)
+    assert len(demo.view()["orders"]) == 1
+
+
+def test_a_filled_order_whose_stop_was_dropped_gets_it_at_once(
+    exchange: FakeDelta, demo: AccountBook, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    take = exchange.take
+
+    def forgetful(body: dict[str, Any]) -> dict[str, Any]:
+        return take({k: v for k, v in body.items() if not k.startswith("bracket")})
+
+    monkeypatch.setattr(exchange, "take", forgetful)
+    send(demo, stop=49_000)
+    assert [(o["role"], o["price"]) for o in demo.view()["orders"]] == [("stop", 49_000)]
+
+
+def test_a_dropped_stop_leaves_the_stop_of_an_open_position_alone(
+    exchange: FakeDelta, demo: AccountBook
+) -> None:
+    send(demo, stop=49_000)
+    with pytest.raises(Refused, match="so it was cancelled"):
+        send(demo, kind="stop", price=51_000, stop=50_500)
+    assert [(o["role"], o["price"]) for o in demo.view()["orders"]] == [("stop", 49_000)]
+
+
+def test_cross_margin_is_refused_before_any_order(exchange: FakeDelta, demo: AccountBook) -> None:
+    exchange.margin_mode = "cross"
+    with pytest.raises(Refused, match="uses cross margin"):
+        send(demo)
+    assert not exchange.orders
+
+
+def test_only_the_demo_account_has_its_margin_mode_changed(
+    exchange: FakeDelta, real: AccountBook
+) -> None:
+    exchange.margin_mode = "cross"
+    with pytest.raises(BrokerRejected):
+        real.client.use_isolated_margin()
+    assert exchange.margin_mode == "cross"
 
 
 def test_changing_one_guard_of_a_waiting_order_keeps_the_other(
@@ -751,6 +807,7 @@ def test_the_demo_check_passes_on_an_exchange_that_behaves(
     monkeypatch.setattr(
         account_check, "switch_of", lambda _: KillSwitch(tmp_path / "K", tmp_path / "k")
     )
+    exchange.margin_mode = "cross"
     check = account_check.Check(
         tmp_path, send=exchange, sleep=lambda _: exchange.moves_to(exchange.price - 1)
     )

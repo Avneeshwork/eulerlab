@@ -250,12 +250,7 @@ class AccountBook:
             if self.problem:
                 raise Refused(self.problem)
             self._no_loss()
-            mode = self._ask(self.client.margin_mode)
-            if mode != "isolated":
-                raise Refused(
-                    f"Your Delta account uses {mode or 'an unknown'} margin. Change it to isolated "
-                    "at Delta first, so that one position cannot use up the whole wallet"
-                )
+            self._isolated()
             local = self.now().astimezone(IST)
             self._until = (local + timedelta(days=1)).replace(
                 hour=0, minute=0, second=0, microsecond=0
@@ -271,6 +266,14 @@ class AccountBook:
             self._passes.clear()
             self._did("switched off", why=why)
             self._changed()
+
+    def _isolated(self) -> None:
+        mode = self._ask(self.client.margin_mode)
+        if mode != "isolated":
+            raise Refused(
+                f"Your Delta account uses {mode or 'an unknown'} margin. Change it to isolated "
+                "at Delta first, so that one position cannot use up the whole wallet"
+            )
 
     def _no_switch(self) -> None:
         if self.oms.kill_switch.is_tripped():
@@ -360,9 +363,7 @@ class AccountBook:
         fresh.done = old.done
         if self._catch_up:
             fresh.done = [o for o in self.client.finished() if self._ours(o)]
-        for p in fresh.positions:
-            ticker = self.client.ticker(p["product_symbol"])
-            fresh.marks[p["product_symbol"]] = float(ticker["mark_price"])
+        fresh.marks = {p["product_symbol"]: float(p["mark_price"]) for p in fresh.positions}
         if self._catch_up or time.monotonic() - self._paid_at >= MONEY_S:
             self._read_payments()
         self._catch_up = max(0, self._catch_up - 1)
@@ -488,6 +489,8 @@ class AccountBook:
             self._begin()
             terms = self._coin(asked.key)
             asked, reduces = self._check(asked, terms)
+            if not reduces:
+                self._isolated()  # the losses worked out below hold for nothing else
             inst, price = terms.inst, asked.price or 0.0
             token = secrets.token_urlsafe(16)
             self._passes[token] = (asked, time.monotonic() + PASS_S)
@@ -707,7 +710,45 @@ class AccountBook:
                 "Delta did not answer, so the order may or may not be there. "
                 "It is being looked up. Do not send it again"
             )
+        if asked.stop is not None or asked.target is not None:
+            self._guards_kept(coid, asked, terms)
         return coid
+
+    def _guards_kept(self, coid: str, asked: Asked, terms: Coin) -> None:
+        """Delta can take an order and leave out its stop without a word (research
+        299). One that still waits is then cancelled; what filled gets them now."""
+        try:
+            row = self._ask(self.broker.find, coid) or {}
+        except Refused as exc:
+            raise Refused(f"The order was sent. Check that its stop is there. {exc}") from exc
+        lost: list[tuple[Literal["stop", "target"], float]] = []
+        if asked.stop is not None and not row.get("bracket_stop_loss_price"):
+            lost.append(("stop", asked.stop))
+        if asked.target is not None and not row.get("bracket_take_profit_price"):
+            lost.append(("target", asked.target))
+        if not lost:
+            return
+        names = " and ".join(name for name, _ in lost)
+        waited = row.get("state") in ("open", "pending")
+        if waited:
+            self._drop(row)
+            after = self._ask(self.broker.find, coid)  # it may have filled meanwhile
+            row = after or row
+        self.refresh()
+        if int(row.get("unfilled_size") or 0) < int(row.get("size") or 0):
+            symbol = asked.key.partition(":")[2]
+            there = {role_of(o) for o in self.reading.orders if o["product_symbol"] == symbol}
+            try:
+                for role, price in lost:
+                    if role not in there:
+                        self.protect(asked.key, role, price)
+            except Refused as exc:
+                raise Refused(f"The order filled WITHOUT its {names}. Set it now. {exc}") from exc
+        elif waited:
+            raise Refused(
+                f"Delta does not hold a {names} for this kind of order, so it was cancelled. "
+                f"Send it without, and set the {names} once it fills"
+            )
 
     # --- changing and closing: always allowed ---------------------------------------------------------
 
