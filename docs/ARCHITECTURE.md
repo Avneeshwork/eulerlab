@@ -4066,6 +4066,29 @@ place. The same check (less the source check) runs on your edit and only warns: 
 last word is yours. Your edits and posted marks are lines in
 `data/agents/content/drafts.jsonl`; the approval is the inbox's.
 
+### 3D videos of a script (ADR-255)
+
+```
+a video script ─► film/plan.py: cut into shots of about 22 words; the words are the script's own
+                       │   the model picks scene, gesture, title, labels (one request)
+                       │   content_rules checks each; a bad one gets the fixed direction
+                       ▼
+   data/agents/content/films/<draft>/plan.json  +  voice/<hash of the line>.wav (your takes)
+                       │
+     film/store.py reel(): frames = your take + 0.5 s, or words / 2.5 a second with no take
+                       ├─► the page: FilmDesk ─► studio/film.ts draw(frame)   (preview)
+                       └─► film/render.py: hidden Chrome at /studio ─► the same draw(frame)
+                                 ─► JPEG to 127.0.0.1 ─► ffmpeg with the takes ─► one .mp4
+```
+
+A picture depends on its frame number alone, so the preview and the video cannot
+differ. Mouths follow the loudness of your take. A take is filed under the words
+it says: edit one line and only that line needs saying again. A film refuses a
+script that breaks a rule, has no route that sends it anywhere, keeps no frames,
+never overwrites a finished video, and stops before the disk has under 3 GB free.
+One film is made at a time. The screens must be running, since Chrome opens
+their `/studio` page.
+
 ### When a model does not answer (ADR-242)
 
 ```

@@ -1,0 +1,276 @@
+"""Draws a film on this computer and saves it as a video (ADR-255).
+
+    the screen's own `/studio` page, in a hidden Chrome
+      -> draws frame 0, 1, 2 ... with the code the preview uses
+      -> hands each to a small server here, on this computer only
+      -> straight into ffmpeg with your voice: no frame is ever kept on disk
+
+Nothing is uploaded. The server listens on 127.0.0.1, on a port picked for the
+run, behind a path nobody else can guess, and ends with it.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from eulerlab.film import store
+from eulerlab.film.plan import Plan, Shot
+
+CHROME = (
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "google-chrome",
+    "chromium",
+    "/opt/pw-browsers/chromium",
+)
+ROOM_GB = 3.0
+"""A film stops before the disk has less than this left."""
+STALL_S = 60.0
+"""No frame for this long, and the run has failed."""
+MAX_FRAME = 20_000_000
+
+
+MAX_TAKE_S = 60
+CLEAN = (
+    "highpass=f=70,"
+    "silenceremove=start_periods=1:start_threshold=-45dB,areverse,"
+    "silenceremove=start_periods=1:start_threshold=-45dB,areverse,"
+    "loudnorm=I=-16:TP=-1.5"
+)
+"""Rumble out, silence off both ends, every take equally loud."""
+
+
+class Failed(RuntimeError):
+    """The film could not be made; the text says why, for a person."""
+
+
+def free_gb(path: Path) -> float:
+    while not path.exists():
+        path = path.parent
+    return shutil.disk_usage(path).free / 1e9
+
+
+def _tool(names: tuple[str, ...], what: str) -> str:
+    for name in names:
+        found = name if Path(name).is_file() else shutil.which(name)
+        if found:
+            return found
+    raise Failed(f"{what} is not installed on this computer")
+
+
+def record(plan: Plan, shot: Shot, sound: bytes, root: Path | None = None) -> Path:
+    """Keep a take, cleaned. ValueError when it cannot be read or nothing is heard in it."""
+    path = store.take(plan, shot, root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(".part.wav")
+    # A file, not a pipe: Safari's recordings cannot be read without going back in them.
+    raw = path.with_suffix(".raw")
+    raw.write_bytes(sound)
+    command = [
+        _tool(("ffmpeg",), "ffmpeg"),
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        str(raw),
+        "-af",
+        CLEAN,
+        "-t",
+        str(MAX_TAKE_S),
+    ]
+    command += ["-ac", "1", "-ar", str(store.RATE), "-c:a", "pcm_s16le", str(part)]
+    try:
+        done = subprocess.run(command, capture_output=True, timeout=60, check=False)
+        if done.returncode or not part.exists() or store.seconds(part) < 0.3:
+            msg = "nothing was heard in that recording; check the microphone and try again"
+            raise ValueError(msg)
+        part.replace(path)
+    finally:
+        part.unlink(missing_ok=True)
+        raw.unlink(missing_ok=True)
+    return path
+
+
+def ui_origin(wanted: str = "") -> str:
+    """Where the screens are served. Only ever this computer."""
+    for origin in (wanted, os.environ.get("EULERLAB_UI", ""), "http://127.0.0.1:3000"):
+        if re.fullmatch(r"http://(?:127\.0\.0\.1|localhost)(?::\d+)?", origin):
+            return origin
+    raise AssertionError
+
+
+def _encoder(ffmpeg: str) -> list[str]:
+    listed = subprocess.run(
+        [ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, check=False
+    )
+    if "h264_videotoolbox" in listed.stdout:
+        return ["-c:v", "h264_videotoolbox", "-q:v", "68", "-profile:v", "high"]
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "19"]
+
+
+def render(
+    plan: Plan,
+    *,
+    origin: str = "",
+    root: Path | None = None,
+    base: Path | None = None,
+    progress: Callable[[int, int], None] = lambda _done, _total: None,
+    stop: threading.Event | None = None,
+) -> Path:
+    """Make the film and return where it is. Raises `Failed` with a reason, leaving no half video."""
+    ffmpeg = _tool(("ffmpeg",), "ffmpeg")
+    chrome = _tool(CHROME, "Google Chrome")
+    site = ui_origin(origin)
+    out = store.next_video(plan, base or store.videos(root))
+    if free_gb(out) < ROOM_GB:
+        raise Failed(f"under {ROOM_GB:.0f} GB is free on the disk; make room and try again")
+    reel = store.reel(plan, root)
+    total = sum(int(s["frames"]) for s in reel["shots"])
+    key = f"/{secrets.token_urlsafe(18)}"
+    lock = threading.Lock()
+    state: dict[str, Any] = {"next": 0, "at": time.monotonic(), "error": ""}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    part = out.with_suffix(".part.mp4")
+
+    with tempfile.TemporaryDirectory(
+        prefix="eulerlab-film-", ignore_cleanup_errors=True
+    ) as scratch:
+        sound = Path(scratch) / "voice.wav"
+        store.soundtrack(plan, sound, root)
+        command = [ffmpeg, "-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg"]
+        command += ["-framerate", str(store.FPS), "-i", "pipe:0", "-i", str(sound)]
+        command += [
+            *_encoder(ffmpeg),
+            "-vf",
+            "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+        ]
+        command += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
+        command += [
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            str(part),
+        ]
+        errors = (Path(scratch) / "ffmpeg.txt").open("w+b")
+        coder = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=errors)
+        assert coder.stdin is not None
+        pipe = coder.stdin
+
+        class Desk(BaseHTTPRequestHandler):
+            def log_message(self, *_: object) -> None:
+                return
+
+            def _reply(self, code: int, body: bytes = b"") -> None:
+                self.send_response(code)
+                self.send_header("Access-Control-Allow-Origin", site)
+                self.send_header("Access-Control-Allow-Headers", "*")
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_OPTIONS(self) -> None:
+                self._reply(204)
+
+            def do_GET(self) -> None:
+                if self.path == f"{key}/reel":
+                    self._reply(200, json.dumps(reel).encode())
+                else:
+                    self._reply(404)
+
+            def do_POST(self) -> None:
+                size = int(self.headers.get("Content-Length") or 0)
+                if size > MAX_FRAME:
+                    self._reply(413)
+                    return
+                body = self.rfile.read(size)
+                if self.path == f"{key}/error":
+                    state["error"] = body.decode(errors="replace")[:300] or "the page failed"
+                    self._reply(200)
+                    return
+                with lock:
+                    if self.path != f"{key}/frame/{state['next']}" or state["next"] >= total:
+                        self._reply(409)
+                        return
+                    try:
+                        pipe.write(body)
+                    except (OSError, ValueError):
+                        state["error"] = "ffmpeg stopped"
+                    state["next"] += 1
+                    state["at"] = time.monotonic()
+                self._reply(200)
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Desk)
+        threading.Thread(target=server.serve_forever, name="film-frames", daemon=True).start()
+        page = f"{site}/studio#http://127.0.0.1:{server.server_port}{key}"
+        flags = [
+            "--headless=new",
+            f"--user-data-dir={scratch}/chrome",
+            "--no-first-run",
+            "--mute-audio",
+        ]
+        flags += ["--disable-extensions", "--disable-sync", "--disable-background-networking"]
+        flags += ["--window-size=1080,1920", "--hide-scrollbars"]
+        # It signs in nowhere, so it must never ask for the keychain (it did, 2026-12-25).
+        flags += ["--use-mock-keychain", "--password-store=basic"]
+        if os.uname().sysname == "Darwin":
+            flags.append("--use-angle=metal")
+        else:
+            flags += ["--no-sandbox", "--enable-unsafe-swiftshader"]
+        browser = subprocess.Popen(
+            [chrome, *flags, page], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+        try:
+            while state["next"] < total:
+                time.sleep(0.25)
+                progress(state["next"], total)
+                if stop is not None and stop.is_set():
+                    raise Failed("stopped by you")
+                if state["error"]:
+                    raise Failed(state["error"])
+                if browser.poll() is not None:
+                    raise Failed("the hidden browser closed before the film was done")
+                if time.monotonic() - state["at"] > STALL_S:
+                    raise Failed(
+                        f"no picture came from {site}/studio for a minute; are the screens running?"
+                    )
+                if free_gb(out) < ROOM_GB:
+                    raise Failed(f"the disk fell under {ROOM_GB:.0f} GB free")
+            pipe.close()
+            if coder.wait(timeout=120):
+                errors.seek(0)
+                raise Failed(f"ffmpeg failed: {errors.read()[-300:].decode(errors='replace')}")
+            part.rename(out)
+            progress(total, total)
+        finally:
+            for process in (browser, coder):
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+            server.shutdown()
+            server.server_close()
+            errors.close()
+            part.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                out.parent.rmdir()  # only when a failed first try left it empty
+    return out

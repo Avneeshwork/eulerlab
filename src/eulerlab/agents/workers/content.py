@@ -55,6 +55,7 @@ class Options(BaseModel):
     voice: str
     audience: str
     words: list[str] = []
+    videos: str = ""
     week: dict[str, dict[str, str]]
 
     @field_validator("week")
@@ -146,8 +147,47 @@ def _written(ctx: Context, story: desk.Story, form: str, options: Options) -> tu
     return desk.template(story, form, options.closing), "template"
 
 
+def _film(ctx: Context, draft_id: str) -> WorkerResult:
+    """The shot list of a script's 3D video (ADR-255): one request, or the fixed directions."""
+    from eulerlab.assistant import chat
+    from eulerlab.film import plan as shots
+    from eulerlab.film import store
+    from eulerlab.llm import client
+
+    try:
+        draft = store.draft_of(draft_id, ctx.root)
+        wrong = store.refused(draft)
+    except KeyError as exc:
+        return WorkerResult(f"Refused: {exc.args[0]}", status="refused")
+    if wrong:
+        return WorkerResult(f"Refused: {wrong}", status="refused")
+    ctx.step(f"Choosing the scenes for {draft['title']}")
+
+    def ask(system: str, user: str) -> str:
+        return ctx.ask(system, untrusted("narration", user))
+
+    stocks = content_rules.tickers(content_rules.MASTER)
+    title = str(draft["title"]).removeprefix(f"{desk.FORM_NAMES['script']}: ")
+    given = (draft_id, title, str(draft["text"]), stocks)
+    try:
+        made = shots.build(
+            *given,
+            ask=ask if ctx.can_ask() else None,
+            say=ctx.notes.append,
+            by=lambda: ctx.model or "model",
+        )
+    except (BudgetSpent, chat.Refused, client.LLMUnavailable) as exc:
+        ctx.notes.append(f"No model answered: {str(exc)[:160]}")
+        made = shots.build(*given)
+    store.save(made, ctx.root)
+    how = "the fixed directions" if made.by == "rules" else made.by
+    return WorkerResult(f"{len(made.shots)} shots ready for the video “{title}” ({how})")
+
+
 def run(ctx: Context) -> WorkerResult:
     options = Options.model_validate(ctx.options)
+    if film := str(ctx.args.get("film") or "").strip():
+        return _film(ctx, film)
     topic = str(ctx.args.get("topic") or "").strip()
     form = str(ctx.args.get("form") or "").strip()
     if form and form not in desk.FORMS:

@@ -1,0 +1,59 @@
+'use client';
+
+/**
+ * Where a film is drawn frame by frame (ADR-255). `film/render.py` opens this in a hidden
+ * browser with the address of its own small server after the `#`; opened by hand it does nothing.
+ */
+
+import { useEffect, useRef, useState } from 'react';
+
+import type { Reel } from '@/lib/film';
+
+const HERE = /^http:\/\/127\.0\.0\.1:\d+\/[\w-]{20,}$/;
+
+async function make(canvas: HTMLCanvasElement, desk: string, say: (text: string) => void): Promise<void> {
+  const [{ Film }, reel] = await Promise.all([
+    import('@/components/studio/film'),
+    fetch(`${desk}/reel`).then((r) => r.json() as Promise<Reel>),
+  ]);
+  const film = new Film(canvas, reel);
+  let sent: Promise<void> = Promise.resolve();
+  for (let i = 0; i < film.frames; i += 1) {
+    film.draw(i);
+    const picture = await new Promise<Blob>((done, fail) => {
+      canvas.toBlob((b) => (b ? done(b) : fail(new Error('no picture'))), 'image/jpeg', 0.94);
+    });
+    await sent; // One frame on its way while the next is drawn, always in order.
+    sent = fetch(`${desk}/frame/${i}`, { method: 'POST', body: picture }).then((r) => {
+      if (!r.ok) throw new Error(`frame ${i} was refused`);
+    });
+    if (i % 30 === 0) say(`${i} of ${film.frames}`);
+  }
+  await sent;
+  say('Done');
+}
+
+export default function Studio() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const started = useRef(false);
+  const [state, setState] = useState('');
+  useEffect(() => {
+    const desk = window.location.hash.slice(1);
+    if (started.current || !canvas.current) return;
+    started.current = true;
+    if (!HERE.test(desk)) {
+      setState('Films are made from AI, Content. There is nothing to do here.');
+      return;
+    }
+    make(canvas.current, desk, setState).catch((e: unknown) => {
+      setState(String(e));
+      void fetch(`${desk}/error`, { method: 'POST', body: String(e) }).catch(() => undefined);
+    });
+  }, []);
+  return (
+    <main>
+      <canvas ref={canvas} style={{ height: '90vh' }} />
+      <p>{state}</p>
+    </main>
+  );
+}

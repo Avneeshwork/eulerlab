@@ -1,0 +1,70 @@
+/* The 3D video of a script (ADR-255), inside a draft on the Content screen. */
+
+.fm { display: grid; gap: var(--s3); padding-top: var(--s4); border-top: 1px solid var(--rule); min-width: 0; }
+.fm header { display: grid; gap: 6px; justify-items: start; }
+.fm h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--t-lead); }
+.fm .tfine { margin: 0; }
+
+.fm-body { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.fm-preview { display: grid; gap: var(--s2); }
+.fm-preview canvas { width: 100%; aspect-ratio: 9 / 16; border-radius: 14px; background: #0b1226; }
+.fm-bar { display: flex; align-items: center; gap: var(--s2); }
+.fm-bar input { flex: 1; min-width: 0; accent-color: var(--brand); }
+.fm-bar .tfine { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.fm-side { display: grid; gap: var(--s3); min-width: 0; }
+.fm-shots { list-style: none; margin: 0; padding: 0; max-height: 230px; overflow-y: auto; border: 1px solid var(--rule); border-radius: 12px; }
+.fm-shots li + li { border-top: 1px solid var(--rule); }
+.fm-shots button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: var(--s2);
+  padding: 8px var(--s3);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-small);
+  text-align: left;
+  cursor: pointer;
+}
+.fm-shots button:hover { background: var(--surface-2); }
+.fm-shots button[aria-current='true'] { background: var(--brand-wash); }
+.fm-shots b { color: var(--ink-3); font-weight: 600; }
+.fm-shots i { font-style: normal; color: var(--ink-3); }
+.fm-shots i[data-voiced='true'] { color: var(--up); }
+.fm blockquote { margin: 0; font-size: var(--t-head); line-height: 1.45; }
+
+.fm-voice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.fm-voice audio { height: 34px; flex: 1 1 180px; min-width: 0; max-width: 280px; }
+.fm-voice .tbtn, .fm-bar .tbtn { display: inline-flex; align-items: center; gap: 6px; }
+.fm-voice .tnote { flex-basis: 100%; margin: 0; }
+
+.fm-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--s3); }
+.fm-form label { display: grid; gap: 4px; font-size: var(--t-small); color: var(--ink-3); min-width: 0; }
+.fm-form .wide { grid-column: 1 / -1; }
+.fm .fm-form input,
+.fm .fm-form select {
+  width: 100%;
+  box-sizing: border-box;
+  height: var(--control-h);
+  padding: 0 var(--s3);
+  border: 1px solid var(--rule-2);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font: inherit;
+}
+.fm-form button { justify-self: start; }
+
+.fm-make { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.fm-make progress { flex: 1 1 160px; max-width: 320px; accent-color: var(--brand); }
+.fm-done summary { cursor: pointer; font-size: var(--t-small); }
+.fm-done video { display: block; width: min(300px, 100%); aspect-ratio: 9 / 16; margin: var(--s3) 0 var(--s2); border-radius: 14px; background: #0b1226; }
+.fm-done .tfine { overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .fm-body { grid-template-columns: minmax(0, 1fr); }
+  .fm-preview { max-width: 320px; }
+}

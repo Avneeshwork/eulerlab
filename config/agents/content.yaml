@@ -19,6 +19,8 @@ options:
   closing: "For education only. This is not investment advice, and I am not registered with SEBI."
   voice: "First person, plain English, short sentences. Calm and honest about mistakes. No hype, no emojis, no hashtags beyond three at the end."
   audience: "people in India learning how markets, backtests and trading systems really work"
+  # Where finished 3D videos are saved on this computer (ADR-255). Nothing uploads them.
+  videos: ~/Movies/EulerLab-videos
   # Stories using more of these words are told first.
   words: [market, price, trade, trading, option, options, volatility, backtest, strategy, risk, cost, index, nifty, futures, data, signal, volume, holiday, expiry, history]
   # What each weekday's draft is. form: post, thread, article or script. kind: explainer, lesson, research or build.

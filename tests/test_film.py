@@ -1,0 +1,229 @@
+"""The 3D video tool (ADR-255): what may be on screen, how takes fit, and that it stays here."""
+
+from __future__ import annotations
+
+import json
+import math
+import shutil
+import wave
+from array import array
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+from fastapi import HTTPException
+
+from eulerlab.agents import content_desk as desk
+from eulerlab.agents import inbox, runtime
+from eulerlab.agents.spec import effective, load_specs
+from eulerlab.api import film_routes
+from eulerlab.film import plan as film_plan
+from eulerlab.film import render, store
+
+CLOSING = "For education only. This is not investment advice, and I am not registered with SEBI."
+SCRIPT = (
+    "[Hook] A backtest can look perfect and still be luck.\n\n"
+    "[Point] Prices fall and jump. Halts come at 10%, 15% and 20% index moves.\n\n"
+    f"[Close] {CLOSING}"
+)
+
+
+def _answer(*rows: dict[str, object]) -> Callable[[str, str], str]:
+    body = json.dumps({"shots": [{"n": i, **row} for i, row in enumerate(rows, start=1)]})
+    return lambda _system, _user: f"Here it is:\n```json\n{body}\n```"
+
+
+def _plan(ask: Callable[[str, str], str] | None = None) -> film_plan.Plan:
+    return film_plan.build("content-1", "Luck", SCRIPT, frozenset({"TCS"}), ask)
+
+
+def test_the_narration_is_the_script_word_for_word() -> None:
+    lines = film_plan.split(SCRIPT)
+    assert " ".join(lines) == " ".join(
+        SCRIPT.replace("[Hook]", "").replace("[Point]", "").replace("[Close]", "").split()
+    )
+    assert lines[-1] == CLOSING
+    long = film_plan.split("One two three four five six seven eight. " * 9)
+    assert len(long) > 3 and all(len(line.split()) <= film_plan.SHOT_WORDS for line in long)
+    with pytest.raises(ValueError, match="nothing to say"):
+        film_plan.build("x", "x", "[Hook]", frozenset())
+
+
+def test_with_no_model_every_shot_still_has_a_scene() -> None:
+    plan = _plan()
+    assert plan.by == "rules" and plan.shots[0].scene == "presenter"
+    assert plan.shots[1].scene == "chart" and plan.shots[1].shape == "fall"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"scene": "chart", "title": "It returned 20% a year"},
+        {"scene": "chart", "title": "You should buy now"},
+        {"scene": "chart", "title": "Why TCS fell"},
+        {"scene": "chart", "title": "Halts at 35%"},
+        {"scene": "board", "title": "Returns", "labels": ["20% index", "moves"]},
+        {"scene": "scales", "labels": ["only one"]},
+        {"scene": "spaceship"},
+        {"scene": "chart", "title": "x" * 60},
+    ],
+)
+def test_a_direction_that_breaks_a_rule_is_replaced(bad: dict[str, object]) -> None:
+    said: list[str] = []
+    good: dict[str, object] = {"scene": "dice", "gesture": "shrug", "title": "Still luck"}
+    plan = film_plan.build("d", "Luck", SCRIPT, frozenset({"TCS"}), _answer(good, bad), said.append)
+    assert plan.shots[0].scene == "dice" and plan.by == "model"
+    assert (
+        plan.shots[1].model_dump(exclude={"say"})
+        == film_plan.fixed(plan.shots[1].say, 1).model_dump()
+    )
+    assert said and said[0].startswith("Shot 2 uses the fixed direction")
+
+
+def test_an_answer_that_is_not_json_leaves_the_fixed_shots() -> None:
+    for text in ("no", "{", '{"shots": 3}', "[]"):
+        assert _plan(lambda *_, text=text: text) == _plan()
+
+
+def _take(path: Path, seconds: float) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tone = array("h", (int(9000 * math.sin(i / 20)) for i in range(int(seconds * store.RATE))))
+    with wave.open(str(path), "wb") as sound:
+        sound.setnchannels(1)
+        sound.setsampwidth(2)
+        sound.setframerate(store.RATE)
+        sound.writeframes(tone.tobytes())
+
+
+def test_the_film_is_as_long_as_your_takes_and_the_sound_matches_to_the_frame(
+    tmp_path: Path,
+) -> None:
+    plan = _plan()
+    silent = store.reel(plan, tmp_path)["shots"]
+    _take(store.take(plan, plan.shots[1], tmp_path), 7.3)
+    reel = store.reel(plan, tmp_path)["shots"]
+    assert reel[1]["voiced"] and reel[1]["frames"] == math.ceil((7.3 + 0.5) * store.FPS)
+    assert max(reel[1]["mouth"]) == 1.0 and reel[0]["mouth"] == []
+    assert reel[0]["frames"] == silent[0]["frames"], "the other shots keep their length"
+    store.soundtrack(plan, tmp_path / "all.wav", tmp_path)
+    assert store.seconds(tmp_path / "all.wav") == sum(s["frames"] for s in reel) / store.FPS
+
+
+def test_a_take_belongs_to_its_words(tmp_path: Path) -> None:
+    plan = _plan()
+    edited = film_plan.build("content-1", "Luck", SCRIPT.replace("perfect", "great"), frozenset())
+    assert store.take(plan, plan.shots[0], tmp_path) != store.take(
+        edited, edited.shots[0], tmp_path
+    )
+    assert store.take(plan, plan.shots[1], tmp_path) == store.take(
+        edited, edited.shots[1], tmp_path
+    )
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+def test_a_recording_is_cleaned_and_an_empty_one_refused(tmp_path: Path) -> None:
+    plan = _plan()
+    _take(tmp_path / "raw.wav", 1.5)
+    kept = render.record(plan, plan.shots[0], (tmp_path / "raw.wav").read_bytes(), tmp_path)
+    assert 1.0 < store.seconds(kept) < 1.7
+    with pytest.raises(ValueError, match="nothing was heard"):
+        render.record(plan, plan.shots[0], b"not a sound", tmp_path)
+    assert [p.name for p in kept.parent.iterdir()] == [kept.name], "the last good take stays"
+
+
+def test_a_finished_video_is_never_overwritten(tmp_path: Path) -> None:
+    plan = _plan()
+    assert store.next_video(plan, tmp_path).name == "luck-v1.mp4"
+    (tmp_path / "luck").mkdir()
+    for n in (1, 2, 10):
+        (tmp_path / "luck" / f"luck-v{n}.mp4").touch()
+    (tmp_path / "luck" / "luck-v11.part.mp4").touch()
+    assert store.next_video(plan, tmp_path).name == "luck-v11.mp4"
+
+
+def test_it_only_opens_a_page_on_this_computer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("EULERLAB_UI", raising=False)
+    assert render.ui_origin("http://localhost:3055") == "http://localhost:3055"
+    for elsewhere in (
+        "https://example.com",
+        "http://127.0.0.1.example.com",
+        "http://127.0.0.1:3000/x",
+        "",
+    ):
+        assert render.ui_origin(elsewhere) == "http://127.0.0.1:3000"
+
+
+def test_a_nearly_full_disk_stops_it_before_it_starts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(render, "_tool", lambda *_: "/bin/echo")
+    monkeypatch.setattr(render, "free_gb", lambda _: 1.0)
+    with pytest.raises(render.Failed, match="under 3 GB"):
+        render.render(_plan(), root=tmp_path, base=tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.fixture
+def script(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> str:
+    """A script draft in a scratch records folder, as the content agent leaves it."""
+    from eulerlab.agents import spec
+
+    root = tmp_path / "agents"
+    monkeypatch.setattr(spec, "ROOT", root)
+    item = runtime.Item(
+        kind="draft",
+        title="Video script: Luck",
+        body=SCRIPT,
+        needs_approval=True,
+        data={"form": "script"},
+    )
+    _run(root, worker=lambda _: runtime.WorkerResult("drafted", [item]))
+    return str(desk.drafts()[0]["id"])
+
+
+def _run(root: Path, model: Callable[..., str] | None = None, **more: object) -> runtime.Output:
+    spec = load_specs(Path(__file__).parent.parent / "config/agents")["content"]
+    if model is None:
+        spec = spec.model_copy(update={"uses_model": False})
+    return runtime.run(
+        "content",
+        root=root,
+        agents={"content": effective(spec, None)},
+        asker=model,
+        **more,  # type: ignore[arg-type]
+    )
+
+
+def test_from_script_to_shots_to_your_change(script: str, tmp_path: Path) -> None:
+    root = tmp_path / "agents"
+    assert film_routes.film(script)["reel"] is None
+    out = _run(root, args={"film": script})
+    assert out.status == "ok" and out.items == [], out.summary
+    film = film_routes.film(script)
+    assert film["reel"]["title"] == "Luck" and not film["stale"]
+
+    mine = [film_plan.Direction(title="Pure luck"), film_plan.Direction(), film_plan.Direction()]
+    assert film_routes.film_shots(script, film_routes.ShotsEdit(shots=mine))["ok"]
+    assert film_routes.film(script)["reel"]["shots"][0]["title"] == "Pure luck"
+    mine[0] = film_plan.Direction(title="Guaranteed")
+    assert "promises" in film_routes.film_shots(script, film_routes.ShotsEdit(shots=mine))["error"]
+
+    desk.save(script, text=f"{SCRIPT} More.")
+    assert film_routes.film(script)["stale"]
+    with pytest.raises(HTTPException, match="changed since"):
+        film_routes.film_shots(script, film_routes.ShotsEdit(shots=mine))
+
+
+def test_a_script_that_breaks_a_rule_or_was_rejected_makes_no_film(
+    script: str, tmp_path: Path
+) -> None:
+    root = tmp_path / "agents"
+    desk.save(script, text="Guaranteed. You should buy now.")
+    refused = _run(root, args={"film": script})
+    assert refused.status == "refused" and "promises" in refused.summary
+    desk.save(script, text=SCRIPT)
+    inbox.decide(script, "dismissed")
+    assert "rejected" in _run(root, args={"film": script}).summary
+    assert _run(root, args={"film": "../../etc"}).status == "refused"
+    with pytest.raises(HTTPException):
+        film_routes.film("nope")
