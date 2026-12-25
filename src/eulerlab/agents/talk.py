@@ -1,7 +1,7 @@
 """Talking with a desk: you ask, the agent answers from its own records (ADR-245).
 
     the office page ─► ask(desk, question)
-        the date or NSE's hours: answered from the clock and NSE's list, no model (ADR-260)
+        a plain question our data answers whole (`everyday.direct`): that, no model (ADR-260)
         records: what it is doing, its last runs, its tasks, its job, the rest of the office,
                  and what our own data says about the question (`everyday.held`)
         ─► the desk's own model (then the backup, ADR-242), under the shared rules
@@ -50,7 +50,7 @@ ASKS_A_DAY = 60
 SYSTEM = """You are {title} at a small quant research fund, sitting at your desk. The CEO has walked over and is talking to you.
 Your job: {job}
 Answer exactly what was asked, in the first sentence, in the first person, in plain English, in at most 90 words. Do not report on your work unless asked about it. No headings, no lists, no jargon, no file names unless asked.
-Use only your records below. When they do not hold the answer, say so and say who in the office or what might. Never guess a number.
+Use only your records below, except that you may explain a common trading or finance term (a stop order, a dividend) from general knowledge, with no figures. When they do not hold the answer, say so and say who in the office or what might. Never guess a number.
 This is a conversation: you cannot start work, change a limit or a task, or trade from it. If the CEO asks you to do something, say in one sentence how you would go about it, and that pressing "Give as instruction" puts it into your work."""
 
 Asker = Callable[[str, str], str]
@@ -264,8 +264,9 @@ def ask(
     spec = agents[name].spec
     before = history(name, base, TURNS_KEPT)
     mine = _say(base, name, CEO, question)
-    known = everyday.sure(question)
-    ours = known or own(name, question, base) or everyday.held(question)
+    mine_own = own(name, question, base)
+    known = "" if mine_own else everyday.direct(question)
+    ours = known or mine_own or everyday.held(question)
     answer, why, spoken = "", "" if known else _no_model(name, base), ""
     if not known and not why:
         held = records(name, base)
