@@ -25,7 +25,7 @@ from eulerlab.options.iv import black76_price, greeks
 YEAR_S = 365 * 86_400.0
 ENDS = time(15, 30)
 """Index options stop on their expiry day then, and both kinds settle on the average
-of the half hour before (research 303)."""
+of the half hour before (research 311)."""
 FAR = 50.0
 """Beyond this many times the price, nothing happens that the slope does not say."""
 

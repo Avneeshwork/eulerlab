@@ -1,4 +1,4 @@
-# 303 — Dhan's option chain, and trading structures through it
+# 311 — Dhan's option chain, and trading structures through it
 
 **Question.** What does Dhan give for a live option chain, how are several legs sent, margined, charged and settled, and how do good platforms show it?
 
@@ -28,7 +28,7 @@ Dhan's own documentation site returned only its first page to our reader. Its co
 
 ## Decision
 
-ADR-270. Volatility and Greeks are worked out here from the middle of bid and offer, not taken from Dhan, so the chain, the payoff and the ready-made structures agree with each other.
+ADR-282. Volatility and Greeks are worked out here from the middle of bid and offer, not taken from Dhan, so the chain, the payoff and the ready-made structures agree with each other.
 
 **Confidence.** High on hours, taxes and largest orders. Medium on field names, until the check has run against the real account.
 

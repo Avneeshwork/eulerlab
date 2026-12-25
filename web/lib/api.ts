@@ -2236,7 +2236,7 @@ export const api = {
   /** Trips the machine's kill switch, and closes that bot's positions. */
   kill: (reason: string) => post<{ tripped: boolean; closing?: string }>('/api/live-money/kill', { reason }),
   paperAct: <T extends PaperBook | Review = PaperBook>(money: Money, what: string, body: unknown) => tell<T>(`${manual(money)}/${what}`, body),
-  /** The live option chain, and structures traded from it (ADR-270). */
+  /** The live option chain, and structures traded from it (ADR-282). */
   optionBoard: (name: string, expiry: string, around: number) =>
     get<Board | NoBoard>(`${STRUCTURES}/board?name=${encodeURIComponent(name)}&expiry=${expiry}&around=${around}`),
   optionExpiries: (name: string) =>

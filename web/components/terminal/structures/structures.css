@@ -1,4 +1,4 @@
-/* The live option chain and its structures (ADR-270). */
+/* The live option chain and its structures (ADR-282). */
 .so-page { display: grid; grid-template-columns: minmax(0, 1fr); padding-bottom: 72px; gap: 10px; font-size: 13px; }
 .so-page [data-way='up'] { color: var(--up); }
 .so-page [data-way='down'] { color: var(--down); }

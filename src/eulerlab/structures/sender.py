@@ -1,4 +1,4 @@
-"""Several option orders sent as one structure (ADR-270).
+"""Several option orders sent as one structure (ADR-282).
 
 Dhan has no single order for a structure, so its legs go one by one, and only some of
 them may fill. The rules, for opening and for closing:

@@ -1,4 +1,4 @@
-# Option structures sent by hand from the Options page (ADR-270). Limits on loss,
+# Option structures sent by hand from the Options page (ADR-282). Limits on loss,
 # risk and number are not here: the operator sets them on the page, and none is set
 # to begin with.
 # ASSUMPTION: A-251 — every figure below is chosen by hand, not measured.

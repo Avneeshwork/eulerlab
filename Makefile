@@ -966,7 +966,7 @@ broker-check:
 
 broker-stop:
 	@uv run python -m eulerlab.deploy.broker_stop --broker $(or $(BROKER),all)
-# What real option structures wait for (ADR-270). It only reads.
+# What real option structures wait for (ADR-282). It only reads.
 .PHONY: dhan-options-check
 dhan-options-check:
 	@uv run python -m eulerlab.structures.check

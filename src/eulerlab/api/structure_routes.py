@@ -1,4 +1,4 @@
-"""The live option chain and the structures traded from it (ADR-270).
+"""The live option chain and the structures traded from it (ADR-282).
 
 Under /api/manual/, so only the operator's own workspace reaches it."""
 

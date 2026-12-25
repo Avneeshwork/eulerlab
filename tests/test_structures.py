@@ -1,4 +1,4 @@
-"""Option structures (ADR-270): what they are worth, how their legs are sent, and what
+"""Option structures (ADR-282): what they are worth, how their legs are sent, and what
 happens when only some of them fill."""
 
 from __future__ import annotations

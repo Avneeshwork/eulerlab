@@ -26,7 +26,7 @@ from eulerlab.options.iv import greeks, implied_vol
 from eulerlab.structures.value import years_left
 
 EVERY_S = 3.0
-"""Dhan answers the same option chain request once in three seconds (research 303)."""
+"""Dhan answers the same option chain request once in three seconds (research 311)."""
 SHUT_S = 60.0
 PARITY = 5
 """Strikes nearest the money whose calls and puts give the forward."""

@@ -50,7 +50,7 @@ class Contract:
     """The smallest price step, in rupees. Dhan lists it in paise."""
     freeze: int = 0
     """The exchange refuses an option order of this many units or more: 1756 for NIFTY,
-    whose largest order is 27 lots of 65 (research 303). 0: unknown."""
+    whose largest order is 27 lots of 65 (research 311). 0: unknown."""
 
 
 # --- login ------------------------------------------------------------------------------

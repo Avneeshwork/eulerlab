@@ -40,7 +40,7 @@ def key(strike: float, right: str, name: str = "NIFTY", expiry: str = EXPIRY) ->
 
 
 class PretendDhan:
-    """Answers `DhanClient` in the shapes of Dhan's own documents (research 303)."""
+    """Answers `DhanClient` in the shapes of Dhan's own documents (research 311)."""
 
     def __init__(self, at: datetime, level: float = 26_000.0, vol: float = 0.12) -> None:
         self.at, self.level, self.vol = at, level, vol

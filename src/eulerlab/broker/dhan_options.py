@@ -1,5 +1,5 @@
 """Options on a Dhan account: the broker the order manager talks to, and the margin
-Dhan would ask for several legs together (ADR-270, research 303)."""
+Dhan would ask for several legs together (ADR-282, research 311)."""
 
 from __future__ import annotations
 

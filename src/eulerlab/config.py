@@ -62,7 +62,7 @@ class ManualTradingConfig(_Strict):
 
 
 class StructuresConfig(_Strict):
-    """How several option orders are sent as one structure (ADR-270)."""
+    """How several option orders are sent as one structure (ADR-282)."""
 
     slack_share: float = Field(ge=0, le=0.5)
     slack_ticks: int = Field(ge=0, le=100)

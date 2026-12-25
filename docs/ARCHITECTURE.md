@@ -1823,7 +1823,7 @@ this from the journal, `AccountBook.closed()` from Delta's order history, which 
 reads once and then only for what is new. The page asks (`.../closed`) when the
 list is open and the book changes, never with each price.
 
-**The live option chain and structures (ADR-270).** `/api/manual/structures/*`,
+**The live option chain and structures (ADR-282).** `/api/manual/structures/*`,
 code in `src/eulerlab/structures/`. `board.py` asks Dhan for one whole chain at most
 every 3 seconds and lays newer feed prices over it. The forward F comes from the
 strike where call and put are closest, F = K + call - put. Each option's volatility

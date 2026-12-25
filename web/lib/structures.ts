@@ -1,4 +1,4 @@
-/** Option structures as the page sees them (ADR-270): the live chain, the legs being put
+/** Option structures as the page sees them (ADR-282): the live chain, the legs being put
  *  together, and what the server's book holds. The server does the sums; this file has the
  *  shapes, and the small steps between a click and a set of legs. */
 
