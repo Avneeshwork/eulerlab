@@ -16,7 +16,7 @@ export type Pose = DeskState | 'you' | 'carry' | 'walk';
 
 const THIGH = 0.36;
 const SHIN = 0.4;
-const ARM = 0.25;
+export const ARM = 0.25;
 const SEATED = 0.56;
 const STANDING = THIGH + SHIN + 0.05;
 const R = 0.2;
@@ -78,12 +78,14 @@ export class Person {
   private pose: Pose = 'idle';
   private stand = 0;
   protected readonly phase: number;
+  protected readonly skin: THREE.Color;
 
   constructor(name: string, p: Palette, paint: Paints) {
     const { hair, skin, shirt } = look(name);
     this.phase = (hair * 1.7 + skin * 2.3 + shirt * 0.9 + name.length) % 7;
     const c = (hex: string) => new THREE.Color(hex);
     const skinC = p.mix(p.caveat, ['#ffe2c9', '#efc39c', '#b57f55', '#7a4f35'][skin], 0.9);
+    this.skin = skinC;
     const shirtC = [p.mix(p.brand, '#39424f', 0.3), p.mix(p.up, '#39424f', 0.4), p.mix(p.caveat, '#4f4639', 0.38), c('#4a5160'), p.mix(p.brand, '#e6ebf2', 0.7)][shirt];
     const hairC = c(['#2a211d', '#3d2a1e', '#1b1716', '#5a3b25', '#241d1b', '#30241f'][hair]);
     const trousers = c(p.dark ? '#565d70' : '#363c4a');

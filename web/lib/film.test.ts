@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { candles, captionAt, captions, chapters, mouthAt, pasted, shotAt, total } from './film.ts';
+import { candles, captionAt, captions, chapters, pasted, shotAt, total } from './film.ts';
 import type { Reel, ReelShot, Shape } from './film.ts';
 
 const shot = (frames: number, more: Partial<ReelShot> = {}): ReelShot => ({
   scene: 'presenter', gesture: 'talk', shape: 'rise', title: '', labels: [], say: 'One two.', frames, voiced: false, take: '', mouth: [], chapter: '', ...more,
 });
-const reel: Reel = { fps: 30, lead: 0.15, title: '', wide: false, shots: [shot(30), shot(60), shot(10)] };
+const reel: Reel = { fps: 30, lead: 0.15, title: '', wide: false, style: 'flat', shots: [shot(30), shot(60), shot(10)] };
 
 test('every frame belongs to one shot, and the last one holds at the end', () => {
   assert.equal(total(reel), 100);
@@ -37,15 +37,6 @@ test('captions keep every word in order, end at full stops and cover the whole l
   const end = captionAt(all, 0.9999);
   assert.equal(end?.caption.words[end.word], 'seen.');
   assert.equal(captionAt([], 0.5), null);
-});
-
-test('the mouth follows your take, and rests when nothing is said', () => {
-  const voiced = shot(20, { voiced: true, mouth: [0.2, 0.9] });
-  assert.equal(mouthAt(voiced, 0, 30, 0.15), 0);
-  assert.equal(mouthAt(voiced, 5, 30, 0.15), 0.2);
-  assert.equal(mouthAt(voiced, 6, 30, 0.15), 0.9);
-  assert.equal(mouthAt(voiced, 19, 30, 0.15), 0);
-  assert.equal(mouthAt(shot(60), 59, 30, 0.15), 0);
 });
 
 test('made-up candles stay inside the chart and are the same every time', () => {

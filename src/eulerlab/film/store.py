@@ -157,7 +157,14 @@ def reel(plan: Plan, root: Path | None = None) -> dict[str, Any]:
                 "mouth": list(_heard(path, changed)) if path else [],
             }
         )
-    return {"fps": FPS, "lead": LEAD_S, "title": plan.title, "wide": plan.wide, "shots": shots}
+    return {
+        "fps": FPS,
+        "lead": LEAD_S,
+        "title": plan.title,
+        "wide": plan.wide,
+        "style": plan.style,
+        "shots": shots,
+    }
 
 
 def videos(root: Path | None = None) -> Path:
@@ -175,7 +182,7 @@ def slug(plan: Plan) -> str:
 def _versions(plan: Plan, base: Path) -> list[tuple[int, Path]]:
     name = slug(plan)
     found = [
-        (re.fullmatch(rf"{name}-v(\d+)(?:-draft)?\.mp4", p.name), p)
+        (re.fullmatch(rf"{name}-v(\d+)(?:-3d)?(?:-draft)?\.mp4", p.name), p)
         for p in (base / name).glob("*.mp4")
     ]
     return sorted((int(m[1]), p) for m, p in found if m)
@@ -188,4 +195,5 @@ def finished(plan: Plan, base: Path) -> list[Path]:
 
 def next_video(plan: Plan, base: Path, draft: bool = False) -> Path:
     last = max((n for n, _ in _versions(plan, base)), default=0)
-    return base / slug(plan) / f"{slug(plan)}-v{last + 1}{'-draft' if draft else ''}.mp4"
+    marks = ("-3d" if plan.style == "3d" else "") + ("-draft" if draft else "")
+    return base / slug(plan) / f"{slug(plan)}-v{last + 1}{marks}.mp4"

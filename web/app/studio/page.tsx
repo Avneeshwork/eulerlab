@@ -12,11 +12,11 @@ import type { Reel } from '@/lib/film';
 const HERE = /^http:\/\/127\.0\.0\.1:\d+\/[\w-]{20,}$/;
 
 async function make(canvas: HTMLCanvasElement, desk: string, say: (text: string) => void): Promise<void> {
-  const [{ Film }, reel] = await Promise.all([
-    import('@/components/studio/film'),
+  const [{ filmOf }, reel] = await Promise.all([
+    import('@/components/studio/flat'),
     fetch(`${desk}/reel`).then((r) => r.json() as Promise<Reel>),
   ]);
-  const film = new Film(canvas, reel);
+  const film = await filmOf(canvas, reel);
   let sent: Promise<void> = Promise.resolve();
   for (let i = 0; i < film.frames; i += 1) {
     film.draw(i);

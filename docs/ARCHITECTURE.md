@@ -4138,7 +4138,7 @@ place. The same check (less the source check) runs on your edit and only warns: 
 last word is yours. Your edits and posted marks are lines in
 `data/agents/content/drafts.jsonl`; the approval is the inbox's.
 
-### 3D videos of a script (ADR-257)
+### Videos of a script (ADR-257)
 
 ```
 a short or long video script ─► film/plan.py: cut into shots of about 22 words; the words are the script's own
@@ -4148,18 +4148,27 @@ a short or long video script ─► film/plan.py: cut into shots of about 22 wor
    data/agents/content/films/<draft>/plan.json  +  voice/<hash of the line>.wav (your takes)
                        │
      film/store.py reel(): frames = the voice + 0.5 s, or words / 2.5 a second with none
-                       ├─► the page: FilmDesk ─► studio/film.ts draw(frame)   (preview)
+                       ├─► the page: FilmDesk ─► studio/{flat,film}.ts draw(frame)   (preview)
                        └─► film/render.py: hidden Chrome at /studio ─► the same draw(frame)
                                  ─► JPEG to 127.0.0.1 ─► ffmpeg with the sound ─► one .mp4
 ```
 
 A picture depends on its frame number alone, so the preview and the video cannot
-differ. Mouths follow the loudness of the voice. A take is filed under the words
+differ. `web/lib/speech.ts` works out how each line is said: it reads the sounds off the
+spelling, fits them to the loudness of the voice (vowels on loud frames, M, B and P on the
+dips), and gives each frame its lip shape, the word being said, a feeling and a hand pose.
+Both styles and the captions draw from that. It never listens to the words themselves, so a
+recording that strays from the script moves the wrong lips. A take is filed under the words
 it says: edit one line and only that line needs saying again. A film refuses a
 script that breaks a rule, has no route that sends it anywhere, keeps no frames,
 never overwrites a finished video, and stops before the disk has under 3 GB free.
 One film is made at a time. The screens must be running, since Chrome opens
 their `/studio` page.
+
+Two styles, chosen per video and changed at any time without losing a take. `flat`
+(`studio/flat.ts`, `hero.ts`) is line drawings where one character acts out each scene;
+`3d` (`studio/film.ts`, `props.ts`, `actor.ts`) is people and objects in three.js. Both
+take the same shot list, and `studio/over.ts` writes the banner, title and captions on both.
 
 A `script` draft becomes a Short, 1080 by 1920. A `long` draft becomes a widescreen
 video, 1920 by 1080, up to 160 shots. Its `[names in brackets]` are chapters: shown on

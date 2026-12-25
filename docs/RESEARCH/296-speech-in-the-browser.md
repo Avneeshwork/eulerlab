@@ -33,4 +33,4 @@ ADR-258.
 
 - How long Google or Apple keep the sound of a question.
 - Whether Google limits how often the news feed may be asked. The page asks five questions every five minutes, and only while it is open.
-- Real words from a real voice: this machine has no microphone. The path was tested with a stand-in, and the language pack could not be downloaded here (T-4905).
+- Real words from a real voice: this machine has no microphone. The path was tested with a stand-in, and the language pack could not be downloaded here (T-4907).
