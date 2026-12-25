@@ -2391,7 +2391,7 @@ export type AssistantTurn = { role: 'user' | 'assistant'; content: string };
 export type AssistantUse = { tool: string; arguments: string; characters: number };
 
 export type AssistantReply =
-  | { ok: true; text: string; provider: string; model: string; host: string; used: AssistantUse[] }
+  | { ok: true; text: string; provider: string; model: string; host: string; used: AssistantUse[]; /** Our own data answered, not a model; `why` is what stopped the model. */ ours?: boolean; why?: string }
   | { ok: false; error: string };
 
 export const assistantStatus = (provider = '', model = '') =>
@@ -2399,8 +2399,8 @@ export const assistantStatus = (provider = '', model = '') =>
 export const assistantModels = () =>
   get<{ ok: boolean; models: AssistantLiveModel[]; error?: string }>('/api/assistant/models');
 /** `page` and `facts` are what is on screen, so a question about it needs no lookup (ADR-250). */
-export const assistantChat = (messages: AssistantTurn[], provider = '', model = '', page = '', facts = '') =>
-  post<AssistantReply>('/api/assistant/chat', { messages, provider, model, page, facts });
+export const assistantChat = (messages: AssistantTurn[], provider = '', model = '', page = '', facts = '', desk = '') =>
+  post<AssistantReply>('/api/assistant/chat', { messages, provider, model, page, facts, desk });
 
 /* ---------------- company pages ---------------- */
 

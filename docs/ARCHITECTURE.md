@@ -1624,7 +1624,8 @@ lib/rooms.ts   rooms, their pages, who sits there ──► page.tsx: the bar, k
 a page's data ─► useSay(page, {line, notes, tips, facts}) ─► lib/desk.ts ─► RoomDesk.tsx (scene, words, cards)
                                                                 │
 your question ──► assistant (page, facts) ◄─────────────────────┘
-      └─ no model answers ──► the page's closest sentences (lib/pageAnswer.ts), then the desk's records
+      └─ no model answers ──► our own data, the desk's records for its own work, the page's own
+                              sentence when it is plainly about the question, or "I can't, because"
 ```
 
 | Room | Pages |
@@ -3450,6 +3451,16 @@ may pass fewer, and only some tools); the last has no tools, so it must
 answer, and it gets every tool result as one plain message rather than the
 tool-call thread, because gpt-oss-120b kept calling tools from that thread
 (research 143).
+
+**Our own data first (ADR-260).** `assistant/everyday.py` reads the question before any
+model does. `sure` answers the date, NSE's hours and its holidays from the clock and NSE's
+list, and nothing else is asked. `held` covers index levels, one stock's price, your paper
+books, late data, the agents' day and what a term means; `agents/talk.own` covers a desk's
+own work. What they say goes to the model with the question and the date, so it need not
+search, and is the answer when no model can be reached. Both match the shape of the whole
+question, not a word in it, and give nothing when unsure. Then the reply is that it cannot
+be answered now, and why. The panel allows 4 requests a question (`PANEL_ROUNDS`). The
+office's desks and the Telegram bot use the same functions.
 
 **Pacing (ADR-125).** Every request re-sends the whole thread, so a tool loop
 grows fast. For a provider with `tokens_per_minute` in `config/llm.yaml`

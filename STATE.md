@@ -6,6 +6,8 @@
 
 **2026-12-25:** economy figures on release day (ADR-259): a half-hourly job, `make india-macro-due`, asks a source only when its number should be out and is not held, asks again the same day, and says on the Economy tab and once on Telegram when one is late. Tested on past release dates; no real release has landed under it yet (T-4906).
 
+**2026-12-25:** agents answer the question asked (ADR-260): market hours, holidays, index levels, prices, your books and terms come from our own data, with or without a model, and a desk that cannot answer says so and why.
+
 **2026-12-25:** a Today page you can act on (ADR-258): decisions, stuck books and stock ideas with their buttons, a chart that opens on today, Indian headlines, and answers in full where you asked. Ask any desk by voice and hear it answer; the page says when your voice would leave the Mac. Downloads can be stopped, and broker logins have their own page. Not yet tried with a real voice or in market hours (T-4907, T-4908).
 
 **2026-12-25:** Shorts and long videos from the content agent's scripts, as flat drawings, a stickman trader, a professor's storybook or in 3D (ADR-257): Office ► Content, "Make a video". It plans the shots, you change them, say each line in your own voice (the Mac reads the rest as a guide), and save the video to Movies. Nothing is uploaded. Not yet tried with a real voice or a real model's directions (T-4903).

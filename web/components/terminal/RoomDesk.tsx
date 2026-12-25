@@ -2,9 +2,9 @@
  * Who you are talking to on this page (ADR-251): somebody at their desk, what they have
  * to say about what is on screen, the figures they pinned up, and a box to ask them.
  *
- * They speak only from the page's own data (`lib/desk.useSay`). A question goes to the
- * assistant with those figures; if no model can be reached, the desk answers from its
- * own records. Fold it away and it stays folded.
+ * They speak only from the page's own data (`lib/desk.useSay`). A question is answered
+ * from our own data or by the assistant, or they say they cannot and why (ADR-260).
+ * Fold it away and it stays folded.
  */
 
 'use client';
@@ -15,7 +15,7 @@ import { ChevronDown, ChevronUp, MessageCircle, SendHorizontal } from 'lucide-re
 
 import type { AgentActivity, DeskState } from '@/lib/api';
 import { ask, openChat, useChat, useSaid } from '@/lib/desk';
-import { hostOf, marketHours } from '@/lib/rooms';
+import { hostOf } from '@/lib/rooms';
 import { useNow } from '@/lib/useNow';
 import { Portrait } from './OfficePerson';
 import { RoomScene } from './RoomScene';
@@ -154,7 +154,7 @@ export function RoomDesk({
         now={now}
         dark={dark}
         onPerson={next}
-        onTime={() => setAside(`${marketHours(Date.now()).line}. The exchange opens at 09:15 and closes at 15:30, holidays aside.`)}
+        onTime={() => send('Is the market open now?')}
         onLamp={onLamp}
       />
       <div className="rd-talk">

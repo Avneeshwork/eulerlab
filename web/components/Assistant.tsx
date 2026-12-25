@@ -191,7 +191,7 @@ export default function Assistant() {
             <div className="asst-body" aria-live="polite">
               {status && !status.ready && (
                 <p className="asst-off">
-                  {status.reason} Until then {host.name} answers from the desk&apos;s own records.
+                  {status.reason} Until then {host.name} answers what your own data holds, and says so when it does not.
                 </p>
               )}
               {thread.length === 0 && (
@@ -212,6 +212,9 @@ export default function Assistant() {
                   {entry.role === 'assistant' && <em>{hostOf(entry.page).name}</em>}
                   <p>{entry.content}</p>
                   {entry.role === 'assistant' && <ReadButton text={entry.content} />}
+                  {entry.records && (
+                    <small>From your own data.{entry.why ? ` The AI model did not answer: ${entry.why}` : ''}</small>
+                  )}
                   {entry.role === 'assistant' && !entry.failed && !entry.records && (
                     <small>
                       {entry.used && entry.used.length > 0

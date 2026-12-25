@@ -344,7 +344,7 @@ def test_ask_keeps_the_thread_and_forget_drops_it(monkeypatch: pytest.MonkeyPatc
             "openrouter-private",
             "a-model",
             "openrouter.ai",
-            [{"name": "deployments"}, {"name": "deployments"}],
+            [{"tool": "deployments"}, {"tool": "deployments"}],
         )
 
     monkeypatch.setattr(chat, "ask", fake)

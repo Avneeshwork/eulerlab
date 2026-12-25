@@ -61,10 +61,17 @@ def parse_nse_date(text: str) -> date | None:
 
 def extract(payload: Mapping[str, object], segment_key: str = "CM") -> frozenset[date]:
     """Pull one segment's holiday dates out of NSE's response shape."""
+    return frozenset(named(payload, segment_key))
+
+
+def named(payload: Mapping[str, object], segment_key: str = "CM") -> dict[date, str]:
+    """Each holiday with NSE's name for it, e.g. "Christmas". "" when it gives none.
+
+    NSE marks a day with a special evening session by an asterisk; the name keeps it."""
     rows = payload.get(segment_key)
     if not isinstance(rows, list):
-        return frozenset()
-    found: set[date] = set()
+        return {}
+    found: dict[date, str] = {}
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -72,8 +79,8 @@ def extract(payload: Mapping[str, object], segment_key: str = "CM") -> frozenset
         if isinstance(raw, str):
             parsed = parse_nse_date(raw)
             if parsed is not None:
-                found.add(parsed)
-    return frozenset(found)
+                found[parsed] = str(row.get("description") or "").strip()
+    return found
 
 
 def _from_bucket() -> bytes:
@@ -86,7 +93,12 @@ def _from_bucket() -> bytes:
 
 
 def load_holidays(cache_dir: Path) -> frozenset[date]:
-    """Read the cached holiday list. Empty set when there is none.
+    """Read the cached holiday list. Empty set when there is none (`load_named`)."""
+    return frozenset(load_named(cache_dir))
+
+
+def load_named(cache_dir: Path) -> dict[date, str]:
+    """The cached holiday list with NSE's names. Empty when there is none.
 
     Deliberately does not fetch. Ingest runs are already making thousands of
     requests; refreshing reference data is a separate, explicit action
@@ -101,12 +113,12 @@ def load_holidays(cache_dir: Path) -> frozenset[date]:
         elif cache_dir == REFERENCE:
             payload = json.loads(_from_bucket())
         else:
-            return frozenset()
+            return {}
     except (OSError, ValueError):
-        return frozenset()
+        return {}
     if not isinstance(payload, dict):
-        return frozenset()
-    return extract(payload)
+        return {}
+    return named(payload)
 
 
 def save_holidays(cache_dir: Path, payload: bytes) -> Path:

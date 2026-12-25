@@ -823,3 +823,7 @@ No result or backtest number changes.
 ## 2026-12-25 — the Economy tab kept itself current, its numbers did not (ADR-259)
 
 Believed: with the tab asking every five minutes (ADR-226) and the nightly run fetching, a release shows up soon after it is out. True: the nightly run asked once at 19:30, and nights were missed. November's CPI, due 14 December, landed on the 15th; the September quarter's GDP, due 30 November, on 5 December. A morning run also hid that afternoon's IIP, GDP, fuel and RBI weekly release, because a source that had landed that day was not asked again. No value was wrong. The landing-time stamps of those numbers are later than their release, which errs late.
+
+## 2026-12-25 — a page answered a question nobody asked
+
+**Believed:** when no model answers, the page's closest sentence is a fair answer, and a desk's report on itself is better than silence (ADR-245, ADR-251). **True:** "is market closed today" was answered with the notes on the trend and VIX, because one shared word was enough to be closest. A wrong answer in a confident voice is worse than "I can't answer that". The model behind it was not told the date, so it searched the documents for it. `docs/RUNBOOKS` had no case for it because nothing had failed. Fixed in ADR-260. No number is affected.

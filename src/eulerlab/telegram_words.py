@@ -30,7 +30,7 @@ import subprocess
 from collections import deque
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 from eulerlab.paths import data_path
@@ -295,22 +295,27 @@ def trials(_: str = "") -> str:
 # --- money --------------------------------------------------------------------------
 
 
-def pnl(_: str = "") -> str:
+class BookRow(NamedTuple):
+    number: int
+    title: str
+    made: float
+    total: float
+    day: str
+    """The last day's change with its date, or ""."""
+
+
+def book_rows() -> tuple[list[BookRow], list[str]]:
+    """Each paper or live book that has run, in `status` order, and a line for all of them."""
     from eulerlab import telegram_bot
     from eulerlab.deploy import deployments as store
     from eulerlab.deploy.signals import title_of
     from eulerlab.risk import book as rb
 
-    found = telegram_bot._deployments()
-    if not found:
-        return "No active deployments."
-    lines: list[str] = []
+    rows: list[BookRow] = []
     totals: dict[str, list[rb.Book]] = {}
-    for number, deployment in enumerate(found, start=1):
+    for number, deployment in enumerate(telegram_bot._deployments(), start=1):
         state = store.read_state(deployment) or {}
-        equity = state.get("equity")
-        if not isinstance(equity, int | float):
-            lines.append(f"{number}. {title_of(deployment.strategy_id)}: not run yet")
+        if not isinstance(state.get("equity"), int | float):
             continue
         # Deposits and withdrawals are not profit: the gain is equity less the
         # money put in, the percentage time-weighted (`risk.book.growth`).
@@ -320,12 +325,11 @@ def pnl(_: str = "") -> str:
         path = book.growth()
         day = ""
         if len(path) > 1 and path[-2][1]:
-            day = f" · {path[-1][0]}: {_pct(path[-1][1] / path[-2][1] - 1, 2)}"
-        lines.append(
-            f"{number}. {title_of(deployment.strategy_id)}\n"
-            f"   ₹{book.made:+,.0f} ({_pct(book.total_return, 2)}){day}"
-        )
+            day = f"{path[-1][0]}: {_pct(path[-1][1] / path[-2][1] - 1, 2)}"
+        title = title_of(deployment.strategy_id)
+        rows.append(BookRow(number, title, book.made, book.total_return, day))
         totals.setdefault(deployment.mode.upper(), []).append(book)
+    lines = []
     for mode, books in sorted(totals.items()):
         deployed = sum(b.deployed for b in books)
         equity = sum(b.equity for b in books)
@@ -339,7 +343,27 @@ def pnl(_: str = "") -> str:
             f"{mode} in all: ₹{equity:,.0f} from ₹{deployed:,.0f} put in, "
             f"₹{equity - deployed:+,.0f} ({_pct(path[-1][1] - 1 if path else 0.0, 2)})"
         )
-    return "\n".join(lines)
+    return rows, lines
+
+
+def pnl(_: str = "") -> str:
+    from eulerlab import telegram_bot
+    from eulerlab.deploy.signals import title_of
+
+    found = telegram_bot._deployments()
+    if not found:
+        return "No active deployments."
+    rows, totals = book_rows()
+    ran = {row.number: row for row in rows}
+    lines: list[str] = []
+    for number, deployment in enumerate(found, start=1):
+        row = ran.get(number)
+        if row is None:
+            lines.append(f"{number}. {title_of(deployment.strategy_id)}: not run yet")
+            continue
+        day = f" · {row.day}" if row.day else ""
+        lines.append(f"{number}. {row.title}\n   ₹{row.made:+,.0f} ({_pct(row.total, 2)}){day}")
+    return "\n".join([*lines, *totals])
 
 
 # --- the machine --------------------------------------------------------------------
@@ -499,7 +523,7 @@ def inbox_word(_: str = "") -> str:
         f"INBOX · {len(waiting)} waiting\n"
         + "\n".join(lines)
         + more
-        + "\nDecide on the AI page of the workbench."
+        + "\nDecide on the Office page of the workbench."
     )
 
 
@@ -511,7 +535,7 @@ def ask_enabled() -> bool:
 
 
 def ask(arg: str = "") -> str:
-    from eulerlab.assistant import chat
+    from eulerlab.assistant import chat, everyday
     from eulerlab.llm import client
 
     question = arg.strip()
@@ -519,13 +543,18 @@ def ask(arg: str = "") -> str:
         return "Ask a question in plain words, for example: ask which deployment did best?"
     if not ask_enabled():
         return f"The assistant is switched off for the bot ({ASK_ENV}=0)."
+    if known := everyday.sure(question):
+        return known
+    held = everyday.held(question)
     try:
-        answer = chat.ask([*_turns, {"role": "user", "content": question}])
+        answer = chat.ask(
+            [*_turns, {"role": "user", "content": question}], system=chat.instructions(held)
+        )
     except (chat.Refused, client.LLMUnavailable) as exc:
-        return f"The assistant could not answer: {exc}"
+        return held or f"The assistant could not answer: {exc}"
     _turns.append({"role": "user", "content": question})
     _turns.append({"role": "assistant", "content": answer.text})
-    looked = ", ".join(dict.fromkeys(str(u.get("name")) for u in answer.used))
+    looked = ", ".join(dict.fromkeys(str(u.get("tool")) for u in answer.used))
     return f"{answer.text}\n\n{answer.model} via {answer.host}" + (
         f" · looked at: {looked}" if looked else ""
     )

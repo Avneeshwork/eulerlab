@@ -42,17 +42,45 @@ def test_the_model_gets_the_desks_records_and_the_talk_is_kept(ran: Path) -> Non
 def test_a_figure_the_records_do_not_hold_is_not_passed_on(ran: Path) -> None:
     said = talk.ask("research", "How good is it?", ran, asker=lambda *_: "A Sharpe of 2.41.")
     assert said["answer"]["how"] == "records" and "2.41" in said["why"]
-    assert "2.41" not in said["answer"]["text"] and "Read 37 papers" in said["answer"]["text"]
+    assert "2.41" not in said["answer"]["text"]
+    assert said["answer"]["text"].startswith("I can't answer that right now.")
+    about = talk.ask("research", "What did you find last?", ran, asker=lambda *_: "Sharpe 2.41.")
+    assert "Read 37 papers" in about["answer"]["text"], "its own work, from its own records"
 
 
-def test_an_outage_or_a_desk_with_no_model_still_answers(ran: Path) -> None:
+def test_an_outage_still_gets_the_desks_own_account(ran: Path) -> None:
     def down(*_: str) -> str:
         raise RuntimeError("quota")
 
     assert "Read 37 papers" in talk.ask("research", "hello", ran, asker=down)["answer"]["text"]
     quiet = talk.ask("operations", "hello", ran, asker=down)
-    assert quiet["answer"]["how"] == "records" and "fixed rules" in quiet["why"]
+    assert quiet["answer"]["how"] == "records" and "quota" in quiet["why"]
     assert "16:15" in quiet["answer"]["text"]
+
+
+def test_a_desk_on_fixed_rules_answers_with_the_assistants_model(ran: Path) -> None:
+    said = talk.ask(
+        "operations", "What is a stop order?", ran, asker=lambda *_: "An order that waits."
+    )
+    assert said["answer"]["how"] == "model" and said["answer"]["text"] == "An order that waits."
+
+
+def test_a_question_that_is_not_about_the_desk_never_gets_its_report(ran: Path) -> None:
+    def down(*_: str) -> str:
+        raise RuntimeError("quota")
+
+    said = talk.ask("research", "Why did gold fall?", ran, asker=down)["answer"]["text"]
+    assert "Read 37 papers" not in said and said.startswith("I can't answer that right now.")
+    assert "quota" in said
+
+
+def test_any_desk_knows_whether_the_market_is_open_and_asks_no_model(ran: Path) -> None:
+    def never(*_: str) -> str:
+        raise AssertionError("a model was asked")
+
+    for desk in ("research", "operations", "lab"):
+        said = talk.ask(desk, "Hello, can you tell me is market closed today", ran, asker=never)
+        assert "market" in said["answer"]["text"] and said["why"] == ""
 
 
 def test_nobody_asks_a_model_while_all_staff_are_stopped(ran: Path) -> None:

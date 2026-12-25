@@ -1,0 +1,11 @@
+# ADR-260: answer the question that was asked
+
+**Date:** 2026-12-25 · **Status:** accepted
+
+- **Context:** the operator asked Tara "is market closed today" and was read the notes on the trend and on VIX: "i asked something else is telling me something else why? make agents to answer what is asked". Three faults. The model was not told the date and had no tool for NSE's calendar, so it searched the documents four times and was still going after 80 seconds, when a restart of the API cut it off. The page then showed any of its sentences that shared one word with the question. An office desk with no model gave a report on its own work whatever was asked.
+- **Options:** a better model; a calendar tool for the model; our own data first, and an honest "I can't" last.
+- **Choice:** the last. `assistant/everyday.py` answers the date, market hours and holidays with no model. For index levels, a price, the paper books, late data, the agents and a term's meaning, it gives the model what is held, or answers when there is no model. The page's sentence needs two of the question's words and most of them. Otherwise the reply says it cannot answer and why. A desk on fixed rules uses the assistant's model for chats. The panel's limit is 4 requests, not 6.
+- **Why:** a fact we hold should not depend on a free allowance. The first two requests fit Groq's minute; each one after waited 16 to 31 seconds (operator's Mac, 2026-12-25).
+- **Cost if wrong:** a question that is phrased in a new way misses the rules and goes to the model as before. A rule that is too wide would answer the wrong question, so `tests/test_everyday.py` holds a list of near misses that must get nothing. NSE's list covers one year; in a year with no list the answer says it cannot rule out a holiday.
+
+**Changes ADR-245 and ADR-251.** Both let a desk or page give its own words when no model answered, whatever the question was.

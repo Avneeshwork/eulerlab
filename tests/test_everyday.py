@@ -1,0 +1,146 @@
+"""Everyday questions are answered from our own data, or not at all (ADR-260)."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from eulerlab.api import assistant_routes as routes
+from eulerlab.assistant import chat, everyday
+from eulerlab.ingest import holidays
+from eulerlab.last_seen import IST
+
+LIST = {
+    "CM": [
+        {"tradingDate": "26-Jan-2026", "description": "Republic Day"},
+        {"tradingDate": "08-Nov-2026", "description": "Diwali Laxmi Pujan*"},
+        {"tradingDate": "10-Nov-2026", "description": "Diwali-Balipratipada"},
+        {"tradingDate": "25-Dec-2026", "description": "Christmas"},
+    ]
+}
+CHRISTMAS = datetime(2026, 12, 25, 14, 33, tzinfo=IST)
+THURSDAY = datetime(2026, 12, 24, 11, 0, tzinfo=IST)
+
+
+@pytest.fixture(autouse=True)
+def listed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    holidays.save_holidays(tmp_path, json.dumps(LIST).encode())
+    monkeypatch.setattr(holidays, "REFERENCE", tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("question", "now", "starts", "holds"),
+    [
+        (
+            "Hello Tara can you tell me is market closed today",
+            CHRISTMAS,
+            "Yes. The market is closed today, Friday 25 December",
+            "(Christmas). It opens next on Monday 28 December at 09:15.",
+        ),
+        ("Is the market open today?", CHRISTMAS, "No. ", "Christmas"),
+        ("why is the market closed today", CHRISTMAS, "The market is closed", "Christmas"),
+        ("Is today a holiday?", CHRISTMAS, "Yes. ", "Christmas"),
+        ("is today a trading day", CHRISTMAS, "No. ", "Christmas"),
+        ("When does the market open?", CHRISTMAS, "NSE trades from 09:15", "Monday 28 December"),
+        ("Is the market open tomorrow?", CHRISTMAS, "No. ", "a Saturday"),
+        ("is there trading on monday", CHRISTMAS, "Yes. ", "Monday 28 December is a trading day"),
+        ("Is the market open now?", THURSDAY, "Yes. The market is open now", "in 4 h 30 min"),
+        ("Is the market closed?", THURSDAY, "No. ", "open now"),
+        ("is tomorrow a holiday", THURSDAY, "Yes. ", "Christmas"),
+        ("When is the next market holiday?", THURSDAY, "The next NSE holiday is Friday", "Christmas"),
+        ("Was the market open yesterday?", CHRISTMAS, "Yes. ", "was a trading day"),
+        ("is 26 january a trading holiday", THURSDAY, "", "not held here yet"),
+        ("What is today's date?", CHRISTMAS, "It is Friday 25 December 2026", "14:33"),
+        ("what time is it", CHRISTMAS, "It is Friday", "14:33 in India"),
+    ],
+)  # fmt: skip
+def test_the_clock(question: str, now: datetime, starts: str, holds: str) -> None:
+    said = everyday.sure(question, now)
+    assert said.startswith(starts) and holds in said
+
+
+@pytest.mark.parametrize(
+    ("at", "asked", "said"),
+    [
+        ((9, 0), "is the market open", "No. The market is not open yet."),
+        ((9, 15), "is the market open", "Yes. The market is open now."),
+        ((15, 30), "is the market open", "No. The market has closed for the day"),
+        ((16, 0), "is today a trading day", "Yes. The market has closed for the day"),
+    ],
+)
+def test_the_minutes_that_decide(at: tuple[int, int], asked: str, said: str) -> None:
+    assert everyday.sure(asked, THURSDAY.replace(hour=at[0], minute=at[1])).startswith(said)
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Is the US market open?",
+        "Is bitcoin trading open on holidays?",
+        "Why did the market close lower today?",
+        "Should I buy when the market opens?",
+        "What is the opening gap strategy?",
+        "What does open interest tell me?",
+        "How did stocks do after the market holiday?",
+        "Which strategies beat the luck bar?",
+        "What is a stop order?",
+        "How is the market today?",
+        "",
+    ],
+)
+def test_a_question_that_only_shares_a_word_is_left_alone(question: str) -> None:
+    assert everyday.sure(question, CHRISTMAS) == ""
+
+
+def test_a_year_with_no_list_is_not_claimed_to_be_open() -> None:
+    new_year = datetime(2027, 1, 1, 10, 0, tzinfo=IST)
+    assert "cannot rule out a holiday" in everyday.sure("is the market open", new_year)
+    assert "2027 is not held" in everyday.sure("when is the next holiday", CHRISTMAS)
+
+
+def test_a_term_is_explained_only_by_its_own_page() -> None:
+    assert everyday.held("What does Sharpe mean?").startswith("Sharpe ratio: ")
+    assert everyday.held("what is implied volatility?").startswith("Implied volatility")
+    assert everyday.held("What is VaR?").startswith("Value at risk")
+    assert everyday.held("What does open interest tell me?") == ""
+    assert everyday.held("What is XIRR?") == ""
+
+
+def _ask(question: str, **more: Any) -> dict[str, Any]:
+    turn = routes.Turn(role="user", content=question)
+    return routes.assistant_chat(routes.ChatRequest(messages=[turn], **more))
+
+
+def test_market_hours_never_wait_for_a_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    def never(*_: Any, **__: Any) -> chat.Answer:
+        raise AssertionError("a model was asked")
+
+    monkeypatch.setattr(chat, "ask_any", never)
+    said = _ask("is market closed today")
+    assert said["ok"] and said["ours"] and "market" in said["text"]
+
+
+def test_with_no_model_our_data_answers_or_it_says_it_cannot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def down(*_: Any, **__: Any) -> chat.Answer:
+        raise chat.Refused("Today's free requests are used up.")
+
+    monkeypatch.setattr(chat, "ask_any", down)
+    known = _ask("What does Sharpe mean?")
+    assert known["text"].startswith("Sharpe ratio") and "used up" in known["why"]
+    desk = _ask("What are you doing now?", desk="operations")
+    assert desk["ok"] and desk["ours"], "about its own work, from its own records"
+    unknown = _ask("Why did gold fall?", desk="market_brief", page="Today", facts="Trend: up")
+    assert not unknown["ok"]
+    assert unknown["error"].startswith("I can't answer that right now. Today's free requests")
+
+
+def test_the_model_is_given_the_clock_and_what_we_hold() -> None:
+    told = chat.instructions("Nifty 50: 25,280.40", "Today", "Fear: calm")
+    assert "It is " in told and "NSE and BSE: " in told
+    assert "Nifty 50: 25,280.40" in told and "Fear: calm" in told

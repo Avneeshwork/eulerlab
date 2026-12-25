@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -320,16 +321,22 @@ def _explain_metric(args: Mapping[str, Any]) -> str:
 
 def _market_read(_args: Mapping[str, Any]) -> str:
     from eulerlab.agents import runtime
+    from eulerlab.assistant import everyday
 
+    held = f"Held closes:\n{everyday.market()}\n\n"
     latest = runtime.latest_output("market_brief")
     text = str(latest.data.get("read_text") or "") if latest is not None else ""
     if latest is None or not text:
-        return (
+        return held + (
             "No Trader's read held yet. It is written by the market brief: "
             "`make agent NAME=market_brief` or its Run button in the office."
         )
+    days = (datetime.now(UTC) - datetime.fromisoformat(latest.started)).days
+    # The brief of 15 December was read out as the market of the 25th (ADR-260).
+    old = f"This read is {days} days old. Say so, and use the closes above for now.\n"
     return (
-        f"Source: data/agents/market_brief/{latest.run_id}/output.json ({latest.started})\n{text}"
+        f"{held}Source: data/agents/market_brief/{latest.run_id}/output.json ({latest.started})\n"
+        f"{old if days > 3 else ''}{text}"
     )
 
 
