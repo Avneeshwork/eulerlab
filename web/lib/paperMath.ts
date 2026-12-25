@@ -18,6 +18,12 @@ export const gain = (quantity: number, from: number, to: number, worth: number) 
 export const liquidationAt = (side: 'buy' | 'sell', entry: number, leverage: number, maintenance: number) =>
   entry * (1 - (side === 'buy' ? 1 : -1) * (1 / leverage - maintenance));
 
+/** Contracts that a share of the free money pays for, margin and charges both ways. */
+export function contractsFor(free: number, share: number, value: number, leverage: number, charges: number): number {
+  const each = value * (1 / leverage + charges);
+  return each > 0 ? Math.max(0, Math.floor((free * share) / each)) : 0;
+}
+
 /** `10x`: a position's value over the margin behind it. */
 export const leverOf = (p: { quantity: number; average: number; worth: number; margin: number }) =>
   `${Number(((Math.abs(p.quantity) * p.average * p.worth) / p.margin).toPrecision(3))}x`;

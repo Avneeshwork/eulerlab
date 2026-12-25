@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from eulerlab.env import find_repo_root, load_env, require
+from eulerlab.env import current, find_repo_root, load_env, require
 
 
 def _write_env(tmp_path: Path, text: str) -> Path:
@@ -120,3 +120,20 @@ def test_require_explains_the_shadowing_case(
 def test_require_returns_the_value_when_set(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PRESENT_THING", "yes")
     assert require("PRESENT_THING") == "yes"
+
+
+def test_a_key_corrected_in_the_file_is_used_without_a_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SOME_KEY", "old, from before a restart")
+    monkeypatch.setenv("SHELL_ONLY", "shell")
+    file = tmp_path / ".env"
+    file.write_text("SOME_KEY=wrong\n")
+    assert current("SOME_KEY") == "wrong"
+    file.write_text("SOME_KEY=right\n")
+    os.utime(file, (1, 1))
+    assert current("SOME_KEY") == "right"
+    assert current("SHELL_ONLY") == "shell"
+    file.unlink()
+    assert current("SOME_KEY").startswith("old")

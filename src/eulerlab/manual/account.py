@@ -179,6 +179,7 @@ class AccountBook:
             absent_after=ABSENT_S,
         )
         self._recovered = False
+        self._is_isolated = False
         self.tested = root.parent / "delta-demo" / TESTED
         """Written by `account_check` once every step has passed on the demo account."""
 
@@ -250,12 +251,7 @@ class AccountBook:
             if self.problem:
                 raise Refused(self.problem)
             self._no_loss()
-            mode = self._ask(self.client.margin_mode)
-            if mode != "isolated":
-                raise Refused(
-                    f"Your Delta account uses {mode or 'an unknown'} margin. Change it to isolated "
-                    "at Delta first, so that one position cannot use up the whole wallet"
-                )
+            self._isolated()
             local = self.now().astimezone(IST)
             self._until = (local + timedelta(days=1)).replace(
                 hour=0, minute=0, second=0, microsecond=0
@@ -271,6 +267,13 @@ class AccountBook:
             self._passes.clear()
             self._did("switched off", why=why)
             self._changed()
+
+    def _isolated(self) -> None:
+        """So that one position cannot use up the whole wallet. The page says that
+        switching real money on does this."""
+        self._did("isolated margin")
+        self._ask(self.client.isolate)
+        self._is_isolated = True
 
     def _no_switch(self) -> None:
         if self.oms.kill_switch.is_tripped():
@@ -360,9 +363,7 @@ class AccountBook:
         fresh.done = old.done
         if self._catch_up:
             fresh.done = [o for o in self.client.finished() if self._ours(o)]
-        for p in fresh.positions:
-            ticker = self.client.ticker(p["product_symbol"])
-            fresh.marks[p["product_symbol"]] = float(ticker["mark_price"])
+        fresh.marks = {p["product_symbol"]: float(p["mark_price"]) for p in fresh.positions}
         if self._catch_up or time.monotonic() - self._paid_at >= MONEY_S:
             self._read_payments()
         self._catch_up = max(0, self._catch_up - 1)
@@ -374,7 +375,7 @@ class AccountBook:
             self._save()
         if old.at:
             self._announce(old, fresh)
-        self._enforce_limit()
+        self._enforce()
 
     def _ours(self, row: dict[str, Any]) -> bool:
         """Dollar perpetuals only: options and spot are not traded or shown here."""
@@ -454,19 +455,21 @@ class AccountBook:
         )
         return paid * self.config.usd_inr - float(self.day.get("floating", 0.0))
 
-    def _enforce_limit(self) -> None:
-        loss = self.limits.loss
-        if loss is None:
-            return
-        if not self.day.get("stopped"):
-            if self._settled() + self._floating() > -loss:
-                return
+    def _enforce(self) -> None:
+        """The loss limit and the kill switch: nothing waiting may still open."""
+        loss, killed = self.limits.loss, self.oms.kill_switch.is_tripped()
+        if killed:
+            self.switch_off("the kill switch is on")
+        over = loss is not None and self._settled() + self._floating() <= -loss
+        if over and not self.day.get("stopped"):
             self.day["stopped"] = True
             self._save()
             self.switch_off("the loss limit was reached")
             self._say(
                 "Your loss limit for today is reached. New orders are off until tomorrow.", "bad"
             )
+        if not killed and not self.day.get("stopped"):
+            return
         # At every reading, so one that would not cancel is tried again.
         for row in [o for o in self.reading.orders if role_of(o) == ENTRY]:
             with contextlib.suppress(Refused):
@@ -488,6 +491,8 @@ class AccountBook:
             self._begin()
             terms = self._coin(asked.key)
             asked, reduces = self._check(asked, terms)
+            if not reduces and not self._is_isolated:
+                self._isolated()  # the losses worked out below hold for nothing else
             inst, price = terms.inst, asked.price or 0.0
             token = secrets.token_urlsafe(16)
             self._passes[token] = (asked, time.monotonic() + PASS_S)
@@ -707,7 +712,59 @@ class AccountBook:
                 "Delta did not answer, so the order may or may not be there. "
                 "It is being looked up. Do not send it again"
             )
+        if not reduces:
+            self._as_asked(coid, asked)
         return coid
+
+    def _as_asked(self, coid: str, asked: Asked) -> None:
+        """Delta can take an order and leave out its stop without a word (research
+        299), or hold it on cross margin if that was changed at Delta meanwhile. One
+        that still waits is then cancelled; what filled gets its stop now."""
+        try:
+            row = self._ask(self.broker.find, coid) or {}
+        except Refused as exc:
+            raise Refused(f"The order was sent. Check that its stop is there. {exc}") from exc
+        lost: list[tuple[Literal["stop", "target"], float]] = []
+        if asked.stop is not None and not row.get("bracket_stop_loss_price"):
+            lost.append(("stop", asked.stop))
+        if asked.target is not None and not row.get("bracket_take_profit_price"):
+            lost.append(("target", asked.target))
+        cross = row.get("margin_mode") == "cross"
+        if cross:
+            self._is_isolated = False
+        if not lost and not cross:
+            return
+        names = " and ".join(name for name, _ in lost)
+        waited = row.get("state") in ("open", "pending")
+        if waited:
+            self._drop(row)
+            after = self._ask(self.broker.find, coid)  # it may have filled meanwhile
+            row = after or row
+        self.refresh()
+        if int(row.get("unfilled_size") or 0) < int(row.get("size") or 0):
+            symbol = asked.key.partition(":")[2]
+            there = {role_of(o) for o in self.reading.orders if o["product_symbol"] == symbol}
+            try:
+                for role, price in lost:
+                    if role not in there:
+                        self.protect(asked.key, role, price)
+            except Refused as exc:
+                raise Refused(f"The order filled WITHOUT its {names}. Set it now. {exc}") from exc
+            if cross:
+                raise Refused(
+                    "The order filled on CROSS margin, which was set at Delta. It can lose more "
+                    "than was shown: close it, or set a stop"
+                )
+        elif waited and cross:
+            raise Refused(
+                "Your Delta account was changed to cross margin, so the order was cancelled. "
+                "Send it again: the account is set back to isolated first"
+            )
+        elif waited:
+            raise Refused(
+                f"Delta does not hold a {names} for this kind of order, so it was cancelled. "
+                f"Send it without, and set the {names} once it fills"
+            )
 
     # --- changing and closing: always allowed ---------------------------------------------------------
 
@@ -864,7 +921,7 @@ class AccountBook:
             self.day["stopped"] = False
             self._save()
             if self.reading.at:
-                self._enforce_limit()
+                self._enforce()
             self._changed()
 
     # --- the thread ---------------------------------------------------------------------------------------

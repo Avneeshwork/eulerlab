@@ -79,6 +79,28 @@ def load_env(path: Path | None = None) -> dict[str, str]:
     return applied
 
 
+_seen: tuple[Path, int, dict[str, str | None]] | None = None
+
+
+def current(name: str) -> str:
+    """The value in `.env` as the file is now, or else the environment's.
+
+    For a key the operator replaces while the workbench runs. `load_env` never
+    replaces what is set, and a process that restarts itself hands the old value
+    on, so a corrected key went on being refused (2026-12-25).
+    """
+    global _seen
+    root = find_repo_root()
+    path = (root or Path()) / ENV_FILENAME
+    try:
+        saved = path.stat().st_mtime_ns
+    except OSError:
+        return os.environ.get(name, "").strip()
+    if _seen is None or _seen[:2] != (path, saved):
+        _seen = (path, saved, dotenv_values(path))
+    return (_seen[2].get(name) or os.environ.get(name, "")).strip()
+
+
 def require(name: str) -> str:
     """Read a required variable, loading `.env` first, or fail with a message
     that names the actual cause rather than just the symptom."""

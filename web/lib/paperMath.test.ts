@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { digitsOf, gain, kindAt, leverOf, liquidationAt, onTick, rupeeMove, rupees, sizeOf } from './paperMath.ts';
+import { contractsFor, digitsOf, gain, kindAt, leverOf, liquidationAt, onTick, rupeeMove, rupees, sizeOf } from './paperMath.ts';
 
 test('a price lands on the exchange grid, with the decimals the grid needs', () => {
   assert.equal(digitsOf(0.05), 2);
@@ -10,6 +10,13 @@ test('a price lands on the exchange grid, with the decimals the grid needs', () 
   assert.equal(onTick(1300.07, 0.05), 1300.05);
   assert.equal(onTick(1300.08, 0.05), 1300.1);
   assert.equal(onTick(0.01, 0.05), 0.05); // never nought
+});
+
+test('a share of the wallet buys what its margin and charges allow', () => {
+  assert.equal(contractsFor(1000, 0.5, 1000, 10, 0), 5);
+  assert.equal(contractsFor(1000, 1, 1000, 10, 0.001), 9); // the charges take the tenth
+  assert.equal(contractsFor(50, 1, 1000, 10, 0), 0);
+  assert.equal(contractsFor(-5, 1, 1000, 10, 0), 0);
 });
 
 test('profit counts the side and the size of a contract', () => {

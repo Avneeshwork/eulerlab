@@ -677,6 +677,12 @@ export type Deployment = {
   limits: { reduce_at: number | null; halt_at: number | null };
 };
 
+export type RealBot = {
+  strategy: string;
+  deploy: { status?: string; for_session?: string; settings?: { capital: number } };
+  days: Record<string, { watch?: { net: number; at: string; rows: { closed: boolean }[] } }>;
+};
+
 export type DeployPreview = {
   ok: boolean;
   as_of?: string;
@@ -2210,6 +2216,10 @@ export const api = {
     get<{ cost: number; round_trip: number; value: number }>(
       `/api/manual/cost?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`,
     ),
+  /** The one bot that trades real money, H-0194, as `LiveMoney` shows it in full. */
+  realBot: () => get<RealBot>('/api/live-money'),
+  /** Trips the machine's kill switch, and closes that bot's positions. */
+  kill: (reason: string) => post<{ tripped: boolean; closing?: string }>('/api/live-money/kill', { reason }),
   /** Throws the server's own words when it refuses. */
   paperAct: async <T extends PaperBook | Review = PaperBook>(money: Money, what: string, body: unknown): Promise<T> => {
     const response = await fetch(`${manual(money)}/${what}`, {

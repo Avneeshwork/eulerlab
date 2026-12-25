@@ -835,3 +835,7 @@ Believed: with the tab asking every five minutes (ADR-226) and the nightly run f
 ## 2026-12-25 — fixing one question at a time
 
 **Believed:** an answer written in code is safer than the model's, so more of them is better (ADR-260). **True:** only for the exact question. Of 55 questions nobody had planned for, eight got a ready answer to a different one: "how much have the paper books paid in costs" was read the books' profit. The desks also had no lookups, so any figure outside their own records was "not held". Fixed in ADR-266. No stored figure is affected.
+
+## 2026-12-25 — a stop that Delta took and did not keep (research 299)
+
+**Believed:** a stop sent with an order is held by Delta once it accepts the order (ADR-265). **True:** on the demo exchange a stop order was accepted and its own stop left out, with no error. It would have filled with nothing under it. The code now reads every such order back: one that waits is cancelled, one that filled gets its stop at once. **Also believed:** `default_leverage` is the most Delta allows. On the demo exchange it is only the starting value. Real money was never on, so no trade is affected. **Also believed:** a cross-margin account can be told from the `margin_mode` in Delta's profile, and a corrected key in `.env` is used after the workbench restarts itself. The profile kept saying "cross" after the change, and a process that restarts itself hands its old keys on.

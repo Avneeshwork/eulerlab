@@ -23,7 +23,7 @@ from typing import Any
 from eulerlab.broker.delta_account import ACCOUNTS, DeltaClient, _send
 from eulerlab.deploy.delta_stop import empty
 from eulerlab.live.ticks import utc_now
-from eulerlab.manual.account import TESTED, AccountBook, Asked
+from eulerlab.manual.account import TESTED, TRADING, AccountBook, Asked
 from eulerlab.manual.book import Refused
 from eulerlab.manual.desk import folder_of, switch_of
 from eulerlab.oms.broker import BrokerError
@@ -108,7 +108,6 @@ class Check:
             "the account can be read" + (f": {book.problem}" if book.problem else ""),
             true=not book.problem,
         )
-        self.step("it uses isolated margin", true=self.client.margin_mode() == "isolated")
         if book.reading.positions or book.reading.orders:
             raise Refused("The demo account already has orders or a position in dollar perpetuals")
         product = book._coin(KEY).product
@@ -135,6 +134,7 @@ class Check:
         )
         number = str(sent["id"])
         self.step("a limit order waits at Delta", true=sent["state"] == "open")
+        self.step("it is on isolated margin", true=sent["margin_mode"] == "isolated")
         self.step(
             "the leverage is what was asked",
             true=self.client.leverage(book._coin(KEY).product) == lever,
@@ -161,6 +161,18 @@ class Check:
         )
         book.cancel(number)
         self.step("it cancels", true=self.waits(lambda: not shown()))
+        more = {"price": last * 1.02, "leverage": lever}
+        waits = self.order("buy", 1, "stop", **more)
+        self.step("a stop order waits", true=waits["state"] == "pending")
+        book.cancel(str(waits["id"]))
+        try:
+            kept = self.order("buy", 1, "stop", stop=last, **more)
+            what, true = "keeps its own stop", bool(kept.get("bracket_stop_loss_price"))
+        except Refused as exc:
+            what, true = "is not left without its own stop", "was cancelled" in str(exc)
+        self.step(f"a stop order {what}", true=true and self.held() == 0)
+        for row in list(book.reading.orders):
+            book.cancel(str(row["id"]))
 
     def _position(self) -> None:
         book = self.book
@@ -196,6 +208,10 @@ class Check:
         book = self.book
         self.step("a stop that is hit closes the position", true=self._stopped())
         self.step("and nothing is left waiting", true=self.waits(lambda: not book.reading.orders))
+        names = {str(r.get("transaction_type")) for r in book._paid.values()}
+        print(
+            f"  Delta's names for payments: {sorted(names)}, not known: {sorted(names - TRADING)}"
+        )
         self.step(
             "the fills are paid for in the wallet", true=self.waits(lambda: bool(book._settled()))
         )
