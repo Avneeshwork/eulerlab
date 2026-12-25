@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The letter e: an open unit circle, crossed by the exponential curve y = e^(1.8x), scaled to meet the circle at both ends (ADR-254). -->
+  <title>EulerLab</title>
+  <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#232c40"/><stop offset="1" stop-color="#0d1320"/></linearGradient>
+  <rect x=".5" y=".5" width="63" height="63" rx="16" fill="url(#ink)" stroke="#fff" stroke-opacity=".14"/>
+  <g fill="none" stroke-width="7" stroke-linecap="round">
+    <path stroke="#fff" d="M47.59 23.00A18 18 0 1 0 45.79 43.57"/>
+    <path stroke="#3b9bff" d="M14.95 37.76C30.94 36.82 40.41 34.02 47.59 23.00"/>
+  </g>
+</svg>

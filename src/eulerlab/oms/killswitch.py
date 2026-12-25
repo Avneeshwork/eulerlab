@@ -185,14 +185,24 @@ class KillSwitch:
         "5 rejections in a row", which is the symptom of already having
         stopped.
         """
-        self._log("trip", reason, by)
-        if self.is_tripped():
-            return
-        payload = {"at": datetime.now(UTC).isoformat(), "reason": reason, "by": by}
-        with self.path.open("w", encoding="utf-8") as handle:
-            json.dump(payload, handle, sort_keys=True)
-            handle.flush()
-            os.fsync(handle.fileno())
+        if not self.is_tripped():
+            payload = {"at": datetime.now(UTC).isoformat(), "reason": reason, "by": by}
+            try:
+                with self.path.open("w", encoding="utf-8") as handle:
+                    json.dump(payload, handle, sort_keys=True)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+            except OSError:
+                # On a full disk the file is there but empty, and its presence is
+                # the whole protocol. Only a switch that did not trip is an error.
+                if not self.is_tripped():
+                    raise
+        # The switch first, its history second: a log that cannot be written must
+        # not leave trading on (ADR-255).
+        try:
+            self._log("trip", reason, by)
+        except OSError as exc:
+            print(f"kill switch: tripped, but not logged: {exc}", file=sys.stderr)
 
     def require_clear(self) -> None:
         """Called before every send. Raises rather than returning a bool.

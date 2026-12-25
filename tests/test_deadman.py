@@ -95,3 +95,11 @@ def test_the_watcher_imports_no_broker_or_book() -> None:
         assert (
             forbidden not in text.replace("KILLSWITCH_TOKEN", "") or forbidden == "KILLSWITCH_TOKEN"
         )
+
+
+def test_the_watcher_shows_that_it_is_running(data_dir: Path) -> None:
+    now = at("2026-11-12T08:00")
+    assert not deadman.watching(now)
+    deadman.beat(now)
+    assert deadman.watching(at("2026-11-12T08:01"))
+    assert not deadman.watching(at("2026-11-12T08:05"))

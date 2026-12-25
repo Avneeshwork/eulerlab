@@ -1,4 +1,4 @@
-"""The 3D video of a content agent script: its shots, your takes, making it (ADR-255).
+"""The 3D video of a content agent script: its shots, your takes, making it (ADR-257).
 
 Everything stays on this computer. There is no route here that sends a video anywhere.
 """
@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.accounts import carry
 from eulerlab.agents import content_rules
+from eulerlab.disk import free_gb
 from eulerlab.film import plan as film_plan
 from eulerlab.film import render, store
 
@@ -75,7 +76,7 @@ def film(draft: str) -> dict[str, Any]:
         "videos": [
             {"name": p.name, "path": str(p), "mb": round(p.stat().st_size / 1e6, 1)} for p in made
         ],
-        "free_gb": round(render.free_gb(store.videos()), 1),
+        "free_gb": round(free_gb(store.videos()), 1),
     }
 
 

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Where a film is drawn frame by frame (ADR-255). `film/render.py` opens this in a hidden
+ * Where a film is drawn frame by frame (ADR-257). `film/render.py` opens this in a hidden
  * browser with the address of its own small server after the `#`; opened by hand it does nothing.
  */
 

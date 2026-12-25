@@ -34,7 +34,7 @@ Operator, 2026-12-24: "make ui like office we make 2d elements , interactable ..
 | T-4891 | Ask the assistant a real question on Groq on the Mac | DONE 2026-12-24. Answered in 0.7 s by gpt-oss-120b |
 | T-4892 | H-0020, H-0021 and H-0022 hold 11 liquid funds of 28 names. Keep them, stop the books, or register new cards that leave cash funds out | TODO. Operator |
 | T-4894 | Settings, ending and deleting paper books, kept candles, Economy chart, Performance and Risk cards (ADR-252) | DONE 2026-12-25. `uv run pytest -q tests/test_strategy_archive.py tests/test_live_feed.py`; `cd web && npm test`. Watch: Trade in market hours, that no chart is refused |
-| T-4896 | 3D videos of the content agent's scripts (ADR-255) | BUILT 2026-12-25. `uv run pytest -q tests/test_film.py`; `cd web && npm test`. Left for the operator: record one script in your own voice and judge the first video; one shot list from a real model (tested with a stand-in) |
+| T-4903 | 3D videos of the content agent's scripts (ADR-257) | BUILT 2026-12-25. `uv run pytest -q tests/test_film.py`; `cd web && npm test`. Left for the operator: record one script in your own voice and judge the first video; one shot list from a real model (tested with a stand-in) |
 | T-4893 | Idea writer's requests fit Groq's minute; Today's first paint is held | DONE 2026-12-24. `uv run pytest -q tests/test_assistant.py tests/test_research_autopilot.py tests/test_dashboard_speed.py`. Watch: the next nightly idea run should show no 413 |
 
 ## Live chart trading (2026-12-24, ADR-241, research 290)
@@ -52,7 +52,9 @@ Verify: `uv run pytest -q tests/test_live_feed.py`; then `make workbench` and op
 | T-4864 | Step 3: paper orders from the chart (ADR-249) | DONE 2026-12-25 (PR 190). Tried on made-up prices and the real Delta feed; NSE in market hours is T-4881 |
 | T-4881 | In market hours on the Mac: a paper trade in a share and an option; compare the fill with the broker's app, and the charges with a contract note | TODO. Operator |
 | T-4882 | Set `daily_loss_limit` and `max_position_value` in `config/manual_trading.yaml` | TODO. Operator |
-| T-4865 | Step 4: chosen strategies' signals on the chart | TODO |
+| T-4865 | Step 4: chosen strategies' signals on the chart (ADR-253) | DOING. Built; tried on made-up trades and on the real Delta feed. Open: the pull request |
+| T-4883 | In market hours on the Mac: tick the four NSE minute rules on a share; compare one day's live signals with that rule's paper run the next day | TODO. Operator with the thread |
+| T-4884 | Live signals for the research rules (`H-` cards), one at a time. Today they show past and paper trades only | TODO |
 | T-4866 | Step 5: real orders through the order path of PR 184, off until the operator switches it on | TODO |
 
 ## New minute-level ideas for Indian stocks and crypto (2026-12-22, ADR-231, research 238)
@@ -411,6 +413,17 @@ Operator, 2026-12-24: "₹1,000 stock pilot, options on paper".
 | T-4852 | Operator: `make angel-proof SYMBOL=SBIN CONFIRM=SEND` from the fixed address (one share, real money), before the pilot | TODO. Operator, after T-4546 |
 | T-4853 | From the pilot's order rows: measure send time, fill time and slippage against the touch; set A-217 to A-220 from them | TODO, after 10 sessions |
 | T-4854 | Options on paper: H-0531 and H-0633 on live bid and ask, with contracts and several legs in the order path | TODO, next |
+
+### Security and resilience audit (2026-12-25, ADR-255)
+
+Operator, 2026-12-25: "run security and infra resilience audit test and fix issues".
+
+| ID | Task | Status |
+|---|---|---|
+| T-4895 | Operator, on the Mac: `make agents-backup` once, then `make health`. Nothing has been sent since 15 December | TODO. Operator |
+| T-4896 | On the Mac: let the engineering agent make one small fix, to prove the sandbox lets the checks and the commit through (S-083) | TODO |
+| T-4897 | Look up how many refused logins Angel One allows before it locks an account, and set `REFUSED_S` from it (A-233) | TODO, before the pilot |
+| T-4898 | `orjson` has no fixed release yet; `autobahn` waits on Zerodha's library; `transformers` 5 needs its own test (S-083). Look again with `uvx pip-audit` | TODO, monthly |
 
 ## The screener, likely movers and stock ideas in the brief (2026-11-08, research 182, ADR-156)
 

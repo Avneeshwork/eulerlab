@@ -257,3 +257,53 @@ def test_a_refused_commit_is_reported_and_never_pushed(tmp_path: Path) -> None:
     attempt = fixer.fix(FILE, "TypeError", lambda s, u: _answer(GOOD), repo=git.repo, run=git)
     assert attempt.outcome.startswith("commit failed") and not attempt.green
     assert not git.ran("git push")
+
+
+# --- the model's code never sees the operator's keys (ADR-255) ----------------------------------
+
+
+def test_the_code_under_test_gets_none_of_the_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANGEL_PIN", "canary")
+    code, out = fixer._run(["env"], tmp_path)
+    assert code == 0 and "PATH=" in out and "canary" not in out
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "import subprocess",
+        "from urllib.request import urlopen",
+        "import os\nKEY = os.environ",
+        "from os import environ",
+        "from eulerlab.env import load_env",
+        "from eulerlab import env",
+        "X = eval('1')",
+        "from pathlib import Path\nX = Path('.env')",
+    ],
+)
+def test_a_fix_that_reaches_out_is_refused_before_it_runs(tmp_path: Path, line: str) -> None:
+    repo = _repo(tmp_path)
+    git = _Git(repo)
+    attempt = fixer.fix(
+        FILE, "TypeError", lambda s, u: _answer(f"{line}\n\n\n{GOOD}"), repo=repo, run=git
+    )
+    assert not attempt.green and not git.ran("-m pytest") and not git.ran("git commit")
+    assert attempt.checks[0][0] == "safe"
+
+
+def test_what_the_file_already_used_may_stay() -> None:
+    old = "import subprocess\n"
+    assert fixer.unsafe(old + GOOD, old) == [] and fixer.unsafe(GOOD) == []
+
+
+def test_on_a_mac_the_checks_and_the_commit_run_in_the_sandbox(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fixer, "SANDBOX", tmp_path)  # any path that exists
+    for cmd in (["env", "python", "-m", "pytest"], ["git", "commit", "-m", "x"]):
+        out = fixer.confined(cmd, tmp_path / "tree", tmp_path / "repo")
+        assert out[0] == str(tmp_path) and out[3:] == cmd
+        assert "(deny network*)" in out[2] and "/repo/.env" in out[2]
+    assert fixer.confined(["git", "push"], tmp_path) == ["git", "push"]

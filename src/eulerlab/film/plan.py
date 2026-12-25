@@ -1,4 +1,4 @@
-"""The shot list: what is said, and what is on screen while it is said (ADR-255).
+"""The shot list: what is said, and what is on screen while it is said (ADR-257).
 
 Code cuts the script into shots, so what is spoken is the draft's own words and
 nothing else. A model may only pick each shot's scene, gesture, title and labels

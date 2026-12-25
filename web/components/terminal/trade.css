@@ -195,3 +195,18 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 .tnews > div[data-tone='bad'] { border-left-color: var(--down); }
 @container tpanel (max-height: 200px) { .tfill .tchart-legend > .tnow { display: none; } }
 @container tpanel (max-width: 460px) { .tochip > span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; } }
+
+/* Strategies on a chart (ADR-253). */
+.tstrats { width: 350px; gap: 2px; }
+.tstrats p { margin: 4px 0; color: var(--ink-3); }
+.tstrats p button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.tstrat-find { width: 100%; height: 30px; margin-bottom: 4px; padding: 0 9px; box-sizing: border-box; border: 1px solid var(--rule-2); border-radius: 6px; background: var(--ground); color: var(--ink); font: inherit; }
+.tstrat { display: flex; gap: 9px; align-items: center; padding: 6px 6px; border-radius: 6px; cursor: pointer; white-space: normal; }
+.tstrat:hover { background: var(--rule); }
+.tstrat > span { flex: 1; min-width: 0; font-weight: 600; }
+.tstrat small { display: block; color: var(--ink-3); font-size: 11px; font-weight: 400; }
+.tverdict { flex: none; align-self: center; padding: 0 6px; border: 1px solid currentColor; border-radius: 999px; color: var(--ink-3); font-size: 10px; font-style: normal; font-weight: 600; line-height: 15px; }
+.tverdict[data-verdict='PROMOTE'] { color: var(--up); }
+.tverdict[data-verdict='PAPER'] { color: var(--caveat); }
+.tverdict[data-verdict='KILL'] { color: var(--down); }
+.tchart-legend .tverdict { pointer-events: auto; }

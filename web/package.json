@@ -8,14 +8,14 @@
     "start": "next start -H 127.0.0.1 -p 3000",
     "typecheck": "tsc --noEmit",
     "lint": "next lint",
-    "test": "node --test --experimental-strip-types lib/indicators.test.ts lib/bars.test.ts lib/live.test.ts lib/poll.test.ts lib/placePopover.test.ts lib/aiFlow.test.ts lib/office.test.ts lib/floorPlan.test.ts lib/plainReason.test.ts lib/content.test.ts lib/studies.test.ts lib/liveStream.test.ts lib/drawings.test.ts lib/turns.test.ts lib/paperMath.test.ts lib/rooms.test.ts lib/pageAnswer.test.ts lib/books.test.ts lib/strategyDesk.test.ts lib/timeChart.test.ts lib/film.test.ts"
+    "test": "node --test --experimental-strip-types lib/indicators.test.ts lib/bars.test.ts lib/live.test.ts lib/poll.test.ts lib/placePopover.test.ts lib/aiFlow.test.ts lib/office.test.ts lib/floorPlan.test.ts lib/plainReason.test.ts lib/content.test.ts lib/studies.test.ts lib/liveStream.test.ts lib/drawings.test.ts lib/turns.test.ts lib/paperMath.test.ts lib/marks.test.ts lib/rooms.test.ts lib/pageAnswer.test.ts lib/books.test.ts lib/strategyDesk.test.ts lib/timeChart.test.ts lib/film.test.ts"
   },
   "dependencies": {
     "dockview-react": "8.11.1",
     "lightweight-charts": "^5.2.1",
     "lightweight-charts-drawing": "0.12.2",
     "lucide-react": "^0.460.0",
-    "next": "15.5.28",
+    "next": "15.5.31",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "three": "^0.188.0"
@@ -26,7 +26,7 @@
     "@types/react-dom": "18.3.0",
     "@types/three": "^0.188.0",
     "eslint": "^8.57.1",
-    "eslint-config-next": "15.5.28",
+    "eslint-config-next": "15.5.31",
     "typescript": "5.5.3"
   },
   "overrides": {

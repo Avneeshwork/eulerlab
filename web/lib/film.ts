@@ -1,4 +1,4 @@
-/** The timing of a film (ADR-255): pure numbers and words, so preview and video cannot differ. */
+/** The timing of a film (ADR-257): pure numbers and words, so preview and video cannot differ. */
 
 export const SCENES = {
   presenter: 'Host, close up',

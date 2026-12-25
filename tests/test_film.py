@@ -1,4 +1,4 @@
-"""The 3D video tool (ADR-255): what may be on screen, how takes fit, and that it stays here."""
+"""The 3D video tool (ADR-257): what may be on screen, how takes fit, and that it stays here."""
 
 from __future__ import annotations
 

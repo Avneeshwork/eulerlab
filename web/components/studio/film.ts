@@ -1,5 +1,5 @@
 /**
- * The film itself (ADR-255): one picture for any frame number. The preview on the Content
+ * The film itself (ADR-257): one picture for any frame number. The preview on the Content
  * screen and the saved video both come from `draw`, so what you approve is what you get.
  * 3D: the host, the objects and the stage. 2D behind: the sky. 2D on top: banner, title, captions.
  */

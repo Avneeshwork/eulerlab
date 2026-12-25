@@ -1,5 +1,5 @@
 /**
- * The film's people (ADR-255): the office's staff, standing up and talking. Every pose is
+ * The film's people (ADR-257): the office's staff, standing up and talking. Every pose is
  * worked out from the time alone, never from the frame before, so frame 900 drawn on its
  * own is the same picture as frame 900 of the whole film.
  */

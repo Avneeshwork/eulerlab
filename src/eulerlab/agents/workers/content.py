@@ -135,7 +135,7 @@ def _written(ctx: Context, story: desk.Story, form: str, options: Options) -> tu
     from eulerlab.llm import client
 
     stocks = content_rules.tickers(content_rules.MASTER)
-    # A video says it on every frame, in the banner, so its script does not (ADR-255).
+    # A video says it on every frame, in the banner, so its script does not (ADR-257).
     closing = "" if form in FORMS else options.closing
     facts = [story.facts(), closing]
     system = SYSTEM.format(
@@ -167,7 +167,7 @@ def _written(ctx: Context, story: desk.Story, form: str, options: Options) -> tu
 
 
 def _film(ctx: Context, draft_id: str, closing: str) -> WorkerResult:
-    """The shot list of a script's 3D video (ADR-255): one request, or the fixed directions."""
+    """The shot list of a script's 3D video (ADR-257): one request, or the fixed directions."""
     from eulerlab.assistant import chat
     from eulerlab.film import plan as shots
     from eulerlab.film import render, store

@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time as clock
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -50,11 +51,13 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from eulerlab import constitution
+from eulerlab import constitution, disk
 from eulerlab.config import load_execution
+from eulerlab.costs.schedule import Side
 from eulerlab.deploy.live_desk import AngelDesk, AngelReader, LiveDesk, book_lock
+from eulerlab.oms.journal import Journal
 from eulerlab.oms.limit_price import on_grid, stop_for, through_touch
-from eulerlab.oms.states import OrderState
+from eulerlab.oms.states import Event, OrderState
 from eulerlab.paths import data_path
 
 ROOT = data_path("live_money")
@@ -190,10 +193,32 @@ def read(path: Path) -> dict[str, Any]:
     return body if isinstance(body, dict) else {}
 
 
+class Damaged(RuntimeError):
+    """A file that is there and does not hold what was written to it."""
+
+
+def load(path: Path) -> dict[str, Any]:
+    """`read` for a decision about an open book: a missing file is `{}`, a damaged one
+    raises `Damaged`, and a disk that will not answer raises, so the step is tried again."""
+    try:
+        body = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except ValueError as exc:
+        raise Damaged(str(path)) from exc
+    if not isinstance(body, dict) or not body:
+        raise Damaged(str(path))
+    return body
+
+
 def write(path: Path, body: Mapping[str, Any]) -> Path:
+    """Whole or not at all, a power cut included: on the disk before it takes the name."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".partial")
-    tmp.write_text(json.dumps(body, indent=2, default=str), encoding="utf-8")
+    with tmp.open("w", encoding="utf-8") as handle:
+        handle.write(json.dumps(body, indent=2, default=str))
+        handle.flush()
+        os.fsync(handle.fileno())
     tmp.replace(path)
     return path
 
@@ -269,6 +294,9 @@ def arm(
         return {"status": "refused", "why": "the kill switch is tripped; clear it first"}
     if holding(root):
         return {"status": "refused", "why": "today's positions are still open; deploy after 15:10"}
+    if (left := disk.free_gb(root)) < disk.TRADE_GB:
+        why = f"the disk has {left:.1f} GB free and needs {disk.TRADE_GB:g}: no order can be recorded on a full one"
+        return {"status": "refused", "why": why}
     from eulerlab.oms.killswitch import load_limits
 
     limit = load_limits().max_position_notional
@@ -291,14 +319,16 @@ def arm(
 
 
 def holding(root: Path = ROOT) -> bool:
-    """True from the first order of the armed session until its book is flat."""
+    """True from the first order of the armed session until its book is flat. When a
+    file that would say so is lost, the order journal answers."""
     deploy = read(root / "deploy.json")
-    if deploy.get("status") != "armed":
+    if deploy.get("status", "armed") != "armed":
         return False
-    folder = day_dir(date.fromisoformat(deploy["for_session"]), root)
-    return bool(read(folder / "open.json").get("orders")) and (
-        read(folder / "close.json").get("status") != "flat"
-    )
+    session = date.fromisoformat(deploy.get("for_session") or now_ist().date().isoformat())
+    folder = day_dir(session, root)
+    opened = read(folder / "open.json")
+    out = opened.get("orders") if opened else sent_today(session, root)
+    return bool(out) and read(folder / "close.json").get("status") != "flat"
 
 
 def disarm(reason: str, *, root: Path = ROOT) -> dict[str, Any]:
@@ -570,6 +600,8 @@ def enter(
     settings = settings or armed_for(session, root)
     if settings is None:
         return stopped("not armed")
+    if send and (left := disk.free_gb(root)) < disk.TRADE_GB:
+        return stopped("disk almost full", f"{left:.1f} GB free")
     sized = size(settings)
     planned = read(day_dir(session, root) / "plan.json")
     if planned.get("status") != "ok":
@@ -994,6 +1026,8 @@ def kill(
     The trader does the closing when it runs, within a second or two. When it
     does not, this call takes the book and closes it itself.
     """
+    if disk.free_gb(root) < disk.TRADE_GB:
+        disk.Reserve(root).release()  # the exits must be written down before they are sent
     _switch().trip(reason, by="operator (workbench)")
     session = now_ist().date()
     out: dict[str, Any] = {"tripped": True}
@@ -1012,6 +1046,79 @@ def kill(
     return out
 
 
+# --- when a file of the open book is lost -----------------------------------------------------
+
+
+def sent_today(session: date, root: Path) -> dict[str, dict[str, Any]]:
+    """Every order this book has sent for `session`, by client order id: from the order
+    journal, which is written before each send and so knows what no other file does."""
+    found: dict[str, dict[str, Any]] = {}
+    for entry in Journal(root / "orders.jsonl").read():
+        if (
+            entry.event is Event.CREATED
+            and entry.detail.get("signal_day") == session.isoformat()
+            and entry.detail.get("strategy_id") == BOOK_ID
+        ):
+            found[entry.client_order_id] = {**entry.detail, "at": entry.at}
+    return found
+
+
+def rebuild(
+    session: date, orders: Mapping[str, Mapping[str, Any]], desk: LiveDesk, root: Path
+) -> dict[str, Any]:
+    """Write `open.json` again from the journal. Marked "entering", so `settle` looks at
+    each entry and its stop once more; both carry the same ids, so neither is sent twice."""
+    symbols = sorted({str(o["symbol"]) for o in orders.values()})
+    ticks = desk.ticks(symbols)
+    picks, rows = [], []
+    for symbol in symbols:
+        coid = client_order_id(session, symbol, 0)
+        if coid not in orders:
+            continue
+        side = 1 if orders[coid]["side"] == Side.BUY.value else -1
+        picks.append({"symbol": symbol, "side": side, "tick": ticks[symbol], "band": None})
+        rows.append({"symbol": symbol, "coid": coid, "sent_at": orders[coid]["at"]})
+    body = {
+        "status": "entering",
+        "session": session.isoformat(),
+        "rebuilt_at": _stamp(),
+        "picks": picks,
+        "orders": rows,
+    }
+    write(day_dir(session, root) / "open.json", body)
+    log(session, "open.json was lost; rebuilt from the order journal", root, symbols=symbols)
+    _tell(f"{BOOK_ID}: the record of today's positions was lost and has been rebuilt.")
+    return body
+
+
+def _book(session: date, desk_factory: Callable[[], LiveDesk], root: Path) -> dict[str, Any]:
+    """`open.json`, rebuilt first when it is lost and orders are out."""
+    path = day_dir(session, root) / "open.json"
+    try:
+        body = load(path)
+    except Damaged:
+        body = {}
+    if body.get("status"):
+        return body
+    orders = sent_today(session, root)
+    return rebuild(session, orders, desk_factory(), root) if orders else {}
+
+
+def _deploy_lost(today: date, desk_factory: Callable[[], LiveDesk], root: Path) -> str:
+    """`deploy.json` is unreadable or gone. Without it nothing says how much may be lost,
+    so what the book holds is closed; with nothing sent today there is nothing to do."""
+    if not sent_today(today, root):
+        return "idle"
+    _book(today, desk_factory, root)
+    why = "the deploy file was lost"
+    if exit_all(today, desk_factory(), why, root=root)["status"] != "flat":
+        return "exited"
+    stopped = {"status": "stopped", "for_session": today.isoformat(), "stopped_why": why}
+    write(root / "deploy.json", stopped)
+    _tell(f"{BOOK_ID}: {why}, so today's positions were closed.")
+    return "stopped"
+
+
 # --- the clock --------------------------------------------------------------------------------
 
 
@@ -1023,8 +1130,13 @@ def tick(
 ) -> str:
     """One step of the armed deploy, chosen by the time. Safe to call every second."""
     at = at or now_ist()
-    deploy = read(root / "deploy.json")
-    if deploy.get("status") != "armed":
+    try:
+        deploy = load(root / "deploy.json")
+    except Damaged:
+        deploy = {}
+    if not deploy.get("status"):
+        return _deploy_lost(at.date(), desk_factory, root)
+    if deploy["status"] != "armed":
         return "idle"
     session = date.fromisoformat(deploy["for_session"])
     settings = Settings.model_validate(deploy["settings"])
@@ -1042,7 +1154,7 @@ def tick(
     if at.date() < session:
         return "armed"
     tripped = _tripped()
-    opened = read(folder / "open.json")
+    opened = _book(session, desk_factory, root)
     if not opened:
         if tripped:
             disarm("the kill switch was tripped before the entry", root=root)

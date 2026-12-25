@@ -808,3 +808,14 @@ Found by reading what H-0020, H-0021 and H-0022 hold. 11 of 28 names in each are
 - **Backtest links in the stopped books broke into a stack of single words.** The Trade page's link dot uses the class name `tlink` too, and set every such link 12 px wide.
 - **The Risk page sent you to a list that was not there.** With more than six books it hid the "do they lose together?" table and said the pairs were listed beside it; only two were. The table now shows every book that holds something.
 - **Economy kept four months of a daily series** (120 points). It keeps 400.
+
+## 2026-12-25 — four things believed safe that were not (ADR-255)
+
+Each was reproduced on a scratch copy, with a fake broker.
+
+- **"The app listens only on this machine, so only the operator can use it."** Any page open in the same browser could send it requests, and it carried them out.
+- **"A crash cannot lose an open position."** True for a crash, not for a damaged file. With `open.json` empty, cut short or gone, the trader called the session missed and stopped, and the positions stayed open after 15:10. The order journal knew about them and was not asked.
+- **"The kill switch always works."** It wrote its log first, so on a full disk it raised an error and trading stayed on. A failed journal write could also leave half an event behind, and the journal could not be read again.
+- **"Everything that matters is in B2."** Order journals, paper books and commits made only on the Mac were not. Nothing at all had been sent since 15 December, because the job that sends it was off, and no screen said so.
+
+No result or backtest number changes.

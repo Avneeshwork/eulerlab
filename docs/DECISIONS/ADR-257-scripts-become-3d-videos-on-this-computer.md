@@ -1,4 +1,4 @@
-# ADR-255 — Scripts become 3D videos on this computer
+# ADR-257 — Scripts become 3D videos on this computer
 
 **Context.** Operator, 2026-12-25: a tool that makes 3D animated videos with the content agent; characters and objects in 3D, some things flat, and their own voice if needed. The Mac is an 8 GB M1 with about 3 GB of disk free.
 **Options.** (a) Blender: best pictures, over 1 GB to install, slow on this Mac; (b) a paid video model: costs per clip, invents what it shows, and the script leaves the computer; (c) draw with three.js, which the office already uses, in the Chrome already here, straight into ffmpeg.

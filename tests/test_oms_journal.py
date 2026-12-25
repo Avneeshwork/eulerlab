@@ -140,3 +140,21 @@ def test_writing_after_a_torn_tail_loses_nothing(tmp_path: Path, cut: int) -> No
     after.append("d", Event.CREATED, OrderState.INTENT)
     kept = [e.client_order_id for e in Journal(path).read()]
     assert kept == (["a", "c", "d"] if cut > 1 else ["a", "b", "c", "d"])
+
+
+def test_an_event_the_disk_refused_leaves_nothing_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its number is used again; a leftover would make the journal unreadable (ADR-255)."""
+    journal = Journal(tmp_path / "orders.jsonl")
+    journal.append("a", Event.CREATED, OrderState.INTENT)
+
+    def full(_fd: int) -> None:
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr("os.fsync", full)
+        with pytest.raises(OSError):
+            journal.append("b", Event.CREATED, OrderState.INTENT)
+    journal.append("b", Event.CREATED, OrderState.INTENT)
+    assert [e.client_order_id for e in Journal(tmp_path / "orders.jsonl").read()] == ["a", "b"]

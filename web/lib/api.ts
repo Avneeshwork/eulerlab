@@ -3,6 +3,7 @@
 
 import type { DraftState, Form } from './content';
 import type { Direction, Reel } from './film';
+import type { Signal, StrategyChoice, StrategyTrades } from './marks';
 import type { PaperBook, Terms } from './paper';
 
 export type Feature = { name: string; description: string };
@@ -2184,6 +2185,14 @@ export const api = {
       error?: string;
       bars: { time: number | string; open: number; high: number; low: number; close: number; volume: number }[];
     }>(`/api/live/recent?key=${encodeURIComponent(key)}&minutes=${minutes}&since=${since}${held ? '&held=true' : ''}`),
+  /** Strategies with something to draw on a charted symbol (ADR-253). */
+  chartStrategies: (key: string) => get<{ strategies: StrategyChoice[] }>(`/api/live/strategies?key=${encodeURIComponent(key)}`),
+  chartTrades: (key: string, ids: string[]) =>
+    get<{ strategies: StrategyTrades[] }>(`/api/live/trades?key=${encodeURIComponent(key)}&ids=${encodeURIComponent(ids.join(','))}`),
+  chartSignals: (key: string, ids: string[]) =>
+    get<{ signals: Record<string, Signal[]>; problem: string }>(
+      `/api/live/signals?key=${encodeURIComponent(key)}&ids=${encodeURIComponent(ids.join(','))}`,
+    ),
   /** The hand-traded paper book (ADR-249). */
   paperBook: () => get<PaperBook>('/api/manual/book'),
   paperTerms: (key: string) => get<Terms>(`/api/manual/instrument?key=${encodeURIComponent(key)}`),
@@ -3259,7 +3268,7 @@ export type ContentResponse = {
   week: { day: string; weekday: string; form: Form; kind: string; title: string }[];
 };
 
-/** The 3D video of a script (ADR-255): `/api/agents/content/film/{draft}`. */
+/** The 3D video of a script (ADR-257): `/api/agents/content/film/{draft}`. */
 export type FilmResponse = {
   ok: boolean;
   refused: string;

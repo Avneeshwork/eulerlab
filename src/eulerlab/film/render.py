@@ -1,4 +1,4 @@
-"""Draws a film on this computer and saves it as a video (ADR-255).
+"""Draws a film on this computer and saves it as a video (ADR-257).
 
     the screen's own `/studio` page, in a hidden Chrome
       -> draws frame 0, 1, 2 ... with the code the preview uses
@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from eulerlab.disk import free_gb
 from eulerlab.film import store
 from eulerlab.film.plan import Plan, Shot
 from eulerlab.film.sound import soundtrack
@@ -55,12 +56,6 @@ CLEAN = (
 
 class Failed(RuntimeError):
     """The film could not be made; the text says why, for a person."""
-
-
-def free_gb(path: Path) -> float:
-    while not path.exists():
-        path = path.parent
-    return shutil.disk_usage(path).free / 1e9
 
 
 def _tool(names: tuple[str, ...], what: str) -> str:

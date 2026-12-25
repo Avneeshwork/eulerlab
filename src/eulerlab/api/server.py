@@ -89,6 +89,7 @@ from eulerlab.api import (
     risk_routes,
     screener_routes,
 )
+from eulerlab.api.origin import SameMachine
 from eulerlab.api.requests import MAX_DAYS
 from eulerlab.authoring import translate
 from eulerlab.authoring.sandbox import EXAMPLE, UnsafeStrategy
@@ -245,6 +246,9 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+# Last added, so first to run: CORS hides an answer from another site's page but
+# still carries out its request (ADR-255).
+app.add_middleware(SameMachine)
 
 JOB_TIMEOUT_SECONDS = 900
 
