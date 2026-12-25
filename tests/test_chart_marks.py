@@ -1,4 +1,4 @@
-"""Strategies' trades and signals on a chart (`live/marks.py`, ADR-252)."""
+"""Strategies' trades and signals on a chart (`live/marks.py`, ADR-253)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-/** Strategies on a chart (ADR-252): what the server sends, and where each
+/** Strategies on a chart (ADR-253): what the server sends, and where each
  *  trade goes on the candles. Drawing is in `chartEngine`. */
 
 import { dayKey, digitsFor, fmt, fmtMove, indexAt, stampLabel } from './chartBars.ts';

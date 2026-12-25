@@ -2176,7 +2176,7 @@ export const api = {
       error?: string;
       bars: { time: number | string; open: number; high: number; low: number; close: number; volume: number }[];
     }>(`/api/live/recent?key=${encodeURIComponent(key)}&minutes=${minutes}&since=${since}`),
-  /** Strategies with something to draw on a charted symbol (ADR-252). */
+  /** Strategies with something to draw on a charted symbol (ADR-253). */
   chartStrategies: (key: string) => get<{ strategies: StrategyChoice[] }>(`/api/live/strategies?key=${encodeURIComponent(key)}`),
   chartTrades: (key: string, ids: string[]) =>
     get<{ strategies: StrategyTrades[] }>(`/api/live/trades?key=${encodeURIComponent(key)}&ids=${encodeURIComponent(ids.join(','))}`),

@@ -1,4 +1,4 @@
-"""What a strategy did, and is doing, on the symbol a chart shows (ADR-252).
+"""What a strategy did, and is doing, on the symbol a chart shows (ADR-253).
 
 Three sources, kept apart because they are different evidence:
 

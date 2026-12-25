@@ -1,7 +1,7 @@
 'use client';
 
 /** The Strategies button on a chart, and the line each picked strategy gets
- *  under the candle readout (ADR-252). */
+ *  under the candle readout (ADR-253). */
 
 import { useEffect, useState } from 'react';
 import { Workflow } from 'lucide-react';

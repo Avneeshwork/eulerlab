@@ -111,7 +111,7 @@ def _picked(ids: str) -> list[str]:
 
 @router.get("/strategies")
 def strategies(key: str) -> dict[str, Any]:
-    """Every strategy with trades or signals to draw on this symbol (ADR-252)."""
+    """Every strategy with trades or signals to draw on this symbol (ADR-253)."""
     return {"strategies": marks.choices(key, workspace.resolve(None))}
 
 

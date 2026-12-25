@@ -1739,7 +1739,7 @@ prices a backtest reads; minute bars are raw. Intraday answers are kept in the
 API's memory for the day (24 at most), because a 4-hour chart reads 400 days
 of minute files and took 7 to 8 seconds.
 
-**Strategies on the chart (ADR-252).** `/api/live/strategies` lists what has
+**Strategies on the chart (ADR-253).** `/api/live/strategies` lists what has
 something to draw on a symbol, `/trades` returns stored trades and
 `/signals` what the minute rules say now; all three are `live/marks.py`. The
 score beside a name is this symbol's alone: closed trades, share won, and the

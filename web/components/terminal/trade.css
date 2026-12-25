@@ -196,7 +196,7 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 @container tpanel (max-height: 200px) { .tfill .tchart-legend > .tnow { display: none; } }
 @container tpanel (max-width: 460px) { .tochip > span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; } }
 
-/* Strategies on a chart (ADR-252). */
+/* Strategies on a chart (ADR-253). */
 .tstrats { width: 350px; gap: 2px; }
 .tstrats p { margin: 4px 0; color: var(--ink-3); }
 .tstrats p button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }

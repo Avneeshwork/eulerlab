@@ -1,4 +1,4 @@
-# ADR-252 — Strategies on the chart: three kinds of evidence, never mixed, and no score for a live signal
+# ADR-253 — Strategies on the chart: three kinds of evidence, never mixed, and no score for a live signal
 
 **Context.** Operator, 2026-12-24: "add my strategies to show on chart with their signal based on what i have chosen". Step 4 of the chart plan.
 **Options.** (a) Run every strategy again on whichever symbol is on screen; (b) draw only what is stored; (c) draw stored trades, and run live only the minute rules whose code already judges one candle at a time.

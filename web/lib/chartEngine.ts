@@ -205,7 +205,7 @@ export class ChartEngine {
     if (this.bars.length) for (const one of this.drawn) this.paint(one);
   }
 
-  /** Draw what these strategies did and are doing (ADR-252). */
+  /** Draw what these strategies did and are doing (ADR-253). */
   setStrategies(strategies: Strategy[]) {
     if (this.gone) return;
     this.strategies = strategies;
