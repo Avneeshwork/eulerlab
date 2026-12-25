@@ -330,7 +330,10 @@ def _map(
         return ["Nifty 50 not held"], ["no Nifty 50 close"]
     lines.append(f"Nifty 50 last close {close:,.1f} ({nifty.get('as_of')})")
     for n, a in sorted(avg.items()):
-        lines.append(f"{n}-day average {a:,.0f} ({(a / close - 1) * 100:+.1f}% from the close)")
+        gap = close / a - 1
+        side = "above" if gap > 0 else "below"
+        # The close against the average, in words: "+1.8%" was read as Nifty being higher.
+        lines.append(f"{n}-day average {a:,.0f} (the close is {abs(gap) * 100:.1f}% {side} it)")
     vix = _num(((ctx.get("strip") or {}).get("vix") or {}).get("level"))
     if vix is not None:
         move = close * vix / 100 / math.sqrt(252)

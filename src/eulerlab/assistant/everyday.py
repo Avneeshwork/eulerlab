@@ -1,13 +1,15 @@
 """Everyday questions, answered from what is held here, with no model (ADR-260).
 
     a question ─► sure()  is the market open, is it a holiday, what day is it
-                  held()  index levels, one stock, your books, late data, the agents, a term
+                  held()  index levels, one stock, your books, late data, the agents, a term,
+                          the luck bar, stocks on both lists, what moved and what papers said
+                  direct()  either of them, when the question asks for the fact and no more
                   now_line()  the same clock facts, for a model's instructions
 
-`sure` is asked before any model: these are facts from NSE's own holiday list and the
-clock, and a model took 80 seconds and five searches to look for one. `held` goes to the
-model with the question, so it need not look, and is the answer itself when no model can
-be reached. Both give "" for anything they do not recognise. **A near miss is worse than
+`direct` is asked before any model: a model took 80 seconds and five searches to find
+whether it was a holiday, and 20 to 30 to repeat a figure it had been handed. For a longer
+question `held` goes to the model, so it need not look, and is the answer itself when no
+model can be reached. Both give "" for anything they do not recognise. **A near miss is worse than
 nothing**: the operator asked whether the market was closed and was read the page's note
 on the trend, because both held the word "market".
 
@@ -263,11 +265,72 @@ def _index_line(name: str, now: datetime) -> str:
     )
 
 
+def _sectors() -> str:
+    """The best and worst sectors of the last session."""
+    from eulerlab import market_context as mc
+
+    held = mc.indices()
+    last = max((rows[-1].day for rows in held.values() if rows), default=None)
+    moves = sorted(
+        (rows[-1].close / rows[-2].close - 1, name.removeprefix("Nifty ").removesuffix(" Index"))
+        for name in mc.SECTORS
+        if len(rows := held.get(name) or []) > 1 and rows[-1].day == last
+    )
+    if len(moves) < 4:
+        return ""
+    worst, best = (
+        ", ".join(f"{name} {move:+.2%}" for move, name in part)
+        for part in (moves[:2], moves[:-3:-1])
+    )
+    return f"Best sectors: {best}. Worst: {worst}."
+
+
 def market(now: datetime | None = None) -> str:
     """Open or shut, then where the main indices are."""
     now = (now or datetime.now(IST)).astimezone(IST)
     lines = [_index_line(name, now) for name in ("Nifty 50", "Nifty Bank", "India VIX")]
-    return "\n".join([_today(now, _named())[1], *(ln for ln in lines if ln)])
+    return "\n".join(ln for ln in (_today(now, _named())[1], *lines, _sectors()) if ln)
+
+
+_WHY = (
+    r"^why (?:did|is|are|was|were|has|have)\b.*\b(?:markets?|nifty|sensex|stocks|shares)\b.*"
+    r"\b(?:f[ae]ll\w*|down|drop\w*|slip\w*|crash\w*|ros?e|rising|risen|up|gain\w*|rall\w+|jump\w*)\b"
+)
+
+
+def _why(text: str) -> str:
+    """What moved and what the headlines say. The cause is not ours to state."""
+    from eulerlab import market_context
+    from eulerlab.live import headlines
+
+    rows = market_context.indices().get("Nifty 50") or []
+    today = datetime.now(IST).date()
+    if len(rows) < 2 or re.search(r"\b(?:week|month|year|20\d\d)\b", text):
+        return ""
+    asked = _asked_day(text, today)
+    named = next((i for i, name in enumerate(_WEEK) if name in text), None)
+    last = rows[-1].day
+    # "On Thursday" is the last one, and these figures are of the last session only.
+    if (named is not None and named != last.weekday()) or (
+        named is None and asked not in (last, today)
+    ):
+        return ""
+    told = [
+        f"- {r['title']} ({r['publisher']})"
+        for r in headlines.HEADLINES.latest()["items"]
+        if {"Markets", "Flows"} & set(r["topics"]) and headlines.MOVED.search(r["title"])
+    ][:4]
+    return "\n".join(
+        ln
+        for ln in (
+            "No data here proves why, so I will not claim a cause. What moved:",
+            _index_line("Nifty 50", datetime.now(IST)),
+            _sectors(),
+            "What the newest headlines say (their words, not checked):" if told else "",
+            *told,
+        )
+        if ln
+    )
 
 
 def _index(text: str) -> str:
@@ -399,9 +462,78 @@ def _agents(text: str) -> str:
 
 
 def _inbox(_: str) -> str:
-    from eulerlab import telegram_words
+    from eulerlab.agents import inbox
 
-    return telegram_words.inbox_word()
+    waiting = inbox.pending()
+    if not waiting:
+        return "Nothing is waiting for you."
+    # Newest first; the same words twice are one matter to the person reading.
+    titles = list(dict.fromkeys(str(r["title"]).removeprefix("Needs you — ") for r in waiting))
+    more = [f"and {len(titles) - 5} more"] if len(titles) > 5 else []
+    head = f"{len(waiting)} {'item waits' if len(waiting) == 1 else 'items wait'} for you:"
+    lines = [f"- {t[:110]}{'…' if len(t) > 110 else ''}" for t in titles[:5]]
+    return "\n".join([head, *lines, *more, "Decide them on the Office page."])
+
+
+def _luck(_: str) -> str:
+    """Which strategies beat the luck bar, as the Library page counts them."""
+    from eulerlab.api import server
+
+    found = server.fleet()
+    ran = [
+        (float((s.get("realistic") or {}).get("sharpe", s.get("sharpe")) or 0), s)
+        for s in found["strategies"]
+        if s["table"]["verdict"] != "not_run"
+        # What the page puts away (`isAway` in web/lib/strategyDesk.ts) is not counted.
+        and not s.get("archived")
+        and (s.get("kind") == "builder" or s["table"]["period"][0])
+        and str(s.get("gate_verdict") or "").upper() != "KILL"
+    ]
+    ran.sort(key=lambda r: -r[0])
+    beat = [r for r in ran if r[1]["table"]["verdict"] == "beats_bar"]
+    lines = [
+        f"- {re.sub(r'^H-[0-9]+ · ', '', str(s['title']))}: Sharpe {sharpe:.2f}"
+        for sharpe, s in (beat or ran)[:5]
+    ]
+    more = [f"and {len(beat) - 5} more"] if len(beat) > 5 else []
+    count = f"{len(beat)} of {len(ran)}" if beat else f"None of the {len(ran)}"
+    return "\n".join(
+        [
+            f"{count} backtested strategies beat the luck bar, a Sharpe of {found['bar']:.2f}.",
+            *([] if beat else ["The closest:"]),
+            *lines,
+            *more,
+        ]
+    )
+
+
+def _both_lists(_: str) -> str:
+    """Stocks on two or more of the Stock picks page's lists: long-term, swing, the agent's."""
+    from eulerlab.api import screener_routes as routes
+
+    screen, ideas = routes.lists(), routes.stock_ideas()
+    lists = {
+        ("long-term" if x.get("main") else "swing"): x["picks"]
+        for x in screen.get("lists", [])
+        if x.get("main") or x.get("chosen")
+    }
+    swing = (ideas.get("books") or {}).get("swing") or {}
+    lists["the agent's swing ideas"] = [
+        i["symbol"] for i in swing.get("ideas", []) if i["side"] == "long"
+    ]
+    if sum(1 for picks in lists.values() if picks) < 2:
+        return ""
+    on: dict[str, list[str]] = {}
+    for name, picks in lists.items():
+        for symbol in picks:
+            on.setdefault(symbol, []).append(name)
+    both = sorted((s for s, names in on.items() if len(names) > 1), key=lambda s: (-len(on[s]), s))
+    dates = f"Picks of {screen.get('as_of')}; the agent's ideas of {ideas.get('as_of', 'no date')}."
+    if not both:
+        return f"No stock is on more than one list. {dates}"
+    more = [f"and {len(both) - 10} more"] if len(both) > 10 else []
+    head = f"{len(both)} stock{'s are' if len(both) > 1 else ' is'} on more than one list:"
+    return "\n".join([head, *(f"- {s}: {', '.join(on[s])}" for s in both[:10]), *more, dates])
 
 
 def _data(_: str) -> str:
@@ -441,6 +573,9 @@ def _term(text: str) -> str:
 
 _MINE = r"\b(?:my|paper|the) (?:\w+ )?(?:books?|portfolio|deployments?|p&l|pnl|profit|loss)\b"
 _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
+    (_WHY, _why),
+    (r"\bstrateg\w+\b.*\b(?:beat|above|clear|pass)\w*\b.*\b(?:luck|bar)\b", _luck),
+    (r"\b(?:more than one|both|two|several|multiple) (?:of the )?lists?\b", _both_lists),
     (r"\bneeds? my\b|\bmy (?:decision|approval)\b|\binbox\b|\bwaiting for me\b", _inbox),
     (rf"{_MINE}|\bwhich (?:paper )?book\b|\bam i (?:up|down|making|losing)\b", _books),
     (r"\b(?:positions?|holdings?)\b|\bwhat (?:do i|am i) (?:hold|own|holding)\b", _holdings),
@@ -480,6 +615,24 @@ def held(question: str) -> str:
         if re.search(pattern, text):
             return _quietly(answer, text)
     return _quietly(_stock, text) or _quietly(_term, text)
+
+
+_THINK = re.compile(
+    r"\b(?:why|should|could|because|compare\w*|versus|vs|if|how can|how (?:do|would) i|detail\w*"
+    r"|better|risk\w*|improve|fix|change|instead|mean for)\b",
+    re.IGNORECASE,
+)
+"""A question that wants thought about the fact, not the fact."""
+
+
+def direct(question: str) -> str:
+    """The whole answer from our own data, for a plain question; "" for a model to answer."""
+    text = bare(question).lower()
+    if known := sure(question):
+        return known
+    if len(text.split()) > LONGEST or (_THINK.search(text) and not re.search(_WHY, text)):
+        return ""
+    return held(question)
 
 
 def _quietly(answer: Callable[[str], str], text: str) -> str:

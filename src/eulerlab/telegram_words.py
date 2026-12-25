@@ -543,7 +543,7 @@ def ask(arg: str = "") -> str:
         return "Ask a question in plain words, for example: ask which deployment did best?"
     if not ask_enabled():
         return f"The assistant is switched off for the bot ({ASK_ENV}=0)."
-    if known := everyday.sure(question):
+    if known := everyday.direct(question):
         return known
     held = everyday.held(question)
     try:
