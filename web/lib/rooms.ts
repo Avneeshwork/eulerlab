@@ -127,7 +127,7 @@ export const HOSTS: Record<string, Host> = {
     agent: 'stock_research',
     prop: 'cards',
     hello: 'Pulling the latest lists.',
-    asks: ['Which picks are on more than one list?', 'How have past picks done?', 'Why is the first stock on the list?'],
+    asks: ['Which stocks are on both lists?', 'How is the rating worked out?', 'What are the weak points of these models?'],
   },
   sip: {
     name: 'Kabir',

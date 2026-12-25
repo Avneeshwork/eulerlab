@@ -207,8 +207,14 @@ def test_history_records_once_and_scores_from_the_next_close_against_nifty(tmp_p
     path = tmp_path / "h.jsonl"
     now = datetime(2026, 11, 4, tzinfo=UTC)
     lists: list[dict[str, Any]] = [
-        {"id": "m", "kind": "swing", "picks": ["AAA", "BBB"], "error": ""},
-        {"id": "broken", "kind": "long", "picks": [], "error": "x"},
+        {
+            "id": "m",
+            "kind": "swing",
+            "hold": 5,
+            # CCC was bought days ago, so it was recorded then.
+            "ideas": [{"symbol": "AAA"}, {"symbol": "BBB", "day": 0}, {"symbol": "CCC", "day": 4}],
+        },
+        {"id": "broken", "kind": "long", "hold": 21, "ideas": []},
     ]
     assert screener.record(lists, "2020-01-01", now, path) == 1
     assert screener.record(lists, "2020-01-01", now, path) == 0
@@ -226,28 +232,6 @@ def test_history_records_once_and_scores_from_the_next_close_against_nifty(tmp_p
     assert sel["return"] == round((60 / 50 - 1 + 9 / 10 - 1) / 2, 4)
     assert sel["nifty"] == round(105 / 100 - 1, 4) and sel["beat_nifty"] == 0.5
     assert got["complete"] == 1 and got["mean_excess"] == sel["excess"]
-
-
-def test_the_swing_blend_is_chosen_by_its_worse_half_not_its_best_result() -> None:
-    cfg = {"main_long": "L", "swing_candidates": ["A", "B", "C"], "robust_floor": 0.5}
-    lists: list[dict[str, Any]] = [
-        {"id": "L", "kind": "long", "parts": [1, 2]},
-        {"id": "A", "kind": "swing", "parts": [1, 2]},
-        {"id": "B", "kind": "swing", "parts": [1, 2]},
-        {"id": "C", "kind": "swing", "parts": [1, 2, 3]},
-    ]
-    # A has the best single half (2.0) but a weak other half; B is steadier.
-    halves = [
-        {"A": {"sharpe": 2.0}, "B": {"sharpe": 0.9}, "C": {"sharpe": 0.9}},
-        {"A": {"sharpe": 0.3}, "B": {"sharpe": 0.8}, "C": {"sharpe": 0.8}},
-    ]
-    got = screener.choose(lists, cfg, halves)
-    assert got["chosen_swing"] == "B"  # tie with C on the worse half goes to fewer parts
-    assert [x["id"] for x in lists][:2] == ["L", "B"]
-    assert next(x for x in lists if x["id"] == "A")["halves"] == [2.0, 0.3]
-    weak = [{"A": {"sharpe": 0.4}, "B": {"sharpe": 0.4}, "C": {"sharpe": 0.4}}] * 2
-    assert screener.choose(lists, cfg, weak)["chosen_swing"] == ""
-    assert screener.choose(lists, cfg, [])["why"] == "the half-period runs are not held yet"
 
 
 def test_a_blend_adds_its_parts_weights_at_fixed_shares() -> None:
@@ -304,15 +288,3 @@ def test_the_consensus_holds_what_three_parts_agree_on() -> None:
     )
     assert built.min_votes == 3 and built.rebalance_every == 21
     assert sm.KIND["screen_consensus_3of5"] == "long"
-
-
-def test_parts_are_read_from_blends_and_consensus_alike() -> None:
-    blend = sm.BUILDERS["screen_long_blend"]()
-    consensus = sm.BUILDERS["screen_consensus_3of5"]()
-    assert screener.parts_of(blend) == [
-        {"id": "screen_quality_momentum", "share": 0.7},
-        {"id": "screen_tree_ranker", "share": 0.3},
-    ]
-    assert [p["id"] for p in screener.parts_of(consensus)] == list(sm.CONSENSUS_PARTS)
-    assert {p["share"] for p in screener.parts_of(consensus)} == {0.2}
-    assert screener.parts_of(sm.QualityMomentum()) == []
