@@ -350,7 +350,7 @@ def _holidays() -> Rows:
 TABLES: dict[str, Table] = {
     "strategies": Table(
         (
-            "id", "name", "market", "kind", "annual_return_pct", "worst_fall_pct", "sharpe",
+            "strategy_id", "name", "market", "kind", "annual_return_pct", "worst_fall_pct", "sharpe",
             "win_rate_pct", "trades", "tested_from", "tested_to", "years", "nifty_annual_pct",
             "beats_luck_bar", "paper_books", "unreliable_return_pct", "why_unreliable",
         ),
@@ -361,12 +361,12 @@ TABLES: dict[str, Table] = {
         _strategies,
     ),
     "strategy_months": Table(
-        ("id", "name", "month", "return_pct"), "backtest by month, 2024-03; join several with compound, never sum",
+        ("strategy_id", "name", "month", "return_pct"), "backtest by month, 2024-03; join several with compound, never sum",
         _strategy_months
     ),
     "falling_market": Table(
         (
-            "id", "name", "index_name", "falling_month_pct", "other_month_pct", "falling_months",
+            "strategy_id", "name", "index_name", "falling_month_pct", "other_month_pct", "falling_months",
             "falling_months_won", "worst_falling_month_pct", "index_falling_month_pct",
         ),
         "each strategy's average month when its own index fell; use it for any question about a "
@@ -444,9 +444,9 @@ def described() -> str:
 ABOUT = f"""Any figure the platform holds, by one SQLite SELECT over these tables. Join, filter, group and rank as needed; let the SELECT do the arithmetic. Also: alike(name, 'words') is 0 to 1 and forgives spelling, use > 0.6 for any name; compound(return_pct) turns monthly returns into one; median, stdev, corr(a, b). Dates are text, 2024-03-31. At most {MAX_ROWS} rows come back.
 {described()}
 Examples.
-One year: SELECT name, compound(return_pct) r FROM strategy_months WHERE month LIKE '2024-%' GROUP BY id ORDER BY r DESC LIMIT 3
+One year: SELECT name, compound(return_pct) r FROM strategy_months WHERE month LIKE '2024-%' GROUP BY strategy_id ORDER BY r DESC LIMIT 3
 One strategy: SELECT * FROM strategies WHERE alike(name, 'quality momentum') > 0.6
-When Nifty rises: SELECT s.name, avg(s.return_pct) r, count(*) n FROM strategy_months s JOIN index_months i ON i.month = s.month AND i.name = 'Nifty 50' WHERE i.return_pct > 0 GROUP BY s.id HAVING n >= 12 ORDER BY r DESC LIMIT 3"""
+When Nifty rises: SELECT s.name, avg(s.return_pct) r, count(*) n FROM strategy_months s JOIN index_months i ON i.month = s.month AND i.name = 'Nifty 50' WHERE i.return_pct > 0 GROUP BY s.strategy_id HAVING n >= 12 ORDER BY r DESC LIMIT 3"""
 
 
 # --- one question ---------------------------------------------------------------------

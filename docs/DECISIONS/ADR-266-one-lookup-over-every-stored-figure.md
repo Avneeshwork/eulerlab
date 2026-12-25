@@ -15,4 +15,6 @@
 
 **What the first 24 questions on the operator's Mac found** (gpt-oss-20b, 25 December: 14 right). Three right answers were thrown away by the number check: it took the 50 in "Nifty 50" and the 23 in "23 March 2020" for made-up figures, and "lost 4,289" for one, because -4,288.68 was held. It now reads index names, held dates, and a loss said beside a word for a loss. An average over no rows came back as one empty row, which looked like an answer; it now says what the column holds. A count over two strategies with like names says so. Two wrong answers had passed: the scorer now checks signs, and whole lists where a list was asked for.
 
+**Why a found figure was "not held".** A question's last request carries the lookups' results as plain text, and it left out what each one had asked. The model read "r, 56.26", could not tell what it was, and said it was not held. Each result now comes with its lookup. This is every agent's last request, not only the panel's.
+
 **What the model is sent (changes ADR-245).** A desk's chat now carries lookups, and its results go to the same approved, zero-retention hosts as the panel's. Gemini is not one of them: it reads published papers only.

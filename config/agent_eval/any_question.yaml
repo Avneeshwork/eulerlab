@@ -3,8 +3,8 @@
 # `whole: true` asks for every row, and `not_sql` for none of its rows. `expect` is a
 # list of patterns that must all be found; `never` of ones that must not. `then` holds
 # follow-ups, asked in the same talk. The desk is the one at that page.
-- {id: best-year, desk: research, ask: "which strategy made the most in 2024", sql: "select name, compound(return_pct) from strategy_months where month like '2024-%' group by id order by 2 desc limit 1"}
-- {id: worst-year, desk: portfolio, ask: "which strategy lost the most in 2018?", sql: "select name, compound(return_pct) from strategy_months where month like '2018-%' group by id order by 2 limit 1"}
+- {id: best-year, desk: research, ask: "which strategy made the most in 2024", sql: "select name, compound(return_pct) from strategy_months where month like '2024-%' group by strategy_id order by 2 desc limit 1"}
+- {id: worst-year, desk: portfolio, ask: "which strategy lost the most in 2018?", sql: "select name, compound(return_pct) from strategy_months where month like '2018-%' group by strategy_id order by 2 limit 1"}
 - {id: filter, desk: research, ask: "best annual return among strategies whose worst fall was under 25%", sql: "select name, annual_return_pct from strategies where worst_fall_pct < 25 order by annual_return_pct desc limit 1"}
 - {id: filter-years, desk: skeptic, ask: "how many strategies have a sharpe above 1 and were tested for more than 8 years?", sql: "select count(*) from strategies where sharpe > 1 and years > 8"}
 - {id: count, desk: operations, ask: "how many strategies lose money", sql: "select count(*) from strategies where annual_return_pct < 0", expect_any_count: true}
@@ -19,7 +19,7 @@
   ask: "which strategy has the best annual return?"
   expect: ["34\\.6"]
   then:
-    - {ask: "and what did it make in 2023?", sql: "select compound(return_pct) from strategy_months where id = 'india_sharpe_momentum_opt' and month like '2023-%'"}
+    - {ask: "and what did it make in 2023?", sql: "select compound(return_pct) from strategy_months where strategy_id = 'india_sharpe_momentum_opt' and month like '2023-%'"}
     - {ask: "what about nifty that year", sql: "select compound(return_pct) from index_months where name = 'Nifty 50' and month like '2023-%'"}
 - id: follow-worst
   desk: portfolio
@@ -28,8 +28,8 @@
   then:
     - {ask: "aur sabse kharab?", sql: "select return_pct from books order by return_pct limit 1"}
     - {ask: "when did it start", sql: "select started from books order by return_pct limit 1"}
-- {id: falling, desk: research, ask: "which strategy holds up best when nifty falls?", sql: "select name from falling_market order by falling_month_pct desc limit 1", alternatives: ["select s.name from strategy_months s join index_months i on i.month = s.month and i.name = 'Nifty 50' where i.return_pct < 0 and not exists (select 1 from falling_market) group by s.id having count(*) >= 12 order by avg(s.return_pct) desc limit 1"]}
-- {id: rising, desk: research, ask: "which strategy gains the most in months when nifty rises", sql: "select s.name from strategy_months s join index_months i on i.month = s.month and i.name = 'Nifty 50' where i.return_pct > 0 group by s.id having count(*) >= 12 order by avg(s.return_pct) desc limit 1"}
+- {id: falling, desk: research, ask: "which strategy holds up best when nifty falls?", sql: "select name from falling_market order by falling_month_pct desc limit 1", alternatives: ["select s.name from strategy_months s join index_months i on i.month = s.month and i.name = 'Nifty 50' where i.return_pct < 0 and not exists (select 1 from falling_market) group by s.strategy_id having count(*) >= 12 order by avg(s.return_pct) desc limit 1"]}
+- {id: rising, desk: research, ask: "which strategy gains the most in months when nifty rises", sql: "select s.name from strategy_months s join index_months i on i.month = s.month and i.name = 'Nifty 50' where i.return_pct > 0 group by s.strategy_id having count(*) >= 12 order by avg(s.return_pct) desc limit 1"}
 - {id: bad-months, desk: skeptic, ask: "how many months did quality momentum lose money", sql: "select count(*) from strategy_months where name = 'Quality momentum' and return_pct < 0"}
 - {id: worst-month, desk: research, ask: "what was the worst month ever for quality momentum", sql: "select return_pct from strategy_months where name = 'Quality momentum' order by return_pct limit 1"}
 - {id: steady, desk: research, ask: "which strategy made money in the most calendar years", expect: ["\\d"], judge: read}

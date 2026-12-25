@@ -39,7 +39,7 @@ def _wide(table: str, **values: figures.Value) -> tuple[figures.Value, ...]:
 def _tables(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     rows: dict[str, figures.Rows] = {
         "strategies": [
-            _wide("strategies", id=i, name=n, annual_return_pct=r, worst_fall_pct=f)
+            _wide("strategies", strategy_id=i, name=n, annual_return_pct=r, worst_fall_pct=f)
             for i, (n, r, f) in STRATEGIES.items()
         ],
         "strategy_months": list(MONTHS),
@@ -66,12 +66,12 @@ def _first(sql: str) -> list[str]:
         ("select name from strategies where worst_fall_pct < 30", ["Steady carry"]),
         (
             "select name, compound(return_pct) from strategy_months where month like '2023-%' "
-            "group by id order by 2 desc limit 1",
+            "group by strategy_id order by 2 desc limit 1",
             ["Quality momentum", "4.50"],
         ),
         (
             "select s.name, avg(s.return_pct) from strategy_months s join index_months i "
-            "using (month) where i.return_pct < 0 group by s.id order by 2 desc limit 1",
+            "using (month) where i.return_pct < 0 group by s.strategy_id order by 2 desc limit 1",
             ["Piotroski value", "6.00"],
         ),
         ("select name from strategies where alike(name, 'qualty momentem') > 0.6", ["Quality momentum"]),
@@ -152,7 +152,7 @@ def test_an_unreadable_table_is_said_and_not_hidden(monkeypatch: pytest.MonkeyPa
 
 def test_long_answers_are_cut_and_say_so(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(figures, "MAX_ROWS", 2)
-    said = figures.query("select id, month from strategy_months")
+    said = figures.query("select strategy_id, month from strategy_months")
     assert said.startswith("6 rows in all. The first 2:\n") and len(said.splitlines()) == 4
     monkeypatch.setattr(figures, "MAX_CHARS", 30)
     assert figures.query("select * from strategy_months").startswith("6 rows in all. The first 0:")
@@ -175,7 +175,7 @@ def test_every_figure_tool_the_panel_offers_exists_and_fits() -> None:
 
 
 def test_the_scorer_accepts_the_same_figure_and_no_other(monkeypatch: pytest.MonkeyPatch) -> None:
-    case = {"sql": "select name, annual_return_pct from strategies where id = 'a'"}
+    case = {"sql": "select name, annual_return_pct from strategies where strategy_id = 'a'"}
     assert ask_eval.score(case, "Quality momentum made 21% a year.") == []
     assert ask_eval.score(case, "Quality momentum made 20.9% a year.") == []
     assert ask_eval.score(case, "Quality momentum made 22% a year.")
@@ -185,10 +185,10 @@ def test_the_scorer_accepts_the_same_figure_and_no_other(monkeypatch: pytest.Mon
         ask_eval.score(loss, "It lost 8.1%.") == ask_eval.score(loss, "It is at \u20138.1%.") == []
     )
     assert ask_eval.score(loss, "It made 8.1%."), "the sign is part of the figure"
-    both = {"sql": "select name from strategies where id in ('a', 'b')", "whole": True}
+    both = {"sql": "select name from strategies where strategy_id in ('a', 'b')", "whole": True}
     assert ask_eval.score(both, "Quality momentum")
     assert ask_eval.score(both, "Quality momentum and Piotroski value") == []
-    wrong = {"not_sql": "select name from strategies where id = 'c'"}
+    wrong = {"not_sql": "select name from strategies where strategy_id = 'c'"}
     assert ask_eval.score(wrong, "Quality momentum, Steady carry") == ["has Steady carry"]
     assert ask_eval._holds("We bought on 24 December 2026.", "2026-12-24")
     assert not ask_eval._holds("We bought on 23 December 2026.", "2026-12-24")

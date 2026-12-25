@@ -834,7 +834,7 @@ Believed: with the tab asking every five minutes (ADR-226) and the nightly run f
 
 ## 2026-12-25 — fixing one question at a time
 
-**Believed:** an answer written in code is safer than the model's, so more of them is better (ADR-260). **True:** only for the exact question. Of 55 questions nobody had planned for, eight got a ready answer to a different one: "how much have the paper books paid in costs" was read the books' profit. The desks also had no lookups, so any figure outside their own records was "not held". Fixed in ADR-266. No stored figure is affected.
+**Believed:** an answer written in code is safer than the model's, so more of them is better (ADR-260). **True:** only for the exact question. Of 55 questions nobody had planned for, eight got a ready answer to a different one: "how much have the paper books paid in costs" was read the books' profit. The desks also had no lookups, so any figure outside their own records was "not held". And a model on its last request was shown results without what they answered, so a figure it had found could also be "not held". Fixed in ADR-266. No stored figure is affected.
 
 ## 2026-12-25 — a stop that Delta took and did not keep (research 299)
 

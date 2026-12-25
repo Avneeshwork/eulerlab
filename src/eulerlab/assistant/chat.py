@@ -880,7 +880,7 @@ def _what_to_do(too_large: bool, closed: bool) -> str:
 
 LAST_ROUND = (
     "No more lookups are available. Answer now, in plain text, from the tool results "
-    'above. For anything they do not hold, say "not held", '
+    'below. Each comes after the lookup that asked for it. For anything they do not hold, say "not held", '
     "and what you looked for: never only those words. Do not call a tool."
 )
 """Opens the last round's final message, which carries no tools."""
@@ -890,8 +890,15 @@ def _last_round(
     system: str, turns: list[dict[str, str]], thread: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """The conversation, then every tool result so far as one plain message."""
+    asked = {
+        str(c.get("id") or ""): str((c.get("function") or {}).get("arguments") or "")[:600]
+        for m in thread
+        for c in m.get("tool_calls") or []
+    }
+    # With what was asked: "r, 56.26" alone was answered "not held" (ADR-266).
     found = "\n\n".join(
-        f"[{m.get('name') or 'tool'}]\n{m.get('content') or ''}"
+        f"[{m.get('name') or 'tool'} {asked.get(str(m.get('tool_call_id') or ''), '')}]\n"
+        f"{m.get('content') or ''}"
         for m in thread
         if m.get("role") == "tool"
     )
@@ -974,7 +981,7 @@ def ask(
         calls = message.get("tool_calls") or []
         if not calls:
             text = str(message.get("content") or "").strip()
-            if not text and used and round_number < rounds - 1:
+            if not text and used and not silent and round_number < rounds - 1:
                 # It looked things up and then wrote nothing. Asked again it does the same,
                 # so it goes to the last round, which has the results and no tools.
                 silent = True

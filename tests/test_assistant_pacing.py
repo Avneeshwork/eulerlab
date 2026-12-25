@@ -230,7 +230,7 @@ def test_the_last_round_sees_results_as_plain_text_with_no_tool_calls(
     assert not any("tool_calls" in m for m in last)
     assert (
         last[-1]["content"].startswith(chat.LAST_ROUND)
-        and "[study]\nnoise bar 1.88" in last[-1]["content"]
+        and "[study {}]\nnoise bar 1.88" in last[-1]["content"]
     )
 
 
