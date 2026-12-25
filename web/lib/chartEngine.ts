@@ -9,10 +9,11 @@
  * turns, one a frame.
  */
 
-import type { AutoscaleInfo, HistogramData, IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, LineData, MouseEventParams, SeriesType, Time, UTCTimestamp } from 'lightweight-charts';
+import type { AutoscaleInfo, HistogramData, IChartApi, IPriceLine, ISeriesApi, LineData, MouseEventParams, SeriesType, Time, UTCTimestamp } from 'lightweight-charts';
 import type { DrawingManager } from 'lightweight-charts-drawing';
 import { indexAt, stampLabel } from './chartBars.ts';
 import type { LiveBar } from './live.ts';
+import { MarkLayer } from './markLayer.ts';
 import { levelsOf, marksOf, type Strategy } from './marks.ts';
 import { STUDIES, toneOf, type Plot, type Study, type Tone } from './studies.ts';
 
@@ -66,7 +67,7 @@ export class ChartEngine {
   private gone = false;
   private wanted: number[] = [];
   private strategies: Strategy[] = [];
-  private marks: ISeriesMarkersPluginApi<Time> | null = null;
+  private marks: MarkLayer | null = null;
   private levels: IPriceLine[] = [];
 
   constructor(
@@ -344,19 +345,15 @@ export class ChartEngine {
   }
 
   private paintMarks() {
-    if (!this.strategies.length && !this.marks) return;
-    this.marks ??= this.lwc.createSeriesMarkers(this.candles, []);
-    this.marks.setMarkers(
+    if (!this.marks) {
+      if (!this.strategies.length) return;
+      this.marks = new MarkLayer(this.chart, this.candles, () => this.bars);
+      this.candles.attachPrimitive(this.marks);
+    }
+    this.marks.set(
       marksOf(this.strategies, this.bars, this.options.intraday)
-        // The library would move an earlier one to the first candle it has.
         .filter(({ index }) => index >= this.first)
-        .map(({ index, below, shape, tone, faint, text }) => ({
-          time: at(this.bars[index]),
-          position: below ? 'belowBar' : 'aboveBar',
-          shape: shape === 'dot' ? 'circle' : below ? 'arrowUp' : 'arrowDown',
-          color: this.options.colors[tone] + (faint ? 'b3' : ''),
-          text,
-        })),
+        .map((mark) => ({ ...mark, bar: this.bars[mark.index], color: this.options.colors[mark.tone] + (mark.faint ? 'b3' : '') })),
     );
   }
 

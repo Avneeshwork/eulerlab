@@ -9,10 +9,11 @@
  *
  *   Today       the market, and what waits for you
  *   Ideas       stock picks, and the monthly plan calculator
- *   Strategies  the library and its reports, the builder, the papers, the data
+ *   Strategies  the library and its reports, the builder, the papers
  *   Trade       live charts, options, study charts
  *   Portfolio   the books being forward tested, performance, risk, orders
  *   Office      the agents: their floor, their results, the drafts they wrote
+ *   Settings    how it looks, which model answers, the data held, the broker logins
  *
  * Backtest settings (period, tier, instruments, capital) are asked in the Backtest
  * dialog. They used to be editable from the Library toolbar, the Run tab and the
@@ -21,12 +22,12 @@
  * through the same batch endpoint, with its own window and tier beside the rules.
  *
  * The page is kept in the URL hash so a page can be bookmarked and the back
- * button works. Keys 1 to 6 open a room; Cmd or Ctrl K searches everything.
+ * button works. Keys 1 to 7 open a room; Cmd or Ctrl K searches everything.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Boxes, BriefcaseBusiness, Building2, CandlestickChart, Lightbulb, Moon, Search, Sun, SunMoon, Sunrise, type LucideIcon } from 'lucide-react';
+import { Boxes, BriefcaseBusiness, Building2, CandlestickChart, Lightbulb, Search, Settings, Sunrise, type LucideIcon } from 'lucide-react';
 import { CommandPalette } from '@/components/CommandPalette';
 import AgentStrip from '@/components/terminal/AgentStrip';
 import { ModeBadge } from '@/components/terminal/ModeBadge';
@@ -36,8 +37,10 @@ import { agentsApi, api } from '@/lib/api';
 import type { AgentActivity, Fleet, FleetStrategy } from '@/lib/api';
 import { openView } from '@/lib/aiFlow';
 import { setHere } from '@/lib/desk';
+import { readPref, writePref } from '@/lib/prefs';
 import { HOSTS, MOVED, ROOMS_NAV, hostOf, whereIs } from '@/lib/rooms';
 import type { RoomId } from '@/lib/rooms';
+import type { Theme } from '@/components/terminal/SettingsTab';
 
 // Each page's code is fetched when the page is first opened, not with the
 // shell. Imported statically, every tab was one 242 KB bundle that each page
@@ -50,7 +53,9 @@ const AHEAD: (() => Promise<unknown>)[] = [
   () => import('@/components/terminal/SnapshotTab'),
   () => import('@/components/terminal/Library'),
   () => import('@/components/terminal/ScreenerTab'),
+  () => import('@/components/terminal/TradeTab'),
   () => import('@/components/terminal/ChartTab'),
+  () => import('@/components/terminal/LiveTab'),
   () => import('@/components/terminal/OptionsTab'),
   () => import('@/components/terminal/RiskBook'),
   () => import('@/components/terminal/AgentsTab'),
@@ -66,7 +71,7 @@ const ExplainDialog = dynamic(() => import('@/components/terminal/ExplainDialog'
 const BacktestReport = dynamic(() => import('@/components/terminal/BacktestReport').then((m) => m.BacktestReport), { ssr: false, loading: Loading });
 const ChartTab = dynamic(() => import('@/components/terminal/ChartTab').then((m) => m.ChartTab), { ssr: false, loading: Loading });
 const TradeTab = dynamic(() => import('@/components/terminal/TradeTab').then((m) => m.TradeTab), { ssr: false, loading: Loading });
-const InstrumentsTab = dynamic(() => import('@/components/terminal/InstrumentsTab').then((m) => m.InstrumentsTab), { ssr: false, loading: Loading });
+const SettingsTab = dynamic(() => import('@/components/terminal/SettingsTab').then((m) => m.SettingsTab), { ssr: false, loading: Loading });
 const Library = dynamic(() => import('@/components/terminal/Library').then((m) => m.Library), { ssr: false, loading: Loading });
 const LiveTab = dynamic(() => import('@/components/terminal/LiveTab').then((m) => m.LiveTab), { ssr: false, loading: Loading });
 const SipTab = dynamic(() => import('@/components/terminal/SipTab').then((m) => m.SipTab), { ssr: false, loading: Loading });
@@ -82,7 +87,7 @@ type PageId =
   | 'options'
   | 'live'
   | 'builder'
-  | 'instruments'
+  | 'settings'
   | 'sip'
   | 'research'
   | 'report'
@@ -97,6 +102,7 @@ const ICONS: Record<RoomId, LucideIcon> = {
   trade: CandlestickChart,
   portfolio: BriefcaseBusiness,
   office: Building2,
+  settings: Settings,
 };
 
 /** Charts need every pixel, a report has its own heading, and the office floor is itself the room. */
@@ -121,8 +127,8 @@ const LIVE: Record<string, 'books' | 'performance' | 'risk' | 'desk'> = {
 /** `#strategies`, or `#report/<strategy id>` for one strategy's report. */
 function readHash(): { page: PageId; strategy: string } {
   if (typeof window === 'undefined') return { page: 'dashboard', strategy: '' };
-  const [address, strategy = ''] = window.location.hash.replace(/^#\/?/, '').split('/');
-  const id = MOVED[address] ?? address;
+  const asked = window.location.hash.replace(/^#\/?/, '') || readPref('start');
+  const [id, strategy = ''] = (MOVED[asked] ?? asked).split('/');
   const page = PAGE_IDS.includes(id as PageId) ? (id as PageId) : 'dashboard';
   return { page, strategy: decodeURIComponent(strategy) };
 }
@@ -136,7 +142,7 @@ export default function TerminalPage() {
   const [fleet, setFleet] = useState<Fleet | null>(null);
   const [problem, setProblem] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [dark, setDark] = useState<boolean | null>(null);
+  const [theme, setTheme] = useState<Theme>('system');
   const [deploying, setDeploying] = useState<FleetStrategy | null>(null);
   // Every backtest setting lives here, once. The Backtest dialog edits it, and
   // the Strategy Builder renders the same controls over the same state.
@@ -218,7 +224,14 @@ export default function TerminalPage() {
       .catch(() => setProblem('Cannot reach the API. Is it running on :8000?'));
   }, []);
 
-  useEffect(refresh, [refresh]);
+  // The strategy list is 156 kB the chart pages do not show: they get their candles first.
+  const wantsFleet = hashRead && !fleet;
+  const quiet = page === 'trade' || page === 'charts' || page === 'options';
+  useEffect(() => {
+    if (!wantsFleet) return undefined;
+    const timer = window.setTimeout(refresh, quiet ? 4000 : 0);
+    return () => window.clearTimeout(timer);
+  }, [wantsFleet, quiet, refresh]);
 
   useEffect(() => {
     const read = () =>
@@ -236,13 +249,21 @@ export default function TerminalPage() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Null means "follow the OS". Only an explicit choice stamps the attribute.
+  // "System" follows the OS. Only an explicit choice stamps the attribute.
   useEffect(() => {
     const root = document.querySelector('.terminal');
     if (!root) return;
-    if (dark === null) root.removeAttribute('data-theme');
-    else root.setAttribute('data-theme', dark ? 'dark' : 'light');
-  }, [dark]);
+    if (theme === 'system') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', theme);
+  }, [theme]);
+  useEffect(() => {
+    const kept = readPref('theme');
+    if (kept === 'light' || kept === 'dark') setTheme(kept);
+  }, []);
+  const chooseTheme = useCallback((next: Theme) => {
+    setTheme(next);
+    writePref('theme', next === 'system' ? '' : next);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -274,7 +295,7 @@ export default function TerminalPage() {
   const office = page === 'agents' ? openView(reportId).view : null;
   const heading = page === 'agents' ? at.page.label : at.page.label === 'Library' ? 'Strategies' : at.page.label;
   useEffect(() => setHere(page, heading), [page, heading]);
-  const isDark = dark ?? (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const isDark = theme === 'system' ? typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches : theme === 'dark';
 
   return (
     <>
@@ -284,7 +305,7 @@ export default function TerminalPage() {
           <span className="tbrand-name">EulerLab</span>
         </button>
         <nav className="tnav" aria-label="Rooms">
-          {ROOMS_NAV.map((room, i) => {
+          {ROOMS_NAV.filter((room) => room.id !== 'settings').map((room, i) => {
             const Icon = ICONS[room.id];
             return (
               <button
@@ -322,34 +343,27 @@ export default function TerminalPage() {
             <kbd>⌘K</kbd>
           </button>
           <button
-            className="ticon"
+            className="tcmd tsettings"
             type="button"
-            onClick={() => setDark((value) => (value === null ? true : value ? false : null))}
-            title={
-              dark === null ? 'Following your system theme' : dark ? 'Dark theme' : 'Light theme'
-            }
-            aria-label="Change theme"
+            title="Settings (7)"
+            aria-current={at.room.id === 'settings' ? 'page' : undefined}
+            onClick={() => go(at.room.id === 'settings' ? at.page.hash : 'settings')}
           >
-            {dark === null ? (
-              <SunMoon size={16} aria-hidden="true" />
-            ) : dark ? (
-              <Moon size={16} aria-hidden="true" />
-            ) : (
-              <Sun size={16} aria-hidden="true" />
-            )}
+            <Settings size={16} aria-hidden="true" />
+            <span>Settings</span>
           </button>
         </div>
       </header>
 
       <div className={page === 'trade' ? 'tpage twide' : 'tpage'}>
-        {hashRead && !NO_DESK.has(page) && office !== 'office' && (
+        {hashRead && !NO_DESK.has(page) && office !== 'office' && (page !== 'settings' || reportId === 'data') && (
           <>
             <RoomDesk
               page={page}
               title={heading}
               agent={staff.find((a) => a.name === hostOf(page).agent)}
               dark={isDark}
-              onLamp={() => setDark(!isDark)}
+              onLamp={() => chooseTheme(isDark ? 'light' : 'dark')}
             >
               <AgentStrip page={page} into={card} onOpenAI={(view) => setPage('agents', view ?? 'results')} />
             </RoomDesk>
@@ -442,6 +456,7 @@ export default function TerminalPage() {
             <LiveTab
               fleet={fleet?.strategies ?? []}
               onDeploy={setDeploying}
+              onChanged={refresh}
               onReport={(id) => setPage('deployment', id)}
               onStrategyReport={(id) => setPage('report', id)}
             />
@@ -460,7 +475,7 @@ export default function TerminalPage() {
             onBuild={() => setPage('builder')}
           />
         )}
-        {page === 'instruments' && <InstrumentsTab />}
+        {page === 'settings' && <SettingsTab view={reportId} theme={theme} onTheme={chooseTheme} />}
         {page === 'sip' && <SipTab />}
       </div>
 

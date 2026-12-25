@@ -16,6 +16,7 @@ from eulerlab.intraday import paper_scan
 from eulerlab.intraday.tweezer import Candle
 from eulerlab.live import history, marks
 from eulerlab.live.ticks import display_key
+from eulerlab.strategies import archive
 
 DAY = datetime(2026, 12, 22, tzinfo=UTC)
 COIN = "DELTA:BTCUSD"
@@ -171,6 +172,14 @@ def test_a_symbol_lists_the_strategies_that_traded_it(tenant: workspace.Workspac
     assert _past("NSE:NIFTYBEES", tenant) == {"H-9004": 1}
     live = {s["id"] for s in marks.choices("NSE:TCS", tenant) if s["live"]}
     assert live == {"orb_breakout_in", "gap_continuation_in", "ou_reversion_in", "orb_in_play_in"}
+
+
+def test_a_strategy_put_away_is_not_offered(tenant: workspace.Workspace) -> None:
+    archive.change(tenant, ["H-9001"], archived=True)
+    assert _past("NSE:TCS", tenant) == {}
+    assert len(marks.stored("NSE:TCS", ["H-9001"], tenant)) == 1  # already on a chart
+    archive.delete(tenant, ["H-9001"])
+    assert marks.stored("NSE:TCS", ["H-9001"], tenant) == []
 
 
 def test_the_score_is_this_symbols_alone(tenant: workspace.Workspace) -> None:

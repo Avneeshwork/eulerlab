@@ -1,5 +1,6 @@
 /**
- * The six rooms of the workbench (ADR-251), and who sits in each.
+ * The six rooms of the workbench (ADR-251), and who sits in each. Settings is the drawer
+ * at the end of the bar (ADR-252): the data, the logins, how the screen looks.
  *
  * The top bar shows the rooms; the room you are in shows its own pages beside it, so
  * every page is two clicks away and nothing hides behind a Tools page. Each page has one
@@ -9,7 +10,7 @@
  * Old links keep working: every page keeps the address it had.
  */
 
-export type RoomId = 'today' | 'ideas' | 'strategies' | 'trade' | 'portfolio' | 'office';
+export type RoomId = 'today' | 'ideas' | 'strategies' | 'trade' | 'portfolio' | 'office' | 'settings';
 
 /** One page of a room. `hash` is its address, `#live/performance`. */
 export type RoomPage = { label: string; hash: string };
@@ -33,7 +34,6 @@ export const ROOMS_NAV: Room[] = [
       { label: 'Library', hash: 'strategies' },
       { label: 'Build one', hash: 'builder' },
       { label: 'Papers', hash: 'research' },
-      { label: 'Data', hash: 'instruments' },
     ],
   },
   {
@@ -64,13 +64,23 @@ export const ROOMS_NAV: Room[] = [
       { label: 'Content', hash: 'agents/content' },
     ],
   },
+  {
+    id: 'settings',
+    label: 'Settings',
+    pages: [
+      { label: 'General', hash: 'settings' },
+      { label: 'Data', hash: 'settings/data' },
+      { label: 'Data quality', hash: 'settings/quality' },
+      { label: 'Broker logins', hash: 'settings/logins' },
+    ],
+  },
 ];
 
 /** Pages reached from another page keep that page's place in the bar lit. */
-const INSIDE: Record<string, string> = { report: 'strategies', deployment: 'live', tools: 'strategies' };
+const INSIDE: Record<string, string> = { report: 'strategies', deployment: 'live' };
 
 /** Old addresses that opened a page which has moved. */
-export const MOVED: Record<string, string> = { tools: 'instruments' };
+export const MOVED: Record<string, string> = { tools: 'settings/data', instruments: 'settings/data' };
 
 /** Which room and which of its pages an address belongs to. */
 export function whereIs(page: string, rest = ''): { room: Room; page: RoomPage } {
@@ -151,7 +161,7 @@ export const HOSTS: Record<string, Host> = {
     hello: 'Fetching the shelves.',
     asks: ['Which papers have we tested?', 'Which paper idea worked best?', 'What have we learned about momentum?'],
   },
-  instruments: {
+  settings: {
     name: 'Arjun',
     role: 'data room',
     agent: 'data',

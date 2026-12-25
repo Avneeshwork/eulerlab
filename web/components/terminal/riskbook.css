@@ -28,7 +28,7 @@
 .rk-card { flex: 1 1 340px; min-width: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-lg); padding: var(--s5); box-sizing: border-box; }
 .rk-card.wide { flex: 3 1 520px; }
 .rk-card.narrow { flex: 2 1 340px; }
-.rk-card h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.rk-card h3 { margin: 0 0 12px; font-size: 15px; font-weight: 600; color: var(--ink); }
 .rk-sub { margin: 0 0 var(--s4); font-size: 13px; line-height: 1.45; color: var(--ink-3); }
 .rk-fine { font-size: 12px; line-height: 1.5; color: var(--ink-3); }
 .rk-num { font-variant-numeric: tabular-nums; }
@@ -135,9 +135,10 @@
 /* UI revamp (ADR-102): explanations live in info buttons. */
 .rk .rk-h { display: flex; align-items: center; flex-wrap: wrap; }
 .rk .rk-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+.rk .rk-foot:last-child { margin-bottom: -8px; }
 .rk .rk-note { display: block; }
 .rk .rk-call { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-/* A deployment's name is what the row is about: never squeezed to "…". */
+
 .rk-table td.name { width: 260px; min-width: 220px; white-space: nowrap; }
 .rk-table td.name .rk-link {
   display: inline-block;
@@ -146,4 +147,75 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   vertical-align: middle;
+}
+
+/* The cards you work with (ADR-252): each says its answer first, then shows it; a press on
+   a book in one puts it on the chart in another. */
+.rk-tall { display: flex; flex-direction: column; gap: 14px; }
+.rk-tall > h3, .rk-top h3 { margin: 0; }
+.rk-tall .rk-legend, .rk-tall .rk-facts { margin-top: 0; }
+.rk-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.terminal .rk-lead { margin: 0; font-size: 14px; color: var(--ink-2); }
+.rk-lead b { font-size: 18px; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.rk-lead[data-tone='up'] b { color: var(--up); }
+.rk-lead[data-tone='down'] b { color: var(--down); }
+.terminal .rk-pick { width: auto; align-self: flex-start; max-width: 100%; font-weight: 600; }
+.rk-trio { display: flex; flex-wrap: wrap; gap: 10px 36px; }
+.rk-band { min-width: 0; cursor: crosshair; outline: none; border-radius: 10px; }
+.rk-band:focus-visible { box-shadow: 0 0 0 2px var(--brand); }
+.rk .tc svg, .rk-band svg { width: auto; max-width: 100%; }
+.rk .rk-band svg text { font-size: 12px; }
+
+.rk-rows { display: flex; flex-direction: column; gap: 2px; margin: 0 -10px; }
+.rk-rows > button, .rk-more > button, .rk-share { font: inherit; font-size: 13px; color: var(--ink); text-align: left; background: none; border: 0; border-radius: 12px; padding: 8px 10px; }
+.rk-rows > button, .rk-more > button { cursor: pointer; }
+.rk-rows > button:hover, .rk-more > button:hover, .rk-share:hover { background: var(--surface-2); }
+.rk-rows > button[aria-pressed='true'], .rk-more > button[aria-pressed='true'] { background: var(--accent-wash, var(--surface-2)); }
+
+.rk-range { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; }
+.rk-range-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-range-track { grid-column: 1 / -1; position: relative; height: 14px; }
+.rk-range-track i { position: absolute; }
+.rk-range-track .zero { left: 50%; top: 0; bottom: 0; width: 1px; background: var(--rule-2); }
+.rk-range-track .span { top: 4px; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--brand) 24%, transparent); }
+.rk-range-track .mid { top: 2px; width: 2px; height: 10px; margin-left: -1px; border-radius: 2px; background: var(--ink-3); }
+.rk-range-track .dot { top: 1px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--brand); border: 2px solid var(--surface); }
+.rk-range-track .dot[data-verdict='below'] { background: var(--down); }
+.rk-range-track .dot[data-verdict='above'] { background: var(--up); }
+.rk-range-track .dot[data-verdict='too_early'] { background: var(--ink-4); }
+.rk-range > .rk-fine { grid-column: 1 / -1; }
+.rk-more { font-size: 13px; border-top: 1px solid var(--rule); padding-top: 10px; }
+.rk-more > summary { cursor: pointer; color: var(--ink-2); }
+.rk-more > button { display: flex; justify-content: space-between; gap: 12px; width: 100%; }
+.rk-more > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.rk-gain { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(80px, 1fr) 76px; align-items: center; gap: 12px; }
+.rk-gain > span, .rk-share > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-gain > i { position: relative; height: 10px; border-radius: 3px; background: linear-gradient(var(--rule-2), var(--rule-2)) center / 1px 100% no-repeat; }
+.rk-gain > i > i { position: absolute; top: 0; bottom: 0; }
+.rk-gain [data-side='up'] { left: 50%; background: var(--rk-gain); border-radius: 0 4px 4px 0; }
+.rk-gain [data-side='down'] { right: 50%; background: var(--rk-loss); border-radius: 4px 0 0 4px; }
+.rk-gain > b { text-align: right; }
+
+.rk-share { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(90px, 1.6fr) 40px 88px 64px; align-items: center; gap: 12px; }
+.rk-share > :nth-child(n + 3) { text-align: right; }
+.rk-share-bars { display: grid; gap: 3px; }
+.rk-share-bars i { height: 8px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--rk-1); }
+.rk-share-bars i + i { height: 5px; background: var(--rk-quiet); }
+.rk-split { display: flex; gap: 3px; height: 16px; }
+.rk-split > div { border-radius: 6px; background: var(--rule-2); }
+.rk-split > div[data-part='in'] { background: var(--rk-1); }
+.rk-facts > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rk-heat .axis-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-heat .rk-cell { height: 34px; font-size: 12px; }
+
+@media (max-width: 720px) {
+  .rk-share { grid-template-columns: minmax(0, 1fr) 40px 64px; }
+  .rk-share-bars { grid-row: 2; grid-column: 1 / -1; }
+  .rk-share > .rk-fine { display: none; }
+  .rk-gain { grid-template-columns: minmax(0, 1fr) 70px 70px; }
+  .rk-bar-row { flex-wrap: wrap; gap: 4px 12px; }
+  .rk-bar-row > .rk-bar-name { flex: 1 0 100% !important; white-space: normal; }
+  .rk-bar-row > .rk-bar-value { flex: 0 0 auto !important; }
+  .rk-heat .rk-cell { font-size: 0; height: 24px; }
 }

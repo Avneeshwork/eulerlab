@@ -35,7 +35,7 @@ from eulerlab.live import history
 from eulerlab.live.feeds import AngelSession
 from eulerlab.live.ticks import IST, IST_SHIFT_S, display_key, market_open, utc_now
 from eulerlab.paths import data_path
-from eulerlab.strategies import REGISTRY
+from eulerlab.strategies import REGISTRY, archive
 from eulerlab.strategies.intraday.crypto import CRYPTO_SIGNALS
 from eulerlab.strategies.intraday.india import INDIA_SIGNALS
 from eulerlab.workspace import Workspace
@@ -340,7 +340,7 @@ def _verdict(strategy_id: str, gate: Mapping[str, tuple[str, date]]) -> str:
 
 
 def choices(key: str, tenant: Workspace) -> list[dict[str, Any]]:
-    """Every strategy with something to draw on this symbol."""
+    """Every strategy with something to draw on this symbol, less those put away."""
     names, coin = _names(key)
     found: dict[str, Counter[str]] = {}
     for strategy, (market, rows) in _counts(_latest_reports(tenant)).items():
@@ -355,7 +355,10 @@ def choices(key: str, tenant: Workspace) -> list[dict[str, Any]]:
             found.setdefault(strategy, Counter())["paper"] = n
     for strategy in _rules(key):
         found.setdefault(strategy, Counter())["live"] = 1
-    gate = forward.verdicts(tenant.ledger)
+    gate, gone = (
+        forward.verdicts(tenant.ledger),
+        {**archive.read(tenant), **archive.deleted(tenant)},
+    )
     out = [
         {
             "id": strategy,
@@ -366,6 +369,7 @@ def choices(key: str, tenant: Workspace) -> list[dict[str, Any]]:
             "live": counts["live"] > 0,
         }
         for strategy, counts in found.items()
+        if strategy not in gone
     ]
     order = {"PROMOTE": 0, "PAPER": 1, "": 2}
     return sorted(out, key=lambda s: (order.get(s["verdict"], 3), -s["past"], s["title"]))
@@ -375,9 +379,12 @@ def stored(key: str, wanted: Collection[str], tenant: Workspace) -> list[dict[st
     """Past and paper trades of these strategies on this symbol, with their score."""
     names, coin = _names(key)
     files, paper, gate = _latest_reports(tenant), _paper_fills(), forward.verdicts(tenant.ledger)
-    out = []
+    out: list[dict[str, Any]] = []
+    gone = archive.deleted(tenant)
     for strategy in wanted:
-        if strategy not in files and strategy not in paper and strategy not in REGISTRY:
+        if strategy in gone or (
+            strategy not in files and strategy not in paper and strategy not in REGISTRY
+        ):
             continue
         report = _REPORT(files[strategy]) if strategy in files else {}
         past = [t for t in report.get("trades") or [] if names.match(t["symbol"])]

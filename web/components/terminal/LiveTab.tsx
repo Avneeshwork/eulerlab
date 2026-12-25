@@ -15,11 +15,13 @@ import type { FleetStrategy } from '@/lib/api';
 export function LiveTab({
   fleet,
   onDeploy,
+  onChanged,
   onReport,
   onStrategyReport,
 }: {
   fleet: FleetStrategy[];
   onDeploy: (strategy: FleetStrategy) => void;
+  onChanged?: () => void;
   onReport?: (deploymentId: string) => void;
   /** Open a strategy's backtest report. */
   onStrategyReport?: (strategyId: string) => void;
@@ -48,7 +50,7 @@ export function LiveTab({
 
   return (
     <>
-      <PaperDeployments fleet={fleet} onReport={onReport} onBacktest={onStrategyReport} />
+      <PaperDeployments fleet={fleet} onReport={onReport} onBacktest={onStrategyReport} onChanged={onChanged} />
       <LiveMoney onReport={onStrategyReport} />
       <details className="tpanel book-next">
         <summary>

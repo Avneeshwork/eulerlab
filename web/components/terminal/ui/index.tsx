@@ -12,8 +12,9 @@
 import './ui.css';
 
 import { Info } from './Info';
+import { TwoPress } from './TwoPress';
 
-export { Info };
+export { Info, TwoPress };
 
 // --- numbers ---------------------------------------------------------------------
 

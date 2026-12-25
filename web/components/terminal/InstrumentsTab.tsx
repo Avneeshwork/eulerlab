@@ -13,11 +13,8 @@ import { Info } from '@/components/terminal/ui';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { useSay } from '@/lib/desk';
-import { DataQuality } from './DataQuality';
 import { ASSET_CLASSES, assetClassLabel } from '@/lib/assetClasses';
 import type { DataCoverage, InstrumentList } from '@/lib/api';
-import { KiteLogin } from './KiteLogin';
-import { FyersLogin } from './FyersLogin';
 
 // Labels come from `lib/assetClasses`, the single source three components used
 // to each keep a private copy of.
@@ -85,12 +82,11 @@ export function InstrumentsTab() {
   const dataRows = (coverage?.rows ?? []).filter((r) => r.group !== PAPER_GROUP);
   const groups = Array.from(new Set(dataRows.map((r) => r.group)));
   const [rack, setRack] = useState('');
-  const [grades, setGrades] = useState(false);
   const late = dataRows.filter((r) => r.status === 'behind' || r.status === 'stale');
   const gone = dataRows.filter((r) => r.status === 'missing');
   const fresh = dataRows.filter((r) => r.status === 'ok');
   useSay(
-    'instruments',
+    'settings',
     coverage?.ok
       ? {
           line: `${fresh.length} of ${dataRows.length} datasets are up to date. ${
@@ -591,19 +587,6 @@ export function InstrumentsTab() {
         )}
       </div>
 
-      <details className="tpanel book-next">
-        <summary>
-          <b>Broker logins</b> <span className="tfine">Kite and FYERS, for live prices</span>
-        </summary>
-        <KiteLogin onLogin={() => setReloadAt(Date.now())} />
-        <FyersLogin />
-      </details>
-      <details className="tpanel book-next" onToggle={(event) => event.currentTarget.open && setGrades(true)}>
-        <summary>
-          <b>Data quality</b> <span className="tfine">every dataset graded; a backtest refuses one below its grade</span>
-        </summary>
-        {grades && <DataQuality />}
-      </details>
     </>
   );
 }

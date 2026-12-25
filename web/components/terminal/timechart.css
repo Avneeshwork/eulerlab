@@ -1,0 +1,30 @@
+/* A line on real time (`TimeChart`, ADR-252): Economy, and the book's drawdown. */
+
+.tc {
+  --tc-main: var(--brand);
+  --tc-other: var(--caveat);
+  --tc-rule: var(--rule);
+  --tc-soft: var(--ink-3);
+  --tc-target: color-mix(in srgb, var(--up) 12%, transparent);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.tc-read { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-size: 14px; min-height: 26px; font-variant-numeric: tabular-nums; }
+.tc-read b { font-size: 18px; }
+.tc-read i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; background: var(--tc-main); }
+.tc-read i[data-line='other'] { background: var(--tc-other); }
+.tc-date { color: var(--tc-soft); font-size: 13px; }
+.tc-plot { position: relative; min-width: 0; cursor: crosshair; touch-action: pan-y; user-select: none; outline: none; border-radius: 10px; }
+.tc-plot:focus-visible { box-shadow: 0 0 0 2px var(--tc-main); }
+.tc-plot svg { display: block; }
+.tc-grid { stroke: var(--tc-rule); stroke-width: 1; }
+.tc-zero { stroke: var(--tc-soft); stroke-width: 1; }
+.tc-tick { fill: var(--tc-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tc-tick[data-line='other'] { fill: var(--tc-other); }
+.tc-band { fill: var(--tc-target); }
+.tc-band-word { fill: var(--up); font-size: 12px; }
+.tc-area { fill: var(--tc-main); opacity: 0.07; }
+.tc-line { fill: none; stroke: var(--tc-main); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.tc-line[data-line='other'] { stroke: var(--tc-other); stroke-width: 1.8; }
+.tc-drag { fill: var(--tc-main); opacity: 0.14; }
+.tc-cross { stroke: var(--tc-soft); stroke-width: 1; stroke-dasharray: 3 3; }
+.tc-dot { fill: var(--tc-main); stroke: var(--surface, #fff); stroke-width: 2; }
+.tc-dot[data-line='other'] { fill: var(--tc-other); }

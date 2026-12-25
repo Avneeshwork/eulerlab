@@ -82,11 +82,12 @@ async def stream(keys: str) -> StreamingResponse:
 
 
 @router.get("/recent")
-def recent(key: str, minutes: int = 1, since: int = 0) -> dict[str, Any]:
-    """The venue's own candles up to now. `since` is epoch seconds."""
+def recent(key: str, minutes: int = 1, since: int = 0, held: bool = False) -> dict[str, Any]:
+    """The venue's own candles up to now. `since` is epoch seconds. `held` answers at once
+    with what was kept from the last look, so a chart has something to draw."""
     start = datetime.fromtimestamp(since, UTC) if since else None
     try:
-        return {"ok": True, "bars": history.recent(key, minutes, ANGEL, since=start)}
+        return {"ok": True, "bars": history.recent(key, minutes, ANGEL, since=start, held=held)}
     except FeedError as exc:
         return {"ok": False, "error": str(exc), "bars": []}
     except Exception as exc:  # the broker's library and network raise many kinds

@@ -1975,6 +1975,9 @@ export const api = {
     get<({ ok: true } & StrategySources) | { ok: false; error: string }>(`/api/research/sources/${encodeURIComponent(id)}`),
   archiveStrategies: (ids: string[], archived: boolean) =>
     post<{ ok: true; archived: string[] } | { ok: false; error: string }>('/api/strategies/archive', { ids, archived }),
+  /** Gone from every list for good, with their finished paper books. Trials stay counted. */
+  deleteStrategies: (ids: string[]) =>
+    post<{ ok: true; deleted: string[]; books: number } | { ok: false; error: string }>('/api/strategies/delete', { ids }),
   capabilities: () => get<{ matrix: Capability[] }>('/api/capabilities'),
   instruments: (q: string, batch: string, assetClass = '', limit = 60) =>
     get<InstrumentList>(
@@ -2138,8 +2141,12 @@ export const api = {
     }),
   runDeployment: (id: string) =>
     post<{ ok: boolean; error?: string }>(`/api/deployments/${encodeURIComponent(id)}/run`, {}),
+  /** `archived`: its strategy went to the archive with it. */
   stopDeployment: (id: string) =>
-    post<{ ok: boolean; error?: string }>(`/api/deployments/${encodeURIComponent(id)}/stop`, {}),
+    post<{ ok: boolean; archived?: boolean; error?: string }>(`/api/deployments/${encodeURIComponent(id)}/stop`, {}),
+  /** Delete stopped or halted paper books for good. */
+  deleteDeployments: (ids: string[]) =>
+    post<{ ok: boolean; deleted: string[]; error?: string }>('/api/deployments/delete', { ids }),
   reduceOnly: (id: string, on: boolean) =>
     post<{ ok: boolean; error?: string }>(`/api/deployments/${encodeURIComponent(id)}/reduce`, { on }),
   deploymentLimits: (id: string, reduce_at: number | null, halt_at: number | null) =>
@@ -2169,13 +2176,14 @@ export const api = {
       last?: string;
     }>(`/api/history/intraday?symbol=${encodeURIComponent(symbol)}&minutes=${minutes}&days=${days}`),
   /** The venue's own candles up to now, for a live chart (ADR-241). `time` is
-   *  a display key as in `historyIntraday`, or a date for daily candles. */
-  liveRecent: (key: string, minutes: number, since = 0) =>
+   *  a display key as in `historyIntraday`, or a date for daily candles. `held` answers
+   *  at once with what the server kept from last time. */
+  liveRecent: (key: string, minutes: number, since = 0, held = false) =>
     get<{
       ok: boolean;
       error?: string;
       bars: { time: number | string; open: number; high: number; low: number; close: number; volume: number }[];
-    }>(`/api/live/recent?key=${encodeURIComponent(key)}&minutes=${minutes}&since=${since}`),
+    }>(`/api/live/recent?key=${encodeURIComponent(key)}&minutes=${minutes}&since=${since}${held ? '&held=true' : ''}`),
   /** Strategies with something to draw on a charted symbol (ADR-253). */
   chartStrategies: (key: string) => get<{ strategies: StrategyChoice[] }>(`/api/live/strategies?key=${encodeURIComponent(key)}`),
   chartTrades: (key: string, ids: string[]) =>

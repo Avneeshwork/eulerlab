@@ -10,8 +10,8 @@
  * the deployment's own words; nothing here clears a halt.
  */
 
-import { Info } from '@/components/terminal/ui';
-import { ChevronDown } from 'lucide-react';
+import { Info, TwoPress } from '@/components/terminal/ui';
+import { ChevronDown, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { Spark } from '@/components/terminal/Spark';
@@ -173,15 +173,19 @@ export function PaperDeployments({
   fleet,
   onReport,
   onBacktest,
+  onChanged,
 }: {
   fleet: FleetStrategy[];
   /** Open the strategy's backtest report. */
   onBacktest?: (strategyId: string) => void;
   /** Open the deployment's full report, the backtest report's tabs on its own record. */
   onReport?: (deploymentId: string) => void;
+  /** A strategy moved to the archive: the list elsewhere is out of date. */
+  onChanged?: () => void;
 }) {
   const [items, setItems] = useState<Deployment[] | null>(null);
   const [problem, setProblem] = useState('');
+  const [done, setDone] = useState('');
   const [open, setOpen] = useState<string>('');
   const [flowAmounts, setFlowAmounts] = useState<Record<string, string>>({});
   const [showEnded, setShowEnded] = useState(false);
@@ -225,7 +229,7 @@ export function PaperDeployments({
         ? ' report'
         : `: Sharpe ${sharpe.toFixed(2)}${annual !== null && annual !== undefined ? ` · ${pct(annual)}/yr` : ''}`;
     return (
-      <button className="tlink paper-bt" type="button" onClick={() => onBacktest(id)}>
+      <button className="paper-bt" type="button" onClick={() => onBacktest(id)}>
         Backtest{figures} →
       </button>
     );
@@ -239,6 +243,31 @@ export function PaperDeployments({
         load();
       })
       .catch((error) => setProblem(error instanceof Error ? error.message : String(error)));
+
+  /** Stop a book; its strategy goes to the archive when no other book trades it. */
+  const end = (d: Deployment) =>
+    act(
+      api.stopDeployment(d.id).then((answer) => {
+        if (answer.ok) {
+          setShown('');
+          setShowEnded(true);
+          setDone(
+            answer.archived
+              ? 'Stopped. Its strategy is in the archive (Strategies, Archived), where Restore brings it back.'
+              : 'Stopped. Its strategy stays in the library, because another book still trades it.',
+          );
+          onChanged?.();
+        }
+        return answer;
+      }),
+    );
+  const remove = (ids: string[]) =>
+    act(
+      api.deleteDeployments(ids).then((answer) => {
+        if (answer.deleted.length) setDone(`Deleted ${answer.deleted.length} paper ${answer.deleted.length === 1 ? 'book' : 'books'}.`);
+        return answer;
+      }),
+    );
 
   // One button for every book: the day's NSE files, the price panel, then each
   // book brought to the latest close (the feed's paper steps). It lived on the
@@ -282,6 +311,7 @@ export function PaperDeployments({
   const waiting = books.filter((d) => groupOf(d) === 'waiting');
   const stuck = books.filter((d) => groupOf(d) === 'stuck');
   const ended = books.filter((d) => groupOf(d) === 'ended');
+  const stopped = ended.filter((d) => d.status === 'stopped' && d.mode === 'paper');
   useSay('live', items && sayBooks(items, (id) => plainTitle(title(id))));
 
   const card = (d: Deployment) => {
@@ -456,15 +486,16 @@ export function PaperDeployments({
           >
             Run now
           </button>
-          <button
-            className="tbtn sm ghost-line"
-            type="button"
-            disabled={d.status !== 'active'}
-            onClick={() => act(api.stopDeployment(d.id))}
-            title="Stop trading. Positions are kept, nothing is sold."
-          >
-            Stop
-          </button>
+          {d.mode === 'paper' && (
+            <TwoPress
+              sure="Stop and archive its strategy?"
+              disabled={d.status !== 'active' || !!d.running}
+              title="Stop trading and move the strategy to the archive. The record stays until you delete it."
+              onSure={() => end(d)}
+            >
+              Stop
+            </TwoPress>
+          )}
         </div>
 
         {moneyOpen === d.id && (
@@ -626,6 +657,11 @@ export function PaperDeployments({
         </button>
       </h3>
       {problem && <div className="tnote bad">{problem}</div>}
+      {done && !problem && (
+        <div className="tnote ok" role="status">
+          {done}
+        </div>
+      )}
       {items === null && !problem && <div className="tempty is-wait">Reading deployments…</div>}
       {items && books.length === ended.length && (
         <div className="tempty">Nothing is paper-trading. Open a strategy and press Deploy.</div>
@@ -644,15 +680,20 @@ export function PaperDeployments({
         )}
         {ended.length > 0 && (
           <button className="tchip" type="button" aria-pressed={showEnded} onClick={() => setShowEnded((v) => !v)}>
-            {ended.length} stopped or halted
+            {[stopped.length && `${stopped.length} stopped`, ended.length > stopped.length && `${ended.length - stopped.length} halted`].filter(Boolean).join(', ')}
           </button>
+        )}
+        {showEnded && stopped.length > 1 && (
+          <TwoPress sure={`Delete ${stopped.length} for good?`} title="Delete every stopped book and its records. Halted books stay." onSure={() => remove(stopped.map((d) => d.id))}>
+            Delete all stopped
+          </TwoPress>
         )}
       </div>
       {aside && <div className="paper-list">{(aside === 'waiting' ? waiting : stuck).map(card)}</div>}
       {ended.length > 0 && showEnded && (
             <table className="ttable paper-ended">
               <tbody>
-                {ended.map((d) => (
+                {[...stopped, ...ended.filter((d) => !stopped.includes(d))].map((d) => (
                   <tr key={d.id}>
                     <td title={title(d.strategy_id)}>
                       <b>{shortTitle(plainTitle(title(d.strategy_id)))}</b>
@@ -666,19 +707,26 @@ export function PaperDeployments({
                       </span>
                     </td>
                     <td className="tfine" title={d.status_reason || d.state?.reason || ''}>
-                      {firstSentence(d.status_reason || d.state?.reason || '')}
+                      <span className="paper-why">{firstSentence(d.status_reason || d.state?.reason || '')}</span>
                     </td>
                     <td className="r">
-                      {onReport && (
-                        <button
-                          className="tbtn sm"
-                          type="button"
-                          disabled={!d.state?.curve?.length}
-                          onClick={() => onReport(d.id)}
-                        >
+                      <span className="tbtn-pair">
+                      {onReport && !!d.state?.curve?.length && (
+                        <button className="tbtn sm" type="button" onClick={() => onReport(d.id)}>
                           Report
                         </button>
                       )}
+                      {d.mode === 'paper' && d.status === 'halted' && (
+                        <TwoPress sure="Stop and archive its strategy?" title="End this book. It can be deleted after that." onSure={() => end(d)}>
+                          Stop
+                        </TwoPress>
+                      )}
+                      {d.mode === 'paper' && d.status === 'stopped' && (
+                        <TwoPress sure="Delete for good?" className="ticon sm" label={`Delete ${plainTitle(title(d.strategy_id))}`} title="Delete this book and its records" onSure={() => remove([d.id])}>
+                          <Trash2 size={15} aria-hidden="true" />
+                        </TwoPress>
+                      )}
+                      </span>
                     </td>
                   </tr>
                 ))}

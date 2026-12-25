@@ -648,3 +648,8 @@
 .mc-quad-trails polyline.improving { stroke: var(--mc-a); }
 .mc-quad-trails polyline.weakening { stroke: var(--mc-b); }
 .mc-quad-trails polyline.lagging { stroke: var(--fail); }
+
+/* The four cards are one height: the picture takes what room there is, the figures sit
+   on one line along the bottom (ADR-252). */
+.mc-pulse .mc-card > .mc-spark { flex: 1 1 52px; min-height: 0; }
+.mc-pulse .mc-card > .mc-dial { margin-block: auto; }

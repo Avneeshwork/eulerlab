@@ -799,3 +799,12 @@ Believed: the first paint took 0.4 s (`docs/ARCHITECTURE.md`, measured 2026-11).
 ## 2026-12-24 — three momentum paper books hold cash funds
 
 Found by reading what H-0020, H-0021 and H-0022 hold. 11 of 28 names in each are liquid or overnight funds (such as HDFCLIQUID and CASHIETF). Those cards rank by return over volatility, and a cash fund has almost no volatility, so it ranks first. Their backtests were run on the same list, so their Sharpe ratios include it. Nothing was changed: a gated rule is not edited. T-4892 asks the operator what to do.
+
+## 2026-12-25 — small faults that looked like slow or ugly screens
+
+- **Live charts were slow because Angel One was refusing them.** Believed: each chart waits for its own download. True on the operator's Mac: with three charts opened together, one was refused in 7 of 8 tries and stayed empty until asked again, and every open downloaded the same 30 days. Requests now go one at a time and candles are kept (`live/shelf.py`).
+- **The Trade page also loaded the strategy list** (0.8 to 2.9 s), which it does not show. It now waits.
+- **The market brief spilled over the tabs.** `flex: 1 0 100%` meant a full width in a row; in the column it was later moved to, it meant a full height.
+- **Backtest links in the stopped books broke into a stack of single words.** The Trade page's link dot uses the class name `tlink` too, and set every such link 12 px wide.
+- **The Risk page sent you to a list that was not there.** With more than six books it hid the "do they lose together?" table and said the pairs were listed beside it; only two were. The table now shows every book that holds something.
+- **Economy kept four months of a daily series** (120 points). It keeps 400.
