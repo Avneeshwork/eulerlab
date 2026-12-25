@@ -97,9 +97,14 @@ class Command:
 
 
 def _deployments() -> list[Any]:
+    from eulerlab.assistant import private
     from eulerlab.deploy import deployments as store
 
-    return [d for d in store.all_deployments() if d.status in ("active", "halted")]
+    return [
+        d
+        for d in store.all_deployments()
+        if d.status in ("active", "halted") and not private.hidden(d.mode)
+    ]
 
 
 def _pick(arg: str) -> tuple[Any, dict[str, Any]] | str:

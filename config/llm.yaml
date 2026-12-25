@@ -28,7 +28,14 @@ assistant: groq
 # Anthropic keeps API data up to 30 days and does not train on it (research
 # 129, ADR-095). The other providers stay below for the translator, the audit
 # and the paper agent, but are not offered in the pickers.
-offered: [groq, claude-opus, claude-sonnet, claude-haiku, claude-fable]
+offered: [groq, gemini-flash, gemini-helium, gemini-lite, claude-opus, claude-sonnet, claude-haiku, claude-fable]
+
+# Asked before `assistant` for a question you type or say, in this order (operator,
+# 2026-12-25, ADR-269: "other than accounts keep no restrictions"). Free. Google may
+# keep, read and learn from what they are sent. Trading accounts, logins and keys are
+# kept back in code (`assistant/private.py`), and such a question goes to `assistant`.
+# Remove the line to keep your questions from Google.
+chat_first: [gemini-flash, gemini-helium, gemini-lite]
 
 # The paper agent (`make paper-agent`, ADR-084). Same locks as the assistant.
 # Groq's `openai/gpt-oss-120b` is the strongest free model with a usable daily
@@ -52,9 +59,8 @@ agent_backup: claude-haiku
 agent_backup_reserve_inr: 200
 
 # Reads published papers for the research agent, before Groq drafts the card
-# (ADR-264). Free, and strong, but Google may keep, read and learn from what the
-# free tier is sent, so `public_only` keeps it from everything of ours. Remove the
-# line to turn it off.
+# (ADR-264). Free, and strong. Google may keep, read and learn from what the free
+# tier is sent. Remove the line to turn it off.
 public_reader: gemini-helium
 
 # Pruned 2026-10-29 (research 123): `ollama-small` (a 3B model, too weak to
@@ -107,19 +113,45 @@ providers:
     note: "Hosted, free, used by the assistant. The model is picked from OpenRouter's live zero-retention free list (ADR-080). 50 requests a day; 1,000 a day after a one-time $10 credit purchase (research 123)."
     temperature: 0.1
 
-  # Free tier: "used to improve our products: Yes", and people may read it
-  # (research 298). Never add it to `offered`, and never drop `public_only`.
+  # Google's free tier: "used to improve our products: Yes", and people may read it
+  # (research 298). Never drop `no_accounts`: it is what keeps your accounts back.
+  # They take 250,000 tokens a minute, so a request too long for Groq fits here.
+  # ASSUMPTION: A-241, the requests a day. Google shows the real numbers only in AI
+  # Studio (aistudio.google.com/rate-limit).
+  - name: gemini-flash
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    model: gemini-3.8-flash
+    api_key_var: GEMINI_API_KEY
+    free: true
+    no_accounts: true
+    max_tokens: 16384
+    timeout_seconds: 60
+    requests_per_day: 20
+    note: "Hosted, free, about 20 requests a day. Google may use what it is sent; accounts and logins are never sent."
+    temperature: 0.1
+
   - name: gemini-helium
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
     model: gemini-helium
     api_key_var: GEMINI_API_KEY
     free: true
-    public_only: true
+    no_accounts: true
     max_tokens: 16384
     timeout_seconds: 180
-    # ASSUMPTION: A-241. Google shows the real number only in AI Studio.
     requests_per_day: 20
-    note: "Hosted, free. Reads published papers only: Google may use what it is sent. Limit: aistudio.google.com/rate-limit."
+    note: "Hosted, free, about 20 requests a day. The strongest free one, and slow. Google may use what it is sent; accounts and logins are never sent."
+    temperature: 0.1
+
+  - name: gemini-lite
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    model: gemini-3.5-flash-lite
+    api_key_var: GEMINI_API_KEY
+    free: true
+    no_accounts: true
+    max_tokens: 16384
+    timeout_seconds: 60
+    requests_per_day: 500
+    note: "Hosted, free, about 500 requests a day. Google may use what it is sent; accounts and logins are never sent."
     temperature: 0.1
 
   # Claude, through Anthropic's own SDK (`api: anthropic`). Paid: create a key

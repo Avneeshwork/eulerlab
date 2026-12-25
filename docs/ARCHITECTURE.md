@@ -4308,10 +4308,17 @@ for lack of credit (again only after a paid answer in between) and one at 80% of
 month; `make health` stays red while credit is gone. `timeout_seconds` is per provider:
 240 for Opus, Sonnet and Fable, 60 for the rest.
 
-**A model that may learn from what it is sent (ADR-264).** A provider marked
-`public_only` is refused by `chat.provider` and `client.complete`, so no agent, panel or
-fallback reaches it. Only `research/public_reader.py` does, and its request is a fixed
-instruction plus a published paper's title, year and text.
+**Gemini, and what it is never sent (ADR-269).** Google may keep, read and learn from
+what its free tier is sent. The operator allows that for everything but trading accounts.
+Google's host is refused unless the provider is marked `no_accounts`, and then
+`assistant/private.py` stands in the way three times: `check` reads the whole request just
+before it is sent and refuses one that asks about an account or a login or holds a live
+book; lookups made for it leave live books out (`withheld`); figures on the Trade, Live
+charts and Broker logins pages are not passed on, nor those on the book pages while a live
+book exists. A refusal is `chat.KeptBack`; the question goes to the next model, which keeps
+nothing. `chat.ask_any` asks `chat_first` (`gemini-flash`, `gemini-helium`, `gemini-lite`)
+before Groq; `chat.first_choices` says which of them may be asked now. Agents ask Groq first
+and reach Gemini when it cannot answer.
 
 **One matter, one row.** `tasks.raise_once` adds a "came up again" note to an
 open task with the same title, owner and author instead of a new task; the

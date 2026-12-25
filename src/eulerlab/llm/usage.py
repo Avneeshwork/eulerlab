@@ -64,6 +64,15 @@ def tokens(usage: Any) -> tuple[int, int]:
     return number("prompt_tokens", "input_tokens"), number("completion_tokens", "output_tokens")
 
 
+def with_thinking(usage: Any) -> dict[str, Any]:
+    """Google's `usage` block with its hidden thinking counted as output. It is only in the
+    total, so what was written is the total less the prompt."""
+    used = usage if isinstance(usage, dict) else {}
+    prompt, completion = tokens(used)
+    total = int(used.get("total_tokens") or 0)
+    return {**used, "completion_tokens": max(total - prompt, completion)}
+
+
 def record(provider: str, model: str, usage: Any, *, now: datetime | None = None) -> None:
     prompt, completion = tokens(usage)
     agent, run = _WHO.get()

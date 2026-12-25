@@ -204,9 +204,9 @@ def check_model_use(
                     "its later runs today get no AI help",
                 )
             )
-    # A reader of published papers has its own free allowance and is meant to read them
-    # whole (ADR-264); these limits are about the one the agents share.
-    apart = {p.name for p in client.load_config().providers if p.public_only}
+    # Gemini has its own, larger free allowance and is meant to read papers and files
+    # whole (ADR-264, ADR-269); these limits are about the one the agents share.
+    apart = {p.name for p in client.load_config().providers if p.no_accounts}
     rows = [
         r for r in usage.rows(since=now - timedelta(hours=24)) if r.get("provider") not in apart
     ]

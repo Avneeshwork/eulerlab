@@ -18,6 +18,8 @@ any tool the model asked for. Nothing else. Three locks:
    Groq it is an account setting code cannot see, so the assistant stays off
    until the operator states in `.env` (`EULERLAB_ASSISTANT_ZDR`) that it is on.
 3. `redact.scrub`. Every request body is scrubbed of every value in `.env`.
+4. Accounts. Google may keep and read what it is sent, which the operator accepted for
+   everything but trading accounts and logins (ADR-269). `private.py` keeps those back.
 
 ### What it cannot do
 
@@ -43,14 +45,14 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from eulerlab.assistant import anthropic_api, everyday, redact, tools
+from eulerlab.assistant import anthropic_api, everyday, private, redact, tools
 from eulerlab.llm import alerts, client, trace, usage
 
 ALLOWED_HOSTS = frozenset(
-    {"openrouter.ai", "api.groq.com", "api.anthropic.com", "localhost", "127.0.0.1"}
+    {"openrouter.ai", "api.groq.com", "api.anthropic.com", "localhost", "127.0.0.1", private.HOST}
 )
-"""OpenRouter and Groq: research 073. Anthropic: research 129, ADR-095. The
-loopback names are a model on this machine."""
+"""OpenRouter and Groq: research 073. Anthropic: research 129, ADR-095. Google: ADR-269,
+for a provider marked `no_accounts` only. The loopback names are a model on this machine."""
 
 RETAINED = frozenset({"api.anthropic.com"})
 """Hosts the operator accepted without zero retention (ADR-095): Anthropic
@@ -75,7 +77,6 @@ MAX_ROUNDS = 6
 
 MAX_HISTORY = 8
 MAX_QUESTION = 2000
-TIMEOUT_SECONDS = 60
 USER_AGENT = "EulerLab/0.1"
 
 _ZDR_MODELS: tuple[float, list[dict[str, str]]] = (0.0, [])
@@ -157,6 +158,14 @@ class TooLarge(ModelUnavailable):
         super().__init__(message, served=False)
 
 
+class KeptBack(ModelUnavailable):
+    """The request holds an account or a login, which this host is never sent (ADR-269).
+    Says nothing about the model, so the next question may still go to it."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, served=False)
+
+
 class KeptForYou(ModelUnavailable):
     """An agent reached the share of the day's allowance kept for the operator. The model
     itself is fine, so it is not skipped: that kept it from the operator's own question too."""
@@ -199,10 +208,10 @@ def provider(config: client.LLMConfig | None = None, name: str = "") -> client.P
     except client.LLMUnavailable as exc:
         raise Refused(str(exc)) from exc
     host = host_of(chosen)
-    if chosen.public_only:
+    if host == private.HOST and not chosen.no_accounts:
         raise Refused(
-            f"{chosen.name} may keep and read what it is sent, so it is sent published "
-            "papers only. See docs/DECISIONS/ADR-264."
+            f"{chosen.name} may keep and read what it is sent, so config/llm.yaml must mark "
+            "it `no_accounts: true`. See docs/DECISIONS/ADR-269."
         )
     if host not in ALLOWED_HOSTS:
         raise Refused(
@@ -288,6 +297,8 @@ def selected_provider(name: str = "", model: str = "") -> client.Provider:
 
 
 def _policy(host: str) -> str:
+    if host == private.HOST:
+        return "Google may keep it, read it and learn from it; accounts and logins are never sent"
     if host in ROUTING:
         return "zero retention, enforced on every request"
     if host in LOCAL_HOSTS:
@@ -608,6 +619,8 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
             if exc.retryable:
                 raise ModelUnavailable(str(exc)) from exc
             raise Refused(str(exc)) from exc
+    if chosen.no_accounts and (why := private.check(payload)):
+        raise KeptBack(f"Not sent to {chosen.name}: {why}.")
     refuse_oversized(chosen, estimate_tokens(payload))
     leave_some(chosen)
     key = client._api_key(chosen)
@@ -626,10 +639,12 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
         for attempt in (1, 2):
             pace(chosen, estimate_tokens(payload))
             try:
-                with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+                with urllib.request.urlopen(request, timeout=chosen.timeout_seconds) as response:
                     parsed: dict[str, Any] = json.loads(response.read().decode())
                     sent = getattr(response, "headers", None)
                     settle(chosen, sent.get("x-ratelimit-remaining-tokens") if sent else None)
+                    if host_of(chosen) == private.HOST:
+                        parsed["usage"] = usage.with_thinking(parsed.get("usage"))
                     usage.record(chosen.name, chosen.model, parsed.get("usage"))
                     return parsed
             except urllib.error.HTTPError as first:
@@ -669,7 +684,7 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
         ) from exc
     except TimeoutError as exc:
         raise ModelUnavailable(
-            f"{chosen.name} did not answer in {TIMEOUT_SECONDS} seconds. Ask again."
+            f"{chosen.name} did not answer in {chosen.timeout_seconds} seconds. Ask again."
         ) from exc
     except (http.client.HTTPException, ConnectionError, json.JSONDecodeError) as exc:
         # Seen 2026-10-17: IncompleteRead, the host closing mid-answer.
@@ -787,7 +802,7 @@ def carrying_on(post: Post, say: Callable[[str], None] | None = None) -> Post:
             current = now[-1]
             try:
                 return post(current, {**payload, "model": current.model})
-            except TooLarge:
+            except (TooLarge, KeptBack):
                 raise
             except ModelUnavailable as exc:
                 tried = {p.model for p in now}
@@ -897,7 +912,7 @@ def complete_any(
             except ModelUnavailable as exc:
                 answered += exc.served
                 too_large |= isinstance(exc, TooLarge)
-                if not exc.served and not isinstance(exc, TooLarge | KeptForYou):
+                if not exc.served and not isinstance(exc, TooLarge | KeptForYou | KeptBack):
                     _DEAD[key] = time.monotonic() + DEAD_SECONDS
                 failures.append(f"{current.model}: {exc}")
             except ValueError as exc:
@@ -1063,7 +1078,8 @@ def ask(
             if tool_names is not None and name not in tool_names:
                 result = f"There is no tool '{name}'. Tools: {', '.join(tool_names)}."
             else:
-                result = redact.scrub(box.call(name, arguments))
+                with private.withheld(chosen.no_accounts):
+                    result = redact.scrub(box.call(name, arguments))
             used.append({"tool": name, "arguments": arguments[:200], "characters": len(result)})
             evidence.append(result)
             thread.append(
@@ -1122,6 +1138,25 @@ def instructions(held: str = "", page: str = "", facts: str = "") -> str:
     )
 
 
+def first_choices() -> list[client.Provider]:
+    """The `chat_first` models that may be asked now: a key is set and the day's free
+    requests are not used up. In the order of `config/llm.yaml` (ADR-269)."""
+    try:
+        loaded = client.load_config()
+    except client.LLMUnavailable:
+        return []
+    out = []
+    for name in loaded.chat_first:
+        try:
+            one = provider(loaded, name)
+        except Refused:
+            continue
+        spent = usage.day_requests(one.name, one.model)
+        if not one.requests_per_day or spent < one.requests_per_day:
+            out.append(one)
+    return out
+
+
 def ask_any(
     messages: Sequence[dict[str, Any]],
     *,
@@ -1139,10 +1174,29 @@ def ask_any(
     and is never swapped. `page` and `facts` are what the browser says is on screen; they
     are data in the operator's own request and pass the same redaction. `held` is our own
     answer (`everyday.held`), so an everyday question takes one request. A desk sends its
-    own model as `first` and its own instructions as `system`."""
+    own model as `first` and its own instructions as `system`.
+
+    `first_choices` are asked before either (ADR-269). They get the page's figures only
+    if those cannot be an account's, and an account question goes past them."""
+    given = system
     system = system or instructions(held, page, facts)
     chosen = first or provider()
     failures: list[str] = []
+    for candidate in first_choices():
+        shown = given or instructions(held, page, private.page_facts(page, facts))
+        try:
+            return ask(
+                messages,
+                chosen=candidate,
+                system=shown,
+                post=post,
+                rounds=PANEL_ROUNDS,
+                tool_names=PANEL_TOOLS,
+            )
+        except KeptBack:
+            break  # the others are the same company
+        except Refused:
+            continue
     # Only where the panel already says your question goes, or this machine; same host first.
     near = {host_of(chosen), *LOCAL_HOSTS}
     others = sorted(

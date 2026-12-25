@@ -183,7 +183,8 @@ def run(ctx: Context) -> WorkerResult:
             items.append(
                 Item(
                     kind="proposal",
-                    title=f"retire {d.strategy_id}? it is below its backtest's 5th percentile",
+                    # A live book is marked, so that it is kept from Google (`private.py`).
+                    title=f"retire {d.strategy_id}{'' if d.mode == 'paper' else f' ({d.mode})'}? it is below its backtest's 5th percentile",
                     body=(
                         f"Deployment {d.id} after {len(book.curve)} sessions is under the band its own backtest "
                         "drew. Approving records that you want it stopped; stopping it is the Stop button on "

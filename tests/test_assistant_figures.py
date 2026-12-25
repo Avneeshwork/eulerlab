@@ -266,7 +266,7 @@ def test_a_name_means_the_closest_and_the_one_named_just_so(
     monkeypatch: pytest.MonkeyPatch, words: str, months: int, note: str
 ) -> None:
     rows = [*MONTHS, *BLENDS]
-    monkeypatch.setitem(figures._BUILT, "strategy_months", (time.monotonic(), rows))
+    monkeypatch.setitem(figures._BUILT, ("strategy_months", False), (time.monotonic(), rows))
     ways = [f"alike(m.name, '{words}') > 0.6"]
     ways += [f"m.name like '%{words}%'"] if words == "quality momentum" else []
     for way in ways:

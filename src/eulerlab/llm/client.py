@@ -92,11 +92,11 @@ class Provider(BaseModel):
     assistant waits before a request that would go over it, instead of being
     refused (`assistant/chat.pace`, research 143). Unset: no pacing."""
 
-    public_only: bool = False
-    """The host may keep, read and learn from what it is sent, so it is sent only
-    what is already published (ADR-264). `assistant.chat.provider` and `complete`
-    refuse it, so no agent, panel or fallback can reach it; only
-    `research/public_reader.py` asks it, with a paper's text and nothing of ours."""
+    no_accounts: bool = False
+    """The host may keep, read and learn from what it is sent. The operator allows that
+    for everything except trading accounts, logins and keys (ADR-269), so each request
+    passes `assistant/private.py` first. Google's host is refused without this flag, and
+    `complete` below, which has no such check, refuses a provider with it."""
 
     timeout_seconds: int = Field(default=60, gt=0)
     """How long one request may take. The stronger Claude models think before they
@@ -124,6 +124,10 @@ class LLMConfig(BaseModel):
     approved host. Kept apart from `assistant` so the strongest free model can
     serve the long, structured drafting task without changing the chat panel."""
 
+    chat_first: list[str] = Field(default_factory=list)
+    """Free providers asked before `assistant` for a question you typed, in this order
+    (ADR-269). One with no key, or none of its day left, is passed over."""
+
     agent_backup: str | None = None
     """The provider an agent asks when its own cannot answer (ADR-242). It may be
     paid: `agents.runtime.backup_for` checks the month's budget first. The
@@ -134,7 +138,7 @@ class LLMConfig(BaseModel):
     dearer model cannot use up the month and leave the agents with none (ADR-264)."""
 
     public_reader: str | None = None
-    """The `public_only` provider that reads published papers for the research agent
+    """The Gemini provider that reads published papers for the research agent
     (`research/public_reader.py`, ADR-264). Unset: Groq reads them, as before."""
 
     offered: list[str] | None = None
@@ -205,8 +209,8 @@ def complete(
     if chosen.api != "openai":
         msg = f"{chosen.name} speaks the {chosen.api} API, which only the assistant supports."
         raise LLMUnavailable(msg)
-    if chosen.public_only:
-        msg = f"{chosen.name} may be sent published papers only (ADR-264)."
+    if chosen.no_accounts:
+        msg = f"{chosen.name} is asked through the assistant only, which keeps accounts back."
         raise LLMUnavailable(msg)
     key = _api_key(chosen)
 
