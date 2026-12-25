@@ -236,10 +236,12 @@ def build(
     say: Callable[[str], None] = lambda _: None,
     by: Callable[[], str] = lambda: "model",
     wide: bool = False,
+    leave_out: str = "",
 ) -> Plan:
     """The shot list for a script. `ask` is one model request, for up to `BATCH` shots; without
-    it the fixed directions stand."""
-    lines = split(script)
+    it the fixed directions stand. `leave_out` is a sentence not to say: the disclaimer of an
+    older script, since the banner on every frame says it."""
+    lines = split(script.replace(leave_out, "") if leave_out else script)
     if not lines:
         msg = "the script has nothing to say"
         raise ValueError(msg)

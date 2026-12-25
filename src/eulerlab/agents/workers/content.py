@@ -45,8 +45,8 @@ SHAPES = {
     "post": "120 to 220 words in short paragraphs, plain text, no headings.",
     "thread": "5 to 8 posts with a blank line between posts, each under 250 characters, one idea each. Do not number them.",
     "article": "500 to 800 words in Markdown: a # title, then 3 to 5 ## sections.",
-    "script": "130 to 190 words to be read aloud in about a minute. Put [Hook], [Point] and [Close] before the parts.",
-    "long": "900 to 1400 words to be read aloud in 6 to 9 minutes. Start with [Hook]. Then 5 to 8 chapters, each opened by its name in square brackets on its own line, such as [Why costs matter]. End with [Close]. Give each idea one plain example. If the story is short, write less; never pad.",
+    "script": "130 to 190 words to be read aloud in about a minute. Put [Hook], [Point] and [Close] before the parts. The close is one sentence worth remembering.",
+    "long": "900 to 1400 words to be read aloud in 6 to 9 minutes. Start with [Hook]. Then 5 to 8 chapters, each opened by its name in square brackets on its own line, such as [Why costs matter]. End with [Close] and one sentence worth remembering. Give each idea one plain example. If the story is short, write less; never pad.",
 }
 
 
@@ -54,6 +54,7 @@ class Options(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     closing: str
+    mac_voice: str = ""
     voice: str
     audience: str
     words: list[str] = []
@@ -118,6 +119,8 @@ def plan(options: dict[str, Any], day: date, root: Path | None = None) -> list[d
 
 def _with_closing(text: str, form: str, closing: str) -> str:
     text = text.strip().replace(" — ", ", ").replace("—", ", ")
+    if not closing:
+        return text
     text = text if closing in text else f"{text}\n\n{closing}"
     if form != "thread":
         return text
@@ -128,10 +131,13 @@ def _with_closing(text: str, form: str, closing: str) -> str:
 def _written(ctx: Context, story: desk.Story, form: str, options: Options) -> tuple[str, str]:
     """(the draft, who wrote it). The model's only when code finds nothing wrong with it."""
     from eulerlab.assistant import chat
+    from eulerlab.film.store import FORMS
     from eulerlab.llm import client
 
     stocks = content_rules.tickers(content_rules.MASTER)
-    facts = [story.facts(), options.closing]
+    # A video says it on every frame, in the banner, so its script does not (ADR-255).
+    closing = "" if form in FORMS else options.closing
+    facts = [story.facts(), closing]
     system = SYSTEM.format(
         name=desk.FORM_NAMES[form],
         shape=SHAPES[form],
@@ -145,7 +151,7 @@ def _written(ctx: Context, story: desk.Story, form: str, options: Options) -> tu
         if not ctx.can_ask():
             break
         try:
-            text = _with_closing(ctx.ask(system, user), form, options.closing)
+            text = _with_closing(ctx.ask(system, user), form, closing)
         except (BudgetSpent, chat.Refused, client.LLMUnavailable) as exc:
             ctx.notes.append(f"No model answered: {str(exc)[:160]}")
             break
@@ -157,14 +163,14 @@ def _written(ctx: Context, story: desk.Story, form: str, options: Options) -> tu
             f"{untrusted('story', story.facts())}\n\n{untrusted('your last draft', text)}\n\n"
             "The check refused that draft. Write it again without:\n- " + "\n- ".join(wrong)
         )
-    return desk.template(story, form, options.closing), "template"
+    return desk.template(story, form, closing), "template"
 
 
-def _film(ctx: Context, draft_id: str) -> WorkerResult:
+def _film(ctx: Context, draft_id: str, closing: str) -> WorkerResult:
     """The shot list of a script's 3D video (ADR-255): one request, or the fixed directions."""
     from eulerlab.assistant import chat
     from eulerlab.film import plan as shots
-    from eulerlab.film import store
+    from eulerlab.film import render, store
     from eulerlab.llm import client
 
     try:
@@ -196,10 +202,16 @@ def _film(ctx: Context, draft_id: str) -> WorkerResult:
             say=ctx.notes.append,
             by=lambda: ctx.model or "model",
             wide=wide,
+            leave_out=closing,
         )
     except ValueError as exc:
         return WorkerResult(f"Refused: {exc}", status="refused")
     store.save(made, ctx.root)
+    ctx.step("Reading the lines in the Mac's voice, as a guide")
+    try:
+        render.speak(made, ctx.root)
+    except (render.Failed, OSError) as exc:
+        ctx.notes.append(f"No guide voice: {str(exc)[:160]}")
     how = "the fixed directions" if made.by == "rules" else made.by
     return WorkerResult(f"{len(made.shots)} shots ready for the video “{title}” ({how})")
 
@@ -207,7 +219,7 @@ def _film(ctx: Context, draft_id: str) -> WorkerResult:
 def run(ctx: Context) -> WorkerResult:
     options = Options.model_validate(ctx.options)
     if film := str(ctx.args.get("film") or "").strip():
-        return _film(ctx, film)
+        return _film(ctx, film, options.closing)
     topic = str(ctx.args.get("topic") or "").strip()
     form = str(ctx.args.get("form") or "").strip()
     if form and form not in desk.FORMS:

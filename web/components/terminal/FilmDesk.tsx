@@ -81,7 +81,7 @@ function Preview({ draft, reel, shot, onShot }: { draft: string; reel: Reel; sho
         voiced = index;
         onShot(index);
         sound.current?.pause();
-        if (reel.shots[index].voiced) {
+        if (reel.shots[index].take) {
           const voice = new Audio(filmApi.takeUrl(draft, index + 1, reel.shots[index].take));
           sound.current = voice;
           voice.currentTime = wait;
@@ -320,6 +320,7 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
   const at = reel ? Math.min(shot, reel.shots.length - 1) : 0;
   const now = reel?.shots[at];
   const voiced = reel?.shots.filter((s) => s.voiced).length ?? 0;
+  const mac = reel?.shots.filter((s) => s.take && !s.voiced).length ?? 0;
   const parts = reel?.wide ? pasted(reel) : [];
   const newest = film.videos[film.videos.length - 1];
   return (
@@ -356,7 +357,7 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
                   <button type="button" aria-current={i === at} onClick={() => setShot(i)}>
                     <b>{i + 1}</b>
                     <span>{SCENES[s.scene]}</span>
-                    <i data-voiced={s.voiced}>{s.voiced ? 'Your voice' : 'No voice yet'}</i>
+                    <i data-voiced={s.voiced}>{s.voiced ? 'Your voice' : s.take ? 'Mac voice' : 'No voice yet'}</i>
                   </button>
                 </li>
               ))}
@@ -396,10 +397,15 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
             </>
           ) : (
             <button type="button" className="tbtn go" disabled={film.busy || planning} onClick={() => void act(() => filmApi.make(draft.id))}>
-              {film.busy ? 'Another video is being made' : voiced ? 'Save the video' : 'Save the video without a voice'}
+              {film.busy ? 'Another video is being made' : mac ? 'Save a draft video' : voiced ? 'Save the video' : 'Save the video without a voice'}
             </button>
           )}
           {!running && <span className="tfine">Takes about {Math.max(1, Math.round(total(reel) / reel.fps / 60))} min on this Mac.</span>}
+          {!running && mac > 0 && (
+            <span className="tfine">
+              {mac} {mac === 1 ? 'line is' : 'lines are'} in the Mac&apos;s voice. Apple allows that for your own use only, so record {mac === 1 ? 'it' : 'them'} before you publish.
+            </span>
+          )}
           {!running && film.job?.error && <span className="ct-bad">It was not made: {film.job.error}</span>}
         </div>
       )}

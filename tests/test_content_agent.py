@@ -134,6 +134,8 @@ def test_every_fixed_draft_from_the_real_records_breaks_no_rule() -> None:
             text = desk.template(story, form, CLOSING)
             assert content_rules.problems(text, form, [story.facts(), CLOSING]) == [], story.key
             assert CLOSING in text
+            if form in ("script", "long"):
+                assert "[Close]" not in desk.template(story, form, "")
 
 
 def _run(

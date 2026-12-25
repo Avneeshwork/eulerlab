@@ -28,6 +28,7 @@ from typing import Any
 
 from eulerlab.film import store
 from eulerlab.film.plan import Plan, Shot
+from eulerlab.film.sound import soundtrack
 
 CHROME = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -70,37 +71,80 @@ def _tool(names: tuple[str, ...], what: str) -> str:
     raise Failed(f"{what} is not installed on this computer")
 
 
+def _cleaned(raw: Path, out: Path) -> bool:
+    """`raw` as an even, trimmed recording at `out`. False when nothing is heard in it."""
+    part = out.with_suffix(".part.wav")
+    command = [_tool(("ffmpeg",), "ffmpeg"), "-v", "error", "-y", "-i", str(raw), "-af", CLEAN]
+    command += ["-t", str(MAX_TAKE_S), "-ac", "1", "-ar", str(store.RATE)]
+    command += ["-c:a", "pcm_s16le", str(part)]
+    try:
+        done = subprocess.run(command, capture_output=True, timeout=60, check=False)
+        if done.returncode or not part.exists() or store.seconds(part) < 0.3:
+            return False
+        part.replace(out)
+        return True
+    finally:
+        part.unlink(missing_ok=True)
+
+
 def record(plan: Plan, shot: Shot, sound: bytes, root: Path | None = None) -> Path:
     """Keep a take, cleaned. ValueError when it cannot be read or nothing is heard in it."""
     path = store.take(plan, shot, root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_suffix(".part.wav")
     # A file, not a pipe: Safari's recordings cannot be read without going back in them.
     raw = path.with_suffix(".raw")
     raw.write_bytes(sound)
-    command = [
-        _tool(("ffmpeg",), "ffmpeg"),
-        "-v",
-        "error",
-        "-y",
-        "-i",
-        str(raw),
-        "-af",
-        CLEAN,
-        "-t",
-        str(MAX_TAKE_S),
-    ]
-    command += ["-ac", "1", "-ar", str(store.RATE), "-c:a", "pcm_s16le", str(part)]
     try:
-        done = subprocess.run(command, capture_output=True, timeout=60, check=False)
-        if done.returncode or not part.exists() or store.seconds(part) < 0.3:
+        if not _cleaned(raw, path):
             msg = "nothing was heard in that recording; check the microphone and try again"
             raise ValueError(msg)
-        part.replace(path)
     finally:
-        part.unlink(missing_ok=True)
         raw.unlink(missing_ok=True)
     return path
+
+
+def _steady(command: list[str], line: str, raw: Path) -> bool:
+    """Read a line until two readings in a row are as long as each other.
+
+    On a busy Mac `say` now and then reads a line half as fast again, or slower, and says
+    nothing about it (measured 2026-12-25: 6.9 seconds for a line that takes 4.2)."""
+    before = 0.0
+    for _ in range(4):
+        done = subprocess.run(
+            command, input=line.encode(), capture_output=True, timeout=60, check=False
+        )
+        if done.returncode or not raw.exists():
+            return False
+        now = store.seconds(raw)
+        if abs(now - before) <= 0.03 * now:
+            break
+        before = now
+    return True
+
+
+def speak(plan: Plan, root: Path | None = None, stop: threading.Event | None = None) -> int:
+    """Have the Mac read every line you have not recorded. Returns how many it read.
+
+    0 where there is no `say` (any computer but a Mac) or no such voice: the film then
+    has music only, as it had before."""
+    voice, say = store.mac_voice(root), shutil.which("say")
+    made = 0
+    for shot in plan.shots if voice and say else ():
+        if store.heard(plan, shot, voice, root) or (stop is not None and stop.is_set()):
+            continue
+        out = store.spoken(plan, shot, voice, root)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        raw = out.with_suffix(".raw.wav")
+        # The words go in on stdin, so a line that starts with "-" is never an option.
+        command = [str(say), "-v", voice, "-r", "172", "-o", str(raw), "-f", "-"]
+        command.append(f"--data-format=LEI16@{store.RATE}")
+        try:
+            if not _steady(command, shot.say, raw):
+                break
+            made += _cleaned(raw, out)
+        finally:
+            raw.unlink(missing_ok=True)
+    return made
 
 
 def ui_origin(wanted: str = "") -> str:
@@ -133,9 +177,11 @@ def render(
     ffmpeg = _tool(("ffmpeg",), "ffmpeg")
     chrome = _tool(CHROME, "Google Chrome")
     site = ui_origin(origin)
-    out = store.next_video(plan, base or store.videos(root))
-    if free_gb(out) < ROOM_GB:
+    folder = base or store.videos(root)
+    if free_gb(folder) < ROOM_GB:
         raise Failed(f"under {ROOM_GB:.0f} GB is free on the disk; make room and try again")
+    speak(plan, root, stop)
+    out = store.next_video(plan, folder, draft=store.guided(plan, root) > 0)
     reel = store.reel(plan, root)
     total = sum(int(s["frames"]) for s in reel["shots"])
     key = f"/{secrets.token_urlsafe(18)}"
@@ -147,8 +193,8 @@ def render(
     with tempfile.TemporaryDirectory(
         prefix="eulerlab-film-", ignore_cleanup_errors=True
     ) as scratch:
-        sound = Path(scratch) / "voice.wav"
-        store.soundtrack(plan, sound, root)
+        sound = Path(scratch) / "sound.wav"
+        soundtrack(plan, sound, root)
         command = [ffmpeg, "-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg"]
         command += ["-framerate", str(store.FPS), "-i", "pipe:0", "-i", str(sound)]
         command += [

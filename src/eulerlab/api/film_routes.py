@@ -127,9 +127,9 @@ def film_voice_remove(draft: str, number: int) -> dict[str, Any]:
 @router.get("/api/agents/content/film/{draft}/voice/{number}")
 def film_voice_play(draft: str, number: int) -> FileResponse:
     plan = _held(draft)
-    path = store.take(plan, _shot(plan, number))
-    if not path.exists():
-        raise HTTPException(404, "no take of this line yet")
+    path = store.heard(plan, _shot(plan, number), store.mac_voice())
+    if path is None:
+        raise HTTPException(404, "nobody has said this line yet")
     return FileResponse(path, media_type="audio/wav")
 
 

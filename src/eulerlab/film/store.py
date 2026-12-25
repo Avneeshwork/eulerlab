@@ -2,7 +2,11 @@
 
     data/agents/content/films/<draft>/plan.json
     data/agents/content/films/<draft>/voice/<hash of the line>.wav
+    data/agents/content/films/<draft>/spoken/<hash of voice and line>.wav
     ~/Movies/EulerLab-videos/<title>/<title>-v1.mp4     (the `videos` option)
+
+`spoken` is the Mac's own voice, a guide for lines you have not recorded. Apple's
+licence keeps it private, so a video with any of it ends in `-draft.mp4`.
 
 A take is filed under the words it says, so editing one line of a script loses
 only that line's take. A finished video is never overwritten.
@@ -80,12 +84,36 @@ def take(plan: Plan, shot: Shot, root: Path | None = None) -> Path:
     return folder(plan.draft, root) / "voice" / f"{name}.wav"
 
 
+def mac_voice(root: Path | None = None) -> str:
+    """The macOS voice that reads lines you have not recorded; "" for none."""
+    return str(all_effective(root)[content_desk.AGENT].spec.options.get("mac_voice") or "")
+
+
+def spoken(plan: Plan, shot: Shot, voice: str, root: Path | None = None) -> Path:
+    """Where the Mac's reading of this shot's line is, or would be."""
+    name = hashlib.sha256(f"{voice}\n{shot.say}".encode()).hexdigest()[:12]
+    return folder(plan.draft, root) / "spoken" / f"{name}.wav"
+
+
+def heard(plan: Plan, shot: Shot, voice: str, root: Path | None = None) -> Path | None:
+    """What is heard over a shot: your take, else the Mac's reading, else nothing."""
+    either = (take(plan, shot, root), spoken(plan, shot, voice, root) if voice else None)
+    return next((p for p in either if p is not None and p.exists()), None)
+
+
+def guided(plan: Plan, root: Path | None = None) -> int:
+    """How many lines are in the Mac's voice. Any at all, and the video is not for publishing."""
+    voice = mac_voice(root)
+    paths = [heard(plan, shot, voice, root) for shot in plan.shots]
+    return sum(p is not None and p.parent.name == "spoken" for p in paths)
+
+
 def seconds(path: Path) -> float:
     with wave.open(str(path)) as sound:
         return float(sound.getnframes() / sound.getframerate())
 
 
-def _samples(path: Path) -> array[int]:
+def samples(path: Path) -> array[int]:
     with wave.open(str(path)) as sound:
         return array("h", sound.readframes(sound.getnframes()))
 
@@ -104,7 +132,7 @@ def _mouth(samples: array[int]) -> list[float]:
 @lru_cache(maxsize=400)
 def _heard(path: Path, _changed: int) -> tuple[float, ...]:
     """A take's mouth movement, worked out once: a long film has a hundred takes."""
-    return tuple(_mouth(_samples(path)))
+    return tuple(_mouth(samples(path)))
 
 
 def frames_of(shot: Shot, voice: float | None) -> int:
@@ -116,35 +144,20 @@ def frames_of(shot: Shot, voice: float | None) -> int:
 def reel(plan: Plan, root: Path | None = None) -> dict[str, Any]:
     """The film as the screen draws it: every shot with its length and mouth movement."""
     shots = []
+    voice = mac_voice(root)
     for shot in plan.shots:
-        path = take(plan, shot, root)
-        voiced = path.exists()
+        path = heard(plan, shot, voice, root)
+        changed = path.stat().st_mtime_ns if path else 0
         shots.append(
             {
                 **shot.model_dump(),
-                "frames": frames_of(shot, seconds(path) if voiced else None),
-                "voiced": voiced,
-                "take": f"{path.stem}-{path.stat().st_mtime_ns}" if voiced else "",
-                "mouth": list(_heard(path, path.stat().st_mtime_ns)) if voiced else [],
+                "frames": frames_of(shot, seconds(path) if path else None),
+                "voiced": path is not None and path.parent.name == "voice",
+                "take": f"{path.stem}-{changed}" if path else "",
+                "mouth": list(_heard(path, changed)) if path else [],
             }
         )
     return {"fps": FPS, "lead": LEAD_S, "title": plan.title, "wide": plan.wide, "shots": shots}
-
-
-def soundtrack(plan: Plan, out: Path, root: Path | None = None) -> None:
-    """Every take at its shot, silence where there is none, as long as the film to the frame."""
-    with wave.open(str(out), "wb") as sound:
-        sound.setnchannels(1)
-        sound.setsampwidth(2)
-        sound.setframerate(RATE)
-        for shot in plan.shots:
-            path = take(plan, shot, root)
-            voice = _samples(path) if path.exists() else None
-            length = frames_of(shot, len(voice) / RATE if voice is not None else None)
-            row = array("h", bytes(int(LEAD_S * RATE) * 2))
-            row.extend(voice or ())
-            row.extend(array("h", bytes(2 * max(length * RATE // FPS - len(row), 0))))
-            sound.writeframes(row.tobytes())
 
 
 def videos(root: Path | None = None) -> Path:
@@ -159,14 +172,20 @@ def slug(plan: Plan) -> str:
     return f"{name}-long" if plan.wide else name
 
 
+def _versions(plan: Plan, base: Path) -> list[tuple[int, Path]]:
+    name = slug(plan)
+    found = [
+        (re.fullmatch(rf"{name}-v(\d+)(?:-draft)?\.mp4", p.name), p)
+        for p in (base / name).glob("*.mp4")
+    ]
+    return sorted((int(m[1]), p) for m, p in found if m)
+
+
 def finished(plan: Plan, base: Path) -> list[Path]:
     """This film's videos, newest version last."""
-    name = slug(plan)
-    found = [(re.fullmatch(rf"{name}-v(\d+)\.mp4", p.name), p) for p in (base / name).glob("*.mp4")]
-    return [p for _, p in sorted((int(m[1]), p) for m, p in found if m)]
+    return [p for _, p in _versions(plan, base)]
 
 
-def next_video(plan: Plan, base: Path) -> Path:
-    held = finished(plan, base)
-    last = int(held[-1].stem.rsplit("-v", 1)[1]) if held else 0
-    return base / slug(plan) / f"{slug(plan)}-v{last + 1}.mp4"
+def next_video(plan: Plan, base: Path, draft: bool = False) -> Path:
+    last = max((n for n, _ in _versions(plan, base)), default=0)
+    return base / slug(plan) / f"{slug(plan)}-v{last + 1}{'-draft' if draft else ''}.mp4"

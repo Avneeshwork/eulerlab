@@ -95,6 +95,8 @@ function chart(shot: ReelShot): Prop {
   });
   const note = card('Made-up prices', 0.72, TONES.soft, 'rgba(14,22,44,0.6)', 0.07);
   note.position.set(0.7, -0.98, 0.36);
+  // Never hidden by the floor: nobody may take these for real prices.
+  (note.material as THREE.MeshBasicMaterial).depthTest = false;
   root.add(note);
   return {
     root,

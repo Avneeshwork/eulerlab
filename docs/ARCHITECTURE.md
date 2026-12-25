@@ -4075,14 +4075,14 @@ a short or long video script ─► film/plan.py: cut into shots of about 22 wor
                        ▼
    data/agents/content/films/<draft>/plan.json  +  voice/<hash of the line>.wav (your takes)
                        │
-     film/store.py reel(): frames = your take + 0.5 s, or words / 2.5 a second with no take
+     film/store.py reel(): frames = the voice + 0.5 s, or words / 2.5 a second with none
                        ├─► the page: FilmDesk ─► studio/film.ts draw(frame)   (preview)
                        └─► film/render.py: hidden Chrome at /studio ─► the same draw(frame)
-                                 ─► JPEG to 127.0.0.1 ─► ffmpeg with the takes ─► one .mp4
+                                 ─► JPEG to 127.0.0.1 ─► ffmpeg with the sound ─► one .mp4
 ```
 
 A picture depends on its frame number alone, so the preview and the video cannot
-differ. Mouths follow the loudness of your take. A take is filed under the words
+differ. Mouths follow the loudness of the voice. A take is filed under the words
 it says: edit one line and only that line needs saying again. A film refuses a
 script that breaks a rule, has no route that sends it anywhere, keeps no frames,
 never overwrites a finished video, and stops before the disk has under 3 GB free.
@@ -4094,6 +4094,12 @@ video, 1920 by 1080, up to 160 shots. Its `[names in brackets]` are chapters: sh
 the picture, and listed with their times to paste under the video. To have enough to
 say, a long draft takes the three nearest stories in the project's records as well.
 Making a video takes about as long as the video itself.
+
+`film/sound.py` mixes each shot: the voice, a music loop and small effects timed to
+the object's moves. The voice is your take; where there is none, `render.speak` has
+a macOS voice read the line, twice or more until two readings are equally long. A
+video with any macOS voice in it is saved as `-draft.mp4`: Apple does not allow those
+voices to be published (A-232). Another computer than a Mac makes it with music only.
 
 ### When a model does not answer (ADR-242)
 
