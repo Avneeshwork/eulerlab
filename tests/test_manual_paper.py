@@ -22,8 +22,9 @@ from eulerlab.live import options
 from eulerlab.live.hub import Hub
 from eulerlab.live.ticks import Tick
 from eulerlab.manual import book, desk, instruments
-from eulerlab.manual.book import ManualBook, Refused, own
+from eulerlab.manual.book import Limits, ManualBook, Refused, own
 from eulerlab.manual.instruments import Instrument, NotTradable
+from eulerlab.oms import journal
 from eulerlab.oms.journal import verify_replay
 from eulerlab.oms.killswitch import KillSwitch
 
@@ -33,7 +34,17 @@ COIN = "DELTA:BTCUSD"
 TERMS = {
     SHARE: Instrument(SHARE, tick=0.1),
     OPTION: Instrument(OPTION, tick=0.05, lot=65),
-    COIN: Instrument(COIN, tick=0.5, multiplier=0.001, rate=85.0),
+    COIN: Instrument(
+        COIN,
+        tick=0.5,
+        multiplier=0.001,
+        rate=85.0,
+        leverages=(1, 10, 25, 50, 100, 150, 200),
+        maintenance=0.0025,
+        liquidation_fee=0.0005,
+        margin_flat_to=100_000.0,
+        funding_s=28_800,
+    ),
 }
 
 
@@ -45,6 +56,7 @@ class Market:
         self.volume = 1000.0
         self.seen: dict[str, Tick] = {}
         self.tickets = 0
+        self.funding: dict[int, tuple[float, float]] = {}
         self.open()
 
     def open(self) -> None:
@@ -56,6 +68,7 @@ class Market:
             kill_switch=KillSwitch(self.root / "KILL", self.root / "kill.jsonl"),
             look_up=TERMS.__getitem__,
             now=lambda: self.at,
+            funding_paid=lambda _symbol, at: self.funding.get(at),
         )
 
     def price(
@@ -67,13 +80,14 @@ class Market:
         size: float = 1000,
         trade: bool = True,
         wait: float = 1.0,
+        mark: float | None = None,
     ) -> None:
         """A second later: a trade at `last`, with a bid and an offer `gap` away."""
         self.at += timedelta(seconds=wait)
         if trade:
             self.volume += 10
         bids, asks = ((round(last - gap, 2), size),), ((round(last + gap, 2), size),)
-        tick = Tick(key, last, self.at, self.at, 10.0, self.volume, bids=bids, asks=asks)
+        tick = Tick(key, last, self.at, self.at, 10.0, self.volume, bids=bids, asks=asks, mark=mark)
         self.seen[key] = tick
         self.book.on_tick(tick)
 
@@ -216,6 +230,7 @@ def test_a_position_can_be_given_a_stop_later_and_lose_it(market: Market) -> Non
 
 
 def test_dragging_cannot_go_round_the_size_limit(market: Market) -> None:
+    market.book.set_limits(Limits(position=500_000))
     placed = market.order("buy", 4990, "limit", price=99.0)
     market.price(110.0)
     with pytest.raises(Refused, match="in one symbol"):
@@ -241,7 +256,6 @@ def test_late_prices_stop_entries_but_not_a_close(market: Market) -> None:
 @pytest.mark.parametrize(
     ("order", "why"),
     [
-        ({"side": "buy", "quantity": 6000}, "in one symbol"),
         ({"side": "sell", "quantity": 1, "product": "delivery"}, "Delivery"),
         ({"side": "buy", "quantity": 1, "kind": "stop", "price": 99.0}, "above the price"),
         ({"side": "buy", "quantity": 1, "stop": 101.0}, "stop goes below"),
@@ -272,7 +286,45 @@ def test_the_kill_switch_stops_entries_but_not_a_close(market: Market) -> None:
     assert market.held() == 0
 
 
+def test_there_is_no_limit_until_the_operator_sets_one(market: Market) -> None:
+    market.order("buy", 60_000)  # ₹60,00,000
+    market.price(50.0)
+    market.book.step()
+    market.order("buy", 1)
+    assert set(market.book.view()["limits"].values()) == {None}
+
+
+def test_the_operators_limits_hold_and_can_be_changed(market: Market) -> None:
+    market.book.set_limits(Limits(order=1_000, position=1_500, orders=3))
+    market.open()  # they are kept
+    with pytest.raises(Refused, match="Your limit is ₹1,000"):
+        market.order("buy", 11)
+    market.order("buy", 9)
+    with pytest.raises(Refused, match="in one symbol"):
+        market.order("buy", 9)
+    market.order("sell", 9)  # closing is not counted
+    market.order("buy", 1)
+    market.order("buy", 1)
+    with pytest.raises(Refused, match="3 new orders a day"):
+        market.order("buy", 1)
+    market.book.set_limits(Limits())
+    market.order("buy", 1000)
+
+
+def test_a_day_stopped_by_a_loss_goes_on_when_the_limit_is_raised(market: Market) -> None:
+    market.book.set_limits(Limits(loss=1_000))
+    market.order("buy", 1000)
+    market.price(98.0)
+    with pytest.raises(Refused, match="loss limit of ₹1,000"):
+        market.order("buy", 1)
+    market.book.set_limits(Limits(loss=1_500))  # still past it
+    assert market.book.view()["stopped"]
+    market.book.set_limits(Limits(loss=50_000))
+    market.order("buy", 1)
+
+
 def test_the_daily_loss_limit_ends_the_day_and_not_the_next(market: Market) -> None:
+    market.book.set_limits(Limits(loss=10_000))
     market.order("buy", 2000)
     market.order("buy", 10, "limit", price=90.0)
     market.price(94.0)
@@ -355,6 +407,117 @@ def test_an_order_filled_in_parts_pays_one_brokerage(market: Market) -> None:
     assert ledger.costs == pytest.approx(whole.cost(side, average, 130, market.at.date(), "carry"))
 
 
+# --- crypto with leverage ------------------------------------------------------------------------------
+
+
+def coin_at(market: Market, price: float, mark: float | None = None) -> None:
+    market.price(price, key=COIN, gap=0.5, size=100_000, mark=mark or price)
+
+
+def test_leverage_sets_aside_a_share_of_the_value(market: Market) -> None:
+    coin_at(market, 50_000.0)
+    market.order("buy", 10, key=COIN, leverage=10)
+    (held,) = market.book.view()["positions"]
+    value = 50_000.5 * 0.01 * 85
+    assert held["margin"] == pytest.approx(value / 10)
+    assert held["liquidation"] == pytest.approx(50_000.5 * (1 - 0.1 + 0.0025))
+    wallet = market.book.wallet()
+    assert wallet["money"] == pytest.approx(100_000 - value * 0.0005 * 1.18)
+    assert wallet["free"] == pytest.approx(wallet["money"] - value / 10)
+    market.order("sell", 5, key=COIN)
+    assert market.book.view()["positions"][0]["margin"] == pytest.approx(value / 20)
+    market.order("sell", 5, key=COIN)
+    assert market.book.wallet()["margin"] == 0
+
+
+def test_no_stop_or_target_is_ever_added(market: Market) -> None:
+    coin_at(market, 50_000.0)
+    market.order("buy", 1, key=COIN, leverage=200)
+    assert market.book.view()["orders"] == []
+
+
+def test_leverage_and_margin_are_deltas(market: Market) -> None:
+    coin_at(market, 50_000.0)
+    with pytest.raises(Refused, match="up to 200x"):
+        market.order("buy", 1, key=COIN, leverage=201)
+    market.price(100.0)
+    with pytest.raises(Refused, match="No leverage"):
+        market.order("buy", 1, leverage=2)
+    coin_at(market, 50_000.0)
+    with pytest.raises(Refused, match="wallet has"):
+        market.order("buy", 30, key=COIN)  # ₹127,500 in full
+    waiting = market.order("buy", 30, "limit", price=49_000.0, key=COIN, leverage=2)
+    assert market.book.wallet()["margin"] == pytest.approx(49_000 * 0.03 * 85 / 2)
+    with pytest.raises(Refused, match="wallet has"):
+        market.order("buy", 30, "limit", price=49_000.0, key=COIN, leverage=2)
+    market.book.move(waiting, price=49_500.0)  # its own margin does not count twice
+    market.book.cancel(next(o["id"] for o in market.book.view()["orders"]))
+    assert market.book.wallet()["free"] == 100_000
+
+
+@pytest.mark.parametrize("side", ["buy", "sell"])
+def test_liquidation_follows_the_fair_price_and_costs_no_more_than_the_margin(
+    market: Market, side: str
+) -> None:
+    way = 1 if side == "buy" else -1
+    coin_at(market, 50_000.0)
+    market.order(side, 10, key=COIN, leverage=50)
+    market.order(side, 10, "limit", price=50_000.0 - way * 5_000, key=COIN, leverage=50)
+    paid = market.book.ledger().costs
+    margin = market.book.ledger().positions[COIN].margin
+    coin_at(market, 50_000.0 - way * 1_500, mark=50_000.0)  # one wild trade
+    assert market.held(COIN) == 10 * way
+    coin_at(market, 50_000.0 - way * 1_500, mark=50_000.0 - way * 900)
+    assert market.held(COIN) == 0
+    assert market.waiting("entry") == []
+    ledger = market.book.ledger()
+    assert ledger.costs - paid - ledger.realised == pytest.approx(margin, rel=1e-3)
+    assert any(d["role"] == "liquidation" for d in market.book.view()["done"])
+
+
+def test_a_gentle_liquidation_leaves_what_the_charges_did_not_take(market: Market) -> None:
+    coin_at(market, 50_000.0)
+    market.order("buy", 10, key=COIN, leverage=10)
+    paid = market.book.ledger().costs
+    margin = market.book.ledger().positions[COIN].margin
+    coin_at(market, 45_120.0)
+    ledger = market.book.ledger()
+    value = 45_119.5 * 0.01 * 85
+    assert ledger.costs - paid == pytest.approx(value * (0.0005 + 0.0005) * 1.18, rel=1e-3)
+    assert ledger.costs - paid - ledger.realised < margin
+
+
+def test_funding_is_paid_once_at_deltas_rate_even_after_a_night_off(
+    market: Market, monkeypatch: pytest.MonkeyPatch
+) -> None:
+
+    def clock() -> str:
+        return market.at.isoformat()
+
+    monkeypatch.setattr(journal, "_now", clock)
+    coin_at(market, 50_000.0)
+    market.order("sell", 10, key=COIN, leverage=10)
+    eight = int(datetime(2026, 12, 24, 8, tzinfo=UTC).timestamp())
+    market.book.pay_funding()
+    assert market.book.funding == []
+    market.at = datetime(2026, 12, 24, 16, 30, tzinfo=UTC)
+    market.funding = {eight + 28_800: (0.0002, 51_000.0)}
+    market.open()
+    market.book.pay_funding()
+    assert market.book.funding == []  # the earlier one first
+    market.funding[eight] = (0.0001, 50_000.0)
+    market.book.pay_funding()
+    market.book.pay_funding()
+    market.open()
+    market.book.pay_funding()
+    rows = [(f["rate"], f["rupees"]) for f in market.book.funding]
+    assert rows == [
+        (0.0001, pytest.approx(50_000 * 0.01 * 85 * 0.0001)),  # short, so it is paid
+        (0.0002, pytest.approx(51_000 * 0.01 * 85 * 0.0002)),
+    ]
+    assert market.book.view()["positions"][0]["funding"] == pytest.approx(sum(r for _, r in rows))
+
+
 # --- restarts ----------------------------------------------------------------------------------------
 
 
@@ -407,13 +570,29 @@ def test_the_terms_come_from_the_exchanges_own_lists(monkeypatch: pytest.MonkeyP
         instruments.instrument("NSE:NIFTY 50")
     with pytest.raises(NotTradable, match="not on today's list"):
         instruments.instrument("NSE:NOSUCH")
-    coin = {"contract_type": "perpetual_futures", "notional_type": "vanilla"}
+    coin: dict[str, Any] = {"contract_type": "perpetual_futures", "notional_type": "vanilla"}
     coin |= {"tick_size": "0.05", "contract_value": "0.01"}
+    coin |= {"default_leverage": "200.0", "maintenance_margin": "0.25"}
+    coin |= {
+        "max_leverage_notional": "100000",
+        "ui_config": {"leverage_slider_values": [1, 50, 200]},
+    }
+    coin |= {
+        "product_specs": {"isolated_liq_penalty_factor": 0.001, "rate_exchange_interval": 28800}
+    }
     monkeypatch.setattr(delta, "product", lambda s: coin if s == "ETHUSD" else None)
     instruments._coin.cache_clear()
     rate = load_manual_trading().usd_inr
     assert instruments.instrument("DELTA:ETHUSD") == Instrument(
-        "DELTA:ETHUSD", tick=0.05, multiplier=0.01, rate=rate
+        "DELTA:ETHUSD",
+        tick=0.05,
+        multiplier=0.01,
+        rate=rate,
+        leverages=(1, 50, 200),
+        maintenance=0.0025,
+        liquidation_fee=0.001,
+        margin_flat_to=100_000.0,
+        funding_s=28_800,
     )
     with pytest.raises(NotTradable, match="does not list"):
         instruments.instrument("DELTA:NOSUCH")

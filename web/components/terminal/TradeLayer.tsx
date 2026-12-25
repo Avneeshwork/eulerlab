@@ -14,8 +14,8 @@ import type { DrawingManager } from 'lightweight-charts-drawing';
 import type { ChartEngine } from '@/lib/chartEngine';
 import { fmt } from '@/lib/chartBars';
 import type { LiveTick } from '@/lib/live';
-import { act, editDraft, lotsOf, place, productOf, type Listed, type PaperOrder, type PaperPosition, type Side } from '@/lib/paper';
-import { digitsOf, gain, kindAt, onTick, rupeeMove, sizeOf } from '@/lib/paperMath';
+import { act, editDraft, leverageOf, lotsOf, place, productOf, type Listed, type PaperOrder, type PaperPosition, type Side } from '@/lib/paper';
+import { digitsOf, gain, kindAt, leverOf, onTick, rupeeMove, sizeOf } from '@/lib/paperMath';
 import { usePaper } from '@/lib/usePaper';
 
 /** Labels closer than this would overlap, so the second moves left. */
@@ -24,7 +24,7 @@ const LANE = 270;
 /** A press that moves less than this is a click. */
 const CLICK = 4;
 
-type Tone = 'buy' | 'sell' | 'stop' | 'target' | 'held';
+type Tone = 'buy' | 'sell' | 'stop' | 'target' | 'held' | 'liquidation';
 type Placed = { node: HTMLElement; price: number };
 
 function Line({ id, at, tone, digits, faint, text, textRef, onMove, onCancel, cancel, children, register, priceNow }: {
@@ -128,7 +128,7 @@ export function TradeLayer({ engine, manager, symbol, terms, lastTick, body, liv
   const layer = useRef<HTMLDivElement | null>(null);
 
   const say = (p: PaperPosition, price: number) =>
-    `${rupeeMove(gain(p.quantity, p.average, price, p.worth))} · ${p.quantity > 0 ? 'Long' : 'Short'} ${sizeOf(symbol, p.quantity, p.lot)} at ${fmt(p.average, digits)}`;
+    `${rupeeMove(gain(p.quantity, p.average, price, p.worth))} · ${p.quantity > 0 ? 'Long' : 'Short'} ${sizeOf(symbol, p.quantity, p.lot)}${p.liquidation === null ? '' : ` ${leverOf(p)}`} at ${fmt(p.average, digits)}`;
   const sayNow = useRef(say);
   sayNow.current = say;
 
@@ -271,6 +271,8 @@ export function TradeLayer({ engine, manager, symbol, terms, lastTick, body, liv
   }, [manager]);
 
   const lots = draft?.lots ?? lotsOf(symbol);
+  const borrows = terms.leverages.length > 1;
+  const leverage = borrows ? (draft?.leverage ?? leverageOf(terms)) : 1;
   const common = { digits, register, priceNow };
   const quick = (side: Side, price: number) => {
     const kind = kindAt(side, price, lastTick.current?.p ?? price);
@@ -281,11 +283,11 @@ export function TradeLayer({ engine, manager, symbol, terms, lastTick, body, liv
         disabled={!live}
         onClick={() => {
           setMenu(null);
-          void place({ key: symbol, side, quantity: lots * lot, kind, product: draft?.product ?? productOf(terms), price });
+          void place({ key: symbol, side, quantity: lots * lot, kind, product: draft?.product ?? productOf(terms), leverage, price });
         }}
       >
         {side === 'buy' ? 'Buy' : 'Sell'} {sizeOf(symbol, lots * lot, lot)}
-        <small>{kind}</small>
+        <small>{kind}{borrows && ` · ${leverage}x`}</small>
       </button>
     );
   };
@@ -346,6 +348,9 @@ export function TradeLayer({ engine, manager, symbol, terms, lastTick, body, liv
               ),
           )}
         </Line>
+      )}
+      {position && position.liquidation !== null && (
+        <Line id="liquidation" at={position.liquidation} tone="liquidation" text={() => 'Liquidation'} {...common} />
       )}
       {mine.map(orderLine)}
       {aim && position && guard('aim', aim.role, aim.price, position.quantity, position.average, { faint: true })}

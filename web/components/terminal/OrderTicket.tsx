@@ -7,8 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { fmt } from '@/lib/chartBars';
 import { freshness, type LiveTick } from '@/lib/live';
-import { editDraft, keepLots, keepProduct, lotsOf, place, productOf, setDraft, type Draft, type Kind, type Listed } from '@/lib/paper';
-import { digitsOf, gain, kindAt, onTick, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
+import { editDraft, keepLeverage, keepLots, keepProduct, leverageOf, lotsOf, place, productOf, setDraft, type Draft, type Kind, type Listed } from '@/lib/paper';
+import { digitsOf, gain, kindAt, liquidationAt, onTick, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
 import { useLive } from '@/lib/useLive';
 import { usePaper, useTerms } from '@/lib/usePaper';
@@ -117,6 +117,14 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
   const entry = draft.kind === 'now' ? market : draft.price;
   const closes = Boolean(position && position.quantity * signed < 0 && quantity <= Math.abs(position.quantity));
 
+  const borrows = terms.leverages.length > 1;
+  const opens = Math.max(0, quantity - (position && position.quantity * signed < 0 ? Math.abs(position.quantity) : 0));
+  const margin = entry === null ? 0 : (opens * entry * worth) / draft.leverage;
+  const free = book?.wallet.free ?? 0;
+  // Joining a position moves its price; the page shows that one's once it is open.
+  const ends = borrows && !position && entry !== null ? liquidationAt(draft.side, entry, draft.leverage, terms.maintenance) : null;
+  const useless = ends !== null && draft.stop !== null && (draft.side === 'buy' ? draft.stop <= ends : draft.stop >= ends);
+
   const [bill, setBill] = useState<{ cost: number; round_trip: number; value: number } | null>(null);
   const asked = entry === null ? null : Number(entry.toPrecision(3)); // the bill barely moves with each price
   useEffect(() => {
@@ -143,7 +151,8 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
     : entry === null ? (draft.kind === 'now' ? 'Waiting for a price' : 'Enter a price')
     : closes ? ''
     : book.killed ? `The kill switch is on: ${book.killed}`
-    : book.stopped ? `Today's loss limit of ${rupees(book.limit)} is reached`
+    : book.stopped ? `Your loss limit of ${rupees(book.limits.loss ?? 0)} a day is reached`
+    : borrows && margin > free ? `Needs ${rupees(margin)} of margin. The paper wallet has ${rupees(Math.max(0, free))} free`
     : fresh.tone === 'closed' ? 'The market is closed'
     : fresh.tone !== 'live' ? 'Prices are late, so new orders wait'
     : '';
@@ -155,6 +164,7 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
       quantity,
       kind: draft.kind,
       product: draft.product,
+      leverage: borrows ? draft.leverage : 1,
       ...(draft.kind !== 'now' && draft.price !== null ? { price: draft.price } : {}),
       ...(!closes && draft.stop !== null ? { stop: draft.stop } : {}),
       ...(!closes && draft.target !== null ? { target: draft.target } : {}),
@@ -224,9 +234,22 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
         {lot > 1 && <small>{quantity} units</small>}
         {terms.multiplier !== 1 && <small>{Number((quantity * terms.multiplier).toPrecision(6))} {symbolName(key).replace(/USD$/, '')}</small>}
       </label>
+      {borrows && !closes && <Leverage terms={terms} value={draft.leverage} />}
       {draft.kind !== 'now' && <PriceInput label="Price" value={draft.price} step={step} digits={digits} onChange={(price) => editDraft({ price })} />}
-      {!closes && <PriceInput key={`stop${sent}`} label="Stop" value={draft.stop} step={step} digits={digits} optional onChange={(stop) => editDraft({ stop })} hint={guardHint(draft.stop)} />}
+      {!closes && <PriceInput key={`stop${sent}`} label="Stop" value={draft.stop} step={step} digits={digits} optional onChange={(stop) => editDraft({ stop })} hint={useless ? 'Past the liquidation price: Delta closes it first' : guardHint(draft.stop)} />}
       {!closes && <PriceInput key={`target${sent}`} label="Target" value={draft.target} step={step} digits={digits} optional onChange={(target) => editDraft({ target })} hint={guardHint(draft.target)} />}
+      {borrows && !closes && entry !== null && (
+        <dl className="tkt-margin">
+          <dt>Margin</dt>
+          <dd>{rupees(margin)} <span>of {rupees(Math.max(0, free))} free</span></dd>
+          {ends !== null && (
+            <>
+              <dt title="Delta closes the position when its fair price gets here">Liquidation</dt>
+              <dd>{fmt(ends, digits)} <span>{((Math.abs(ends - entry) / entry) * 100).toFixed(2)}% away</span></dd>
+            </>
+          )}
+        </dl>
+      )}
       <button type="submit" className="tkt-go" data-side={draft.side} disabled={Boolean(why) || sending}>
         Paper {draft.side} {sizeOf(key, quantity, lot)}
         {entry !== null && <small>{draft.kind === 'now' ? `at about ${fmt(entry, digits)}` : `${draft.kind} ${fmt(entry, digits)}`}</small>}
@@ -244,12 +267,47 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
   );
 }
 
+/** Delta's own choices for the coin, or any whole number up to its maximum. */
+function Leverage({ terms, value }: { terms: Listed; value: number }) {
+  const { key, leverages } = terms;
+  const most = leverages[leverages.length - 1];
+  const pick = (next: number) => {
+    const leverage = Math.min(most, Math.max(1, Math.floor(next) || 1));
+    keepLeverage(key, leverage);
+    editDraft({ leverage });
+  };
+  const at = leverages.findIndex((one) => one >= value);
+  return (
+    <div className="tkt-row tkt-leverage">
+      <label htmlFor="tkt-leverage">Leverage</label>
+      <input id="tkt-leverage" type="number" min={1} max={most} step={1} value={value} onChange={(event) => pick(Number(event.target.value))} />
+      <input
+        type="range"
+        aria-label="Leverage, by Delta's choices"
+        aria-valuetext={`${value}x`}
+        min={0}
+        max={leverages.length - 1}
+        step={1}
+        value={at < 0 ? leverages.length - 1 : at}
+        onChange={(event) => pick(leverages[Number(event.target.value)])}
+      />
+      <small aria-hidden="true">
+        {leverages.map((one) => (
+          <button key={one} type="button" tabIndex={-1} data-on={one === value || undefined} onClick={() => pick(one)}>
+            {one}x
+          </button>
+        ))}
+      </small>
+    </div>
+  );
+}
+
 export function OrderTicket({ symbol }: { symbol: string | null }) {
   const terms = useTerms(symbol);
   const draft = usePaper((s) => s.draft);
   useEffect(() => {
     if (!terms?.ok) return setDraft(null);
-    setDraft({ key: terms.key, side: 'buy', kind: 'now', product: productOf(terms), lots: lotsOf(terms.key), price: null, stop: null, target: null });
+    setDraft({ key: terms.key, side: 'buy', kind: 'now', product: productOf(terms), lots: lotsOf(terms.key), leverage: leverageOf(terms), price: null, stop: null, target: null });
     return () => setDraft(null);
   }, [terms]);
   return (

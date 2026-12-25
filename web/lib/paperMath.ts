@@ -13,6 +13,15 @@ export const onTick = (price: number, tick: number) => Number((Math.max(1, Math.
 /** Rupees made (or lost) by `quantity` (negative when sold) from one price to another. */
 export const gain = (quantity: number, from: number, to: number, worth: number) => quantity * (to - from) * worth;
 
+/** The price at which Delta closes a new position: what is left of the margin
+ *  is then only the share of the value it must keep. */
+export const liquidationAt = (side: 'buy' | 'sell', entry: number, leverage: number, maintenance: number) =>
+  entry * (1 - (side === 'buy' ? 1 : -1) * (1 / leverage - maintenance));
+
+/** `10x`: a position's value over the margin behind it. */
+export const leverOf = (p: { quantity: number; average: number; worth: number; margin: number }) =>
+  `${Number(((Math.abs(p.quantity) * p.average * p.worth) / p.margin).toPrecision(3))}x`;
+
 export function rupees(value: number): string {
   const size = Math.abs(value);
   const text = size.toLocaleString('en-IN', size < 1000 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });

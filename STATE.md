@@ -30,9 +30,11 @@
 
 **2026-12-24:** agents that turn up (ADR-242, `docs/RUNBOOKS/agents-back-on.md`): Claude requests now count against the Rs 1,000 cap (they were logged as 0 tokens); when Groq fails an agent asks Claude Haiku, then fixed rules; a task that found no model waits and runs again; a repeated alert is one row; `make agents-tidy` clears stuck tasks. Tested offline only; the backup needs credit.
 
+**2026-12-25:** paper crypto with leverage (ADR-261, research 297): Delta's own choices for each coin, a ₹1,00,000 paper wallet, margin, funding, and liquidation by Delta's fair price, drawn on the chart. Stops and targets only when the operator sets them. Limits on loss, order size, position and orders a day are now settings on the page, none preset (ADR-262). Real crypto orders are planned, not built (T-4866).
+
 **2026-12-25:** strategies on the Trade page's charts (ADR-253): tick any that traded the symbol to see past and paper trades with their score there and the gate's verdict; 14 minute rules also signal live. NSE signals still need a run in market hours (T-4883).
 
-**2026-12-24:** paper orders from the chart (ADR-249, research 294): buy, sell, stop and target by click and drag, a ticket with the best five bids and offers, and a list of positions. Fills come from live prices with real charges. Its own loss limit, ₹10,000 a day until you set it (T-4882). No real order can be sent. NSE shares and options still need a run in market hours (T-4881).
+**2026-12-24:** paper orders from the chart (ADR-249, research 294): buy, sell, stop and target by click and drag, a ticket with the best five bids and offers, and a list of positions. Fills come from live prices with real charges. No real order can be sent. NSE shares and options still need a run in market hours (T-4881).
 
 **2026-12-24:** Trade page (ADR-244, research 291): several live charts to split, resize, tab, float or open in their own window, with a watchlist, saved layouts, 40 drawing tools and 13 indicators.
 

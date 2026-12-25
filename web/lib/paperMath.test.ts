@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { digitsOf, gain, kindAt, onTick, rupeeMove, rupees, sizeOf } from './paperMath.ts';
+import { digitsOf, gain, kindAt, leverOf, liquidationAt, onTick, rupeeMove, rupees, sizeOf } from './paperMath.ts';
 
 test('a price lands on the exchange grid, with the decimals the grid needs', () => {
   assert.equal(digitsOf(0.05), 2);
@@ -33,4 +33,10 @@ test('which side of the market a click falls on decides the kind of order', () =
   assert.equal(kindAt('buy', 101, 100), 'stop');
   assert.equal(kindAt('sell', 101, 100), 'limit');
   assert.equal(kindAt('sell', 99, 100), 'stop');
+});
+
+test('leverage and the price at which Delta closes a position', () => {
+  assert.equal(Math.round(liquidationAt('buy', 50_000, 10, 0.0025)), 45_125);
+  assert.equal(Math.round(liquidationAt('sell', 50_000, 10, 0.0025)), 54_875);
+  assert.equal(leverOf({ quantity: -20, average: 50_000, worth: 0.085, margin: 1700 }), '50x');
 });

@@ -38,6 +38,8 @@ class Tick:
     open_interest: float | None = None
     bids: Levels = ()
     asks: Levels = ()
+    mark: float | None = None
+    """The venue's fair price, which decides a liquidation. Only Delta sends one."""
 
     def wire(self) -> dict[str, Any]:
         """The compact form sent to the browser. Times are epoch milliseconds."""
@@ -57,6 +59,7 @@ class Tick:
             "oi": self.open_interest,
             "b": self.bids or None,
             "a": self.asks or None,
+            "m": self.mark,
         }
         out.update({name: value for name, value in optional.items() if value is not None})
         return out
