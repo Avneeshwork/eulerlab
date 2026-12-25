@@ -215,8 +215,8 @@
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 6px 14px -6px color-mix(in srgb, var(--brand) 70%, transparent);
 }
 .terminal .tbtn.go:hover:not(:disabled) { background: var(--brand-2); color: var(--brand-ink); }
-.terminal .tbtn.danger { background: var(--down); border-color: transparent; color: #fff; }
-.terminal .tbtn.ok { background: var(--up); border-color: transparent; color: #fff; }
+.terminal .tbtn.danger, .terminal .tbtn.danger:hover:not(:disabled) { background: var(--down); border-color: transparent; color: #fff; }
+.terminal .tbtn.ok, .terminal .tbtn.ok:hover:not(:disabled) { background: var(--up); border-color: transparent; color: #fff; }
 .terminal .tbtn:disabled { opacity: 0.45; }
 
 .terminal .tchip {

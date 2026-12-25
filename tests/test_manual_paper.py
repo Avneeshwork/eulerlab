@@ -295,6 +295,35 @@ def test_the_kill_switch_cancels_a_waiting_entry_and_keeps_the_stop(market: Mark
     assert market.held() == 10
 
 
+def test_closed_trades_add_up_to_the_books_result(market: Market) -> None:
+    market.price(50_000, key=COIN, gap=0.5)
+    market.order("buy", 4, key=COIN, leverage=10)
+    held = market.book.ledger().positions[COIN]
+    paid_in = held.costs
+    market.book.funding.append(  # the journal stamps fills by the real clock
+        {
+            "key": COIN,
+            "at": datetime.now(UTC).isoformat(),
+            "rate": 0,
+            "price": 0,
+            "quantity": 4,
+            "rupees": -8.0,
+        }
+    )
+    market.price(51_000, key=COIN, gap=0.5)
+    market.order("sell", 1, key=COIN)
+    market.price(49_000, key=COIN, gap=0.5)
+    market.book.close(COIN)
+    rest, part = market.book.closed()
+    assert (part["way"], part["quantity"], rest["quantity"]) == ("long", 1, 3)
+    assert part["opened"] == rest["opened"] < part["closed"] < rest["closed"]
+    assert (part["funding"], rest["funding"]) == (-2.0, -6.0)
+    assert part["costs"] > paid_in / 4
+    assert part["made"] > 0 > rest["made"]
+    assert part["margin"] * 3 == pytest.approx(rest["margin"])
+    assert part["net"] + rest["net"] == pytest.approx(market.book.total())
+
+
 def test_there_is_no_limit_until_the_operator_sets_one(market: Market) -> None:
     market.order("buy", 60_000)  # ₹60,00,000
     market.price(50.0)

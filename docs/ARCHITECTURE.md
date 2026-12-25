@@ -1815,6 +1815,14 @@ cross margin, it is cancelled while it waits, and what filled gets its stop at o
 (research 299). Keys are read from `.env` as it is now (`env.current`), so a
 corrected one works without a restart.
 
+**Open and closed trades (ADR-266).** One closed trade is one closing order.
+Result = (exit - entry) x contracts closed x contract size, less its own fee, less
+the fee for getting in x contracts closed / contracts held, plus on paper its
+share of each funding payment made while it was open. `ManualBook.closed()` gets
+this from the journal, `AccountBook.closed()` from Delta's order history, which it
+reads once and then only for what is new. The page asks (`.../closed`) when the
+list is open and the book changes, never with each price.
+
 **Safety and Bots, at the foot of the Trade page.** Safety lists each control, how
 it stands and what it does. The kill switch is the machine's (`oms/killswitch.py`):
 while it is on, both manual books and the real account cancel waiting entries,

@@ -103,6 +103,8 @@ class Position:
     opened: str = ""
     margin: float = 0.0
     """Rupees set aside for it. The most it can lose, apart from funding."""
+    costs: float = 0.0
+    """Rupees of charges for getting in, for the part still held."""
 
     def _against(self, spare: float) -> float:
         """The price at which only `spare`, a share of its value, is left."""
@@ -131,6 +133,8 @@ class Ledger:
     """Both in rupees, since the book began."""
     coins: float = 0.0
     """The part of the two that is crypto."""
+    closed: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """One row for each order that closed something, by its id, oldest first."""
 
 
 class ManualBook:
@@ -276,12 +280,14 @@ class ManualBook:
                 out.coins -= cost - paid
             price = (average * total - had_average * had) / (total - had)
             signed = (total - had) * (1 if side is Side.BUY else -1)
-            self._book(out, plan, signed, price, entry.at)
+            self._book(out, entry.client_order_id, plan, signed, price, entry.at, cost - paid)
         self._ledger = (len(entries), out)
         return out
 
     @staticmethod
-    def _book(out: Ledger, plan: Plan, signed: int, price: float, at: str) -> None:
+    def _book(
+        out: Ledger, coid: str, plan: Plan, signed: int, price: float, at: str, cost: float
+    ) -> None:
         key = plan.inst.key
         held = out.positions.setdefault(key, Position(plan.inst, plan.product))
         if held.quantity * signed < 0:
@@ -291,21 +297,74 @@ class ManualBook:
             out.realised += made
             if held.inst.venue == "DELTA":
                 out.coins += made
-            held.margin *= 1 - closed / abs(held.quantity)
+            share = closed / abs(held.quantity)
+            row = out.closed.setdefault(
+                coid,
+                {
+                    "id": coid,
+                    "key": key,
+                    "way": "long" if way > 0 else "short",
+                    "quantity": 0,
+                    "entry": held.average,
+                    "exit": 0.0,
+                    "opened": held.opened,
+                    "how": plan.role,
+                    "reason": plan.reason,
+                    "made": 0.0,
+                    "costs": 0.0,
+                    "margin": 0.0,
+                    "product": held.product,
+                    "lot": held.inst.lot,
+                    "tick": held.inst.tick,
+                },
+            )
+            row["exit"] = (row["exit"] * row["quantity"] + price * closed) / (
+                row["quantity"] + closed
+            )
+            row["quantity"] += closed
+            row["closed"] = at
+            row["made"] += made
+            row["costs"] += cost + held.costs * share
+            row["margin"] += held.margin * share
+            cost = 0.0
+            held.costs *= 1 - share
+            held.margin *= 1 - share
             held.quantity += closed * (1 if signed > 0 else -1)
             signed -= closed * (1 if signed > 0 else -1)
         if signed:
             if not held.quantity:
                 held.inst, held.product, held.opened = plan.inst, plan.product, at
-                held.average = held.margin = 0.0
+                held.average = held.margin = held.costs = 0.0
             elif plan.inst.leverages:
                 held.inst = plan.inst  # opened before Delta's margin terms were kept
             total = abs(held.quantity) + abs(signed)
             held.average = (held.average * abs(held.quantity) + price * abs(signed)) / total
             held.quantity += signed
             held.margin += plan.inst.value(price, abs(signed)) / plan.leverage
+            held.costs += cost
         if not held.quantity:
             del out.positions[key]
+
+    def closed(self) -> list[dict[str, Any]]:
+        """Every closed trade, or closed part of one, newest first. Funding is shared
+        between what was closed after it was paid and what is still open."""
+        with self._lock:
+            book = self.ledger()
+            rows = [{**row, "funding": 0.0} for row in book.closed.values()]
+            for paid in self.funding:
+                after = [
+                    r
+                    for r in rows
+                    if r["key"] == paid["key"] and r["opened"] <= paid["at"] < r["closed"]
+                ]
+                held = book.positions.get(paid["key"])
+                still = abs(held.quantity) if held and held.opened <= paid["at"] else 0
+                total = still + sum(r["quantity"] for r in after)
+                for row in after:
+                    row["funding"] += paid["rupees"] * row["quantity"] / total
+            for row in rows:
+                row["net"] = row["made"] - row["costs"] + row["funding"]
+            return rows[::-1]
 
     def _mark(self, key: str, held: Position) -> float:
         tick = self._tick(key)
@@ -1085,6 +1144,7 @@ class ManualBook:
                     "tick": p.inst.tick,
                     "mark": self._mark(key, p),
                     "margin": p.margin,
+                    "opened": p.opened,
                     "liquidation": p.liquidation,
                     "funding": self._funding(key, p.opened),
                     "expired": self._expired(key),

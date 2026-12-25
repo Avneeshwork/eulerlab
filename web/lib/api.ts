@@ -5,6 +5,7 @@ import type { DraftState, Form } from './content';
 import type { Direction, Reel, Style } from './film';
 import type { Signal, StrategyChoice, StrategyTrades } from './marks';
 import type { Money, PaperBook, Review, Terms } from './paper';
+import type { ClosedTrade } from './trades';
 
 export type Feature = { name: string; description: string };
 
@@ -2211,6 +2212,7 @@ export const api = {
     ),
   /** The hand-traded books: paper (ADR-249), and a Delta account (ADR-265). */
   paperBook: (money: Money) => get<PaperBook>(`${manual(money)}/book`),
+  closedTrades: (money: Money) => get<{ trades: ClosedTrade[] }>(`${manual(money)}/closed`),
   paperTerms: (money: Money, key: string) => get<Terms>(`${manual(money)}/instrument?key=${encodeURIComponent(key)}`),
   paperCost: (query: { key: string; side: string; quantity: number; price: number; product: string }) =>
     get<{ cost: number; round_trip: number; value: number }>(
