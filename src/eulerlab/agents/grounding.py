@@ -96,6 +96,8 @@ def _supported(token: str, evidence_values: list[float], *, loss: bool = False) 
 def check(answer: str, evidence: Iterable[str], question: str = "") -> Grounding:
     text = MINUS.sub("-", body_of(answer))
     pool = "\n".join([*evidence, question])
+    # A dash in the evidence may be a minus or only a dash, so both readings count.
+    pool = f"{pool}\n{signed}" if (signed := MINUS.sub("-", pool)) != pool else pool
     pool_lower = pool.lower()
     values = [p[0] for p in (_value(t) for t in NUMBER.findall(pool)) if p is not None]
     unsupported: list[str] = []

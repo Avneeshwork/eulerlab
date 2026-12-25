@@ -222,3 +222,10 @@ def test_the_shipped_test_set_loads() -> None:
 def test_a_loss_may_be_said_without_its_minus(answer: str, loose: list[str]) -> None:
     found = grounding.check(answer, ["name | r\nBollinger | -42.96"], "who lost most in 2018?")
     assert found.unsupported == loose
+
+
+def test_a_minus_reads_the_same_in_the_evidence() -> None:
+    for held in ("mean \u22121.4 bps", "mean -1.4 bps"):
+        for said in ("It made \u22121.4 bps.", "It made -1.4 bps."):
+            assert grounding.check(said, [held]).ok
+    assert grounding.check("The rule waits 25 days.", ["rule \u201325 days"]).ok
