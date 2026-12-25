@@ -1842,6 +1842,33 @@ this from the journal, `AccountBook.closed()` from Delta's order history, which 
 reads once and then only for what is new. The page asks (`.../closed`) when the
 list is open and the book changes, never with each price.
 
+**The live option chain and structures (ADR-282).** `/api/manual/structures/*`,
+code in `src/eulerlab/structures/`. `board.py` asks Dhan for one whole chain at most
+every 3 seconds and lays newer feed prices over it. The forward F comes from the
+strike where call and put are closest, F = K + call - put. Each option's volatility
+is solved from the middle of its bid and offer (Black-76, no interest), and the
+Greeks follow. `value.py` adds up a structure:
+
+    profit at expiry(S) = sum of quantity x (pays(S) - price paid)
+
+It bends only at strikes, so the most, the least and the break-evens are exact: they
+are read at 0, at each strike, and from the slope above the last one. A slope below
+zero there is a loss without limit. Chance of profit is the share of a lognormal
+around F, with the volatility at the money, that lands where the profit is above
+zero. With legs on different days it is all read on the first expiry, with the later
+legs at model value, and marked as not exact.
+
+`book.py` holds structures, one book for paper and one for real money; only the
+broker behind the `OMS` differs (`PaperExchange`, or `broker/dhan_options.py`).
+`sender.py` sends the legs: bought ones first, then sold ones; a limit just past the
+other side, never past the worst price of the review; cancelled and priced again
+after 3 seconds; cut where the exchange limits one order. If the rest does not fill
+in time, what filled is closed, or kept if so asked. Order numbers come from the
+structure, so a restart sends nothing twice, and one that was opening is closed.
+A close never sells more than Dhan lists as held. A stop or target on the whole
+must hold for 3 seconds. At expiry each leg pays its intrinsic value at the level
+after the close, less exercise tax and fee. Stops work only while the workbench runs.
+
 **Safety and Bots, at the foot of the Trade page.** Safety lists each control, how
 it stands and what it does. The kill switch is the machine's (`oms/killswitch.py`):
 while it is on, both manual books and the real account cancel waiting entries,

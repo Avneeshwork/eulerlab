@@ -44,7 +44,7 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     monkeypatch.setattr(market_news, "search_rss", SEARCH)
     monkeypatch.setattr(news, "_open", rss)
-    monkeypatch.setattr(web.urllib.request, "urlopen", wiki)
+    monkeypatch.setattr("urllib.request.urlopen", wiki)
     return urls
 
 
@@ -56,7 +56,9 @@ def test_a_story_comes_with_its_publisher_and_its_day(asked: list[str]) -> None:
 
 
 def test_a_key_never_leaves_in_a_search(asked: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(web.redact, "scrub", lambda text: text.replace("sk-secret-1", "[removed]"))
+    monkeypatch.setattr(
+        "eulerlab.assistant.web.redact.scrub", lambda text: text.replace("sk-secret-1", "[removed]")
+    )
     web.search("what is sk-secret-1 " + "word " * 40)
     assert len(asked) == 2 and not any("sk-secret" in url or "word " * 13 in url for url in asked)
 

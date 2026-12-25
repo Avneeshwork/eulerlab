@@ -61,6 +61,18 @@ class ManualTradingConfig(_Strict):
     usd_inr: float = Field(gt=0)
 
 
+class StructuresConfig(_Strict):
+    """How several option orders are sent as one structure (ADR-282)."""
+
+    slack_share: float = Field(ge=0, le=0.5)
+    slack_ticks: int = Field(ge=0, le=100)
+    chase_s: float = Field(gt=0)
+    start_within_s: float = Field(gt=0)
+    complete_within_s: float = Field(gt=0)
+    hold_s: float = Field(ge=0)
+    close_at: time
+
+
 class DeployConfig(_Strict):
     """Where the system runs.
 
@@ -93,6 +105,10 @@ def load[M: _Strict](model: type[M], name: str, config_dir: Path | None = None) 
 
 def load_execution(config_dir: Path | None = None) -> ExecutionConfig:
     return load(ExecutionConfig, "execution", config_dir)
+
+
+def load_structures(config_dir: Path | None = None) -> StructuresConfig:
+    return load(StructuresConfig, "structures", config_dir)
 
 
 def load_manual_trading(config_dir: Path | None = None) -> ManualTradingConfig:

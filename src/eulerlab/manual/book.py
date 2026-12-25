@@ -19,8 +19,7 @@ import traceback
 from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime, timedelta
-from datetime import time as dtime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -29,7 +28,7 @@ from eulerlab.config import ManualTradingConfig, load_execution, load_manual_tra
 from eulerlab.costs.schedule import Side
 from eulerlab.ingest import delta
 from eulerlab.live.hub import Hub, Watcher
-from eulerlab.live.ticks import IST, Tick, market_open, utc_now
+from eulerlab.live.ticks import IST, Tick, tradable, utc_now
 from eulerlab.manual.exchange import PaperExchange
 from eulerlab.manual.instruments import DELIVERY, INTRADAY, Instrument, instrument
 from eulerlab.oms.journal import Journal
@@ -236,18 +235,7 @@ class ManualBook:
         return tick if age <= self.config.late_after_s and self._open(key) else None
 
     def _open(self, key: str) -> bool:
-        venue = key.partition(":")[0]
-        now = self.now()
-        if market_open(venue, now):
-            return True
-        # Options trade to 15:45, except those that expire that day (research 294).
-        today = now.astimezone(IST).date().isoformat()
-        return (
-            venue == "OPT"
-            and key.split(":")[2] != today
-            and now.astimezone(IST).time() >= dtime(15, 30)
-            and market_open(venue, now - timedelta(minutes=15))
-        )
+        return tradable(key, self.now())
 
     # --- what the fills add up to -------------------------------------------------------
 
