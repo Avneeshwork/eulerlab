@@ -71,8 +71,12 @@ instrumenttype AMXIDX). Read from the master on 2026-11-09: tokens 99926000,
 INDEX_LINES = {
     **{name: ("NSE", line) for name, line in INDICES.items()},
     "SENSEX": ("BSE", "SENSEX"),
+    "NIFTY 500": ("NSE", "Nifty 500"),
+    "NIFTY MIDCAP 150": ("NSE", "NIFTY MIDCAP 150"),
+    "NIFTY SMALLCAP 250": ("NSE", "NIFTY SMLCAP 250"),
 }
-"""Index name on a live chart -> (exch_seg, `symbol`) in the scrip master."""
+"""Index name on a live chart -> (exch_seg, `symbol`) in the scrip master. The last
+three were read from the master on 2026-12-25."""
 
 KITE_FOLDERS = {"NIFTY 50": "NIFTY50", "NIFTY BANK": "NIFTYBANK", "INDIA VIX": "INDIAVIX"}
 """Our index name -> the folder `kite_index_minute` stores it under."""

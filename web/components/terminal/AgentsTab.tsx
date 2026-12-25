@@ -20,7 +20,6 @@
 import { Skeleton } from '@/components/terminal/Skeleton';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CheckCircle2,
   FileSearch,
   FlaskConical,
   Gavel,
@@ -40,6 +39,7 @@ import { ago, filterResults, openView } from '@/lib/aiFlow';
 import type { AiView, ResultFilter } from '@/lib/aiFlow';
 import { useSay } from '@/lib/desk';
 import { ContentDesk } from './ContentDesk';
+import { INBOX_NOTE, InboxList } from './InboxList';
 import { OfficeView } from './OfficeView';
 import MarketBriefView from './MarketBriefView';
 import type {
@@ -76,8 +76,6 @@ const OUTCOME: Record<FlowOutcome, [string, Tone]> = {
   fail: ['Failed', 'down'],
   info: ['Info', undefined],
 };
-
-const SEVERITY_TONE: Record<string, Tone> = { info: 'brand', warn: 'caveat', warning: 'caveat', critical: 'down' };
 
 const STAGE_ICON = { find: FileSearch, write: PenLine, test: FlaskConical, gate: Gavel, paper: LineChart } as const;
 
@@ -116,71 +114,15 @@ function Badge({ tone, children }: { tone?: Tone; children: React.ReactNode }) {
 // ================================================================ overview
 
 function NeedsYou({ items, onDone }: { items: AgentItem[]; onDone: () => void }) {
-  const [error, setError] = useState('');
-  const [gate, setGate] = useState('');
-  const [open, setOpen] = useState<string>('');
-  const decide = (id: string, decision: 'approved' | 'dismissed') => {
-    agentsApi
-      .decide(id, decision)
-      .then((r) => {
-        setError(r.ok ? '' : r.error ?? 'not recorded');
-        setGate(r.gate ?? '');
-        onDone();
-      })
-      .catch((e: unknown) => setError(String(e)));
-  };
   return (
     <section className="tpanel ai2-needs" data-empty={items.length === 0}>
       <header className="ai2-head">
         <h3>
           Needs you <span className="ai-count">{items.length}</span>
         </h3>
-        <p className="tfine">
-          Approving an idea lab survivor sends it to the gate. Approving anything else only records your decision.
-        </p>
+        <p className="tfine">{INBOX_NOTE}</p>
       </header>
-      {error && <p className="tnote bad">{error}</p>}
-      {gate && <p className="tnote">{gate}</p>}
-      {items.length === 0 ? (
-        <p className="ai2-calm">
-          <CheckCircle2 size={16} /> Nothing waiting on you. The agents carry on by themselves.
-        </p>
-      ) : (
-        <ul className="ai2-needs-list">
-          {items.map((item) => (
-            <li key={item.id}>
-              <div className="ai2-needs-main">
-                <span className="ai2-meta">
-                  <Badge tone={SEVERITY_TONE[item.severity]}>{item.kind}</Badge>
-                  <span>
-                    from {item.agent} · {when(item.at)}
-                    {(item.repeats ?? 1) > 1 && ` · said ${item.repeats} times since ${when(item.first_at ?? item.at)}`}
-                  </span>
-                </span>
-                <b>{item.title}</b>
-                {item.body && (
-                  <>
-                    <p className={open === item.id ? 'ai2-body open' : 'ai2-body'}>{item.body}</p>
-                    {item.body.length > 220 && (
-                      <button type="button" className="ai2-more" onClick={() => setOpen(open === item.id ? '' : item.id)}>
-                        {open === item.id ? 'Less' : 'Read all'}
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-              <span className="ai2-needs-acts">
-                <button type="button" className="tbtn sm ok" onClick={() => decide(item.id, 'approved')}>
-                  Approve
-                </button>
-                <button type="button" className="tbtn sm" onClick={() => decide(item.id, 'dismissed')}>
-                  Dismiss
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <InboxList items={items} onDone={onDone} />
     </section>
   );
 }

@@ -18,10 +18,12 @@
  * and the reader never learns their movers have no reasons attached.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { agentsApi, api } from '@/lib/api';
 import { useSay } from '@/lib/desk';
 import type { Say } from '@/lib/desk';
+import { marketHours } from '@/lib/rooms';
+import { usePoll } from '@/lib/usePoll';
 import { Skeleton } from '@/components/terminal/Skeleton';
 import { Info } from './ui';
 import { FiiDiiFlows } from './FiiDiiFlows';
@@ -29,7 +31,6 @@ import { IndiaEconomy } from './IndiaEconomy';
 import { DealsFilings } from './DealsFilings';
 import type { IndexLevel, MarketBrief, MarketContext, Snapshot, Story, Tile, WorldMover } from '@/lib/api';
 import {
-  IndexContext,
   PLAIN_NAME,
   PositioningContext,
   PulseCards,
@@ -39,7 +40,8 @@ import {
   WatchContext,
   useMarketContext,
 } from './MarketContext';
-import { TodayTray } from './TodayTray';
+import { MarketBoard } from './MarketBoard';
+import { TodayDesk } from './TodayDesk';
 
 /** A sign only when the rounded number has one: -0.0004 read "−0.0%". */
 const signed = (shown: string, value: number) =>
@@ -384,6 +386,9 @@ function sayMarket(snap: Snapshot, ctx: MarketContext | null, brief: MarketBrief
   };
 }
 
+/** Every two minutes in market hours, every ten outside them. */
+const SNAPSHOT = { busyMs: 120_000, idleMs: 600_000 };
+
 export function SnapshotTab({ workspace }: { workspace: string }) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState('');
@@ -403,12 +408,14 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
     url.searchParams.set('view', next);
     window.history.replaceState(null, '', url);
   };
-  // Every band outside India's four tabs shows on the other markets as before.
+  // The world's tape and calendar belong to the other markets; India has its own news.
   const india = (which: View) => market === 'IN' && view === which;
-  const general = market !== 'IN' || view === 'overview';
+  const general = market !== 'IN';
   // Fetched beside the snapshot, not inside it: these bands need the panel
   // and the participant history, and the session line should not wait for them.
   const { data: ctx } = useMarketContext();
+  /** The first two reads are over, so the timer may ask again. */
+  const settled = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -431,7 +438,10 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
           setError('');
         }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        settled.current = true;
+      });
     return () => {
       live = false;
     };
@@ -445,6 +455,16 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
       .catch(() => undefined);
   }, []);
   useSay('dashboard', snap && sayMarket(snap, ctx, brief));
+
+  // Prices move while the page is open, so the snapshot is read again.
+  const again = useCallback(() => {
+    if (!settled.current) return;
+    api
+      .snapshot(workspace, true)
+      .then((next) => next.ok && setSnap(next))
+      .catch(() => undefined);
+  }, [workspace]);
+  usePoll(again, SNAPSHOT, marketHours(Date.now()).open);
 
   if (error) {
     return (
@@ -504,7 +524,8 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
       {snap.world?.available ? (
         <IndexRibbon
           groups={{
-            IN: snap.world.india ?? [],
+            // India's own indices are on the board below, live; this sweep is older.
+            IN: market === 'IN' ? [] : snap.world.india ?? [],
             US: snap.world.world ?? [],
             CRYPTO: snap.world.crypto ?? [],
             FX: snap.world.fx ?? [],
@@ -513,14 +534,15 @@ export function SnapshotTab({ workspace }: { workspace: string }) {
         />
       ) : null}
 
-      {/* Overview: what is on your desk, the pulse, the indices. The rest is a tab away
-          (ADR-251): valuation and rotation under Sectors, highs and lows under Stocks. */}
-      {india('overview') && <TodayTray />}
+      {/* Overview: what is on your desk, the live market with its news, the pulse (ADR-258).
+          The rest is a tab away: valuation and rotation under Sectors, highs and lows
+          under Stocks. */}
+      {india('overview') && <TodayDesk />}
       {india('overview') &&
         (ctx ? (
           <>
-            <PulseCards ctx={ctx} />
-            <IndexContext ctx={ctx} />
+            <MarketBoard ctx={ctx} />
+            <PulseCards ctx={ctx} onOpen={setView} />
           </>
         ) : (
           <Skeleton label="Reading the market context" />

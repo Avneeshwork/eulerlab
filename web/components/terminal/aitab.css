@@ -83,48 +83,7 @@
 /* ---------------- needs you ---------------- */
 
 .ai2-needs[data-empty='true'] .ai2-head { margin-bottom: var(--s2); }
-.ai2-calm { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-3); font-size: var(--t-small); }
-.ai2-calm svg { color: var(--up); flex: none; }
-.ai2-needs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
-.ai2-needs-list li {
-  display: flex;
-  gap: var(--s3);
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: var(--s3);
-  border-radius: 12px;
-  background: var(--sunken);
-  border: 1px solid var(--rule);
-}
-.ai2-needs-main { display: grid; gap: 4px; min-width: 0; }
-.ai2-needs-main b { font-size: 14px; }
-.ai2-needs-acts { display: flex; gap: var(--s2); flex: none; }
-.ai2-body {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink-2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.ai2-body.open { display: block; }
 
-.ai2-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--ink-3); }
-.ai2-more {
-  justify-self: start;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--brand);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
 
 /* ---------------- results ---------------- */
 .ai2-results { display: grid; gap: var(--s2); }
@@ -199,7 +158,6 @@
 }
 @media (max-width: 600px) {
   .ai2-stages { grid-template-columns: minmax(0, 1fr); }
-  .ai2-needs-list li { flex-direction: column; }
 }
 
 /* Agent cards on the Team view: a long job reads in three lines, the

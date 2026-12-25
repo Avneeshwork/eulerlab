@@ -13,10 +13,9 @@ import { api, assistantStatus } from '@/lib/api';
 import type { AssistantStatus } from '@/lib/api';
 import { MODEL_PICK, readPref, writePref } from '@/lib/prefs';
 import { ROOMS_NAV } from '@/lib/rooms';
+import { BrokerLogins } from './BrokerLogins';
 import { DataQuality } from './DataQuality';
-import { FyersLogin } from './FyersLogin';
 import { InstrumentsTab } from './InstrumentsTab';
-import { KiteLogin } from './KiteLogin';
 import { Info } from './ui';
 import './settings.css';
 
@@ -155,12 +154,6 @@ export function SettingsTab({ view, theme, onTheme }: { view: string; theme: The
         <DataQuality />
       </section>
     );
-  if (view === 'logins')
-    return (
-      <div className="set-grid">
-        <KiteLogin onLogin={() => undefined} />
-        <FyersLogin />
-      </div>
-    );
+  if (view === 'logins') return <BrokerLogins />;
   return <General theme={theme} onTheme={onTheme} />;
 }

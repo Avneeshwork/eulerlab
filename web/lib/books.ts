@@ -2,6 +2,17 @@
 
 import type { Say } from './desk';
 
+/** What `/api/data/coverage` calls the books' rows (`ingest/coverage._paper_rows`). */
+export const PAPER_GROUP = 'Paper trading';
+
+/** How many books are behind the day they should reach, and the day the rest reach. A book
+ *  that stopped on an error is not behind: updating it again would not help. */
+export function booksDue(rows: { group: string; status: string; last: string; expected: string }[]): { behind: number; through: string } {
+  const books = rows.filter((r) => r.group === PAPER_GROUP);
+  const days = books.filter((r) => r.status === 'ok' && r.last).map((r) => r.last).sort();
+  return { behind: books.filter((r) => r.status === 'behind' || r.status === 'stale').length, through: days[days.length - 1] ?? '' };
+}
+
 type Book = {
   status: string;
   capital: number;

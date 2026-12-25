@@ -286,7 +286,7 @@
   border-color: var(--brand);
   color: var(--brand-ink);
 }
-.terminal .asst-form button,
+.terminal .asst-form button[type='submit'],
 .terminal .asst-msg.is-user {
   background: var(--brand);
   border-color: var(--brand);

@@ -238,6 +238,8 @@ export type Job = {
   elapsed: number;
   result: Result;
   error: string;
+  /** Stop was pressed and the run has not ended yet. */
+  stopping?: boolean;
 };
 
 export type Draft = {
@@ -2185,6 +2187,8 @@ export const api = {
       error?: string;
       bars: { time: number | string; open: number; high: number; low: number; close: number; volume: number }[];
     }>(`/api/live/recent?key=${encodeURIComponent(key)}&minutes=${minutes}&since=${since}${held ? '&held=true' : ''}`),
+  /** Indian market news from Google News; `live` false means the stored stories (ADR-258). */
+  indiaHeadlines: () => get<IndiaHeadlines>('/api/live/headlines'),
   /** Strategies with something to draw on a charted symbol (ADR-253). */
   chartStrategies: (key: string) => get<{ strategies: StrategyChoice[] }>(`/api/live/strategies?key=${encodeURIComponent(key)}`),
   chartTrades: (key: string, ids: string[]) =>
@@ -2236,6 +2240,8 @@ export const api = {
     }>('/api/data/feed/plan'),
   /** Every dataset: last day held, the day it should reach, and the fix. */
   coverage: () => get<DataCoverage>('/api/data/coverage'),
+  /** Ask the running fetch to stop at its next safe point (ADR-258). */
+  stopFeed: () => post<{ ok: boolean; job?: string; error?: string }>('/api/data/feed/stop', {}),
   /** Run feed steps: every step by default, or only `only` (one dataset's
    *  button), with or without the B2 mirror at the end. */
   refreshFeed: (only: string[] = [], mirror = true) =>
@@ -2336,6 +2342,8 @@ export type DataCoverage = {
   rows: CoverageRow[];
   summary: Record<string, number>;
   busy: { what?: string; since?: string } | null;
+  /** The fetch this server is running, which its Stop button can end. */
+  job?: string;
   checked_at: string;
 };
 
@@ -2671,46 +2679,30 @@ export const companySearch = (q: string, limit = 8) =>
     `/api/companies?q=${encodeURIComponent(q)}&limit=${limit}`,
   );
 
-/* ---------------- Kite login ---------------- */
+/* ---------------- broker logins ---------------- */
 
-/** Whether today's Kite token is held. Never carries the token itself. */
-export type KiteStatus = {
+/** Whether a broker is connected. Never carries a token or a key. */
+export type BrokerState = {
   configured: boolean;
   fresh: boolean;
   user?: string;
   expires_at?: string;
-  /** Zerodha's own login page for this app. */
+  /** The broker's own login page for this app. */
   login_url?: string;
   reason: string;
 };
+type LoginReply = { ok: true; user: string; expires_at: string } | { ok: false; error: string };
 
-export const kiteStatus = () => get<KiteStatus>('/api/kite/status');
+export const kiteStatus = () => get<BrokerState>('/api/kite/status');
 /** `pasted` is the address Zerodha redirected to, or the request_token alone. */
-export const kiteLogin = (pasted: string) =>
-  post<{ ok: true; user: string; expires_at: string } | { ok: false; error: string }>(
-    '/api/kite/login',
-    { pasted },
-  );
-
-/* ---------------- FYERS login ---------------- */
-
-/** Whether today's FYERS token is held. Never carries the token itself. */
-export type FyersStatus = {
-  configured: boolean;
-  fresh: boolean;
-  user?: string;
-  expires_at?: string;
-  login_url?: string;
-  reason: string;
-};
-
-export const fyersStatus = () => get<FyersStatus>('/api/fyers/status');
+export const kiteLogin = (pasted: string) => post<LoginReply>('/api/kite/login', { pasted });
+export const fyersStatus = () => get<BrokerState>('/api/fyers/status');
 /** The full redirect address contains the one-time auth code and state. */
-export const fyersLogin = (pasted: string) =>
-  post<{ ok: true; user: string; expires_at: string } | { ok: false; error: string }>(
-    '/api/fyers/login',
-    { pasted },
-  );
+export const fyersLogin = (pasted: string) => post<LoginReply>('/api/fyers/login', { pasted });
+/** Angel One and Dhan, which need no login on a page (ADR-258). */
+export const brokerStatus = () => get<{ angel: BrokerState; dhan: BrokerState }>('/api/brokers/status');
+export const angelLogin = () => post<{ ok: true } | { ok: false; error: string }>('/api/brokers/angel/login', {});
+
 /* ---------------- agent network (ADR-085) ---------------- */
 
 export type AgentRow = {
@@ -3429,3 +3421,12 @@ export interface StockResearch {
 
 export const stockResearch = () =>
   get<({ ok: true } & StockResearch) | { ok: false; error: string }>('/api/stock-research');
+
+export type IndiaHeadlines = {
+  live: boolean;
+  as_of: string;
+  refreshing: boolean;
+  problem: string;
+  topics: string[];
+  items: { title: string; link: string; publisher: string; at: string; topics: string[] }[];
+};

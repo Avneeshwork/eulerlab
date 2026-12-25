@@ -30,6 +30,7 @@ import { DrawingBook, type BookState } from '@/lib/drawings';
 import { applyTick, candleKey, freshness, mergeOfficial, tradedSince, type LiveBar, type LiveTick } from '@/lib/live';
 import { readStudies, studyName, STUDIES, type Study } from '@/lib/studies';
 import { token } from '@/lib/tokens';
+import { useTheme } from '@/lib/useTheme';
 import { leaveTurns, takeTurn } from '@/lib/turns';
 import { useCandles } from '@/lib/useCandles';
 import { place as placeOrder, lotsOf, paperState, productOf } from '@/lib/paper';
@@ -103,25 +104,6 @@ function showPrice(price: HTMLElement | null, quote: HTMLElement | null, tick: L
     parts[0].textContent = bid;
     parts[1].textContent = ask;
   } else quote.textContent = bid && ask ? `Bid ${bid} · Ask ${ask}` : '';
-}
-
-/** Changes when the page turns light or dark: the chart is drawn, not styled. */
-function useTheme(): string {
-  const [theme, setTheme] = useState('');
-  useEffect(() => {
-    const root = document.querySelector('.terminal');
-    const night = window.matchMedia('(prefers-color-scheme: dark)');
-    const look = () => setTheme(token('--ink-3') + token('--rule'));
-    look();
-    const watch = new MutationObserver(look);
-    if (root) watch.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    night.addEventListener('change', look);
-    return () => {
-      watch.disconnect();
-      night.removeEventListener('change', look);
-    };
-  }, []);
-  return theme;
 }
 
 type Drawn = { engine: ChartEngine; manager: DrawingManager; book: DrawingBook };

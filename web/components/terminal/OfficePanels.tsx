@@ -11,6 +11,7 @@ import { clock, plural } from '@/lib/office';
 import { Portrait } from './OfficePerson';
 import { Reason } from './Reason';
 import { SidePanel } from './SidePanel';
+import { MicButton } from './Voice';
 
 type Act = (what: OfficeControl) => Promise<boolean>;
 type Said = { ok: boolean; text: string } | null;
@@ -112,6 +113,7 @@ function GiveTask({ onChanged }: { onChanged: () => void }) {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
+        <MicButton onWords={(words) => setTitle(words.slice(0, 200))} />
         <button type="submit" className="tbtn sm go" disabled={title.trim().length < 3}>
           Give it
         </button>
@@ -171,14 +173,17 @@ export function YourPanel({
               value={words}
               onChange={(e) => setWords(e.target.value)}
             />
-            <button
-              type="button"
-              className="tbtn sm go"
-              disabled={!words.trim()}
-              onClick={() => void act({ action: 'note', desk: 'all', reason: words.trim() }).then((ok) => ok && setWords(''))}
-            >
-              Tell everyone
-            </button>
+            <span className="of-row">
+              <MicButton onWords={(heard) => setWords(heard.slice(0, 1000))} />
+              <button
+                type="button"
+                className="tbtn sm go"
+                disabled={!words.trim()}
+                onClick={() => void act({ action: 'note', desk: 'all', reason: words.trim() }).then((ok) => ok && setWords(''))}
+              >
+                Tell everyone
+              </button>
+            </span>
           </section>
         )}
         <section>

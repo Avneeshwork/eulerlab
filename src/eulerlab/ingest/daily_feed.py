@@ -41,6 +41,13 @@ downloaded against how many it already held. The mirror uploads only what the
 bucket lacks (one LIST, size compare). The whole run holds the `feed` lock that
 `make daily` also takes, so the button and the overnight job cannot both
 append the same day.
+
+### It can be stopped
+
+`refresh` takes a `stop` event (ADR-258). A download gives up at its next line of
+output, which is between files, so no file is half written; a step that rebuilds
+a table (`REBUILDS`) finishes first. Nothing after it runs. What landed stays,
+and the next run fetches only the rest.
 """
 
 from __future__ import annotations
@@ -71,6 +78,11 @@ class StepResult:
     seconds: float = 0.0
 
 
+class Stopped(BaseException):
+    """The operator pressed Stop. Not an `Exception`, so a source's own "carry on
+    after an error" handling cannot swallow it."""
+
+
 @dataclass
 class FeedRun:
     """The whole refresh."""
@@ -78,6 +90,9 @@ class FeedRun:
     steps: list[StepResult] = field(default_factory=list)
     synced: int = 0
     sync_error: str = ""
+    stopped: bool = False
+    planned: int = 0
+    """How many steps the run set out to do."""
 
     @property
     def failed(self) -> list[StepResult]:
@@ -87,6 +102,9 @@ class FeedRun:
     def summary(self) -> str:
         """A sentence that does not overstate what happened."""
         done = len(self.steps) - len(self.failed)
+        if self.stopped:
+            tail = f", {len(self.failed)} failed" if self.failed else ""
+            return f"stopped after {done} of {self.planned} sources{tail}; what landed is kept"
         if not self.steps:
             return "nothing ran"
         if self.failed:
@@ -280,6 +298,10 @@ class _ThreadStdout(io.TextIOBase):
         self.local = threading.local()
 
     def write(self, text: str) -> int:
+        stop = getattr(self.local, "stop", None)
+        if stop is not None and stop.is_set():
+            self.local.stop = None  # once: a `finally` that prints must not raise again
+            raise Stopped
         buf = getattr(self.local, "buf", None)
         (buf if buf is not None else self.base).write(text)
         return len(text)
@@ -288,16 +310,21 @@ class _ThreadStdout(io.TextIOBase):
         self.base.flush()
 
 
+def _proxy() -> _ThreadStdout:
+    """The per-thread `sys.stdout`, put in place on first use."""
+    if not isinstance(sys.stdout, _ThreadStdout):
+        sys.stdout = _ThreadStdout(sys.stdout)
+    assert isinstance(sys.stdout, _ThreadStdout)
+    return sys.stdout
+
+
 def _captured(call: Callable[[], int | None]) -> str:
     """Run a CLI entry point in this thread, keeping what it prints.
 
     A non-zero exit becomes an exception carrying its last lines, so a source
     that reports failure through its exit code fails the step.
     """
-    if not isinstance(sys.stdout, _ThreadStdout):
-        sys.stdout = _ThreadStdout(sys.stdout)
-    proxy = sys.stdout
-    assert isinstance(proxy, _ThreadStdout)
+    proxy = _proxy()
     buf = io.StringIO()
     proxy.local.buf = buf
     try:
@@ -656,6 +683,19 @@ alone) also runs the panel and the paper books. Each dependent returns at once
 when there is nothing newer, so pulling it in costs a second, not a rebuild."""
 
 
+REBUILDS = frozenset(
+    {
+        "price panel",
+        "market history",
+        "Nifty options",
+        "paper books",
+        "US panel",
+        "provisional daily bars",
+    }
+)
+"""Steps that write a table rather than download files. Stop lets them finish."""
+
+
 def with_dependents(only: Sequence[str]) -> set[str]:
     """`only` plus everything downstream of it; empty means every step."""
     wanted = set(only)
@@ -706,8 +746,15 @@ times is still unbounded work, and the thing that needed a limit was the step.
 """
 
 
-def _run_step(work: Callable[..., str], arg: Callable[[str], None] | None) -> str:
+def _run_step(
+    work: Callable[..., str],
+    arg: Callable[[str], None] | None,
+    stop: threading.Event | None = None,
+) -> str:
     """Run one step, or raise `TimeoutError` when it overruns.
+
+    With `stop`, the step's thread raises `Stopped` at its next print once the
+    event is set.
 
     The overrunning thread is **not** killed — Python cannot — so it keeps
     running until the process exits. That is worth stating plainly rather than
@@ -722,7 +769,13 @@ def _run_step(work: Callable[..., str], arg: Callable[[str], None] | None) -> st
     # it had been abandoned. A test caught it: the step reported "exceeded" and
     # took thirty seconds anyway.
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="feed-step")
-    future = pool.submit(work, arg) if arg is not None else pool.submit(work)
+
+    def body() -> str:
+        if stop is not None:
+            _proxy().local.stop = stop
+        return work(arg) if arg is not None else work()
+
+    future = pool.submit(body)
     try:
         detail = future.result(timeout=STEP_DEADLINE)
     except FuturesTimeout:
@@ -738,8 +791,11 @@ def refresh(
     only: Sequence[str] = (),
     on_step: Callable[[int, int, str], None] | None = None,
     sync: bool = True,
+    skip: Sequence[str] = (),
+    stop: threading.Event | None = None,
 ) -> FeedRun:
-    """Fetch from each source, then mirror to B2.
+    """Fetch from each source, then mirror to B2. `skip` names steps to leave out;
+    setting `stop` ends the run at the next safe point.
 
     Failures are recorded and the run continues — one dead source should not
     cost the others. The sync happens last so it carries whatever did land.
@@ -749,7 +805,9 @@ def refresh(
     # The whole run under the `feed` lock that `make daily` also takes; the
     # second to start raises `filelock.Busy` instead of appending the same day.
     with exclusive("feed", wait=False, what="Instruments → Update all data"):
-        return _refresh(only=only, on_step=on_step, sync=sync)
+        return _refresh(
+            only=only, on_step=on_step, sync=sync, skip=skip, stop=stop or threading.Event()
+        )
 
 
 def _refresh(
@@ -757,14 +815,20 @@ def _refresh(
     only: Sequence[str],
     on_step: Callable[[int, int, str], None] | None,
     sync: bool,
+    skip: Sequence[str],
+    stop: threading.Event,
 ) -> FeedRun:
     import time
 
-    run = FeedRun()
     wanted = with_dependents(only)
-    steps = [s for s in STEPS if not wanted or s[0] in wanted]
+    steps = [s for s in STEPS if (not wanted or s[0] in wanted) and s[0] not in skip]
+    run = FeedRun(planned=len(steps))
 
     for index, (name, work) in enumerate(steps, start=1):
+        if stop.is_set():
+            run.stopped = True
+            return run
+        ends = None if name in REBUILDS else stop
         if on_step:
             on_step(index, len(steps), name)
         started = time.monotonic()
@@ -776,14 +840,24 @@ def _refresh(
                 # the loop variables would report whichever step the loop had
                 # reached by the time it fired, not the one that called it.
                 def note(
-                    text: str, *, at: int = index, total: int = len(steps), step: str = name
+                    text: str,
+                    *,
+                    at: int = index,
+                    total: int = len(steps),
+                    step: str = name,
+                    ends: threading.Event | None = ends,
                 ) -> None:
+                    if ends is not None and ends.is_set():
+                        raise Stopped
                     if on_step:
                         on_step(at, total, f"{step} · {text}")
 
-                detail = _run_step(work, note)
+                detail = _run_step(work, note, ends)
             else:
-                detail = _run_step(work, None)
+                detail = _run_step(work, None, ends)
+        except Stopped:
+            run.stopped = True
+            return run
         except (Exception, SystemExit) as exc:
             # A step ends the program when its key is not in .env. That ended
             # the data agent too, with every step after it unrun (2026-12-24).
@@ -813,26 +887,37 @@ def _refresh(
                 on_step(total, total, text)
 
         phase("uploading to B2")
-        run.synced, run.sync_error = _mirror(on_phase=phase)
+        try:
+            run.synced, run.sync_error = _mirror(on_phase=phase, stop=stop)
+        except Stopped:
+            run.stopped = True
     return run
 
 
-def _mirror(*, on_phase: Callable[[str], None] | None = None) -> tuple[int, str]:
+def _mirror(
+    *, on_phase: Callable[[str], None] | None = None, stop: threading.Event | None = None
+) -> tuple[int, str]:
     """Upload what landed, and recount. Returns (objects uploaded, error).
 
     Reported as two phases because the recount runs long enough that a single
     "mirroring" message looks hung — it relists the bucket, not just the diff.
-    """
-    import io
-    from contextlib import redirect_stdout
 
+    A stop takes effect between two folders: files already sent stay in the
+    bucket, and the next run sends the rest.
+    """
+    proxy = _proxy()
+    captured = io.StringIO()
     try:
         from eulerlab.ingest import manifest
         from eulerlab.ingest.sync_cloud import main as sync_main
 
-        captured = io.StringIO()
-        with redirect_stdout(captured):
+        proxy.local.buf, proxy.local.stop = captured, stop
+        try:
             sync_main([])
+        finally:
+            proxy.local.buf = proxy.local.stop = None
+        if stop is not None and stop.is_set():
+            raise Stopped
         uploaded = sum(
             int(line.split(":")[1].strip())
             for line in captured.getvalue().splitlines()
