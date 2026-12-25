@@ -492,13 +492,18 @@ def _inbox(_: str) -> str:
     return "\n".join([head, *lines, *more, "Decide them on the Office page."])
 
 
-def _luck(_: str) -> str:
-    """Which strategies beat the luck bar, as the Library page counts them."""
+def _ranked() -> tuple[float, list[tuple[float, str, bool]]]:
+    """The luck bar, and (Sharpe, title, beats it) for each strategy on the Library page
+    that has been backtested, best first."""
     from eulerlab.api import server
 
     found = server.fleet()
     ran = [
-        (float((s.get("realistic") or {}).get("sharpe", s.get("sharpe")) or 0), s)
+        (
+            float((s.get("realistic") or {}).get("sharpe", s.get("sharpe")) or 0),
+            re.sub(r"^H-[0-9]+ · ", "", str(s["title"])),
+            s["table"]["verdict"] == "beats_bar",
+        )
         for s in found["strategies"]
         if s["table"]["verdict"] != "not_run"
         # What the page puts away (`isAway` in web/lib/strategyDesk.ts) is not counted.
@@ -506,20 +511,41 @@ def _luck(_: str) -> str:
         and (s.get("kind") == "builder" or s["table"]["period"][0])
         and str(s.get("gate_verdict") or "").upper() != "KILL"
     ]
-    ran.sort(key=lambda r: -r[0])
-    beat = [r for r in ran if r[1]["table"]["verdict"] == "beats_bar"]
-    lines = [
-        f"- {re.sub(r'^H-[0-9]+ · ', '', str(s['title']))}: Sharpe {sharpe:.2f}"
-        for sharpe, s in (beat or ran)[:5]
-    ]
+    return float(found["bar"]), sorted(ran, key=lambda r: -r[0])
+
+
+def _luck(_: str) -> str:
+    """Which strategies beat the luck bar, as the Library page counts them."""
+    bar, ran = _ranked()
+    beat = [r for r in ran if r[2]]
+    lines = [f"- {title}: Sharpe {sharpe:.2f}" for sharpe, title, _ in (beat or ran)[:5]]
     more = [f"and {len(beat) - 5} more"] if len(beat) > 5 else []
     count = f"{len(beat)} of {len(ran)}" if beat else f"None of the {len(ran)}"
     return "\n".join(
         [
-            f"{count} backtested strategies beat the luck bar, a Sharpe of {found['bar']:.2f}.",
+            f"{count} backtested strategies beat the luck bar, a Sharpe of {bar:.2f}.",
             *([] if beat else ["The closest:"]),
             *lines,
             *more,
+        ]
+    )
+
+
+def _extremes(text: str) -> str:
+    """The worst or best strategies in the Library, and the paper book at the same end."""
+    bar, ran = _ranked()
+    if not ran:
+        return ""
+    worst = re.search(r"\b(?:worst|weakest)\b", text) is not None
+    shown = (ran[::-1] if worst else ran)[:3]
+    word = "worst" if worst else "best"
+    return "\n".join(
+        [
+            f"The {word} of the {len(ran)} backtested strategies on the Library page is "
+            f"{shown[0][1]}: Sharpe {shown[0][0]:.2f}.",
+            *(f"Then {title}: Sharpe {sharpe:.2f}" for sharpe, title, _ in shown[1:]),
+            f"The luck bar is {bar:.2f}. Among paper books, still running:",
+            _books(word),
         ]
     )
 
@@ -616,6 +642,7 @@ _MINE = r"\b(?:my|paper|the) (?:\w+ )?(?:books?|portfolio|deployments?|p&l|pnl|p
 _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
     (_WHY, _why),
     (r"\bstrateg\w+\b.*\b(?:beat|above|clear|pass)\w*\b.*\b(?:luck|bar)\b", _luck),
+    (r"\b(?:worst|weakest|best|top|strongest) (?:\w+ )?strateg\w+\b", _extremes),
     (r"\b(?:more than one|both|two|several|multiple) (?:of the )?lists?\b", _both_lists),
     (r"\bneeds? my\b|\bmy (?:decision|approval)\b|\binbox\b|\bwaiting for me\b", _inbox),
     (rf"{_MINE}|\bwhich (?:paper )?book\b|\bam i (?:up|down|making|losing)\b", _books),
