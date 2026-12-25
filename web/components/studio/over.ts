@@ -1,5 +1,5 @@
 /**
- * What both styles of film share (ADR-257): where things go in a Short and in a long video,
+ * What every style of film shares (ADR-257): where things go in a Short and in a long video,
  * and everything written over the picture: the banner, the title, the captions.
  */
 
@@ -27,8 +27,8 @@ const SHORT: Sheet = { w: 1080, h: 1920, banner: 104, title: [218, 82, 940, 3], 
 const LONG: Sheet = { w: 1920, h: 1080, banner: 60, title: [142, 66, 1700, 1], caption: [940, 54, 1640], room: 54, foot: 1040 };
 export const sheetOf = (reel: Reel): Sheet => (reel.wide ? LONG : SHORT);
 
-/** The colours of the words. `edge` draws round the letters, for words over a busy picture. */
-export type Look = { ink: string; shadow: string; edge: string; tile: string; tileInk: string; small: string };
+/** The colours of the words. `edge` draws round the letters, for words over a busy picture; `rim` does the same for the title. */
+export type Look = { rim?: number; ink: string; shadow: string; edge: string; tile: string; tileInk: string; small: string };
 
 /** Words broken into lines that fit `width` pixels. */
 export function wrap(g: CanvasRenderingContext2D, text: string, width: number): string[] {
@@ -121,6 +121,12 @@ export class Words {
         g.globalAlpha = clamp(up) * gone;
         g.translate(x + wide / 2, top + i * size * 1.14 + (1 - up) * 46);
         g.scale(0.7 + 0.3 * up, 0.7 + 0.3 * up);
+        if (look.rim) {
+          g.lineJoin = 'round';
+          g.lineWidth = look.rim;
+          g.strokeStyle = look.edge;
+          g.strokeText(word, -wide / 2, 0);
+        }
         g.fillText(word, -wide / 2, 0);
         g.restore();
         x += g.measureText(`${word} `).width;
