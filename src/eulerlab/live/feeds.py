@@ -266,6 +266,10 @@ class AngelSession:
         self._client: Any = None
         self._day: date | None = None
 
+    def signed_in(self) -> bool:
+        """Whether today's login is held. Never logs in."""
+        return self._client is not None and self._day == utc_now().astimezone(IST).date()
+
     def client(self, *, fresh: bool = False) -> Any:
         from eulerlab.broker import angel_check
 

@@ -24,7 +24,7 @@ import 'dockview-react/dist/styles/dockview.css';
 import { ChevronDown, Columns2, Crosshair, ExternalLink, List, Maximize2, Minimize2, PictureInPicture2, Plus, ReceiptIndianRupee, Rows2, Trash2, type LucideIcon } from 'lucide-react';
 import { readPicks } from '@/lib/marks';
 import { readStudies } from '@/lib/studies';
-import { ownOf, symbolName } from '@/lib/symbols';
+import { askedSymbol, ownOf, symbolName } from '@/lib/symbols';
 import { LINKS, PRESETS, readNow, readSaved, readWatch, writeNow, writeSaved, writeWatch, type Preset } from '@/lib/workspace';
 import { OwnChart, readFrame, type ChartSettings } from './OwnChart';
 import { OrderTicket } from './OrderTicket';
@@ -220,6 +220,8 @@ export function TradeTab() {
     const last = readNow();
     if (last) open(last, api);
     else arrange(api, 'three', watch);
+    const asked = askedSymbol();
+    if (asked) put(asked);
     look();
   };
 

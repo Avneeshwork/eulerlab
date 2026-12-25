@@ -11,6 +11,8 @@ import { useEffect, useRef, useState } from 'react';
 import { agentsApi } from '@/lib/api';
 import type { DeskDetail, OfficeControl } from '@/lib/api';
 import { clock, conversation } from '@/lib/office';
+import { answered, hush, spoke } from '@/lib/voice';
+import { AloudButton, MicButton, ReadButton } from './Voice';
 
 const QUICK = ['What are you doing now?', 'What did you find last?', 'Is anything stuck?', 'What do you need from me?'];
 
@@ -29,6 +31,7 @@ export function DeskChat({
   const [asked, setAsked] = useState('');
   const [error, setError] = useState('');
   const end = useRef<HTMLDivElement>(null);
+  const byVoice = useRef(false);
   const lines = conversation(desk.talk, desk.said);
   useEffect(() => {
     const box = end.current?.parentElement;
@@ -36,14 +39,19 @@ export function DeskChat({
   }, [lines.length, asked]);
 
   const ask = (question: string) => {
+    hush();
+    if (byVoice.current) spoke();
+    byVoice.current = false;
     setAsked(question);
     setText('');
     setError('');
     agentsApi
       .talk(desk.name, question)
       .then((r) => {
-        if (r.ok && r.answer) onAnswer(r.answer.text);
-        else {
+        if (r.ok && r.answer) {
+          onAnswer(r.answer.text);
+          answered(r.answer.text);
+        } else {
           setError(r.error ?? 'no answer');
           setText(question);
         }
@@ -70,6 +78,7 @@ export function DeskChat({
               {l.instruction && (l.readAt ? `Instruction, read at ${clock(l.readAt)}` : `Instruction, left at ${clock(l.at)}, not read yet`)}
               {!l.instruction && clock(l.at)}
               {!l.mine && l.how === 'records' && ' · from its records, no model'}
+              {!l.mine && <ReadButton text={l.text} />}
               {l.instruction && !l.readAt && (
                 <button type="button" className="of-link" onClick={() => void act({ action: 'unsay', desk: desk.name, note: l.id })}>
                   Take it back
@@ -113,6 +122,12 @@ export function DeskChat({
         }}
       />
       <span className="of-row">
+        {/* It fills the box and waits: here the same words can be a question or an instruction. */}
+        <MicButton disabled={Boolean(asked)} onWords={(words) => {
+            setText(words);
+            byVoice.current = true;
+          }} />
+        <AloudButton />
         <button type="button" className="tbtn sm go" disabled={!ready} onClick={() => ask(text.trim())}>
           Ask
         </button>

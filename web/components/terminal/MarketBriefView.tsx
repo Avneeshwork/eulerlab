@@ -12,11 +12,14 @@
  * Stock ideas (sectors, the screener's lists, likely movers) sit before the news
  * (research 182).
  *
- * `BriefCard` is the short form for the agent strip: headline, the three
- * titles and a link to the whole brief.
+ * `BriefCard` is the form for the agent strip: the headline and the three titles,
+ * the whole brief under them in a box that scrolls, and a link to its own page
+ * (ADR-258).
  */
 
 'use client';
+
+import { useState } from 'react';
 
 import type { MarketBrief } from '@/lib/api';
 import './marketbrief.css';
@@ -40,19 +43,33 @@ function Section({ title, children, open = true }: { title: string; children: Re
 }
 
 export function BriefCard({ brief, onOpen }: { brief: MarketBrief; onOpen: () => void }) {
+  const [whole, setWhole] = useState(false);
   return (
     <div className="mb-card" data-tone={brief.tone}>
-      <p className="mb-card-head">{brief.headline}</p>
-      {brief.matters.length > 0 && (
-        <ul className="mb-card-list">
-          {brief.matters.map((m) => (
-            <li key={m.key}>{m.title}</li>
-          ))}
-        </ul>
+      {whole ? (
+        <div className="mb-whole" tabIndex={0} role="region" aria-label="The whole brief">
+          <MarketBriefView brief={brief} />
+        </div>
+      ) : (
+        <>
+          <p className="mb-card-head">{brief.headline}</p>
+          {brief.matters.length > 0 && (
+            <ul className="mb-card-list">
+              {brief.matters.map((m) => (
+                <li key={m.key}>{m.title}</li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
-      <button type="button" className="agent-link" onClick={onOpen}>
-        Open the brief
-      </button>
+      <span className="mb-card-acts">
+        <button type="button" className="tbtn sm" aria-expanded={whole} onClick={() => setWhole(!whole)}>
+          {whole ? 'Show less' : 'Read the whole brief here'}
+        </button>
+        <button type="button" className="agent-link" onClick={onOpen}>
+          Open it on its own page
+        </button>
+      </span>
     </div>
   );
 }

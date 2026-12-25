@@ -1,0 +1,26 @@
+/* What is on your desk today (ADR-258). Three panels of one height, each scrolling inside. */
+.td { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
+.td-panel { display: flex; flex-direction: column; gap: var(--s3); height: 372px; margin: 0; min-width: 0; }
+.td-panel > header { display: flex; align-items: center; gap: var(--s2); }
+.td-panel > header > svg { flex: none; color: var(--brand); }
+.terminal .td-panel > header > h3 { display: flex; align-items: center; margin: 0; padding: 0; line-height: 1.2; }
+.td-panel > header > span { margin-left: auto; color: var(--ink-3); font-size: var(--t-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.td-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.td-list .mkttoggle { margin-bottom: var(--s2); }
+.td-list .ai2-needs-list li { flex-direction: column; gap: var(--s2); }
+.td-list .tempty { padding: var(--s4) 0; }
+.td-row { display: flex; align-items: center; gap: var(--s3); padding: 9px 2px; border-bottom: 1px solid var(--rule); }
+.td-row:last-child { border-bottom: 0; }
+.td-row > a { flex: 1; min-width: 0; color: inherit; text-decoration: none; border-radius: 6px; }
+.td-row > a:hover b { color: var(--brand); }
+.td-row > a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.td-row b, .td-row em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
+.td-row b { font-size: 14px; font-weight: 600; }
+.td-row em { color: var(--ink-3); font-size: 12.5px; }
+.td-row [data-tone='up'] { color: var(--up); }
+.td-row [data-tone='down'] { color: var(--down); }
+.td-row > .tbtn { flex: none; display: inline-flex; align-items: center; gap: 5px; }
+.td-fig { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.td-more { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; color: var(--brand); font-size: var(--t-small); text-decoration: none; }
+.td-more:hover { text-decoration: underline; }
+@media (max-width: 1100px) { .td { grid-template-columns: minmax(0, 1fr); } .td-panel { height: auto; max-height: 372px; } }

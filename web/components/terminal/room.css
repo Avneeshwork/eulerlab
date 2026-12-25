@@ -120,6 +120,8 @@
 }
 .rd-says::before { content: ''; position: absolute; top: 0; left: -8px; border: 8px solid transparent; border-top-color: var(--surface-solid); border-left: 0; }
 .rd-says p { margin: 0; max-width: 74ch; color: var(--ink); font-size: 15px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.rd-says[data-long='true'] { width: 100%; }
+.rd-says[data-long='true'] p { max-width: none; max-height: 260px; padding-right: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .rd-ghost { visibility: hidden; }
 .rd-says[data-failed='true'] p { color: var(--caveat); }
 .rd-more { all: unset; display: inline-flex; align-items: center; gap: 4px; color: var(--brand); font-size: var(--t-small); cursor: pointer; }
@@ -152,8 +154,8 @@
   font-size: var(--t-small);
 }
 .rd-ask input:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
-.rd-ask button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--brand); color: var(--brand-ink); cursor: pointer; }
-.rd-ask button:disabled { background: var(--surface-3); color: var(--ink-4); cursor: default; }
+.rd-ask button[type='submit'] { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--brand); color: var(--brand-ink); cursor: pointer; }
+.rd-ask button[type='submit']:disabled { background: var(--surface-3); color: var(--ink-4); cursor: default; }
 
 /* ---------------- what they pinned up ---------------- */
 
@@ -234,39 +236,8 @@
   .rs *, .rs-thing > g { animation: none !important; transition: none !important; }
 }
 
-/* ---------------- what is on your own desk ---------------- */
-
-.today-tray { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
-.today-tray button {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-  min-width: 0;
-  padding: var(--s3) var(--s4);
-  border: 0;
-  border-radius: var(--r-md);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: transform 0.16s, box-shadow 0.16s;
-}
-.today-tray button:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
-.today-tray button:focus-visible { outline: 2px solid var(--brand); }
-.today-tray button > svg:first-child { flex: none; box-sizing: content-box; padding: 9px; border-radius: 12px; background: var(--brand-wash); color: var(--brand); }
-.today-tray [data-tone='warn'] > svg:first-child { background: var(--caveat-wash); color: var(--caveat); }
-.today-tray [data-tone='up'] > svg:first-child { background: var(--up-wash); color: var(--up); }
-.today-tray [data-tone='down'] > svg:first-child { background: var(--down-wash); color: var(--down); }
-.today-tray button > svg:last-child { flex: none; color: var(--ink-4); }
-.today-tray span { flex: 1; min-width: 0; }
-.today-tray b, .today-tray em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.today-tray b { font-size: 15px; font-weight: 650; }
-.today-tray em { color: var(--ink-3); font-size: var(--t-small); font-style: normal; }
 .mktend { display: inline-flex; align-items: center; gap: var(--s2); margin-left: auto; }
 .mktend select { width: auto; }
-@media (max-width: 900px) { .today-tray { grid-template-columns: minmax(0, 1fr); gap: var(--s2); } }
 
 /* The page's agents, small enough to sit under the figures. */
 .rd-wall .agent-strip { display: block; margin: 0; }

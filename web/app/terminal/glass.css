@@ -53,7 +53,7 @@
 
 /* A panel's title with its button at the far end. */
 .terminal .paper > h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
-.terminal .paper > h3 .tbtn { margin-left: auto; }
+.terminal .paper > h3 :is(.tbtn, .paper-sync) { margin-left: auto; }
 
 /* Paper books: one line each, opened for the rest (ADR-247). */
 .paper-card { border-top: 1px solid var(--rule); }

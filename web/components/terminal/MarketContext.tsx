@@ -12,9 +12,10 @@
  * the gate: it is context, not a signal.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import type { BreadthName, Horizon, MarketContext, PulseCard, ValuationCell } from '@/lib/api';
+import type { BreadthName, MarketContext, PulseCard, ValuationCell } from '@/lib/api';
+import { usePoll } from '@/lib/usePoll';
 import { Info } from './ui';
 import './marketcontext.css';
 
@@ -60,36 +61,29 @@ const lakh = (contracts: number) => {
   return size >= 1e5 ? `${sign}${(size / 1e5).toFixed(2)}L` : `${sign}${size.toLocaleString('en-IN')}`;
 };
 
-/** Fetches once, then again every 5 s while a section is still filling (the
+/** Read every five minutes, and every 5 s while a section is still filling (the
  *  panel loading after a restart, or participant history arriving from the
  *  bucket), at most 24 times. */
+const CONTEXT = { busyMs: 5_000, idleMs: 300_000 };
+
 export function useMarketContext(): { data: MarketContext | null; error: string } {
   const [data, setData] = useState<MarketContext | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => {
-    let alive = true;
-    let tries = 0;
-    let timer = 0;
-    const read = () => {
-      api
-        .marketContext()
-        .then((next) => {
-          if (!alive) return;
-          setData(next);
-          setError('');
-          const pending =
-            !next.breadth.available ||
-            ('filling' in next.positioning && Boolean(next.positioning.filling));
-          if (pending && tries++ < 24) timer = window.setTimeout(read, 5000);
-        })
-        .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
-    };
-    read();
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
+  const [filling, setFilling] = useState(true);
+  const tries = useRef(0);
+  const read = useCallback(() => {
+    api
+      .marketContext()
+      .then((next) => {
+        setData(next);
+        setError('');
+        const pending = !next.breadth.available || ('filling' in next.positioning && Boolean(next.positioning.filling));
+        tries.current += 1;
+        setFilling(pending && tries.current < 24);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
+  usePoll(read, CONTEXT, filling);
   return { data, error };
 }
 
@@ -116,7 +110,7 @@ function Missing({ title, reason }: { title: string; reason: string }) {
 
 /** A line in a stretched box, strokes that do not scale. `average` is drawn
  *  dashed on the same scale. */
-function Sparkline({
+export function Sparkline({
   values,
   average,
   tone = 'neutral',
@@ -240,33 +234,6 @@ function RangeBar({ cell, label }: { cell: ValuationCell; label: string }) {
   );
 }
 
-const HORIZONS: [Horizon, string][] = [
-  ['1d', '1D'],
-  ['1w', '1W'],
-  ['1m', '1M'],
-  ['3m', '3M'],
-  ['1y', '1Y'],
-];
-
-/** Five coloured blocks, one per horizon; the shade deepens with the size. */
-function HeatStrip({ change, neutral = false }: { change: Record<Horizon, number | null>; neutral?: boolean }) {
-  return (
-    <div className="mc-heat">
-      {HORIZONS.map(([h, label]) => {
-        const v = change[h];
-        const level = v === null ? 0 : Math.min(3, Math.ceil(Math.abs(v) / 0.03));
-        const side = neutral || v === null || Math.abs(v) < 0.0005 ? 'flat' : v > 0 ? 'pos' : 'neg';
-        return (
-          <span key={h} className={`mc-heat-cell ${side} l${level}`} title={`${label} ${signed(v)}`}>
-            <em>{label}</em>
-            <b>{signed(v)}</b>
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
 // --- Overview ------------------------------------------------------------------
 
 const ARROW: Record<PulseCard['direction'], string> = { up: '↑', down: '↓', flat: '→' };
@@ -363,7 +330,10 @@ function Gauge({ card }: { card: PulseCard }) {
 }
 
 /** Four verdicts: a word, an arrow, a colour and a gauge. */
-export function PulseCards({ ctx }: { ctx: MarketContext }) {
+/** Where each verdict's figures are. */
+const PULSE_TAB: Record<string, 'sectors' | 'watch' | 'money'> = { trend: 'sectors', participation: 'watch', fear: 'money', money: 'money' };
+
+export function PulseCards({ ctx, onOpen }: { ctx: MarketContext; onOpen: (tab: 'sectors' | 'watch' | 'money') => void }) {
   const p = ctx.pulse;
   if (!p.available) return <Missing title="Market pulse" reason={p.reason} />;
   return (
@@ -380,6 +350,11 @@ export function PulseCards({ ctx }: { ctx: MarketContext }) {
               <i aria-hidden="true">{ARROW[card.direction]}</i> {card.word}
             </b>
             <Gauge card={card} />
+            {PULSE_TAB[card.key] && (
+              <button type="button" className="agent-link mc-open" onClick={() => onOpen(PULSE_TAB[card.key])}>
+                {{ sectors: 'See the sectors', watch: 'See the stocks', money: 'See the positions' }[PULSE_TAB[card.key]]}
+              </button>
+            )}
           </article>
         ))}
       </div>
@@ -396,51 +371,6 @@ export const PLAIN_NAME: Record<string, string> = {
   'India VIX': 'India VIX',
   'Nifty 10 yr Benchmark G-Sec': '10Y G-Sec',
 };
-
-/** One tile per index: level, today, a year's line, five horizons. */
-export function IndexContext({ ctx }: { ctx: MarketContext }) {
-  const strip = ctx.strip;
-  if (!strip.available) return <Missing title="Indices" reason={strip.reason} />;
-  return (
-    <>
-      <section>
-        <Heading
-          title="Indices"
-          sub={strip.indices[0]?.as_of}
-          info={
-            <>
-              Closing levels. The line is the past year. The five blocks are the change over a day,
-              a week, a month, three months and a year; deeper shades are bigger moves. Nifty 50 is
-              large companies, Midcap 150 mid-sized, Smallcap 250 small. {strip.vix?.note} VIX is
-              drawn without green or red: a rise means traders pay more for protection.{' '}
-              {strip.gsec_note}
-            </>
-          }
-        />
-        <div className="mc-tiles">
-          {strip.indices.map((row) => {
-            const neutral = row.name === 'India VIX';
-            const day = row.change['1d'];
-            return (
-              <article key={row.name} className="mc-tile">
-                <div className="mc-tile-head">
-                  <span>{PLAIN_NAME[row.name] ?? row.name}</span>
-                  {neutral ? <span className="mc-quiet">{signed(day)}</span> : <Move value={day} />}
-                </div>
-                <b className="mc-tile-close">{fmt(row.close)}</b>
-                <Sparkline
-                  values={row.spark}
-                  tone={neutral ? 'neutral' : (row.change['1y'] ?? 0) >= 0 ? 'up' : 'down'}
-                />
-                <HeatStrip change={row.change} neutral={neutral} />
-              </article>
-            );
-          })}
-        </div>
-      </section>
-    </>
-  );
-}
 
 export function ValuationContext({ ctx }: { ctx: MarketContext }) {
   const valuation = ctx.valuation;

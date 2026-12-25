@@ -2459,3 +2459,11 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4752 | ADANIENT 2015-06-03 demerger and PATINTLOG 2021-10-28 rights issue: find the cost-apportionment and rights terms, then add their factors | TODO |
 | T-4748 | `factors-weekly` failed every Sunday from 2026-11-15 to 2026-12-13 and nothing said so. `make health` should show the newest factor's ex-date and the job's last exit | TODO |
 | T-4749 | Actions that move the price less than 40% (most rights issues, small demergers) are not listed by the audit. Widen it with a check that separates news moves | TODO |
+
+## Today page, voice and logins (2026-12-25, ADR-258)
+
+| ID | Task | Status |
+|---|---|---|
+| T-4904 | Overview to act on, today's index chart, Indian headlines, answers in place, Stop for downloads, broker logins page, paper books out of Data, voice | DONE 2026-12-25 — `make check`; tests in `tests/test_live_headlines.py`, `tests/test_feed_stop.py`, `tests/test_broker_routes.py`, `web/lib/voice.test.ts`, `web/lib/indexChart.test.ts` |
+| T-4907 | Say a question to a desk on the Mac, in the browser you use: does it hear Indian company names, and does Chrome keep the sound here after its download? | OPEN — operator |
+| T-4908 | Watch the index chart through a market session: does it move with the price, and do Nifty 500, Midcap 150 and Smallcap 250 come through from Angel One? | OPEN — first session after 2026-12-25 |

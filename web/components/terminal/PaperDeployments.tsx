@@ -15,8 +15,9 @@ import { ChevronDown, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { Spark } from '@/components/terminal/Spark';
-import { bookTotals, groupOf, sayBooks } from '@/lib/books';
+import { bookTotals, booksDue, groupOf, sayBooks } from '@/lib/books';
 import { useSay } from '@/lib/desk';
+import { usePoll } from '@/lib/usePoll';
 import { plainTitle } from '@/lib/strategyDesk';
 import { api, headlineSharpe } from '@/lib/api';
 import type { Deployment, DeploymentState, FleetStrategy } from '@/lib/api';
@@ -24,6 +25,7 @@ import { plainReason } from '@/lib/plainReason';
 
 /** The feed steps behind the paper books (`ingest/coverage.PAPER_STEPS`). */
 const PAPER_STEPS = ['NSE end-of-day', 'price panel', 'paper books'];
+const SYNC = { busyMs: 60_000, idleMs: 60_000 };
 
 const rupees = (value: number | undefined) =>
   value === undefined
@@ -202,10 +204,6 @@ export function PaperDeployments({
       .catch((error) => setProblem(error instanceof Error ? error.message : String(error)));
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
   // Poll only while something is running.
   const busy = (items ?? []).some((d) => d.running);
   useEffect(() => {
@@ -269,10 +267,18 @@ export function PaperDeployments({
       }),
     );
 
-  // One button for every book: the day's NSE files, the price panel, then each
-  // book brought to the latest close (the feed's paper steps). It lived on the
-  // Instruments page's coverage table until the operator asked for it here
-  // (2026-11-28).
+  // The server brings the books forward by itself within five minutes of new prices.
+  // The button is for when one is still behind (ADR-258): it fetches the day's NSE
+  // files, builds the price panel, then runs each book to the latest close.
+  const [due, setDue] = useState<{ behind: number; through: string } | null>(null);
+  const check = useCallback(() => {
+    api
+      .coverage()
+      .then((c) => setDue(booksDue(c.rows)))
+      .catch(() => undefined);
+    load();
+  }, [load]);
+  usePoll(check, SYNC, false);
   const [updating, setUpdating] = useState('');
   const updateBooks = async () => {
     setUpdating('starting…');
@@ -295,7 +301,7 @@ export function PaperDeployments({
         const failed = steps.filter((st) => !st.ok);
         setUpdating('');
         setProblem(failed.length ? failed.map((st) => `${st.name}: ${st.detail}`).join('; ') : '');
-        load();
+        check();
       } else {
         setUpdating(job.message || 'working…');
       }
@@ -646,15 +652,23 @@ export function PaperDeployments({
         <span className="tfine">
           {trading.length} trading{trading.length > 0 && `, ${rupees(Math.abs(bookTotals(books).made))} ${bookTotals(books).made < 0 ? 'lost' : 'made'} on ${rupees(bookTotals(books).put)}`}
         </span>
-        <button
-          className="tbtn sm ghost-line"
-          type="button"
-          disabled={!!updating}
-          onClick={updateBooks}
-          title="Fetch the day's NSE files, rebuild the price panel and bring every paper book to the latest close"
-        >
-          {updating ? `Updating… ${updating}` : 'Update paper books'}
-        </button>
+        {updating || due?.behind ? (
+          <button
+            className="tbtn sm go paper-sync"
+            type="button"
+            disabled={!!updating}
+            onClick={updateBooks}
+            title="Fetch the day's NSE files, rebuild the price panel and bring every paper book to the latest close"
+          >
+            {updating ? `Updating… ${updating}` : `Update, ${due?.behind} behind`}
+          </button>
+        ) : (
+          due?.through && (
+            <span className="paper-sync tfine">
+              Up to date through {due.through}. Updates by itself.
+            </span>
+          )
+        )}
       </h3>
       {problem && <div className="tnote bad">{problem}</div>}
       {done && !problem && (
