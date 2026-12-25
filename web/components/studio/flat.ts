@@ -9,7 +9,7 @@ import { candles, clamp, mix, pop, shotAt, smooth, total } from '@/lib/film';
 import type { Reel, ReelShot, Scene } from '@/lib/film';
 import { chatter, voiceOf } from '@/lib/speech';
 
-import { bones, handOf, headOf, hero } from './hero';
+import { bones, handOf, headOf, hero, stand } from './hero';
 import type { Hero, Life, Spot } from './hero';
 import { FONT, Words, sheetOf, wrap } from './over';
 import type { Picture } from './over';
@@ -648,7 +648,7 @@ const crowd: Act = {
       if (near) who.left = [who.x - 110, who.y - 160];
       else if (side > 0) who.right = [who.x + 60, who.y - 190 - Math.sin(time * 4 + i) * 24];
       else who.left = [who.x - 60, who.y - 190 - Math.sin(time * 4 + i) * 24];
-      if (up > 0.02) hero(g, who, { time: time + i * 7.3, ...chatter(time, i) }, up);
+      if (up > 0.02) hero(g, C.cast === 'dot' ? who : stand(who, time + i * 2.1), { time: time + i * 7.3, ...chatter(time, i) }, up);
     });
     // Money goes one way over the gap, and a share of something comes back the other.
     const u = (t * 0.75) % 1;
@@ -833,7 +833,7 @@ export class DrawnFilm implements Picture {
     const scale = this.canvas.width / sheet.w;
     const last = index === reel.shots.length - 1;
     const act = ACTS[n.shot.scene];
-    const who = act.who(n);
+    const who = stand(act.who(n), n.time);
     const { at: look, zoom } = camera(n, who, last);
     const some = this.skin.places![n.shot.scene];
     const place = some[index % some.length];

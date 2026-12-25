@@ -19,22 +19,22 @@ type Paint = {
   text: string; halo: string;
   /** What a chart is drawn on, and the shadow things throw; empty for none. */
   panel: string; shade: string;
-  skin: string; hair: string; cloth: string; shirt: string; trousers: string;
+  skin: string; hair: string; cloth: string; shirt: string; trousers: string; shoe: string;
 };
 
 const FLAT: Paint = {
   cast: 'dot', ink: '#1d2747', line: '#1d2747', paper: '#f4f7fe', blue: '#3b82f6', gold: '#ffbf3f', green: '#2fbf83', red: '#f2605c', white: '#ffffff',
-  soft: '#d5dff3', mute: '#6d7a9c', pit: '#e2e8f7', wash: 'rgba(59,130,246,0.13)', text: '#1d2747', halo: '', panel: '', shade: '', skin: '#3b82f6', hair: '', cloth: '#ffffff', shirt: '', trousers: '',
+  soft: '#d5dff3', mute: '#6d7a9c', pit: '#e2e8f7', wash: 'rgba(59,130,246,0.13)', text: '#1d2747', halo: '', panel: '', shade: '', skin: '#3b82f6', hair: '', cloth: '#ffffff', shirt: '', trousers: '', shoe: '',
 };
 const STICK: Paint = {
   cast: 'stick', ink: '#16203a', line: '#16203a', paper: '#f4f9ff', blue: '#2a6fdb', gold: '#f7b733', green: '#22a06b', red: '#e2483d', white: '#ffffff',
   soft: '#d6e2f0', mute: '#5d6c88', pit: '#26324f', wash: 'rgba(42,111,219,0.16)', text: '#16203a', halo: 'rgba(250,253,255,0.88)', panel: '#fbfdff', shade: 'rgba(12,22,50,0.32)',
-  skin: '#f8f6f2', hair: '#1a1c2c', cloth: '#e2483d', shirt: '#e6f0ff', trousers: '#2b3557',
+  skin: '#f8f6f2', hair: '#1a1c2c', cloth: '#e2483d', shirt: '#e6f0ff', trousers: '#33406b', shoe: '#7a4a2a',
 };
 const PROFESSOR: Paint = {
   cast: 'professor', ink: '#15172b', line: '#f3cd8b', paper: '#f5ecd6', blue: '#3a78d6', gold: '#f0b240', green: '#2fa37c', red: '#cf4a3e', white: '#fffaf0',
   soft: '#ddd0b2', mute: '#6b6150', pit: '#070a18', wash: 'rgba(58,120,214,0.18)', text: '#fff0cf', halo: 'rgba(10,14,34,0.75)', panel: '#f9f1dd', shade: 'rgba(0,0,0,0.45)',
-  skin: '#c08a5c', hair: '#c4c2ca', cloth: '#3b5170', shirt: '#fbfaf6', trousers: '#4a3b35',
+  skin: '#c08a5c', hair: '#c4c2ca', cloth: '#3b5170', shirt: '#fbfaf6', trousers: '#57463e', shoe: '#6b3a22',
 };
 
 export type Skin = {
