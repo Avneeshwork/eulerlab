@@ -14,7 +14,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import os
 import time
 import urllib.error
 import urllib.parse
@@ -25,7 +24,7 @@ from decimal import Decimal
 from typing import Any, Literal
 
 from eulerlab.backtest.events import Order
-from eulerlab.env import load_env
+from eulerlab.env import current
 from eulerlab.ingest import delta
 from eulerlab.oms.broker import (
     BrokerOrderView,
@@ -50,8 +49,7 @@ class Account:
     """The names in `.env`, never the values."""
 
     def missing(self) -> list[str]:
-        load_env()
-        return [n for n in (self.key, self.secret) if not os.environ.get(n, "").strip()]
+        return [n for n in (self.key, self.secret) if not current(n)]
 
 
 ACCOUNTS: dict[Name, Account] = {
@@ -76,8 +74,9 @@ def _words(code: str, context: dict[str, Any]) -> str:
         "order_size_exceed_available": "Delta says there is not enough on offer for that size",
         "risk_limits_breached": "Delta says that is past its risk limit for the coin",
         "immediate_liquidation": "Delta says that position would be closed at once by its margin",
+        "max_leverage_exceeded": "Delta does not allow that much leverage here",
         "out_of_bankruptcy": "Delta says that price is past where the margin runs out",
-        "invalid_api_key": "Delta does not know this key",
+        "invalid_api_key": "Delta does not know this key. Copy it from your Delta Exchange India account into .env",
         "Signature Mismatch": "Delta says the secret does not match the key",
         "SignatureExpired": "Delta says the request came late. Check this computer's clock",
         "UnauthorizedApiAccess": "Delta says this key may not do that. It needs trading allowed",
@@ -85,6 +84,8 @@ def _words(code: str, context: dict[str, Any]) -> str:
     if code == "ip_not_whitelisted_for_api_key":
         address = str(context.get("client_ip") or "this computer's internet address")
         return f"Delta refused the key. Add {address} to the key's allowed addresses at Delta"
+    if most := context.get("max_allowed_order_size"):
+        return f"Delta allows at most {most} contracts in one order here"
     return known.get(code, f"Delta refused it: {code.replace('_', ' ')}")
 
 
@@ -167,10 +168,10 @@ class DeltaClient:
             msg = f"{' and '.join(missing)} not set in .env"
             raise Refusal(msg, {}, 0)
         at = str(int(time.time()))
-        secret = os.environ[self.account.secret].strip().encode()
+        secret = current(self.account.secret).encode()
         signature = hmac.new(secret, (method + at + path + text).encode(), hashlib.sha256)
         return {
-            "api-key": os.environ[self.account.key].strip(),
+            "api-key": current(self.account.key),
             "timestamp": at,
             "signature": signature.hexdigest(),
         }
@@ -187,11 +188,8 @@ class DeltaClient:
     def balances(self) -> list[dict[str, Any]]:
         return list(self.call("GET", "/v2/wallet/balances"))
 
-    def margin_mode(self) -> str:
-        return str(self.call("GET", "/v2/profile").get("margin_mode") or "")
-
     def positions(self) -> list[dict[str, Any]]:
-        rows = self.call("GET", "/v2/positions/margined")
+        rows = self.call("GET", "/v2/positions/margined") or []
         return [p for p in rows if int(p.get("size") or 0)]
 
     def working(self) -> list[dict[str, Any]]:
@@ -240,6 +238,21 @@ class DeltaClient:
         return int(float(found["leverage"]))
 
     # --- changing ----------------------------------------------------------------------
+
+    def isolate(self) -> None:
+        """Isolated margin for the account. Asking for it is the only way to know:
+        the profile's own `margin_mode` stays at "cross" after a change (research 299)."""
+        own = str(self.call("GET", "/v2/profile")["id"])  # refused as "bad schema" without it
+        body = {"margin_mode": "isolated", "subaccount_user_id": own}
+        try:
+            now = (self.call("PUT", "/v2/users/margin_mode", body=body) or {}).get("margin_mode")
+        except Refusal as exc:
+            if exc.code != "same_margin_mode":
+                raise
+            now = "isolated"
+        if now != "isolated":
+            msg = "Delta did not change the account to isolated margin"
+            raise BrokerRejected(msg)
 
     def set_leverage(self, product: int, leverage: int) -> None:
         body = {"leverage": leverage}

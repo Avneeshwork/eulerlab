@@ -1809,7 +1809,19 @@ contract size, less the same sum at midnight. An order that opens something need
 `review` and then `place`; `reduce_only` ones do not wait. Stops and targets are
 Delta's own bracket orders. `deploy/delta_stop.py` is the emergency stop, another
 process with another key. `manual/account_check.py` runs the whole path on the
-demo account; the real one cannot be switched on until it has passed.
+demo account; the real one cannot be switched on until it has passed. An order
+that opens something is read back once: if Delta dropped its stop, or holds it on
+cross margin, it is cancelled while it waits, and what filled gets its stop at once
+(research 299). Keys are read from `.env` as it is now (`env.current`), so a
+corrected one works without a restart.
+
+**Safety and Bots, at the foot of the Trade page.** Safety lists each control, how
+it stands and what it does. The kill switch is the machine's (`oms/killswitch.py`):
+while it is on, both manual books and the real account cancel waiting entries,
+refuse new ones and still close; positions keep their stops. The button calls
+`/api/live-money/kill`, which also closes the H-0194 bot. The paper bots each have
+a switch of their own, and the demo account has one too. Bots shows
+`/api/live-money` and `/api/deployments`.
 
 ## 7.1 The strategy builder
 

@@ -117,7 +117,8 @@ def _coin(symbol: str, _day: date) -> Instrument:
 def coin(symbol: str, listed: dict[str, Any]) -> Instrument:
     """Delta's own terms for one perpetual. A missing one is an error, not a guess."""
     specs = listed["product_specs"]
-    most = int(float(str(listed["default_leverage"])))
+    # Not `default_leverage`: on the demo exchange that is only what a new account starts with.
+    most = int(round(100 / float(str(listed["initial_margin"])), 6))
     offered = {int(x) for x in listed["ui_config"].get("leverage_slider_values") or ()}
     return Instrument(
         key=f"DELTA:{symbol}",

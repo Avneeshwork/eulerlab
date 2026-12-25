@@ -9,9 +9,9 @@ import { api } from '@/lib/api';
 import { fmt } from '@/lib/chartBars';
 import { freshness, type LiveTick } from '@/lib/live';
 import { editDraft, keepLeverage, keepLots, keepProduct, leverageOf, lotsOf, place, productOf, setDraft, type Draft, type Kind, type Listed } from '@/lib/paper';
-import { digitsOf, gain, kindAt, liquidationAt, onTick, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
+import { contractsFor, digitsOf, gain, kindAt, liquidationAt, onTick, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
-import { WHOSE } from './MoneyBar';
+import { PickMoney, WHOSE } from './MoneyBar';
 import { useLive } from '@/lib/useLive';
 import { usePaper, useTerms } from '@/lib/usePaper';
 
@@ -155,9 +155,9 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
     : draft.lots < 1 ? 'Enter a size'
     : entry === null ? (draft.kind === 'now' ? 'Waiting for a price' : 'Enter a price')
     : closes ? ''
+    : book.killed ? `The kill switch is on: ${book.killed}`
     : book.account && !book.account.on ? 'Real money is switched off. You can still close'
     : book.account?.unsure ? 'Delta has not said yet what became of your last order'
-    : book.killed ? `The kill switch is on: ${book.killed}`
     : book.stopped ? `Your loss limit of ${rupees(book.limits.loss ?? 0)} a day is reached`
     : borrows && margin > free ? `Needs ${rupees(margin)} of margin. Your ${WHOSE[money].toLowerCase()} wallet has ${rupees(Math.max(0, free))} free`
     : fresh.tone === 'closed' ? 'The market is closed'
@@ -181,6 +181,11 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
     setSent(sent + 1);
     editDraft({ kind: 'now', price: null, stop: null, target: null });
   };
+  const setLots = (lots: number) => {
+    editDraft({ lots });
+    if (lots) keepLots(key, lots);
+  };
+  const charges = bill ? bill.round_trip / bill.value : 0.0012; // about Delta's, until the bill is in
   const word = draft.side === 'buy' ? 'Buy' : 'Sell';
   const goes = { paper: `Paper ${draft.side}`, demo: `Demo ${draft.side}`, real: closes ? `${word} with real money` : `Review real ${draft.side}` }[money];
   const pickKind = (kind: Kind) => editDraft({ kind, price: kind === 'now' ? null : (draft.price ?? (tick ? onTick(tick.p, step) : null)) });
@@ -234,15 +239,23 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
           min={1}
           step={1}
           value={draft.lots || ''}
-          onChange={(event) => {
-            const lots = Math.max(0, Math.floor(Number(event.target.value)));
-            editDraft({ lots });
-            if (lots) keepLots(key, lots);
-          }}
+          onChange={(event) => setLots(Math.max(0, Math.floor(Number(event.target.value))))}
         />
         {lot > 1 && <small>{quantity} units</small>}
-        {terms.multiplier !== 1 && <small>{Number((quantity * terms.multiplier).toPrecision(6))} {symbolName(key).replace(/USD$/, '')}</small>}
+        {terms.multiplier !== 1 && <small>{Number((quantity * terms.multiplier).toPrecision(6))} {symbolName(key).replace(/USD$/, '')}{entry !== null && `, worth ${rupees(quantity * entry * worth)}`}</small>}
       </label>
+      {borrows && !closes && entry !== null && free > 0 && (
+        <div className="tkt-shares" role="group" aria-label="Size, as a share of your free money">
+          {[0.1, 0.25, 0.5, 1].map((share) => {
+            const lots = contractsFor(free, share, entry * worth * lot, draft.leverage, charges);
+            return (
+              <button key={share} type="button" disabled={lots < 1} title={lots < 1 ? 'Too little for one contract' : `${sizeOf(key, lots * lot, lot)}: ${share * 100}% of your free money as margin`} onClick={() => setLots(lots)}>
+                {share === 1 ? 'Max' : `${share * 100}%`}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {borrows && !closes && <Leverage terms={terms} value={draft.leverage} />}
       {draft.kind !== 'now' && <PriceInput label="Price" value={draft.price} step={step} digits={digits} onChange={(price) => editDraft({ price })} />}
       {!closes && <PriceInput key={`stop${sent}`} label="Stop" value={draft.stop} step={step} digits={digits} optional onChange={(stop) => editDraft({ stop })} hint={useless ? 'Past the liquidation price: Delta closes it first' : guardHint(draft.stop)} />}
@@ -250,11 +263,17 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
       {borrows && !closes && entry !== null && (
         <dl className="tkt-margin">
           <dt>Margin</dt>
-          <dd>{rupees(margin)} <span>of {rupees(Math.max(0, free))} free</span></dd>
+          <dd>{rupees(margin)} {margin <= free && <span>{((margin / free) * 100).toFixed(margin < free / 10 ? 1 : 0)}% of free</span>}</dd>
           {ends !== null && (
             <>
               <dt title="Delta closes the position when its fair price gets here">Liquidation</dt>
               <dd>{fmt(ends, digits)} <span>{((Math.abs(ends - entry) / entry) * 100).toFixed(2)}% away</span></dd>
+            </>
+          )}
+          {bill && (
+            <>
+              <dt title="Delta's fee and its tax, for getting in and out">Charges</dt>
+              <dd>{rupees(bill.round_trip)} <span>in and out</span></dd>
             </>
           )}
         </dl>
@@ -264,7 +283,7 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
         {entry !== null && <small>{draft.kind === 'now' ? `at about ${fmt(entry, digits)}` : `${draft.kind} ${fmt(entry, digits)}`}</small>}
       </button>
       <p className="tkt-why" role="status">
-        {why || (closes ? 'This closes what you hold' : bill ? `Worth ${rupees(bill.value)}. Charges ${rupees(bill.cost)}, or ${rupees(bill.round_trip)} with the way out` : ' ')}
+        {why || (closes ? 'This closes what you hold' : bill && !borrows ? `Worth ${rupees(bill.value)}. Charges ${rupees(bill.cost)}, or ${rupees(bill.round_trip)} with the way out` : '')}
       </p>
       <Depth
         tick={tick}
@@ -273,6 +292,25 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
         onPick={(price) => editDraft({ price, kind: tick ? kindAt(draft.side, price, tick.p) : 'limit' })}
       />
     </form>
+  );
+}
+
+/** The wallet behind the crypto orders: this page's paper one, or the one at Delta. */
+function Balance() {
+  const money = usePaper((s) => s.money);
+  const book = usePaper((s) => s.book);
+  const read = book && (!book.account || (book.account.read && !book.account.missing.some((one) => one.endsWith('in .env') && !one.startsWith('Delta_Stop'))));
+  if (!read) return <div className="tkt-balance"><span>Balance</span><b>{book ? 'Not available' : '…'}</b></div>;
+  const { money: all, margin, free } = book.wallet;
+  return (
+    <div className="tkt-balance" title={`${money === 'paper' ? 'Pretend money for crypto.' : 'Your wallet at Delta, at its fixed rate of ₹85 a dollar.'} Profit, charges and funding go in and out of it`}>
+      <span>Balance</span>
+      <b>{rupees(all)}</b>
+      <i style={{ '--used': `${all > 0 ? Math.min(100, (margin / all) * 100) : 0}%` } as React.CSSProperties} />
+      <span>In use {rupees(margin)}</span>
+      <span>Free {rupees(Math.max(0, free))}</span>
+      {book.account?.problem && <span className="tkt-old">Last known. {book.account.problem}</span>}
+    </div>
   );
 }
 
@@ -324,8 +362,10 @@ export function OrderTicket({ symbol }: { symbol: string | null }) {
     <aside className="tkt" aria-label={`${WHOSE[money]} order ticket`} data-money={money}>
       <div className="tkt-head">
         <b>{symbol ? symbolName(symbol) : 'No chart'}</b>
-        <span className="tpaper" data-money={money}>{WHOSE[money]}</span>
+        <span className="tfine">Order</span>
       </div>
+      <PickMoney />
+      {symbol?.startsWith('DELTA:') && <Balance />}
       {terms?.ok && draft?.key === terms.key ? (
         <Ticket key={terms.key} terms={terms} draft={draft} />
       ) : (

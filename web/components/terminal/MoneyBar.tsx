@@ -42,7 +42,7 @@ function SwitchOn() {
       }}
     >
       <label>
-        Type {PHRASE} to switch it on until midnight
+        Type {PHRASE} to switch it on until midnight. This also sets your Delta account to isolated margin
         <input className="tframe" autoComplete="off" spellCheck={false} value={typed} onChange={(event) => setTyped(event.target.value)} />
       </label>
       <button type="submit" disabled={typed.trim() !== PHRASE}>Switch on</button>
@@ -54,6 +54,7 @@ function SwitchOn() {
 export function MoneyBar() {
   const money = usePaper((s) => s.money);
   const account = usePaper((s) => s.book?.account);
+  const killed = usePaper((s) => s.book?.killed);
   if (money === 'paper') return null;
   const missing = account?.missing ?? [];
   return (
@@ -65,6 +66,8 @@ export function MoneyBar() {
         <span>{account.problem}</span>
       ) : money === 'demo' ? (
         <span>{missing.length ? `Still needed: ${missing.join(', ')}` : "Pretend money at Delta's demo exchange. Its prices differ a little from the chart"}</span>
+      ) : killed ? (
+        <span>The kill switch is on: no new orders. You can still close and cancel</span>
       ) : account.on ? (
         <>
           <span>Orders go to your Delta account. Switches itself off at midnight</span>

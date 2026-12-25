@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { booksDue, bookTotals, groupOf, sayBooks } from './books.ts';
+import { booksDue, bookTotals, groupOf, lastDay, sayBooks } from './books.ts';
 
 const book = (status: string, state: object) => ({ status, capital: 100, state });
 
@@ -22,6 +22,12 @@ test('money added or taken out is not profit', () => {
   const taken = book('active', { equity: 83, invested: 80, traded_through: '2026-12-24' });
   const { put, made } = bookTotals([added, taken]);
   assert.deepEqual([put, made], [230, 1]);
+});
+
+test('the last day leaves out money put in that day', () => {
+  const curve: [string, number][] = [['2026-12-23', 100], ['2026-12-24', 155]];
+  assert.deepEqual(lastDay({ curve, flows: [{ amount: 50, applied_day: '2026-12-24' }] }), { day: '2026-12-24', made: 5 });
+  assert.equal(lastDay({ curve: curve.slice(1) }), null);
 });
 
 test('no book is not a division by zero', () => {

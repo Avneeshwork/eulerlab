@@ -9,9 +9,11 @@ import { act, type Limits, type PaperOrder, type PaperPosition } from '@/lib/pap
 import { digitsOf, leverOf, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
 import { usePaper, useProfits } from '@/lib/usePaper';
-import { PickMoney, WHOSE } from './MoneyBar';
+import { Bots } from './Bots';
+import { WHOSE } from './MoneyBar';
+import { Safety } from './Safety';
 
-type Tab = 'positions' | 'orders' | 'done' | 'limits';
+type Tab = 'positions' | 'orders' | 'done' | 'bots' | 'limits' | 'safety';
 const NONE: PaperPosition[] = [];
 const ROLES = { entry: '', close: 'Close', stop: 'Stop', target: 'Target', liquidation: 'Liquidated:' };
 const clock = (at: string) => new Date(at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
@@ -109,7 +111,6 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
     row[part] = node;
     cells.current.set(key, row);
   };
-  const wallet = book?.wallet;
   const crypto = positions.some((p) => p.liquidation !== null);
   const orders = book?.orders ?? [];
   const done = book?.done ?? [];
@@ -121,7 +122,9 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
     ['positions', `Positions ${positions.length || ''}`],
     ['orders', `Waiting orders ${orders.length || ''}`],
     ['done', 'History'],
+    ['bots', 'Bots'],
     ['limits', 'Limits'],
+    ['safety', book?.killed ? 'Safety: killed' : 'Safety'],
   ];
   const what = (o: PaperOrder) => `${ROLES[o.role]} ${o.side === 'buy' ? 'Buy' : 'Sell'}`.trim();
   const how = (o: PaperOrder) => (o.kind === 'now' ? 'at the market' : `${o.kind} ${priceOf(o.price, o.tick)}`);
@@ -134,7 +137,7 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
   return (
     <section className="tstrip" data-money={money} aria-label={`${WHOSE[money]} trading`}>
       <div className="tstrip-head">
-        <PickMoney />
+        <span className="tpaper" data-money={money}>{WHOSE[money]}</span>
         <span>
           Today <b className="tstrip-today" ref={today} />
         </span>
@@ -146,11 +149,6 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
               {book.limits.loss === null ? 'No loss limit set' : book.stopped ? `Loss limit of ${rupees(book.limits.loss)} reached: no new orders today` : `Stops at −${rupees(book.limits.loss)}`}
             </button>
           )
-        )}
-        {wallet && (
-          <span className="tfine" title={`${money === 'paper' ? 'Pretend money for crypto.' : 'Your wallet at Delta, at its fixed rate of ₹85 a dollar.'} Margin is set aside from it; profit, charges and funding go in and out`}>
-            {money === 'paper' ? 'Crypto' : 'Delta'} wallet {rupees(wallet.money)}, {rupees(wallet.free)} free
-          </span>
         )}
         <div className="mkttoggle">
           {tabs.map(([value, label]) => (
@@ -169,7 +167,9 @@ export function PaperStrip({ onOpen }: { onOpen: (key: string) => void }) {
         </button>
       </div>
       {open && (
-        <div className="tstrip-rows">
+        <div className="tstrip-rows" data-tall={tab === 'bots' || tab === 'safety' || undefined}>
+          {tab === 'bots' && <Bots />}
+          {tab === 'safety' && book && <Safety book={book} money={money} onLimits={() => setTab('limits')} />}
           {tab === 'limits' && book && <LimitsForm key={JSON.stringify(book.limits)} limits={book.limits} />}
           {tab === 'positions' &&
             (positions.length ? (
