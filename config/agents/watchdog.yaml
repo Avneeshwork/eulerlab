@@ -35,7 +35,7 @@ options:
   weekdays_only: [operations, portfolio, knowledge_keeper, engineering]
   rerun_ok: [data, operations, portfolio, knowledge_keeper]
   tokens_per_agent: 60000     # a day
-  tokens_total: 160000        # a day, all agents: 80% of Groq's free 200,000
+  tokens_total: 280000        # a day, all agents: 70% of two free Groq models at 200,000 each (ADR-268)
   tokens_per_request: 12000
 
 duties:

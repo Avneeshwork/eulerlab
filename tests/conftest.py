@@ -302,6 +302,14 @@ def _private_usage_log(
 
 
 @pytest.fixture(autouse=True)
+def _no_question_to_google(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The operator's Mac has a Gemini key, so a test's question would really be sent."""
+    from eulerlab.assistant import chat
+
+    monkeypatch.setattr(chat, "first_choices", list)
+
+
+@pytest.fixture(autouse=True)
 def _private_ai_alerts(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

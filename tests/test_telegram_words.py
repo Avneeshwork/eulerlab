@@ -348,6 +348,7 @@ def test_ask_keeps_the_thread_and_forget_drops_it(monkeypatch: pytest.MonkeyPatc
         )
 
     monkeypatch.setattr(chat, "ask", fake)
+    monkeypatch.setattr(chat, "provider", lambda: SimpleNamespace(no_accounts=False))
     telegram_words._turns.clear()
     first = bot.answer("ask which did best?")
     assert first == "answer 1\n\na-model via openrouter.ai · looked at: deployments"
@@ -366,6 +367,7 @@ def test_a_refusal_is_said_plainly_and_not_remembered(monkeypatch: pytest.Monkey
         raise chat.Refused("openrouter.ai is not reachable")
 
     monkeypatch.setattr(chat, "ask", refuse)
+    monkeypatch.setattr(chat, "provider", lambda: SimpleNamespace(no_accounts=False))
     telegram_words._turns.clear()
     assert bot.answer("ask anything?") == (
         "The assistant could not answer: openrouter.ai is not reachable"

@@ -64,6 +64,15 @@ def tokens(usage: Any) -> tuple[int, int]:
     return number("prompt_tokens", "input_tokens"), number("completion_tokens", "output_tokens")
 
 
+def with_thinking(usage: Any) -> dict[str, Any]:
+    """Google's `usage` block with its hidden thinking counted as output. It is only in the
+    total, so what was written is the total less the prompt."""
+    used = usage if isinstance(usage, dict) else {}
+    prompt, completion = tokens(used)
+    total = int(used.get("total_tokens") or 0)
+    return {**used, "completion_tokens": max(total - prompt, completion)}
+
+
 def record(provider: str, model: str, usage: Any, *, now: datetime | None = None) -> None:
     prompt, completion = tokens(usage)
     agent, run = _WHO.get()
@@ -110,10 +119,16 @@ def rows(since: datetime | None = None, path: Path | None = None) -> list[dict[s
     return out
 
 
+def day_use(provider: str, model: str, *, now: datetime | None = None) -> tuple[int, int]:
+    """(requests, tokens) this model answered in the last 24 hours, every process counted."""
+    since = (now or datetime.now(UTC)) - timedelta(hours=24)
+    mine = [r for r in rows(since) if r.get("provider") == provider and r.get("model") == model]
+    return len(mine), sum(int(r.get("total") or 0) for r in mine)
+
+
 def day_requests(provider: str, model: str, *, now: datetime | None = None) -> int:
     """How many requests this model answered in the last 24 hours, every process counted."""
-    since = (now or datetime.now(UTC)) - timedelta(hours=24)
-    return sum(1 for r in rows(since) if r.get("provider") == provider and r.get("model") == model)
+    return day_use(provider, model, now=now)[0]
 
 
 def run_tokens(agent: str, run: str, path: Path | None = None) -> int:

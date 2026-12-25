@@ -208,6 +208,112 @@ def test_a_tool_conversation_starts_again_with_the_backup_only_on_an_outage() ->
     assert tried == ["groq"]
 
 
+SMALL = GROQ.model_copy(update={"name": "groq-small", "model": "gpt-oss-small"})
+
+
+@pytest.fixture
+def three_models(two_models: LLMConfig) -> LLMConfig:
+    two_models.providers.append(SMALL)
+    return two_models
+
+
+@pytest.mark.usefixtures("three_models")
+def test_a_tool_conversation_reaches_the_free_models_when_the_backup_has_no_credit() -> None:
+    # 14 December: Sonnet and Haiku had no credit, and the research loop never asked Groq.
+    tried: list[str] = []
+
+    def ask(chosen: Provider) -> str:
+        tried.append(chosen.name)
+        if chosen.name != "groq-small":
+            raise chat.Refused(f"{chosen.name}: no")
+        return "answered"
+
+    assert runtime.with_backup("groq", ask) == "answered"
+    assert tried == ["groq", "claude-haiku", "groq-small"]
+
+
+@pytest.mark.usefixtures("three_models")
+def test_when_nothing_answers_the_first_reason_is_the_one_given() -> None:
+    def ask(chosen: Provider) -> str:
+        raise chat.Refused(f"{chosen.name} said no")
+
+    with pytest.raises(chat.Refused, match="groq said no"):
+        runtime.with_backup("groq", ask)
+
+
+def _tool_call(name: str) -> dict[str, Any]:
+    call = {"id": "c1", "type": "function", "function": {"name": name, "arguments": "{}"}}
+    return {"choices": [{"message": {"content": "", "tool_calls": [call]}}]}
+
+
+class _Box:
+    def schemas(self, names: Any = None) -> list[dict[str, Any]]:
+        return []
+
+    def call(self, name: str, raw_arguments: str) -> str:
+        return "looked up: 42"
+
+
+@pytest.mark.usefixtures("three_models")
+def test_a_loop_refused_halfway_goes_on_with_the_sister_model_and_keeps_its_lookups() -> None:
+    sent: list[tuple[str, str]] = []
+    said: list[str] = []
+
+    def post(chosen: Provider, payload: dict[str, Any]) -> dict[str, Any]:
+        sent.append((chosen.name, payload["model"]))
+        if chosen.name == "groq" and len(sent) > 1:
+            raise chat.ModelUnavailable("quota used up")
+        if len(sent) == 1:
+            return _tool_call("figures")
+        assert any("looked up: 42" in str(m.get("content")) for m in payload["messages"])
+        return {"choices": [{"message": {"content": "42"}}]}
+
+    answer = chat.ask(
+        [{"role": "user", "content": "how many?"}],
+        chosen=GROQ,
+        post=chat.carrying_on(post, said.append),
+        toolbox=_Box(),
+    )
+    assert answer.text == "42"
+    assert sent == [("groq", "gpt-oss"), ("groq", "gpt-oss"), ("groq-small", "gpt-oss-small")]
+    assert said and "groq-small carries on" in said[0]
+
+
+@pytest.mark.usefixtures("three_models")
+def test_a_paid_loop_is_not_moved_to_another_host_halfway() -> None:
+    def post(chosen: Provider, payload: dict[str, Any]) -> dict[str, Any]:
+        raise chat.ModelUnavailable(f"{chosen.name} busy")
+
+    with pytest.raises(chat.ModelUnavailable, match="claude-haiku busy"):
+        chat.carrying_on(post)(HAIKU, {"messages": []})
+
+
+def test_tokens_a_day_are_kept_for_you_as_well_as_requests() -> None:
+    model = GROQ.model_copy(update={"requests_per_day": 100, "tokens_per_day": 200_000})
+    usage.record("groq", "gpt-oss", {"prompt_tokens": 139_000, "completion_tokens": 0})
+    with usage.asking("research", "r1"):
+        chat.leave_some(model)
+    usage.record("groq", "gpt-oss", {"prompt_tokens": 1_000, "completion_tokens": 0})
+    with usage.asking("research", "r1"), pytest.raises(chat.KeptForYou, match="140,000 tokens"):
+        chat.leave_some(model)
+    chat.leave_some(model)  # your own question still goes
+
+
+@pytest.mark.usefixtures("three_models")
+def test_an_agent_out_of_its_share_does_not_switch_the_model_off_for_you(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def complete(system: str, user: str, *, chosen: Provider) -> chat.Answer:
+        if usage.agent_run()[0]:
+            raise chat.KeptForYou("kept")
+        return chat.Answer("fine", chosen.name, chosen.model, "host")
+
+    monkeypatch.setattr(chat, "complete", complete)
+    with usage.asking("research", "r1"), pytest.raises(chat.Refused):
+        chat.complete_any("s", "u", name="groq")
+    assert chat.complete_any("s", "u", name="groq").provider == "groq"
+
+
 def test_the_committed_backup_is_offered_paid_and_priced() -> None:
     from eulerlab import constitution
 
@@ -433,6 +539,35 @@ def test_an_outage_is_one_problem_however_many_agents_it_hit(tmp_path: Path) -> 
     )
     assert [(p.kind, p.severity) for p in problems] == [("model_down", "critical")]
     assert "3 run(s)" in problems[0].body
+
+
+def test_a_scheduled_run_that_found_no_model_is_run_again_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It belongs to no task, so nothing else would run it again that day."""
+
+    def ask(system: str, user: str, accept: object) -> str:
+        raise DOWN
+
+    runtime.run("demo", root=tmp_path, agents=_demo(), asker=ask, worker=_asks, now=NOW)
+    again: list[str] = []
+
+    def run(name: str, *, root: Path) -> runtime.Output:
+        again.append(name)
+        return runtime.outputs("demo", tmp_path, limit=1)[0]
+
+    monkeypatch.setattr(runtime, "run", run)
+    agent = _demo()["demo"]
+    agent.spec.options["rerun_ok"] = ["demo"]
+    ctx = Context(
+        agent=agent, brief="", brief_ids=[], out_dir=tmp_path / "w", root=tmp_path, now=NOW
+    )
+    assert watchdog.remedy(ctx, [])[0] == ["demo"] == again
+    late = Context(
+        agent=agent, brief="", brief_ids=[], out_dir=tmp_path / "w", root=tmp_path,
+        now=NOW + timedelta(days=2),
+    )  # fmt: skip
+    assert watchdog.remedy(late, [])[0] == []
 
 
 # --- clearing stuck tasks ----------------------------------------------------
