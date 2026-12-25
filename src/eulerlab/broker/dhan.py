@@ -1,4 +1,4 @@
-"""One Dhan account over DhanHQ's REST API, version 2 (ADR-268, research 302).
+"""One Dhan account over DhanHQ's REST API, version 2 (ADR-280, research 310).
 
 Shares, funds and options all go through here: the caller names Dhan's segment
 and its number for the instrument. A refusal is `DhanRefused`. Anything that

@@ -1,4 +1,4 @@
-"""The emergency stop for the Indian brokers, as a program of its own (ADR-269).
+"""The emergency stop for the Indian brokers, as a program of its own (ADR-281).
 
     make broker-stop                   all three
     make broker-stop BROKER=zerodha    one

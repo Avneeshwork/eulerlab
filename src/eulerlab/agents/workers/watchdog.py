@@ -12,11 +12,11 @@ went unnoticed (2026-11-04: the operator asked for exactly this). One pass:
 3. **Model use**: requests against each agent's `daily_requests`, any request
    from an agent defined without a model, and tokens from the token log
    (`llm/usage.py`): an agent over `tokens_per_agent` a day, all agents over
-   `tokens_total` (Groq's free tier allows 200,000 a day, research 143), or an
+   `tokens_total` (each free Groq model allows 200,000 a day, research 143), or an
    average request over `tokens_per_request`.
 4. **Tasks**: blocked, sent back twice (wrong work), or open past their due day.
 5. **Remedies**, from a fixed list only: re-run once a day an agent in
-   `rerun_ok` whose last run failed or that missed its run; then one Groq
+   `rerun_ok` whose last run failed, found no model or was missed; then one Groq
    request over what is left, whose answer becomes a task for the agent's head
    ("fix it, or give it to the agent that can") or a note for the operator.
 
@@ -204,9 +204,9 @@ def check_model_use(
                     "its later runs today get no AI help",
                 )
             )
-    # A reader of published papers has its own free allowance and is meant to read them
-    # whole (ADR-264); these limits are about the one the agents share.
-    apart = {p.name for p in client.load_config().providers if p.public_only}
+    # Gemini has its own, larger free allowance and is meant to read papers and files
+    # whole (ADR-264, ADR-269); these limits are about the one the agents share.
+    apart = {p.name for p in client.load_config().providers if p.no_accounts}
     rows = [
         r for r in usage.rows(since=now - timedelta(hours=24)) if r.get("provider") not in apart
     ]
@@ -214,7 +214,7 @@ def check_model_use(
     for row in rows:
         by_agent[str(row.get("agent") or "?")].append(int(row.get("total") or 0))
     per_agent = int(options.get("tokens_per_agent") or 60_000)
-    total_cap = int(options.get("tokens_total") or 160_000)
+    total_cap = int(options.get("tokens_total") or 280_000)
     per_request = int(options.get("tokens_per_request") or 12_000)
     for name, totals in sorted(by_agent.items()):
         spent = sum(totals)
@@ -244,7 +244,7 @@ def check_model_use(
                 "all",
                 "tokens",
                 f"agents used {grand:,} tokens in a day",
-                f"over {total_cap:,}; Groq's free tier stops at 200,000",
+                f"over {total_cap:,}; each of the two free Groq models stops at 200,000",
                 "critical",
             )
         )
@@ -341,13 +341,26 @@ def _reran_today(ctx: Context) -> set[str]:
     return done
 
 
+def _last_was_down(name: str, ctx: Context) -> bool:
+    """Whether the agent's newest run of the last day found no model to ask."""
+    last = outputs(name, ctx.root, limit=1)
+    return (
+        bool(last)
+        and model_was_down(last[0])
+        and _started(last[0]) > ctx.now - timedelta(days=1)
+        and not controls.barred(name, ctx.root)
+    )
+
+
 def remedy(ctx: Context, problems: list[Problem]) -> tuple[list[str], list[Item]]:
     """Re-run, once a day, a cheap agent whose run failed or was missed."""
     allowed = set(ctx.options.get("rerun_ok") or [])
     already = _reran_today(ctx)
     reran: list[str] = []
     items: list[Item] = []
-    for name in sorted({p.agent for p in problems if p.kind in ("failed", "missed", "stuck")}):
+    wanted = {p.agent for p in problems if p.kind in ("failed", "missed", "stuck")}
+    # A scheduled run that found no model belongs to no task, so nothing ran it again.
+    for name in sorted(wanted | {n for n in allowed if _last_was_down(n, ctx)}):
         if name not in allowed or name in already or name in reran:
             continue
         from eulerlab.agents import runtime

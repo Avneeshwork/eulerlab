@@ -2,11 +2,11 @@
 
 ## Before the first time
 
-**Every broker needs a fixed internet address for orders** (exchange rules since 1 April 2026, research 302). A home connection usually has none. Ask your internet provider for a static IP, or run the workbench through a small server that has one. The same address can be registered at all three brokers. Reading the account works without it.
+**Every broker needs a fixed internet address for orders** (exchange rules since 1 April 2026, research 310). A home connection usually has none. Ask your internet provider for a static IP, or run the workbench through a small server that has one. The same address can be registered at all three brokers. Reading the account works without it.
 
 | | Dhan | Zerodha | Angel One |
 |---|---|---|---|
-| Register the address | web.dhan.co, Profile, Trading APIs. One change in 7 days | developers.kite.trade, your profile. One change a week | smartapi.angelone.in, on the app itself. Make a new app if yours is from before April 2026, and put its key in `.env` |
+| Register the address | web.dhan.co, Profile, Trading APIs. One change in 7 days | developers.kite.trade, Profile at the top right, IP Whitelist. One change a week | the SmartAPI dashboard, Add App, Primary Static IP. An app made before April 2026 may need a new one: put its key in `.env` |
 | Each morning | A new token from web.dhan.co in `.env` (it lasts 24 hours) | Broker logins page, Log in to Kite | Nothing |
 | To sell shares you hold | Turn on DDPI once, or approve with a CDSL code each day | the same | the same |
 

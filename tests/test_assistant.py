@@ -66,7 +66,6 @@ def test_the_committed_config_points_the_assistant_at_an_approved_host() -> None
 @pytest.mark.parametrize(
     "url",
     [
-        "https://generativelanguage.googleapis.com/v1beta/openai",
         "https://api.x.ai/v1",
         "https://api.groq.com.evil.example/v1",
     ],

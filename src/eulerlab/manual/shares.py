@@ -1,5 +1,5 @@
 """Hand trading of Indian shares and funds with real money, at Dhan, Zerodha or
-Angel One (ADR-269).
+Angel One (ADR-281).
 
 One `ShareBook` is one broker's account. The switch, the two presses, the limits
 and the kill switch are `real.RealBook`'s, as for Delta. The broker is the source

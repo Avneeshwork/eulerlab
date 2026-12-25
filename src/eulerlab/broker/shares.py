@@ -1,4 +1,4 @@
-"""Shares and funds at Dhan, Zerodha and Angel One, said in one way (ADR-269).
+"""Shares and funds at Dhan, Zerodha and Angel One, said in one way (ADR-281).
 
 A `Port` is one broker: it asks and sends in that broker's own words and answers
 in ours. `ShareBroker` puts any of them behind the order manager's `BrokerAdapter`.
@@ -8,7 +8,7 @@ said no, `BrokerUnreachable` for everything that leaves the outcome unknown.
 Only limit orders and stops with a limit are sent (ADR-238), for the day.
 
 What the three answer for a real account has not been seen yet: the field names
-are from their documents and libraries (S-086, research 302).
+are from their documents and libraries (S-086, research 310).
 """
 
 from __future__ import annotations

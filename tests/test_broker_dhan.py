@@ -1,4 +1,4 @@
-"""The Dhan client (ADR-268), against answers written as Dhan's documents show them."""
+"""The Dhan client (ADR-280), against answers written as Dhan's documents show them."""
 
 from __future__ import annotations
 

@@ -243,24 +243,42 @@ def backup_for(provider: str) -> str:
     return name
 
 
+STAND_INS = 4
+"""Models a tool loop is started again with, at most, after its own could not answer."""
+
+
 def with_backup[T](
     provider: str, attempt: Callable[[Any], T], say: Callable[[str], None] | None = None
 ) -> T:
-    """`attempt(provider)`, then once more with the backup if no model was reached.
+    """`attempt(provider)`, then the backup, then each free model, until one is reached.
 
-    For the tool loops (`converse`, the knowledge agent), which cannot swap
-    model halfway: the whole question is asked again."""
+    For the tool loops (`converse`, the knowledge agent): the whole question is asked
+    again. It stopped at the backup, so with no Anthropic credit a research run failed
+    while Groq had most of its day left (14 December 2026, ADR-268). An answer that is
+    no answer (`outage` false) is not asked again."""
     from eulerlab.assistant import chat
 
+    chosen = chat.selected_provider(name=provider)
     try:
-        return attempt(chat.selected_provider(name=provider))
+        return attempt(chosen)
     except chat.Refused as exc:
-        name = backup_for(provider) if exc.outage else ""
-        if not name:
+        if not exc.outage:
             raise
+        first = failed = exc
+    name = backup_for(provider)
+    others = [chat.selected_provider(name=name)] if name else []
+    others += [p for p in chat._alternatives(chosen) if p.name != name]
+    last = provider
+    for other in others[:STAND_INS]:
         if say is not None:
-            say(f"{provider} did not answer ({str(exc)[:120]}); asking {name}")
-        return attempt(chat.selected_provider(name=name))
+            say(f"{last} did not answer ({str(failed)[:120]}); asking {other.name}")
+        try:
+            return attempt(other)
+        except chat.Refused as exc:
+            if not exc.outage:
+                raise
+            last, failed = other.name, exc
+    raise first
 
 
 def _missing_data(exc: Exception) -> str:
@@ -444,7 +462,7 @@ class Context:
                 try:
                     return chat.ask(
                         [{"role": "user", "content": user}],
-                        post=send,
+                        post=chat.carrying_on(send, self.notes.append),
                         chosen=chosen,
                         system=f"{system}\n\n{rules}",
                         rounds=allowed,

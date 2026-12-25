@@ -218,7 +218,7 @@ def test_a_falling_market_is_the_librarys_own_measure(
     """Research 300 fixed what a falling month is, so a query must not answer differently."""
 
     def row(name: str, **more: Any) -> library.Row:
-        given = {"sharpe": 1.0, "beats": False, "annual": 0.1, "fall": 0.2, "wins": 0.5} | {
+        given: dict[str, Any] = {"sharpe": 1.0, "beats": False, "annual": 0.1, "fall": 0.2, "wins": 0.5} | {
             "trades": 9, "start": date(2016, 1, 1), "end": date(2026, 1, 1), "nifty": 1.0,
             "repriced": False, "costed": True, "run": "r1",
         }  # fmt: skip
@@ -266,7 +266,7 @@ def test_a_name_means_the_closest_and_the_one_named_just_so(
     monkeypatch: pytest.MonkeyPatch, words: str, months: int, note: str
 ) -> None:
     rows = [*MONTHS, *BLENDS]
-    monkeypatch.setitem(figures._BUILT, "strategy_months", (time.monotonic(), rows))
+    monkeypatch.setitem(figures._BUILT, ("strategy_months", False), (time.monotonic(), rows))
     ways = [f"alike(m.name, '{words}') > 0.6"]
     ways += [f"m.name like '%{words}%'"] if words == "quality momentum" else []
     for way in ways:

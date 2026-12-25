@@ -1,4 +1,4 @@
-# 302 — What do Dhan, Zerodha and Angel One need before they take a share order from our own program?
+# 310 — What do Dhan, Zerodha and Angel One need before they take a share order from our own program?
 
 **Date:** 2026-12-25 · **Confidence:** high for fixed addresses, order fields and charges; medium for Angel One, whose rules partly come from forum posts and a hosting firm. No private answer of any of the three has been seen yet (S-086)
 
@@ -52,7 +52,7 @@ All fetched 2026-12-25. "Summarised" means read through a reader that shortens t
 
 ## Decision
 
-ADR-268, ADR-269. Zerodha and Dhan are the cheaper two for shares. Angel One is the only one that logs in by itself.
+ADR-280, ADR-281. Zerodha and Dhan are the cheaper two for shares. Angel One is the only one that logs in by itself.
 
 ## Not found
 

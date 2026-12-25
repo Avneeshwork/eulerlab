@@ -204,7 +204,8 @@ def _books() -> list[dict[str, Any]]:
             {
                 "id": d.id,
                 "strategy": d.strategy_id,
-                "label": f"{d.strategy_id} (₹{d.capital:,.0f})",
+                # The words "live book" keep it from Google (`assistant/private.py`).
+                "label": f"{'' if d.mode == 'paper' else 'live book '}{d.strategy_id} (₹{d.capital:,.0f})",
                 "mode": d.mode,
                 "status": d.status,
                 "traded_through": state.get("traded_through"),

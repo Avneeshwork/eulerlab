@@ -957,7 +957,7 @@ delta-demo-check:
 delta-stop:
 	@uv run python -m eulerlab.deploy.delta_stop --account $(or $(ACCOUNT),real)
 
-# The Indian brokers by hand (ADR-269). The check only reads. The stop cancels every
+# The Indian brokers by hand (ADR-281). The check only reads. The stop cancels every
 # order that could open something and closes same-day trades; it never sells holdings.
 .PHONY: broker-check broker-stop
 broker-check:

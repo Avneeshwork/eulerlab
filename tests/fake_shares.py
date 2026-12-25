@@ -1,6 +1,6 @@
 """One pretend exchange, answered in Dhan's, Zerodha's and Angel One's own words.
 
-The words are from the brokers' documents and libraries (research 302). What a
+The words are from the brokers' documents and libraries (research 310). What a
 real account answers has not been seen (S-086)."""
 
 from __future__ import annotations

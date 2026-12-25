@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 
 from eulerlab import constitution, health
-from eulerlab.agents import runtime
 from eulerlab.assistant import anthropic_api, chat
 from eulerlab.llm import alerts, client, spend, usage
 from eulerlab.research import paper_agent, public_reader
@@ -58,21 +57,7 @@ def _answers(monkeypatch: pytest.MonkeyPatch, reply: Any) -> list[dict[str, Any]
     return sent
 
 
-# --- nothing of ours can reach it ---------------------------------------------
-
-
-def test_no_agent_panel_or_fallback_can_reach_the_public_model(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    unlisted = CONFIG.model_copy(update={"offered": None})
-    with pytest.raises(chat.Refused, match="published papers only"):
-        chat.provider(unlisted, "gemini-helium")
-    with pytest.raises(client.LLMUnavailable, match="published papers only"):
-        client.complete("s", "u", provider=HELIUM)
-    assert runtime.resolve_provider("gemini-helium") == "groq"
-    names = [p.name for p in chat._alternatives(CONFIG.get("groq"))]
-    assert "groq-small" in names and "gemini-helium" not in names
-    assert "gemini-helium" not in [c["name"] for c in chat.choices(CONFIG)]
+# --- what the reader is sent ----------------------------------------------------
 
 
 def test_the_request_is_the_paper_and_a_fixed_instruction() -> None:
@@ -84,13 +69,12 @@ def test_the_request_is_the_paper_and_a_fixed_instruction() -> None:
     assert "eulerlab" not in json.dumps(body).lower()
 
 
-def test_a_reader_that_is_not_marked_public_or_is_elsewhere_is_not_used() -> None:
-    for change in ({"public_only": False}, {"base_url": "https://example.com/v1"}):
-        providers = [HELIUM.model_copy(update=change)]
-        said: list[str] = []
-        config = CONFIG.model_copy(update={"providers": providers})
-        assert public_reader.from_config(said.append, config) is None
-        assert "not used" in said[0]
+def test_a_reader_that_is_elsewhere_is_not_used() -> None:
+    elsewhere = HELIUM.model_copy(update={"base_url": "https://example.com/v1"})
+    said: list[str] = []
+    config = CONFIG.model_copy(update={"providers": [elsewhere]})
+    assert public_reader.from_config(said.append, config) is None
+    assert "not used" in said[0]
 
 
 # --- reading ------------------------------------------------------------------

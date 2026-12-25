@@ -1,8 +1,7 @@
 """A strong free model reads a published paper and writes notes; it is sent nothing of ours.
 
 Google's free Gemini tier may keep what it is sent, let people read it and train on it
-(research 298, ADR-264). So this is the only module that can reach it, and `notes` takes a
-paper as the search services gave it and its text. The request is that plus one fixed
+(research 298, ADR-264). So `notes` takes a paper as the search services gave it and its text. The request is that plus one fixed
 instruction which does not name the platform. There is no argument through which a
 strategy, a position, the operator's brief, a lesson or a tool's answer could travel.
 The card itself is drafted afterwards by the research agent's own model.
@@ -21,10 +20,10 @@ from collections.abc import Callable
 from typing import Any
 
 from eulerlab.assistant import redact
+from eulerlab.assistant.private import HOST
 from eulerlab.llm import client, trace, usage
 from eulerlab.research.paper_search import Candidate
 
-HOST = "generativelanguage.googleapis.com"
 MIN_NOTES = 200
 MAX_NOTES = 8_000
 """Characters. The notes go to Groq, whose free minute holds about 6,000 tokens."""
@@ -84,12 +83,7 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
         raise Unread(type(exc).__name__) from exc
     if not isinstance(body, dict):
         raise Unread("the reply was not an object")
-    # Its hidden thinking is only in the total, so the answer is the total less the prompt.
-    used = body.get("usage") or {}
-    prompt = int(used.get("prompt_tokens") or 0)
-    total = int(used.get("total_tokens") or 0)
-    written = max(total - prompt, int(used.get("completion_tokens") or 0))
-    body["usage"] = {**used, "completion_tokens": written}
+    body["usage"] = usage.with_thinking(body.get("usage"))
     usage.record(chosen.name, chosen.model, body["usage"])
     return body
 
@@ -122,8 +116,8 @@ def from_config(log: Callable[[str], Any], config: client.LLMConfig | None = Non
         log(f"papers are read without the public reader: {str(exc).splitlines()[0]}")
         return None
     url = urllib.parse.urlsplit(chosen.base_url)
-    if not chosen.public_only or url.scheme != "https" or url.hostname != HOST:
-        log(f"{chosen.name} is not used: a public reader must be public_only and on {HOST}")
+    if url.scheme != "https" or url.hostname != HOST:
+        log(f"{chosen.name} is not used: a public reader must be on {HOST}")
         return None
     stopped: list[str] = []
 

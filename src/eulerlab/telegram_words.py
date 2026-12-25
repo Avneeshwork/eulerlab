@@ -547,8 +547,11 @@ def ask(arg: str = "") -> str:
         return known
     held = everyday.held(question)
     try:
+        chosen = chat.provider()
         answer = chat.ask(
-            [*_turns, {"role": "user", "content": question}], system=chat.instructions(held)
+            [*_turns, {"role": "user", "content": question}],
+            chosen=chosen,
+            system=chat.instructions_for(chosen, held, "", ""),
         )
     except (chat.Refused, client.LLMUnavailable) as exc:
         return held or f"The assistant could not answer: {exc}"
