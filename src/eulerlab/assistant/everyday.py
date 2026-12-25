@@ -298,6 +298,38 @@ _WHY = (
 )
 
 
+_FELL = re.compile(
+    r"\b(?:f[ae]ll\w*|drop\w*|slip\w*|slump\w*|tumbl\w*|crash\w*|shed\w*|down|low\w*)\b",
+    re.IGNORECASE,
+)
+_ROSE = re.compile(
+    r"\b(?:ros?e|ris\w+|jump\w*|surg\w*|rall\w+|gain\w*|soar\w*|zoom\w*|up|reclaim\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def _about(title: str, at: str, day: date, before: float, close: float) -> bool:
+    """Whether a headline can be about that session: its date, its direction, its figures.
+
+    Some publishers put today's date on an old story, so on 2026-12-25 "Nifty reclaims
+    24,000" stood beside a close of 25,280."""
+    if datetime.fromisoformat(at).astimezone(IST).date() != day:
+        return False
+    if not re.search(r"\b(?:nifty|sensex|markets?|d-street|dalal)\b", title, re.IGNORECASE):
+        return False
+    right, wrong = (_FELL, _ROSE) if close < before else (_ROSE, _FELL)
+    if not right.search(title) or wrong.search(title):
+        return False
+    move = abs(close / before - 1) * 100
+    said = re.findall(r"(\d+(?:\.\d+)?) ?(?:%|per ?cent)", title)
+    levels = [
+        float(n.replace(",", ""))
+        for n in re.findall(r"nifty\D{0,30}(\d\d,\d{3})", title, re.IGNORECASE)
+    ]
+    low, high = min(before, close) * 0.995, max(before, close) * 1.005
+    return all(abs(float(n) - move) <= 0.5 for n in said) and all(low <= n <= high for n in levels)
+
+
 def _why(text: str) -> str:
     """What moved and what the headlines say. The cause is not ours to state."""
     from eulerlab import market_context
@@ -318,7 +350,8 @@ def _why(text: str) -> str:
     told = [
         f"- {r['title']} ({r['publisher']})"
         for r in headlines.HEADLINES.latest()["items"]
-        if {"Markets", "Flows"} & set(r["topics"]) and headlines.MOVED.search(r["title"])
+        if {"Markets", "Flows"} & set(r["topics"])
+        and _about(str(r["title"]), str(r["at"]), last, rows[-2].close, rows[-1].close)
     ][:4]
     return "\n".join(
         ln
@@ -326,7 +359,7 @@ def _why(text: str) -> str:
             "No data here proves why, so I will not claim a cause. What moved:",
             _index_line("Nifty 50", datetime.now(IST)),
             _sectors(),
-            "What the newest headlines say (their words, not checked):" if told else "",
+            f"What headlines of {_day(last)} say (their words, not checked):" if told else "",
             *told,
         )
         if ln
@@ -373,7 +406,10 @@ def _stock(text: str) -> str:
         return say
     if symbol not in telegram_words._names():
         return ""
-    return telegram_words.price(symbol)
+    said = telegram_words.price(symbol)
+    # A broker still quotes on a holiday. "Now" would read as live trading.
+    is_open = _today(datetime.now(IST), _named())[0]
+    return said if is_open else said.replace("\nNow ", "\nLast price ", 1)
 
 
 def _ideas(text: str) -> str:
@@ -475,13 +511,18 @@ def _inbox(_: str) -> str:
     return "\n".join([head, *lines, *more, "Decide them on the Office page."])
 
 
-def _luck(_: str) -> str:
-    """Which strategies beat the luck bar, as the Library page counts them."""
+def _ranked() -> tuple[float, list[tuple[float, str, bool]]]:
+    """The luck bar, and (Sharpe, title, beats it) for each strategy on the Library page
+    that has been backtested, best first."""
     from eulerlab.api import server
 
     found = server.fleet()
     ran = [
-        (float((s.get("realistic") or {}).get("sharpe", s.get("sharpe")) or 0), s)
+        (
+            float((s.get("realistic") or {}).get("sharpe", s.get("sharpe")) or 0),
+            re.sub(r"^H-[0-9]+ · ", "", str(s["title"])),
+            s["table"]["verdict"] == "beats_bar",
+        )
         for s in found["strategies"]
         if s["table"]["verdict"] != "not_run"
         # What the page puts away (`isAway` in web/lib/strategyDesk.ts) is not counted.
@@ -489,17 +530,19 @@ def _luck(_: str) -> str:
         and (s.get("kind") == "builder" or s["table"]["period"][0])
         and str(s.get("gate_verdict") or "").upper() != "KILL"
     ]
-    ran.sort(key=lambda r: -r[0])
-    beat = [r for r in ran if r[1]["table"]["verdict"] == "beats_bar"]
-    lines = [
-        f"- {re.sub(r'^H-[0-9]+ · ', '', str(s['title']))}: Sharpe {sharpe:.2f}"
-        for sharpe, s in (beat or ran)[:5]
-    ]
+    return float(found["bar"]), sorted(ran, key=lambda r: -r[0])
+
+
+def _luck(_: str) -> str:
+    """Which strategies beat the luck bar, as the Library page counts them."""
+    bar, ran = _ranked()
+    beat = [r for r in ran if r[2]]
+    lines = [f"- {title}: Sharpe {sharpe:.2f}" for sharpe, title, _ in (beat or ran)[:5]]
     more = [f"and {len(beat) - 5} more"] if len(beat) > 5 else []
     count = f"{len(beat)} of {len(ran)}" if beat else f"None of the {len(ran)}"
     return "\n".join(
         [
-            f"{count} backtested strategies beat the luck bar, a Sharpe of {found['bar']:.2f}.",
+            f"{count} backtested strategies beat the luck bar, a Sharpe of {bar:.2f}.",
             *([] if beat else ["The closest:"]),
             *lines,
             *more,
@@ -507,10 +550,35 @@ def _luck(_: str) -> str:
     )
 
 
-def _data(_: str) -> str:
-    from eulerlab import telegram_bot
+def _extremes(text: str) -> str:
+    """The worst or best strategies in the Library, and the paper book at the same end."""
+    bar, ran = _ranked()
+    if not ran:
+        return ""
+    worst = re.search(r"\b(?:worst|weakest)\b", text) is not None
+    shown = (ran[::-1] if worst else ran)[:3]
+    word = "worst" if worst else "best"
+    return "\n".join(
+        [
+            f"The {word} of the {len(ran)} backtested strategies on the Library page is "
+            f"{shown[0][1]}: Sharpe {shown[0][0]:.2f}.",
+            *(f"Then {title}: Sharpe {sharpe:.2f}" for sharpe, title, _ in shown[1:]),
+            f"The luck bar is {bar:.2f}. Among paper books, still running:",
+            _books(word),
+        ]
+    )
 
-    return telegram_bot.data()
+
+def _data(_: str) -> str:
+    from eulerlab.ingest import coverage
+
+    late = [r for r in coverage.table() if r.status in ("behind", "stale", "missing")]
+    if not late:
+        return "No dataset is behind. Everything is up to date."
+    head = "One dataset is" if len(late) == 1 else f"{len(late)} datasets are"
+    lines = [f"- {r.name}: {r.status}, last {r.last or 'never'}" for r in late[:8]]
+    more = [f"and {len(late) - 8} more on the Data page"] if len(late) > 8 else []
+    return "\n".join([f"{head} behind:", *lines, *more])
 
 
 def _movers(_: str) -> str:
@@ -531,15 +599,33 @@ def _term(text: str) -> str:
     if found is None:
         return ""
     term = found[1].replace("-", " ")
-    best: list[tuple[int, int, str]] = []
+    best: list[tuple[int, int, str, str]] = []
     for page in catalog.pages():
         called = [page.id, *re.split(r"[(),:&]| / | and ", page.name.lower())]
         names = [n.replace("-", " ").strip() for n in called]
         if term in names:
-            best.append((0, names.index(term), f"{page.name}: {page.one_line}"))
+            best.append((0, names.index(term), f"{page.name}: {page.one_line}", page.text))
         elif any(n.startswith(f"{term} ") for n in names):
-            best.append((1, len(page.name), f"{page.name}: {page.one_line}"))
-    return min(best)[2] if best else ""
+            best.append((1, len(page.name), f"{page.name}: {page.one_line}", page.text))
+    if not best:
+        return ""
+    _, _, said, page_text = min(best)
+    read = re.search(r"^\*\*How to read it:\*\*\s*(?:- )?(.+)$", page_text, re.MULTILINE)
+    limits = re.search(
+        r"^\*\*What it does not tell you:\*\*\s*(?:- )?(.+)$", page_text, re.MULTILINE
+    )
+    return "\n".join(
+        [
+            said,
+            *([f"How to read it: {_unmarked(read[1])}"] if read else []),
+            *([f"It does not tell you: {_unmarked(limits[1])}"] if limits else []),
+        ]
+    )
+
+
+def _unmarked(text: str) -> str:
+    """Markdown's marks taken off, for a plain reply."""
+    return re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text).replace("**", "").replace("`", "").strip()
 
 
 _MINE = r"\b(?:my|paper|the) (?:\w+ )?(?:books?|portfolio|deployments?|p&l|pnl|profit|loss)\b"
@@ -548,6 +634,7 @@ _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
     (_WHY, _why),
     (r"\bstrateg\w+\b.*\b(?:beat|above|clear|pass)\w*\b.*\b(?:luck|bar)\b", _luck),
     (r"\b(?:on|in) (?:more than one|both|two) (?:of the )?(?:lists?|models)\b", _ideas),
+    (r"\b(?:worst|weakest|best|top|strongest) (?:\w+ )?strateg\w+\b", _extremes),
     (r"\bneeds? my\b|\bmy (?:decision|approval)\b|\binbox\b|\bwaiting for me\b", _inbox),
     (rf"{_MINE}|\bwhich (?:paper )?book\b|\bam i (?:up|down|making|losing)\b", _books),
     (r"\b(?:positions?|holdings?)\b|\bwhat (?:do i|am i) (?:hold|own|holding)\b", _holdings),

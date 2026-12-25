@@ -103,7 +103,9 @@ def test_a_year_with_no_list_is_not_claimed_to_be_open() -> None:
 
 
 def test_a_term_is_explained_only_by_its_own_page() -> None:
-    assert everyday.held("What does Sharpe mean?").startswith("Sharpe ratio: ")
+    sharpe = everyday.held("What does Sharpe mean?")
+    assert sharpe.startswith("Sharpe ratio: ") and "Higher is better" in sharpe
+    assert "**" not in sharpe and "It does not tell you: Drawdown size" in sharpe
     assert everyday.held("what is implied volatility?").startswith("Implied volatility")
     assert everyday.held("What is VaR?").startswith("Value at risk")
     assert everyday.held("What does open interest tell me?") == ""
@@ -130,9 +132,18 @@ def _closes(monkeypatch: pytest.MonkeyPatch) -> None:
         for name, to in moves.items()
     }
     monkeypatch.setattr(market_context, "indices", lambda: rows)
+    at = "2026-12-24T10:30:00+00:00"
     told = [
-        {"title": "Nifty falls as IT slides", "publisher": "a.com", "topics": ["Markets"]},
-        {"title": "New SEBI rule", "publisher": "b.com", "topics": ["Markets"]},
+        {"title": title, "publisher": "a.com", "topics": ["Markets"], "at": when}
+        for title, when in (
+            ("Nifty falls as IT slides", at),
+            ("Sensex, Nifty fall 1% before Christmas", at),
+            ("New SEBI rule", at),
+            ("Sensex, Nifty fall nearly 3 percent", at),
+            ("Sensex jumps, Nifty reclaims 24,000", at),
+            ("Nifty falls below 25,700", at),
+            ("Nifty falls again", "2026-12-23T10:30:00+00:00"),
+        )
     ]
     monkeypatch.setattr(headlines.HEADLINES, "latest", lambda: {"items": told})
 
@@ -149,7 +160,10 @@ def test_why_the_market_moved_claims_no_cause(monkeypatch: pytest.MonkeyPatch) -
     said = everyday.direct("Why did Nifty fall on Thursday?")
     assert said.startswith("No data here proves why") and "-1.00% on the day" in said
     assert "Best sectors: Auto +2.00%, Bank +1.00%. Worst: IT -3.00%, FMCG -2.00%." in said
-    assert "Nifty falls as IT slides (a.com)" in said and "SEBI" not in said
+    assert said.split("(their words, not checked):\n")[1].splitlines() == [
+        "- Nifty falls as IT slides (a.com)",
+        "- Sensex, Nifty fall 1% before Christmas (a.com)",
+    ], "the session's date, its direction and its size"
     for other in ("Why did Nifty fall on Monday?", "Why did the market fall last month?"):
         assert everyday.held(other) == "", "these figures are of the last session only"
 
@@ -158,6 +172,15 @@ def test_how_is_the_market_starts_with_open_or_shut(monkeypatch: pytest.MonkeyPa
     _closes(monkeypatch)
     said = everyday.direct("How is the market today?")
     assert said.startswith("The market is closed today") and "Nifty 50: 99.00" in said
+
+
+def test_a_price_on_a_holiday_is_not_called_now(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eulerlab import telegram_words
+
+    _closes(monkeypatch)
+    monkeypatch.setattr(telegram_words, "_names", lambda: {"INFY": "Infosys Limited"})
+    monkeypatch.setattr(telegram_words, "price", lambda _: "INFY\nNow 1,500.00 · angel")
+    assert everyday.direct("What is the price of infosys?") == "INFY\nLast price 1,500.00 · angel"
 
 
 def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -176,6 +199,14 @@ def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> N
     said = everyday.direct("Which strategies beat the luck bar?")
     assert said.startswith("1 of 2 backtested strategies beat the luck bar, a Sharpe of 1.55.")
     assert "- Gap: Sharpe 1.90" in said and "Dead" not in said
+    rows.append(row("Put away", -9.0, "loses", archived=True))
+    worst = everyday.direct("What is my worst strategy?")
+    assert worst.startswith(
+        "The worst of the 2 backtested strategies on the Library page is Momentum: Sharpe 1.20."
+    )
+    how = "How would I improve my worst strategy?"
+    assert everyday.direct(how) == "", "advice is the model's"
+    assert everyday.held(how) == worst, "which one it is about is ours"
 
 
 @pytest.mark.parametrize(

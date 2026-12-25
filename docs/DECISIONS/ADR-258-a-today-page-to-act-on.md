@@ -11,3 +11,5 @@
 **Stopping.** A source stops between two files, never inside one. A step that rewrites a built table finishes first (`daily_feed.REBUILDS`).
 
 **Logos.** The four brokers' marks label their own logins, nothing else. They are the brokers' trademarks.
+
+**2026-12-25, later:** the operator asked for the decision, paper book and stock idea cards at the bottom of the Overview. The market, its news and the pulse now come first.
