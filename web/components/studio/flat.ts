@@ -1,7 +1,7 @@
 /**
- * The flat film (ADR-257): clean line drawings on plain paper, one idea to a screen. The
- * hero acts each idea out: walks the price line, throws the dice, turns the gears. The
- * seconds match `film/sound.py`, as the 3D objects' do.
+ * The drawn films (ADR-257): one idea to a screen, acted out by one hero, who walks the
+ * price line, throws the dice and turns the gears. `skins.ts` says who plays the hero and
+ * where. The seconds match `film/sound.py`, as the 3D objects' do.
  */
 
 import { dice as seeded } from '@/lib/dice';
@@ -9,12 +9,14 @@ import { candles, clamp, mix, pop, shotAt, smooth, total } from '@/lib/film';
 import type { Reel, ReelShot, Scene } from '@/lib/film';
 import { chatter, voiceOf } from '@/lib/speech';
 
-import { C, HEAD, handOf, headOf, hero } from './hero';
+import { bones, handOf, headOf, hero } from './hero';
 import type { Hero, Life, Spot } from './hero';
 import { FONT, Words, sheetOf, wrap } from './over';
 import type { Picture } from './over';
+import { Backdrop } from './places';
+import { C, SKINS, wear } from './skins';
+import type { Skin } from './skins';
 
-const LOOK = { ink: C.ink, shadow: '', edge: '', tile: C.blue, tileInk: C.white, small: C.mute };
 /** The ground every scene stands on. The middle of the stage is 0, 0 and y goes down. */
 const G = 300;
 const TINT: Record<Scene, string> = {
@@ -26,7 +28,7 @@ type Now = { g: CanvasRenderingContext2D; shot: ReelShot; t: number; long: numbe
 /** `who` is the hero at that moment; `back` is drawn behind them and `front` before them. */
 type Act = { who: (n: Now) => Hero; back: (n: Now, h: Hero) => void; front?: (n: Now, h: Hero) => void };
 
-function shape(g: CanvasRenderingContext2D, fill: string | null, path: () => void, width = 7, stroke = C.ink): void {
+function shape(g: CanvasRenderingContext2D, fill: string | null, path: () => void, width = 7, stroke = fill ? C.ink : C.line): void {
   g.lineWidth = width;
   g.lineCap = 'round';
   g.lineJoin = 'round';
@@ -34,8 +36,15 @@ function shape(g: CanvasRenderingContext2D, fill: string | null, path: () => voi
   g.beginPath();
   path();
   if (fill) {
+    g.save();
+    if (C.shade && width) {
+      g.shadowColor = C.shade;
+      g.shadowBlur = 16;
+      g.shadowOffsetY = 7;
+    }
     g.fillStyle = fill;
     g.fill();
+    g.restore();
   }
   if (width) g.stroke();
 }
@@ -60,18 +69,29 @@ function words(g: CanvasRenderingContext2D, text: string, x: number, y: number, 
   g.fillStyle = color;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  lines.forEach((line, i) => g.fillText(line, x, y + (i - (lines.length - 1) / 2) * letter * 1.14));
+  lines.forEach((line, i) => {
+    const row = y + (i - (lines.length - 1) / 2) * letter * 1.14;
+    if (color === C.text && C.halo) {
+      g.lineWidth = 9;
+      g.lineJoin = 'round';
+      g.strokeStyle = C.halo;
+      g.strokeText(line, x, row);
+    }
+    g.fillText(line, x, row);
+  });
 }
-function ground(g: CanvasRenderingContext2D, from = -2000, to = 2000): void {
+/** The line things stand on, where there is no painted floor. */
+function ground(g: CanvasRenderingContext2D): void {
+  if (C.cast !== 'dot') return;
   shape(g, null, () => {
-    g.moveTo(from, G);
-    g.lineTo(to, G);
+    g.moveTo(-2000, G);
+    g.lineTo(2000, G);
   });
 }
 function coin(g: CanvasRenderingContext2D, x: number, y: number, r: number, turn = 0): void {
   at(g, x, y, 1, 0, () => {
     shape(g, C.gold, () => g.ellipse(0, 0, r * Math.max(Math.abs(Math.cos(turn)), 0.16), r, 0, 0, Math.PI * 2), 6);
-    if (Math.abs(Math.cos(turn)) > 0.5) shape(g, null, () => g.ellipse(0, 0, r * 0.6 * Math.abs(Math.cos(turn)), r * 0.6, 0, 0, Math.PI * 2), 4);
+    if (Math.abs(Math.cos(turn)) > 0.5) shape(g, null, () => g.ellipse(0, 0, r * 0.6 * Math.abs(Math.cos(turn)), r * 0.6, 0, 0, Math.PI * 2), 4, C.ink);
   });
 }
 const pace = (n: Now, count: number, most: number, spare: number) => Math.min(most, (n.long - spare) / Math.max(count, 1));
@@ -98,7 +118,7 @@ const presenter: Act = {
         shape(g, null, () => {
           g.arc(0, -40, 62, Math.PI * 0.95, Math.PI * 2.35);
           g.quadraticCurveTo(2, 28, 0, 62);
-        }, 46);
+        }, 46, C.ink);
         shape(g, null, () => {
           g.arc(0, -40, 62, Math.PI * 0.95, Math.PI * 2.35);
           g.quadraticCurveTo(2, 28, 0, 62);
@@ -126,7 +146,7 @@ const presenter: Act = {
         g.lineTo(-10, 24);
         g.lineTo(10, 0);
         g.lineTo(26, 24);
-      }, 6);
+      }, 6, C.ink);
     });
   },
 };
@@ -168,13 +188,17 @@ const chart: Act = {
       points.slice(1, past + 1).forEach((p) => g.lineTo(...p));
       g.lineTo(...here);
     };
+    if (C.panel) {
+      for (const x of [left + 60, right - 60]) shape(g, C.mute, () => g.rect(x - 11, G + 40, 22, 120));
+      shape(g, C.panel, () => g.roundRect(left - 44, -400, right - left + 88, G + 476, 18), 9);
+    }
     for (let i = 0; i < 4; i += 1) {
       shape(g, null, () => {
         g.moveTo(left, 170 - i * 125);
         g.lineTo(mix(left, right, smooth(n.t, 0.05 * i, 0.5 + 0.05 * i)), 170 - i * 125);
       }, 3, C.soft);
     }
-    shape(g, 'rgba(59,130,246,0.13)', () => {
+    shape(g, C.wash, () => {
       line();
       g.lineTo(here[0], G);
       g.lineTo(points[0][0], G);
@@ -184,7 +208,7 @@ const chart: Act = {
       g.moveTo(left, -260);
       g.lineTo(left, G);
       g.lineTo(right, G);
-    });
+    }, 7, C.ink);
     shape(g, null, line, 11, C.blue);
     words(g, 'Made-up prices', right - 120, G + 38, 240, 28, C.mute, 1);
   },
@@ -193,7 +217,7 @@ const chart: Act = {
 const TALL = [500, 350, 235, 150];
 const barAt = (n: Now, i: number): Spot => {
   const count = n.shot.labels.length;
-  return [(i - (count - 1) / 2) * (860 / count) * Math.min(n.k, 1.2), (count === 2 ? [500, 205] : TALL)[i] * Math.max(0, pop(n.t, 0.35 + i * 0.35, 0.7))];
+  return [(i - (count - 1) / 2) * (860 / count) * Math.min(n.k, 1.2), (count === 2 ? [500, 205] : TALL)[i] * (n.k > 1 && C.cast !== 'dot' ? 0.84 : 1) * Math.max(0, pop(n.t, 0.35 + i * 0.35, 0.7))];
 };
 const bars: Act = {
   who: (n) => {
@@ -219,7 +243,7 @@ const bars: Act = {
       if (tall > 1) shape(g, [C.blue, C.gold, C.green, C.red][i], () => g.roundRect(x - wide / 2, G - tall, wide, tall, [16, 16, 0, 0]));
       g.save();
       g.globalAlpha *= smooth(n.t, 0.6 + i * 0.35, 1 + i * 0.35);
-      words(g, name, x, G + 58, (820 / count) * Math.min(n.k, 1.2), 42);
+      words(g, name, x, G + 58, (820 / count) * Math.min(n.k, 1.2), 42, C.text);
       g.restore();
     });
     ground(g);
@@ -343,7 +367,7 @@ const scales: Act = {
       });
       g.save();
       g.globalAlpha *= smooth(t, 0.7 + i * 0.5, 1.1 + i * 0.5);
-      words(g, n.shot.labels[i] ?? '', x, y + 275, 230 * Math.min(n.k, 1.3), 38);
+      words(g, n.shot.labels[i] ?? '', x, y + 275, 230 * Math.min(n.k, 1.3), 38, C.text);
       g.restore();
     });
     shape(g, null, () => {
@@ -491,7 +515,7 @@ const search: Act = {
       g.translate(x - lens[0], 5 - lens[1]);
       page();
       g.restore();
-      shape(g, 'rgba(59,130,246,0.1)', () => g.arc(0, 0, 105, 0, Math.PI * 2), 14);
+      shape(g, C.wash, () => g.arc(0, 0, 105, 0, Math.PI * 2), 14);
     });
   },
 };
@@ -517,19 +541,19 @@ const warning: Act = {
     const { g, t } = n;
     const [a, b] = [20 * n.k, 300 * n.k];
     const deep = G + (n.k > 1 ? 85 : 130);
-    shape(g, '#e2e8f7', () => {
+    shape(g, C.pit, () => {
       g.moveTo(a, G);
       g.lineTo(a + 25, deep);
       g.lineTo(b - 25, deep);
       g.lineTo(b, G);
     }, 0);
     shape(g, null, () => {
-      g.moveTo(-2000, G);
+      if (C.cast === 'dot') g.moveTo(-2000, G);
       g.lineTo(a, G);
       g.lineTo(a + 25, deep);
       g.lineTo(b - 25, deep);
       g.lineTo(b, G);
-      g.lineTo(2000, G);
+      if (C.cast === 'dot') g.lineTo(2000, G);
     });
     const kick = clamp((t - 1.7) / 0.7);
     if (kick > 0 && kick < 1) coin(g, mix(-40, 120, kick) * n.k, G - 20 - Math.sin(kick * 2.4) * 70 + kick * kick * 150, 22, kick * 7);
@@ -543,7 +567,7 @@ const warning: Act = {
       shape(g, null, () => {
         g.moveTo(0, -70);
         g.lineTo(0, 30);
-      }, 30);
+      }, 30, C.ink);
       shape(g, C.ink, () => g.arc(0, 86, 18, 0, Math.PI * 2), 0);
     });
   },
@@ -604,7 +628,7 @@ const gears: Act = {
   },
 };
 
-const PEOPLE = [[-405, C.green], [-285, C.gold], [180, C.red], [295, C.gold], [410, C.green]] as const;
+const PEOPLE = [[-405, 'green'], [-285, 'gold'], [180, 'red'], [295, 'gold'], [410, 'green']] as const;
 const crowd: Act = {
   who: (n) => {
     const h: Hero = { x: -165 * n.k, y: G, size: 0.78 };
@@ -618,7 +642,7 @@ const crowd: Act = {
     PEOPLE.forEach(([x, color], i) => {
       const up = pop(t, 0.1 + i * 0.1, 0.4);
       const side = x < 0 ? 1 : -1;
-      const who: Hero = { x: x * k, y: G, size: 0.7, color, lean: Math.sin(time * 1.5 + i) * 0.05, look: [0, 60] };
+      const who: Hero = { x: x * k, y: G, size: 0.7, color: C[color], lean: Math.sin(time * 1.5 + i) * 0.05, look: [0, 60] };
       who.hop = Math.max(0, Math.sin(time * 3.2 + i * 1.9)) * 9;
       const near = Math.abs(x) < 200;
       if (near) who.left = [who.x - 110, who.y - 160];
@@ -645,10 +669,40 @@ const crowd: Act = {
 
 const ACTS: Record<Scene, Act> = { presenter, chart, bars, coins, dice, scales, board, calendar, search, warning, gears, crowd };
 
-export class FlatFilm implements Picture {
+/** How far a close view of the hero may be, and what it looks at. */
+type Camera = { at: Spot; zoom: number };
+/**
+ * The camera of a painted film. The stickman's cuts: wide, close on the face, wide again. The
+ * king's never cuts: it drifts nearer. Scenes that keep adding things to read stay wide.
+ */
+function camera(n: Now, who: Hero): Camera {
+  const wide: Camera = { at: [0, 0], zoom: 1 + 0.05 * (n.t / n.long) };
+  const [x, y] = headOf(who);
+  const talk = n.shot.scene === 'presenter';
+  if (C.cast === 'royal') {
+    const u = talk && n.long > 3 ? smooth(n.t, n.long * 0.45, n.long * 0.45 + 1.8) : 0;
+    return { at: [x * 0.8 * u, (y + 90) * u], zoom: wide.zoom + 0.4 * u };
+  }
+  if (['board', 'calendar', 'bars'].includes(n.shot.scene)) return wide;
+  // A face that fills a third of the picture, whatever size the scene made them.
+  const close = clamp(170 / (bones().head * who.size), 1.2, 2.5);
+  const face = (from: number, zoom: number): Camera => ({ at: [x, y + 95 / zoom], zoom: zoom * (1 + 0.07 * Math.exp(-(n.t - from) * 9) + 0.02 * (n.t - from)) });
+  if (talk) {
+    const each = Math.min(2.1, n.long / 2);
+    const turn = Math.floor(n.t / each);
+    if (turn % 3 === 0) return wide;
+    return face(turn * each, turn % 3 === 1 ? close : 1.18);
+  }
+  const [from, to] = [n.long * 0.66, n.long * 0.86];
+  return n.long > 4.2 && n.t >= from && n.t < to ? face(from, close * 0.85) : wide;
+}
+
+export class DrawnFilm implements Picture {
   private readonly g: CanvasRenderingContext2D;
   private readonly words: Words;
   private readonly at: ReturnType<typeof sheetOf>;
+  private readonly skin: Skin;
+  private readonly backdrop: Backdrop;
   readonly frames: number;
 
   constructor(
@@ -657,10 +711,12 @@ export class FlatFilm implements Picture {
     size = 1,
   ) {
     this.at = sheetOf(reel);
+    this.skin = SKINS[reel.style === '3d' ? 'flat' : reel.style];
+    this.backdrop = new Backdrop(this.at.w, this.at.h, reel.wide ? 535 : 930, size);
     canvas.width = Math.round(this.at.w * size);
     canvas.height = Math.round(this.at.h * size);
     this.g = canvas.getContext('2d', { alpha: false })!;
-    this.words = new Words(this.g, reel, this.at, LOOK);
+    this.words = new Words(this.g, reel, this.at, this.skin.look);
     this.frames = total(reel);
   }
 
@@ -677,7 +733,13 @@ export class FlatFilm implements Picture {
     const shot = reel.shots[index];
     const t = into / reel.fps;
     const time = frame / reel.fps;
+    wear(this.skin);
     const n = this.now(index, into, time);
+    if (this.skin.places) {
+      this.stage(n, index);
+      this.words.draw(index, into, n.long, (frame + 1) / this.frames, C.gold);
+      return;
+    }
     const last = index === reel.shots.length - 1;
     const leave = last ? 0 : smooth(t, n.long - 0.28, n.long);
     const scale = this.canvas.width / sheet.w;
@@ -717,7 +779,7 @@ export class FlatFilm implements Picture {
       }, 6, C.blue);
       const [x, y] = spot(land);
       const small = mix(ACTS[before.scene].who(old).size, who.size, land);
-      shape(g, C.blue, () => g.arc(x, y, HEAD * small, 0, Math.PI * 2));
+      shape(g, C.blue, () => g.arc(x, y, bones().head * small, 0, Math.PI * 2));
     } else {
       hero(g, who, n.life, Math.max(0, grown));
       if (act.front && leave === 0) act.front(n, who);
@@ -726,14 +788,50 @@ export class FlatFilm implements Picture {
     this.words.draw(index, into, n.long, (frame + 1) / this.frames, C.blue);
   }
 
+  /** A shot in a painted place: the backdrop, the act in front of it, then the light. */
+  private stage(n: Now, index: number): void {
+    const { g, reel, at: sheet, backdrop } = this;
+    const scale = this.canvas.width / sheet.w;
+    const act = ACTS[n.shot.scene];
+    const who = act.who(n);
+    const { at: look, zoom } = camera(n, who);
+    const place = this.skin.places![n.shot.scene];
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.globalAlpha = 1;
+    g.save();
+    g.translate(sheet.w / 2, reel.wide ? 535 : 930);
+    g.save();
+    // What is far away moves less than what is near.
+    const far = 1 + (zoom - 1) * 0.7;
+    g.scale(far, far);
+    g.translate(-look[0] * 0.55, -look[1] * 0.55);
+    backdrop.draw(g, place, n.time);
+    g.restore();
+    const size = (reel.wide ? 0.86 : 1) * zoom;
+    g.scale(size, size);
+    g.translate(-look[0], -look[1]);
+    act.back(n, who);
+    hero(g, who, n.life);
+    act.front?.(n, who);
+    g.restore();
+    backdrop.light(g, place, n.time);
+    if (C.cast !== 'royal') return;
+    // A story turns its pages through the dark.
+    const last = index === reel.shots.length - 1;
+    const dark = Math.max(index ? 1 - smooth(n.t, 0, 0.3) : 0, last ? 0 : smooth(n.t, n.long - 0.22, n.long));
+    g.fillStyle = `rgba(12,2,6,${dark})`;
+    if (dark > 0) g.fillRect(0, 0, sheet.w, sheet.h);
+  }
+
   dispose(): void {
+    this.backdrop.dispose();
     this.canvas.width = 1;
   }
 }
 
 /** The film in the style its reel asks for. The 3D library is fetched only for the 3D one. */
 export async function filmOf(canvas: HTMLCanvasElement, reel: Reel, size = 1): Promise<Picture> {
-  if (reel.style === 'flat') return new FlatFilm(canvas, reel, size);
+  if (reel.style !== '3d') return new DrawnFilm(canvas, reel, size);
   const { Film } = await import('./film');
   return new Film(canvas, reel, size);
 }

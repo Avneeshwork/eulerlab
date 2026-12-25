@@ -4113,7 +4113,7 @@ A picture depends on its frame number alone, so the preview and the video cannot
 differ. `web/lib/speech.ts` works out how each line is said: it reads the sounds off the
 spelling, fits them to the loudness of the voice (vowels on loud frames, M, B and P on the
 dips), and gives each frame its lip shape, the word being said, a feeling and a hand pose.
-Both styles and the captions draw from that. It never listens to the words themselves, so a
+Every style and the captions draw from that. It never listens to the words themselves, so a
 recording that strays from the script moves the wrong lips. A take is filed under the words
 it says: edit one line and only that line needs saying again. A film refuses a
 script that breaks a rule, has no route that sends it anywhere, keeps no frames,
@@ -4121,10 +4121,14 @@ never overwrites a finished video, and stops before the disk has under 3 GB free
 One film is made at a time. The screens must be running, since Chrome opens
 their `/studio` page.
 
-Two styles, chosen per video and changed at any time without losing a take. `flat`
-(`studio/flat.ts`, `hero.ts`) is line drawings where one character acts out each scene;
-`3d` (`studio/film.ts`, `props.ts`, `actor.ts`) is people and objects in three.js. Both
-take the same shot list, and `studio/over.ts` writes the banner, title and captions on both.
+Four styles, chosen per video and changed at any time without losing a take. Three are
+drawn by `studio/flat.ts`, where one character acts out each scene: `flat` on plain paper,
+`stick` (a stickman in an Indian street, office or field, with cuts to close-ups) and
+`royal` (a king in a palace hall, a treasury or a moonlit city, with a slow camera).
+`skins.ts` holds what differs: colours, who plays the hero (`hero.ts`) and which place
+(`places.ts`, painted once per film) each scene uses. `3d` (`studio/film.ts`, `props.ts`,
+`actor.ts`) is people and objects in three.js. All take the same shot list, and
+`studio/over.ts` writes the banner, title and captions on every one.
 
 A `script` draft becomes a Short, 1080 by 1920. A `long` draft becomes a widescreen
 video, 1920 by 1080, up to 160 shots. Its `[names in brackets]` are chapters: shown on

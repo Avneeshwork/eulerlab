@@ -21,11 +21,11 @@ import wave
 from array import array
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from eulerlab.agents import content_desk
 from eulerlab.agents.spec import all_effective, home
-from eulerlab.film.plan import Plan, Shot
+from eulerlab.film.plan import Plan, Shot, Style
 
 FPS = 30
 RATE = 48_000
@@ -180,9 +180,9 @@ def slug(plan: Plan) -> str:
 
 
 def _versions(plan: Plan, base: Path) -> list[tuple[int, Path]]:
-    name = slug(plan)
+    name, styles = slug(plan), "|".join(get_args(Style))
     found = [
-        (re.fullmatch(rf"{name}-v(\d+)(?:-3d)?(?:-draft)?\.mp4", p.name), p)
+        (re.fullmatch(rf"{name}-v(\d+)(?:-(?:{styles}))?(?:-draft)?\.mp4", p.name), p)
         for p in (base / name).glob("*.mp4")
     ]
     return sorted((int(m[1]), p) for m, p in found if m)
@@ -195,5 +195,5 @@ def finished(plan: Plan, base: Path) -> list[Path]:
 
 def next_video(plan: Plan, base: Path, draft: bool = False) -> Path:
     last = max((n for n, _ in _versions(plan, base)), default=0)
-    marks = ("-3d" if plan.style == "3d" else "") + ("-draft" if draft else "")
+    marks = ("" if plan.style == "flat" else f"-{plan.style}") + ("-draft" if draft else "")
     return base / slug(plan) / f"{slug(plan)}-v{last + 1}{marks}.mp4"

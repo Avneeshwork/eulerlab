@@ -84,8 +84,9 @@ class NoAnswer(Exception):
     """No model can be asked any more: the shots left take the fixed directions."""
 
 
-Style = Literal["flat", "3d"]
-"""How a film is drawn: clean flat drawings, or 3D people and objects."""
+Style = Literal["flat", "stick", "royal", "3d"]
+"""How a film is drawn: clean flat drawings, a stickman in painted Indian streets and
+offices, a king in a storybook palace, or 3D people and objects."""
 
 
 class Plan(BaseModel):
