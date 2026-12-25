@@ -24,6 +24,7 @@ The operator wants to speak to the desks and hear the answers. Which part of tha
 3. `available()` can go on saying "downloadable" until `install()` is called, though the pack is there. The page remembers the choice and calls `install()` again.
 4. A reading voice says whether it is on the computer (`localService`). Only those are used.
 5. Google's stories are not in time order, and each title ends with its publisher. `live/headlines.py` handles both.
+6. A search for DII also finds a Canadian share whose ticker is DII; it topped the list on the operator's Mac. The search is now narrower, and a title naming a share listed abroad, as in "(DII.A:CA)", is dropped.
 
 ## Decision
 

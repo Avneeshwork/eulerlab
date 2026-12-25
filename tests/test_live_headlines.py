@@ -77,6 +77,18 @@ def test_the_page_is_answered_before_google_is(monkeypatch: pytest.MonkeyPatch) 
     assert "no route to Google" in again["problem"] and again["refreshing"] is False
 
 
+@pytest.mark.parametrize(
+    ("title", "abroad"),
+    [
+        ("Buy (DII.A:CA) now", True),
+        ("Infosys (INFY:NSE) rises", False),
+        ("Nifty: up (again)", False),
+    ],
+)
+def test_a_share_listed_abroad_is_told_apart(title: str, abroad: bool) -> None:
+    assert bool(headlines.ELSEWHERE.search(title)) is abroad
+
+
 def test_google_is_asked_for_its_india_edition(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
     rss = (
@@ -85,6 +97,9 @@ def test_google_is_asked_for_its_india_edition(monkeypatch: pytest.MonkeyPatch) 
         "<pubDate>Thu, 24 Dec 2026 07:51:27 GMT</pubDate><source url='https://d'>DD News</source></item>"
         "<item><title>Cricket team wins - DD News</title><link>https://n/2</link>"
         "<pubDate>Thu, 24 Dec 2026 07:51:27 GMT</pubDate><source url='https://d'>DD News</source></item>"
+        "<item><title>How To Trade (DII.A) (DII.A:CA) - Stock Traders Daily</title>"
+        "<link>https://n/3</link><pubDate>Thu, 24 Dec 2026 07:51:27 GMT</pubDate>"
+        "<source url='https://s'>Stock Traders Daily</source></item>"
         "</channel></rss>"
     )
 
