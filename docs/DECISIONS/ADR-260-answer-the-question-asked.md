@@ -9,3 +9,5 @@
 - **Cost if wrong:** a question that is phrased in a new way misses the rules and goes to the model as before. A rule that is too wide would answer the wrong question, so `tests/test_everyday.py` holds a list of near misses that must get nothing. NSE's list covers one year; in a year with no list the answer says it cannot rule out a holiday.
 
 **Changes ADR-245 and ADR-251.** Both let a desk or page give its own words when no model answered, whatever the question was.
+
+**The same day, after 14 questions on the operator's Mac with the live model.** Four answers were wrong and three took over 20 seconds to repeat a figure they had been handed. The model invented a luck bar of 0, said no list of picks was held, and named weak breadth as the cause of a fall. So a plain question our data answers whole now gets that at once (`everyday.direct`); the luck bar, stocks on more than one list and "why did the market fall" were added; a cause is never stated, only what moved and what headlines said; and a common trading term may be explained from general knowledge, without figures. Questions that want thought (why, should, compare) still go to the model.
