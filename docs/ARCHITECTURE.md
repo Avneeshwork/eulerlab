@@ -1815,6 +1815,23 @@ cross margin, it is cancelled while it waits, and what filled gets its stop at o
 (research 299). Keys are read from `.env` as it is now (`env.current`), so a
 corrected one works without a restart.
 
+**Indian shares at Dhan, Zerodha or Angel One (ADR-281).**
+`/api/manual/shares/{dhan|zerodha|angel}/*` goes to `manual/shares.py`, one
+`ShareBook` for each broker. It and Delta's `AccountBook` are both a `RealBook`
+(`manual/real.py`): the typed switch, `review` then `place`, the limits, the loss
+limit, the kill switch. `broker/shares.py` turns each broker's own words into one
+shape. Positions, holdings, orders and money are read from the broker; prices are
+from Angel One's live feed. After an entry fills, its stop is sent to the broker as
+a stop order for that day, for the size the broker itself shows. The target is
+watched here, since two resting sales could both fill: when it is reached the stop
+is cancelled, seen gone, and only then the shares are sold. Both end at the close.
+A stop the broker refuses shows as NO STOP on the page. Today's result = closed
+trades after charges + (price now - entry) x the shares opened today. Shares held
+from before count only as profit on their own row. "Close today's trades" and
+`make broker-stop` never sell delivery shares. `make broker-check BROKER=...` reads
+the account and must pass before its switch works. The page asks `ShareBook` for
+charges at that broker's own rates. No order has reached any of the three yet (S-086).
+
 **Open and closed trades (ADR-266).** One closed trade is one closing order.
 Result = (exit - entry) x contracts closed x contract size, less its own fee, less
 the fee for getting in x contracts closed / contracts held, plus on paper its

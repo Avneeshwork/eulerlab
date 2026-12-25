@@ -17,6 +17,7 @@ import type { LiveTick } from '@/lib/live';
 import { act, editDraft, leverageOf, lotsOf, place, productOf, type Listed, type PaperOrder, type PaperPosition, type Side } from '@/lib/paper';
 import { digitsOf, gain, kindAt, leverOf, onTick, rupeeMove, sizeOf } from '@/lib/paperMath';
 import { usePaper } from '@/lib/usePaper';
+import { isShares } from '@/lib/whose';
 
 /** Labels closer than this would overlap, so the second moves left. */
 const APART = 22;
@@ -113,10 +114,16 @@ export function TradeLayer({ engine, manager, symbol, terms, lastTick, body, liv
   /** Prices are arriving: new orders can be placed. */
   live: boolean;
 }) {
-  const position = usePaper((s) => s.book?.positions.find((p) => p.key === symbol));
+  const shares = usePaper((s) => isShares(s.money));
+  // Held both for the day and for delivery: the chart shows the one the ticket is on.
+  const position = usePaper((s) => {
+    const mine = s.book?.positions.filter((p) => p.key === symbol) ?? [];
+    return mine.find((p) => p.product === s.draft?.product) ?? mine[0];
+  });
   const orders = usePaper((s) => s.book?.orders);
   const draft = usePaper((s) => (s.draft?.key === symbol ? s.draft : null));
-  const mine = (orders ?? []).filter((o) => o.key === symbol);
+  const mine = (orders ?? []).filter((o) => o.key === symbol && (!position || (o.role !== 'stop' && o.role !== 'target') || o.product === position.product));
+  const which = shares && position ? { product: position.product } : {};
   const { tick, lot } = terms;
   const digits = digitsOf(tick);
   const worth = terms.multiplier * terms.rate;
@@ -215,7 +222,7 @@ export function TradeLayer({ engine, manager, symbol, terms, lastTick, body, liv
         return;
       }
       end();
-      void act('protect', { key: symbol, role, price: at });
+      void act('protect', { key: symbol, role, price: at, ...which });
     };
     const key = (e: KeyboardEvent) => e.key === 'Escape' && end();
     view.addEventListener('pointermove', move);
@@ -335,7 +342,7 @@ export function TradeLayer({ engine, manager, symbol, terms, lastTick, body, liv
           tone="held"
           text={(price) => say(position, position.own ? position.mark : (lastTick.current?.p ?? price))}
           textRef={profit}
-          onCancel={() => void act('close', { key: symbol })}
+          onCancel={() => void act('close', { key: symbol, ...which })}
           cancel="Close the position now"
           {...common}
         >

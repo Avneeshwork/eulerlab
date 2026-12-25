@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { LiveTick } from './live';
 import { follow } from './liveStream';
-import { paperState, termsOf, watchPaper, type Money, type PaperPosition, type Terms } from './paper';
+import { idOf, paperState, termsOf, watchPaper, type Money, type PaperPosition, type Terms } from './paper';
 import { gain } from './paperMath';
 
 /** One part of the paper book. Re-renders only when that part changes. */
@@ -27,8 +27,8 @@ export function useTerms(key: string | null): Terms | null {
 }
 
 /** Calls `draw` with each position's profit, at most five times a second and
- *  outside React: `[rupees, price]` by symbol. */
-export function useProfits(positions: PaperPosition[], draw: (made: Map<string, [number, number]>) => void) {
+ *  outside React: `[rupees, price, today's part of the rupees]` by `idOf`. */
+export function useProfits(positions: PaperPosition[], draw: (made: Map<string, [number, number, number]>) => void) {
   const run = useRef(draw);
   run.current = draw;
   useEffect(() => {
@@ -40,13 +40,17 @@ export function useProfits(positions: PaperPosition[], draw: (made: Map<string, 
         new Map(
           positions.map((p) => {
             const mark = marks.get(p.key) ?? p.average;
-            return [p.key, [gain(p.quantity, p.average, mark, p.worth), mark]];
+            const made = gain(p.quantity, p.average, mark, p.worth);
+            const { today } = p;
+            const part = today === undefined ? made : today ? gain(today.quantity, today.average, mark, p.worth) : 0;
+            return [idOf(p), [made, mark, part]];
           }),
         ),
       );
     };
     show();
-    const stops = positions.filter(({ own }) => !own).map(({ key }) =>
+    const keys = new Set(positions.filter(({ own }) => !own).map(({ key }) => key));
+    const stops = [...keys].map((key) =>
       follow(key, {
         onTicks: (ticks: LiveTick[]) => {
           marks.set(key, ticks[ticks.length - 1].p);

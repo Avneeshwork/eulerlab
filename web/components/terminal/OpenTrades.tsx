@@ -6,9 +6,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { TwoPress } from '@/components/terminal/ui';
 import { fmt } from '@/lib/chartBars';
-import { act, place, type Money, type PaperOrder, type PaperPosition } from '@/lib/paper';
+import { act, idOf, place, type Money, type PaperOrder, type PaperPosition } from '@/lib/paper';
 import { digitsOf, gain, leverOf, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
+import { isReal, isShares, whoOf } from '@/lib/whose';
 import { heldFor, partOf } from '@/lib/trades';
 import { useProfits } from '@/lib/usePaper';
 import { PriceCell } from './PriceCell';
@@ -44,7 +45,7 @@ function Closing({ p, money, onDone }: { p: PaperPosition; money: Money; onDone:
   const go = async () => {
     const all = quantity === Math.abs(p.quantity) && price === null;
     const done = all
-      ? await act('close', { key: p.key })
+      ? await act('close', { key: p.key, ...(isShares(money) ? { product: p.product } : {}) })
       : await place({ key: p.key, side: p.quantity > 0 ? 'sell' : 'buy', quantity, kind: price === null ? 'now' : 'limit', product: p.product, leverage: 1, ...(price === null ? {} : { price }) });
     if (done) onDone();
   };
@@ -62,7 +63,7 @@ function Closing({ p, money, onDone }: { p: PaperPosition; money: Money; onDone:
         At
         <input className="tframe" inputMode="decimal" placeholder="the market" value={typed} onChange={(event) => setTyped(event.target.value)} />
       </label>
-      {money === 'real' ? (
+      {isReal(money) ? (
         <TwoPress className="tclosing-go" sure={`Press again: ${word}`} disabled={wrong} onSure={() => void go()}>{word}</TwoPress>
       ) : (
         <button type="button" className="tclosing-go" disabled={wrong} onClick={() => void go()}>{word}</button>
@@ -85,7 +86,9 @@ export function OpenTrades({ positions, orders, money, onOpen }: { positions: Pa
     return () => window.clearInterval(clock);
   }, []);
   useProfits(positions, (made) => {
-    for (const { key, tick, margin } of positions) {
+    for (const p of positions) {
+      const { tick, margin } = p;
+      const key = idOf(p);
       const [rupee, price] = made.get(key) ?? [0, 0];
       const row = cells.current.get(key);
       if (row?.price) row.price.textContent = priceOf(price, tick);
@@ -114,9 +117,10 @@ export function OpenTrades({ positions, orders, money, onOpen }: { positions: Pa
       </thead>
       <tbody>
         {positions.map((p) => {
+          const id = idOf(p);
           const guard = (role: 'stop' | 'target') => {
-            const at = orders.find((o) => o.key === p.key && o.role === role)?.price ?? null;
-            const save = (price: number | null) => act('protect', { key: p.key, role, price });
+            const at = orders.find((o) => idOf(o) === id && o.role === role)?.price ?? null;
+            const save = (price: number | null) => act('protect', { key: p.key, role, price, ...(isShares(money) ? { product: p.product } : {}) });
             return (
               <PriceCell
                 label={role === 'stop' ? 'Stop' : 'Target'}
@@ -129,16 +133,18 @@ export function OpenTrades({ positions, orders, money, onOpen }: { positions: Pa
             );
           };
           return (
-            <Fragment key={p.key}>
+            <Fragment key={id}>
               <tr>
                 <td>
                   <button type="button" className="tstrip-name" title="Put it on the active chart" onClick={() => onOpen(p.key)}>{symbolName(p.key)}</button>{' '}
                   <span data-way={p.quantity > 0 ? 'up' : 'down'}>{p.quantity > 0 ? 'Long' : 'Short'}{p.liquidation !== null && ` ${leverOf(p)}`}</span>
+                  {isShares(money) && <small>{p.product === 'intraday' ? 'For today' : 'Delivery'}</small>}
+                  {p.no_stop && <small data-way="down" title={p.no_stop}>NO STOP at {whoOf(money)}</small>}
                 </td>
                 <td>{sizeOf(p.key, p.quantity, p.lot)}<small>{rupees(Math.abs(p.quantity) * p.average * p.worth)}</small></td>
                 <td>{priceOf(p.average, p.tick)}</td>
-                <td ref={cell(p.key, 'price')} />
-                <td className="tmade"><b ref={cell(p.key, 'made')} /><small ref={cell(p.key, 'share')} /></td>
+                <td ref={cell(id, 'price')} />
+                <td className="tmade"><b ref={cell(id, 'made')} /><small ref={cell(id, 'share')} /></td>
                 <td>{!p.expired && guard('stop')}</td>
                 <td>{!p.expired && guard('target')}</td>
                 {crypto && (
@@ -148,9 +154,9 @@ export function OpenTrades({ positions, orders, money, onOpen }: { positions: Pa
                   </>
                 )}
                 <td>{p.opened ? heldFor(p.opened, now) : ''}</td>
-                <td>{p.expired ? <Settle position={p} /> : <button type="button" aria-expanded={closing === p.key} onClick={() => setClosing(closing === p.key ? '' : p.key)}>Close</button>}</td>
+                <td>{p.expired ? <Settle position={p} /> : <button type="button" aria-expanded={closing === id} onClick={() => setClosing(closing === id ? '' : id)}>Close</button>}</td>
               </tr>
-              {closing === p.key && !p.expired && (
+              {closing === id && !p.expired && (
                 <tr className="tclosing-row"><td colSpan={crypto ? 11 : 9}><Closing p={p} money={money} onDone={() => setClosing('')} /></td></tr>
               )}
             </Fragment>

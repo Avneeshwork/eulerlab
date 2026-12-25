@@ -41,7 +41,7 @@ import { useTerms } from '@/lib/usePaper';
 import { DrawingText, DrawRail, SelectedDrawing } from './DrawTools';
 import { StrategyLines, StrategyMenu } from './StrategyMenu';
 import { StudyMenu } from './StudyMenu';
-import { WHOSE } from './MoneyBar';
+import { WHOSE } from '@/lib/whose';
 import { TradeLayer } from './TradeLayer';
 
 const DAY = 86_400;

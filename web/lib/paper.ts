@@ -1,7 +1,7 @@
 /**
  * The hand-traded book, as the page sees it: paper (ADR-249), or a Delta
- * account, demo or real (ADR-265). One is shown at a time, and the page always
- * opens on paper.
+ * account, demo or real (ADR-265), or an Indian broker's (ADR-281). One is shown at
+ * a time, and the page always opens on paper.
  *
  * The server owns it. The page holds one copy, fetched again whenever the live
  * stream says the book changed, and shared by every chart, the ticket and the
@@ -11,9 +11,12 @@
 
 import { api } from './api';
 import { onOrders } from './liveStream';
+import { isShares } from './whose.ts';
 
 /** Whose money an order uses. */
-export type Money = 'paper' | 'demo' | 'real';
+export type Broker = 'dhan' | 'zerodha' | 'angel';
+/** `demo` and `real` are Delta's two accounts. */
+export type Money = 'paper' | 'demo' | 'real' | Broker;
 export type Side = 'buy' | 'sell';
 export type Kind = 'now' | 'limit' | 'stop';
 export type Role = 'entry' | 'close' | 'stop' | 'target' | 'liquidation';
@@ -40,6 +43,8 @@ export type PaperOrder = {
   tick: number;
   leverage: number;
 };
+/** One symbol can be held twice at a broker: for the day, and for delivery. */
+export const idOf = (p: { key: string; product: Product }) => `${p.key}|${p.product}`;
 export type PaperPosition = {
   key: string;
   quantity: number;
@@ -61,8 +66,12 @@ export type PaperPosition = {
   opened: string | null;
   /** Priced by its own exchange: the demo one is not the live chart's. */
   own?: boolean;
+  /** At a broker, the part bought or sold today: only that counts in today's result. */
+  today?: { quantity: number; average: number } | null;
+  /** Why the stop that was asked for is not at the broker. */
+  no_stop?: string | null;
 };
-/** A Delta account's state, beside its book. */
+/** A real or demo account's state, beside its book. */
 export type Account = {
   name: Money;
   /** New orders can be opened. */
@@ -71,20 +80,25 @@ export type Account = {
   /** What is still needed before real money can be switched on. */
   missing: string[];
   problem: string;
-  /** Delta has answered at least once. */
+  /** The broker has answered at least once. */
   read: boolean;
-  /** Orders whose fate Delta has not told yet. */
+  /** Orders whose fate the broker has not told yet. */
   unsure: number;
+  /** Held there, but not a share or fund traded here. */
+  others?: string[];
 };
 /** What an order would mean, worked out by the server on the first press. */
 export type Review = {
   pass: string;
-  asked: { key: string; side: Side; quantity: number; kind: Kind; price: number; stop: number | null; target: number | null; leverage: number };
+  asked: { key: string; side: Side; quantity: number; kind: Kind; price: number; stop: number | null; target: number | null; leverage: number; product: Product };
   reduces: boolean;
   value: number;
   margin: number;
   fee: number;
-  worst: number;
+  /** Charges for getting in and out, when the two differ. */
+  both?: number;
+  /** Null: a share sold first can rise without end. */
+  worst: number | null;
   liquidation: number | null;
   lot: number;
   tick: number;
@@ -161,9 +175,25 @@ async function take(ask: Promise<PaperBook>): Promise<PaperBook> {
   return book;
 }
 
+let asking: Money | null = null;
+let again = false;
+/** News that comes while the book is on its way is newer than the reply, and `api`
+ *  joins equal requests, so the book is then asked for once more. */
 export function refresh() {
   const { money } = state;
-  take(api.paperBook(money)).catch(() => money === state.money && set({ problem: 'The order book is not answering' }));
+  if (asking === money) {
+    again = true;
+    return;
+  }
+  asking = money;
+  again = false;
+  take(api.paperBook(money))
+    .catch(() => money === state.money && set({ problem: 'The order book is not answering' }))
+    .finally(() => {
+      if (asking !== money) return; // another book is shown now
+      asking = null;
+      if (again) refresh();
+    });
 }
 
 /** Show another book, and trade in it from now on. */
@@ -218,13 +248,14 @@ export function answer(yes: boolean) {
   if (state.review) set({ review: null });
 }
 
-/** One press, one order: the ticket makes a request sent twice count once. On a
- *  Delta account an order that opens something waits for `answer`. */
+/** One press, one order: the ticket makes a request sent twice count once. Off
+ *  paper, an order that opens something waits for `answer`. */
 export async function place(order: { key: string; side: Side; quantity: number; kind: Kind; product: Product; leverage: number; price?: number; stop?: number; target?: number }): Promise<boolean> {
   const ticket = crypto.randomUUID();
   const { money } = state;
   if (money === 'paper') return act('order', { ticket, ...order });
-  const { product: _product, ...asked } = order;
+  const { product, ...rest } = order;
+  const asked = isShares(money) ? { ...rest, product } : rest;
   let review: Review;
   try {
     review = await api.paperAct<Review>(money, 'review', asked);
