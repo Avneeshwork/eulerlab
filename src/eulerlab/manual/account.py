@@ -47,6 +47,8 @@ from eulerlab.broker.delta_account import (
     DeltaBroker,
     DeltaClient,
     Name,
+    closing,
+    ended,
     moment,
     priced,
 )
@@ -178,6 +180,8 @@ class AccountBook:
             kill_switch=kill_switch,
             absent_after=ABSENT_S,
         )
+        self._history: dict[int, dict[str, Any]] = {}
+        self._history_lock = threading.Lock()
         self._recovered = False
         self._is_isolated = False
         self.tested = root.parent / "delta-demo" / TESTED
@@ -924,6 +928,49 @@ class AccountBook:
                 self._enforce()
             self._changed()
 
+    def closed(self) -> list[dict[str, Any]]:
+        """Every closed trade, or closed part of one, that Delta still lists, newest
+        first. Funding is not in it: Delta keeps that by payment, not by trade."""
+        with self._history_lock:
+            for row in self._ask(self.client.finished_before, set(self._history)):
+                self._history[int(row["id"])] = row
+            rows = sorted(self._history.values(), key=ended)
+        out: list[dict[str, Any]] = []
+        held: dict[str, tuple[int, float, float]] = {}  # contracts, fees to get in, since
+        rate = self.config.usd_inr
+        for row in rows:
+            size = int(row["size"]) - int(row.get("unfilled_size") or 0)
+            if not size or not self._ours(row):
+                continue
+            symbol = str(row["product_symbol"])
+            had, paid, since = held.get(symbol, (0, 0.0, 0.0))
+            told = closing({**row, "size": size})
+            if told is None:
+                fee = float(row.get("paid_commission") or 0)
+                held[symbol] = (had + size, paid + fee, since if had else ended(row))
+                continue
+            share = min(1.0, told["quantity"] / had) if had else 0.0
+            told["costs"] += paid * share
+            left = max(0, had - told["quantity"])
+            held[symbol] = (left, paid * (1 - share), since)
+            inst = self.coin(symbol).inst
+            money = {k: told[k] * rate for k in ("made", "costs", "margin")}
+            out.append(
+                {
+                    **told,
+                    **money,
+                    "key": inst.key,
+                    "opened": _iso(since) if had else None,
+                    "closed": _iso(told["closed"]),
+                    "product": CARRY,
+                    "lot": inst.lot,
+                    "tick": inst.tick,
+                    "funding": None,
+                    "net": money["made"] - money["costs"],
+                }
+            )
+        return out[::-1]
+
     # --- the thread ---------------------------------------------------------------------------------------
 
     def want(self) -> None:
@@ -1007,6 +1054,7 @@ class AccountBook:
             "mark": self.reading.marks[symbol],
             "margin": float(p.get("margin") or 0) * inst.rate,
             "liquidation": float(p.get("liquidation_price") or 0),
+            "opened": _iso(moment(p["created_at"])) if p.get("created_at") else None,
             "funding": float(p.get("realized_funding") or 0) * inst.rate,
             "expired": False,
             "own": self.name == "demo",
@@ -1031,7 +1079,7 @@ class AccountBook:
             "price": float(o.get("stop_price" if trigger else "limit_price") or 0),
             "stop": _number(o.get("bracket_stop_loss_price")),
             "target": _number(o.get("bracket_take_profit_price")),
-            "at": datetime.fromtimestamp(moment(o.get("created_at")), IST).isoformat(),
+            "at": _iso(moment(o.get("created_at"))),
             "state": str(o["state"]),
             "reason": str(o.get("cancellation_reason") or "").replace("_", " "),
             "lot": inst.lot,
@@ -1049,6 +1097,10 @@ def _dollars(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def _transfer(row: dict[str, Any]) -> bool:
     name = str(row.get("transaction_type"))
     return any(word in name for word in ("deposit", "withdraw", "conversion", "transfer"))
+
+
+def _iso(at: float) -> str:
+    return datetime.fromtimestamp(at, IST).isoformat()
 
 
 def _number(value: Any) -> float | None:

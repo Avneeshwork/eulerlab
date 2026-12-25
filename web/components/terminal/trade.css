@@ -183,6 +183,9 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 .tkt-why:empty { display: none; }
 .tkt-why { margin: 0; min-height: 32px; color: var(--ink-3); line-height: 16px; }
 .tkt-depth { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 6px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tkt-depth p { grid-column: 1 / -1; display: flex; gap: 5px; margin: 0 0 3px; }
+.tkt-depth p b { color: var(--ink); font-weight: 500; }
+.tkt-depth p button { margin-left: auto; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
 .tkt-level { position: relative; display: flex; justify-content: space-between; width: 100%; padding: 2px 5px; border: 0; background: linear-gradient(to left, color-mix(in srgb, var(--level) 16%, transparent) var(--share, 0%), transparent var(--share, 0%)); color: var(--ink-3); font: inherit; font-size: 11px; cursor: pointer; }
 .tkt-level[data-side='bid'] { --level: var(--up); }
 .tkt-level[data-side='ask'] { --level: var(--down); }
@@ -201,7 +204,29 @@ button.tframe:disabled { opacity: 0.45; cursor: default; }
 .tstrip table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .tstrip th { position: sticky; top: 0; z-index: 1; background: var(--surface-solid); color: var(--ink-4); font-weight: 400; }
 .tstrip th, .tstrip td { padding: 4px 10px; text-align: left; white-space: nowrap; }
-.tstrip tbody tr:hover { background: var(--rule); }
+.tstrip tbody tr:not(.tclosing-row):hover { background: var(--rule); }
+.tstrip td small { display: block; color: var(--ink-3); font-size: 10.5px; }
+.tstrip .tmade small { color: inherit; }
+.tstrip .topen td { vertical-align: top; padding-top: 7px; }
+.tstrip .topen td:last-child { padding-top: 4px; }
+.tstrip .tclosed th:last-child { padding-right: 72px; text-align: right; }
+.tstrip td > .tcell:not(.tstrip-name) { padding: 1px 6px; margin: -2px 0 -2px -7px; border: 1px solid transparent; text-align: left; }
+.tcell u { text-decoration: underline dotted var(--ink-4); text-underline-offset: 3px; }
+.tstrip td > .tcell:not(.tstrip-name):hover { border-color: var(--rule-2); }
+.tcell-edit { display: flex; gap: 4px; }
+.tcell-edit input { width: 92px; height: 24px; }
+.tclosing, .tclosed-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.tclosing .mkttoggle, .tclosed-head .mkttoggle { margin: 0; }
+.tclosing label { display: flex; gap: 6px; align-items: center; color: var(--ink-3); }
+.tclosing label input { width: 110px; }
+.tcell-edit button, .tclosing > button:not(.danger) { padding: 3px 10px; border: 1px solid var(--rule-2); border-radius: 5px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.tclosing > button.tclosing-go { border-color: var(--down); color: var(--down); font-weight: 600; }
+.tclosing > button:disabled { opacity: 0.45; cursor: default; }
+.tstrip .tclosing-row > td { padding: 6px 10px 10px; text-align: left; background: var(--surface-2); }
+.tclosed-head { padding: 7px 10px; color: var(--ink-3); }
+.tclosed-head b { color: var(--ink); }
+.tstrip .tclosed-head [data-way='up'] { color: var(--up); }
+.tstrip .tclosed-head [data-way='down'] { color: var(--down); }
 /* Clear of the assistant's button in the corner. */
 .tstrip td:last-child { padding-right: 72px; text-align: right; }
 .tstrip .tstrip-bots td:last-child { text-align: left; }

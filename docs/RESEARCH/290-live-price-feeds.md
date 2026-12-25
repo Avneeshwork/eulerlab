@@ -26,7 +26,7 @@ What does a live chart need from each venue: address, login, message format, lim
 
 **Dhan.** Binary packets, prices as 32-bit floats. The Full packet (code 8, 162 bytes) has the same content. Live prices need the Data API, Rs 499 a month plus tax. Five connections an account, 5,000 instruments each, 100 a message. The instrument list held 135,000 options that day. One access token is live at a time.
 
-**Delta Exchange India.** Public, no login. The older channel name `all_trades` is refused ("subscription forbidden on this invalid channel"); the working names are `trades` and `ob_l1` (best bid and ask, about ten a second). Messages use short names: `p` price, `s` size in contracts, `sy` symbol, `t` trade time in microseconds. An unknown symbol is accepted in silence, so we ask REST first. A quiet coin (BNB) can go 20 seconds without a trade, so the book is what shows the line is alive.
+**Delta Exchange India.** Public, no login. The older channel name `all_trades` is refused ("subscription forbidden on this invalid channel"); the working names are `trades`, `ob_l1` (best bid and ask, about ten a second) and `ob_l2` (fifteen levels a side, about two a second; read 2026-12-25). Messages use short names: `p` price, `s` size in contracts, `sy` symbol, `t` trade time in microseconds. An unknown symbol is accepted in silence, so we ask REST first. A quiet coin (BNB) can go 20 seconds without a trade, so the book is what shows the line is alive.
 
 **Delay, Delta, measured 2026-12-24 on 153 BTC trades from a cloud machine:** from our server to the page, median 8 ms, 95th percentile 16 ms (it was 37 and 42 ms with 40 ms batching). From the trade itself to the page, median 0.36 s, 95th percentile 0.58 s. A Mac in India may differ.
 

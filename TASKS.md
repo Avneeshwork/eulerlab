@@ -60,7 +60,9 @@ Verify: `uv run pytest -q tests/test_live_feed.py`; then `make workbench` and op
 | T-4913 | Limits for real crypto orders | DECIDED 2026-12-25: the operator sets and changes them on the page; none is preset. Leverage follows Delta. Built with T-4866 |
 | T-4866 | Real crypto orders by hand on Delta, off until the operator switches them on (ADR-265, research 299) | BUILT 2026-12-25, against a pretend Delta. `uv run pytest -q tests/test_delta_account.py`. Not used until T-4920 passes |
 | T-4920 | `make delta-demo-check` on the Mac: place, change, cancel, stop hit, lost answer, restart, emergency stop, on Delta's demo account | DONE 2026-12-25: 24 of 24 steps, after four differences from Delta's documents were fixed (research 299) |
-| T-4921 | A second real key for the emergency stop (`Delta_Stop_Key`, `Delta_Stop_Secret`), then one smallest real trade | TODO after T-4920. Operator, `docs/RUNBOOKS/delta-real-money.md` |
+| T-4921 | One smallest real trade, by the operator. The emergency stop key is in and the demo test passed on the Mac on 2026-12-25 | TODO. Operator, `docs/RUNBOOKS/delta-real-money.md` |
+| T-4930 | Open trades, waiting orders, closed trades and all orders as four lists; close a part, now or at a price (ADR-266, research 301) | DONE 2026-12-25. `uv run pytest -q tests/test_manual_paper.py tests/test_delta_account.py`; `cd web && npm test` |
+| T-4931 | After the first real close, compare its row in Closed trades with Delta's own: entry, exit, fee and result. The fields were seen on the demo account only | TODO after T-4921 |
 
 ## New minute-level ideas for Indian stocks and crypto (2026-12-22, ADR-231, research 238)
 
