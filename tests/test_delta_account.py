@@ -523,6 +523,37 @@ def test_changing_one_guard_of_a_waiting_order_keeps_the_other(
     assert demo.view()["orders"] == []
 
 
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        (lambda b: b.switch_off(), "switched off"),
+        (lambda b: b.oms.kill_switch.trip("test"), "kill switch"),
+        (lambda b: b.day.update(stopped=True), "loss limit"),
+    ],
+)
+def test_a_waiting_entry_cannot_be_moved_when_nothing_may_open(
+    exchange: FakeDelta, real: AccountBook, change: Any, why: str
+) -> None:
+    real.switch_on(PHRASE)
+    send(real, kind="limit", price=45_000, stop=44_000)
+    number = real.view()["orders"][0]["id"]
+    change(real)
+    with pytest.raises(Refused, match=why):
+        real.move(number, price=50_100)
+    assert (exchange.size, real.view()["orders"][0]["price"]) == (0, 45_000)
+    real.move(number, stop=44_500)
+    assert real.view()["orders"][0]["stop"] == 44_500
+    real.cancel(number)
+    assert real.view()["orders"] == []
+
+
+def test_moving_an_order_is_not_a_new_order(exchange: FakeDelta, demo: AccountBook) -> None:
+    demo.set_limits(Limits(orders=1))
+    send(demo, kind="limit", price=45_000)
+    demo.move(demo.view()["orders"][0]["id"], price=45_100)
+    assert demo.view()["orders"][0]["price"] == 45_100
+
+
 def test_a_stop_on_an_open_position_moves_and_comes_off(
     exchange: FakeDelta, demo: AccountBook
 ) -> None:
