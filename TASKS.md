@@ -34,7 +34,7 @@ Operator, 2026-12-24: "make ui like office we make 2d elements , interactable ..
 | T-4891 | Ask the assistant a real question on Groq on the Mac | DONE 2026-12-24. Answered in 0.7 s by gpt-oss-120b |
 | T-4892 | H-0020, H-0021 and H-0022 hold 11 liquid funds of 28 names. Keep them, stop the books, or register new cards that leave cash funds out | TODO. Operator |
 | T-4894 | Settings, ending and deleting paper books, kept candles, Economy chart, Performance and Risk cards (ADR-252) | DONE 2026-12-25. `uv run pytest -q tests/test_strategy_archive.py tests/test_live_feed.py`; `cd web && npm test`. Watch: Trade in market hours, that no chart is refused |
-| T-4903 | 3D videos of the content agent's scripts (ADR-257) | BUILT 2026-12-25. `uv run pytest -q tests/test_film.py`; `cd web && npm test`. Left for the operator: record one script in your own voice and judge the first video; one shot list from a real model (tested with a stand-in) |
+| T-4903 | Videos of the content agent's scripts, flat or 3D (ADR-257) | BUILT 2026-12-25. `uv run pytest -q tests/test_film.py`; `cd web && npm test`. Left for the operator: record one script in your own voice and judge the first video; one shot list from a real model (tested with a stand-in) |
 | T-4893 | Idea writer's requests fit Groq's minute; Today's first paint is held | DONE 2026-12-24. `uv run pytest -q tests/test_assistant.py tests/test_research_autopilot.py tests/test_dashboard_speed.py`. Watch: the next nightly idea run should show no 413 |
 
 ## Live chart trading (2026-12-24, ADR-241, research 290)

@@ -167,7 +167,7 @@ def _written(ctx: Context, story: desk.Story, form: str, options: Options) -> tu
 
 
 def _film(ctx: Context, draft_id: str, closing: str) -> WorkerResult:
-    """The shot list of a script's 3D video (ADR-257): one request, or the fixed directions."""
+    """The shot list of a script's video (ADR-257): one request, or the fixed directions."""
     from eulerlab.assistant import chat
     from eulerlab.film import plan as shots
     from eulerlab.film import render, store
@@ -192,6 +192,7 @@ def _film(ctx: Context, draft_id: str, closing: str) -> WorkerResult:
     stocks = content_rules.tickers(content_rules.MASTER)
     title = str(draft["title"]).removeprefix(f"{desk.FORM_NAMES[draft['form']]}: ")
     wide = store.FORMS[draft["form"]]
+    before = store.load(draft_id, ctx.root)
     try:
         made = shots.build(
             draft_id,
@@ -202,6 +203,7 @@ def _film(ctx: Context, draft_id: str, closing: str) -> WorkerResult:
             say=ctx.notes.append,
             by=lambda: ctx.model or "model",
             wide=wide,
+            style=before.style if before else "flat",
             leave_out=closing,
         )
     except ValueError as exc:

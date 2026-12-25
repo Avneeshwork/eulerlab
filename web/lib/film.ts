@@ -44,7 +44,9 @@ export type ReelShot = Direction & {
   /** The part of a long script this line is in; '' in the opening and the close. */
   chapter: string;
 };
-export type Reel = { fps: number; lead: number; title: string; wide: boolean; shots: ReelShot[] };
+export const STYLES = { flat: 'Flat drawing', '3d': '3D' };
+export type Style = keyof typeof STYLES;
+export type Reel = { fps: number; lead: number; title: string; wide: boolean; style: Style; shots: ReelShot[] };
 
 /** Where each chapter starts, in seconds. YouTube wants the first at 0:00, so the opening is one too. */
 export function chapters(reel: Reel): { name: string; at: number }[] {
@@ -130,15 +132,6 @@ export function captionAt(all: Caption[], part: number): { caption: Caption; wor
   let left = inside * lengths.reduce((a, b) => a + b, 0);
   const word = lengths.findIndex((n) => (left -= n) < 0);
   return { caption, word: Math.max(0, word) };
-}
-
-/** How open the mouth is: the voice where there is one, else a made-up murmur while words are due. */
-export function mouthAt(shot: ReelShot, into: number, fps: number, lead: number): number {
-  const frame = into - Math.round(lead * fps);
-  if (shot.mouth.length) return shot.mouth[frame] ?? 0;
-  if (frame < 0 || into > shot.frames - 0.5 * fps) return 0;
-  const t = frame / fps;
-  return clamp(0.42 + 0.4 * Math.sin(t * 17) * Math.sin(t * 5.3) + 0.2 * Math.sin(t * 29));
 }
 
 /** Made-up candles in the shape asked for: open, high, low, close, all within 0 to 1. */
