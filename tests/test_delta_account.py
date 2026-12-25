@@ -101,10 +101,12 @@ class FakeDelta:
             case ("GET", "/v2/wallet/transactions"):
                 return self.payments[::-1]
             case ("GET", "/v2/profile"):
-                return {"margin_mode": self.margin_mode}
+                return {"id": 5112346, "margin_mode": self.margin_mode}
             case ("GET", "/v2/positions/margined"):
                 return [self.position()] if self.size else []
             case ("PUT", "/v2/users/margin_mode"):
+                if body.get("subaccount_user_id") != "5112346":
+                    raise ValueError("bad_schema")
                 self.margin_mode = body["margin_mode"]
                 return {}
             case ("GET", "/v2/products/84/orders/leverage"):

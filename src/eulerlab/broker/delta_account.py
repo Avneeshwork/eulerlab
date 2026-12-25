@@ -247,7 +247,9 @@ class DeltaClient:
         if self.account.name != "demo":
             msg = "the margin mode of the real account is changed at Delta, by its owner"
             raise BrokerRejected(msg)
-        self.call("PUT", "/v2/users/margin_mode", body={"margin_mode": "isolated"})
+        own = str(self.call("GET", "/v2/profile")["id"])  # refused as "bad schema" without it
+        body = {"margin_mode": "isolated", "subaccount_user_id": own}
+        self.call("PUT", "/v2/users/margin_mode", body=body)
 
     # --- changing ----------------------------------------------------------------------
 

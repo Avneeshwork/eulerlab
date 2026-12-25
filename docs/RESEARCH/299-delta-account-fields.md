@@ -28,7 +28,7 @@
 One run of about 40 signed calls from the Mac, on BTCUSD, with pretend money.
 
 - **A stop order drops its own stop without a word.** An entry with `stop_order_type` and `bracket_stop_loss_price` was accepted, and the answer carried no bracket at all. On a plain limit order both prices are kept.
-- **The account starts on cross margin.** One position can then use the whole wallet, and the liquidation price is far from the isolated one. Delta's own client changes it with `PUT /v2/users/margin_mode`.
+- **The account starts on cross margin.** One position can then use the whole wallet, and the liquidation price is far from the isolated one. `PUT /v2/users/margin_mode` changes it. Without `subaccount_user_id` it answers "bad schema", though Delta's own client treats that field as optional. The example in the [global API page](https://docs-global.delta.exchange/) (read 2026-12-25) sends both, as text.
 - **`default_leverage` is not the maximum there.** It says 10 where Delta takes 200 (`max_leverage_exceeded`, `max_leverage` 200). `initial_margin` is 0.5, and 100 / 0.5 = 200. On the real exchange both ways give the same number for all 85 perpetuals.
 - **Our own order number** finds waiting, filled and cancelled orders. An unknown one answers 400 `order_not_found`. A second use answers 400 `duplicate_client_order_id`.
 - **A stop or target on a position** comes back with `bracket_order` and `reduce_only` true. Adding the target left the stop in place, and each moves by itself with `PUT /v2/orders`.
