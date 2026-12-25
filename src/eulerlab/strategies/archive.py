@@ -11,7 +11,9 @@ that could be made to vanish from it would lower the bar for the rest.
 Restoring removes the entry and the strategy is back exactly as it was.
 
 One small JSON file, `workspaces/<id>/archived_strategies.json`, mapping a
-strategy id to the day it was archived.
+strategy id to the day it was archived. `deleted_strategies.json` beside it has the
+same shape for the ones deleted for good (ADR-252): no list shows them again, and
+their trials still count, or deleting failures would make the survivors look better.
 """
 
 from __future__ import annotations
@@ -25,17 +27,36 @@ from pathlib import Path
 from eulerlab.workspace import Workspace
 
 FILE = "archived_strategies.json"
+DELETED = "deleted_strategies.json"
 MAX_IDS = 500
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
 
 
-def _path(workspace: Workspace) -> Path:
-    return workspace.root / FILE
+def _path(workspace: Workspace, name: str = FILE) -> Path:
+    return workspace.root / name
 
 
-def read(workspace: Workspace) -> dict[str, str]:
+def deleted(workspace: Workspace) -> dict[str, str]:
+    """{strategy id: ISO date deleted}."""
+    return read(workspace, DELETED)
+
+
+def delete(workspace: Workspace, ids: Iterable[str]) -> dict[str, str]:
+    """Take archived strategies off every list for good. One not archived is refused."""
+    wanted = list(ids)
+    away = read(workspace)
+    loose = [strategy for strategy in wanted if strategy not in away]
+    if loose:
+        msg = f"{loose[0]!r} is not archived; archive it first"
+        raise ValueError(msg)
+    gone = change(workspace, wanted, archived=True, name=DELETED)
+    change(workspace, wanted, archived=False)
+    return gone
+
+
+def read(workspace: Workspace, name: str = FILE) -> dict[str, str]:
     """{strategy id: ISO date archived}. Empty when nothing is, or the file is unreadable."""
-    path = _path(workspace)
+    path = _path(workspace, name)
     if not path.exists():
         return {}
     try:
@@ -48,7 +69,12 @@ def read(workspace: Workspace) -> dict[str, str]:
 
 
 def change(
-    workspace: Workspace, ids: Iterable[str], *, archived: bool, today: str = ""
+    workspace: Workspace,
+    ids: Iterable[str],
+    *,
+    archived: bool,
+    today: str = "",
+    name: str = FILE,
 ) -> dict[str, str]:
     """Archive or restore `ids` and return the new list.
 
@@ -64,14 +90,14 @@ def change(
     if len(wanted) > MAX_IDS:
         msg = f"at most {MAX_IDS} strategies at a time"
         raise ValueError(msg)
-    held = read(workspace)
+    held = read(workspace, name)
     stamp = today or datetime.now(UTC).date().isoformat()
     for strategy in wanted:
         if archived:
             held.setdefault(strategy, stamp)
         else:
             held.pop(strategy, None)
-    path = _path(workspace)
+    path = _path(workspace, name)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".partial")
     tmp.write_text(json.dumps(held, indent=2, sort_keys=True), encoding="utf-8")

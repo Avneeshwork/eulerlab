@@ -20,8 +20,10 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
+from eulerlab import workspace
 from eulerlab.accounts import carry
 from eulerlab.deploy import deployments as store
+from eulerlab.strategies import archive
 
 router = APIRouter(prefix="/api/deployments")
 
@@ -364,9 +366,45 @@ def run_now(deployment_id: str) -> dict[str, Any]:
 
 @router.post("/{deployment_id}/stop")
 def stop(deployment_id: str) -> dict[str, Any]:
-    """Stop trading. Positions stay as they are at the paper broker; nothing is sold."""
-    deployment = store.set_status(store.load(deployment_id), "stopped", "stopped by the operator")
-    return {"ok": True, "deployment": _summary(deployment)}
+    """Stop trading. Positions stay as they are at the paper broker; nothing is sold.
+
+    The strategy goes to the archive with its last book (ADR-252); Restore in the
+    library brings it back."""
+    before = store.load(deployment_id)
+    deployment = store.set_status(before, "stopped", "stopped by the operator")
+    mine = before.strategy_id
+    still = any(d.strategy_id == mine and d.status == "active" for d in store.all_deployments())
+    if before.mode == "paper" and not still:
+        archive.change(workspace.resolve(None), [mine], archived=True)
+    return {"ok": True, "deployment": _summary(deployment), "archived": not still}
+
+
+class DeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ids: list[str] = Field(min_length=1, max_length=500)
+
+
+@router.post("/delete")
+def delete_books(request: DeleteRequest) -> dict[str, Any]:
+    """Delete stopped or halted paper books for good. A trading book is refused."""
+    from eulerlab.ingest.filelock import exclusive
+
+    deleted: list[str] = []
+    refused: list[str] = []
+    with RUN_LOCK, exclusive("paper_daily"):
+        known = {d.id: d for d in store.all_deployments()}
+        for wanted in dict.fromkeys(request.ids):
+            try:
+                if wanted not in known:
+                    raise ValueError("no such deployment")
+                if RUNNING.get(wanted):
+                    raise ValueError("it is running; try again when it finishes")
+                store.delete(known[wanted])
+                deleted.append(wanted)
+            except (OSError, ValueError) as exc:
+                refused.append(f"{wanted}: {exc}")
+    return {"ok": not refused, "deleted": deleted, "error": "; ".join(refused)}
 
 
 def _flow_key(flow: dict[str, Any]) -> tuple[str, str]:

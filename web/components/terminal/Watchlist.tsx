@@ -49,7 +49,7 @@ function Row({ symbol, on, onOpen, onRemove }: { symbol: string; on: boolean; on
     if (venue !== 'DELTA') return undefined;
     let current = true;
     api
-      .liveRecent(symbol, 1440)
+      .liveRecent(symbol, 1440, Math.floor(Date.now() / 1000) - 4 * 86_400)
       .then((r) => {
         if (!current || !r.ok || r.bars.length < 2) return;
         close.current = r.bars[r.bars.length - 2].close;

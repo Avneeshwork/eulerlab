@@ -3,18 +3,23 @@
 /**
  * India → Economy: the official macro numbers, each as it was known (ADR-225).
  *
- * Four regime tiles, one card per signal with its last three years, the
- * releases due in the next five weeks, and how much the market has moved on
- * each kind of release day. Self-contained like the FII/DII panel: its own
+ * One large chart to work with (ADR-252): the four regime tiles and the small
+ * cards below put their number on it, another can be drawn beside it, and it
+ * is read, zoomed and stepped through with the mouse or the arrow keys. Then
+ * the releases due in the next five weeks, and how much the market has moved
+ * on each kind of release day. Self-contained like the FII/DII panel: its own
  * route (`/api/india-macro`), stylesheet (`economy.css`) and `--ec-*` tokens.
  * Numbers and pictures; the words are behind the info buttons (ADR-082).
  * Context, not a signal: nothing here has passed the gate.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { IndiaMacro, MacroCard, ReleaseMove } from '@/lib/api';
-import { Info } from './ui';
+import { periodLabel, toPoints } from '@/lib/timeChart';
+import { TimeChart } from './TimeChart';
+import { Info, Seg, Sparkline } from './ui';
 import './economy.css';
 
 type Ready = Extract<IndiaMacro, { available: true }>;
@@ -27,7 +32,7 @@ const REFRESH_MS = 5 * 60 * 1000;
  * when the window comes back into view, so a release that lands while the tab
  * is open shows up without a reload. `reload(true)` skips the API's cache.
  */
-export function useIndiaMacro(): {
+function useIndiaMacro(): {
   data: IndiaMacro | null;
   error: string;
   loading: boolean;
@@ -101,7 +106,7 @@ function Delta({ value, unit, good }: { value: number | null | undefined; unit: 
 }
 
 /** A signal's display name; the API sends it with the card. */
-export const macroName = (card: Pick<MacroCard, 'name' | 'label'>) => card.label || card.name;
+const macroName = (card: Pick<MacroCard, 'name' | 'label'>) => card.label || card.name;
 
 function value(card: MacroCard) {
   if (card.unit === 'US$ mn') {
@@ -123,217 +128,159 @@ function fmt(value: number, unit: string) {
   return num(value, 1);
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** `2026-10` → "Oct 2026"; `2026-11-28` → "28 Nov 2026". */
-function periodLabel(period: string) {
-  const [y, m, d] = period.split('-');
-  const month = MONTHS[Number(m) - 1] ?? m;
-  return d ? `${Number(d)} ${month} ${y}` : `${month} ${y}`;
-}
-
-const RANGES: [string, number][] = [
-  ['1Y', 1],
-  ['3Y', 3],
-  ['5Y', 5],
-  ['All', 0],
+const RANGES: [string, string][] = [
+  ['1', '1Y'],
+  ['3', '3Y'],
+  ['5', '5Y'],
+  ['0', 'All'],
 ];
 
-/** Index of the first point within `years` of the newest one (0 for all). */
-function within(periods: string[], years: number) {
-  if (!years || !periods.length) return 0;
-  const last = periods[periods.length - 1];
-  const cut = `${Number(last.slice(0, 4)) - years}${last.slice(4)}`;
-  const at = periods.findIndex((p) => p > cut);
-  return at < 0 ? 0 : at;
+/** The moment `years` before the newest reading; 0 for everything. */
+function since(points: { at: number }[], years: number) {
+  if (!years || !points.length) return 0;
+  const last = new Date(points[points.length - 1].at);
+  return Date.UTC(last.getUTCFullYear() - years, last.getUTCMonth(), last.getUTCDate());
 }
 
-/**
- * A card's history as a small interactive chart: a dot per reading, a
- * crosshair with the period and value under the pointer (mouse, touch or the
- * arrow keys), and 1Y / 3Y / 5Y / All ranges.
- */
-function Chart({
-  periods,
-  values,
-  unit,
-  band,
-}: {
-  periods: string[];
-  values: number[];
-  unit: string;
-  band?: [number, number];
-}) {
-  const [years, setYears] = useState(3);
-  const [hover, setHover] = useState<number | null>(null);
-  const [width, setWidth] = useState(240);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = box.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const seen = new ResizeObserver(([entry]) => setWidth(Math.max(120, entry.contentRect.width)));
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, []);
-  if (values.length < 2) return <div className="ec-line ec-line-empty" />;
-  const start = within(periods, years);
-  const ps = periods.slice(start);
-  const vs = values.slice(start);
-  const h = 72;
-  const pad = 4;
-  const lo = Math.min(...vs, ...(band ?? []));
-  const hi = Math.max(...vs, ...(band ?? []));
-  const span = hi - lo || 1;
-  const x = (i: number) => pad + (vs.length === 1 ? 0 : (i / (vs.length - 1)) * (width - 2 * pad));
-  const y = (v: number) => h - pad - ((v - lo) / span) * (h - 2 * pad);
-  const pts = vs.map((v, i) => `${x(i)},${y(v)}`).join(' ');
-  const shown = hover === null ? vs.length - 1 : Math.min(hover, vs.length - 1);
-  const pick = (clientX: number) => {
-    const rect = box.current?.getBoundingClientRect();
-    if (!rect) return;
-    const at = Math.round(((clientX - rect.left - pad) / (width - 2 * pad)) * (vs.length - 1));
-    setHover(Math.max(0, Math.min(vs.length - 1, at)));
-  };
-  const dots = vs.length <= 80;
+/** RBI's target band, for the one series it is set on. */
+const CPI_BAND = { low: 2, high: 6, label: 'RBI’s 2 to 6% band' };
+
+/** The number being looked at, large, with another beside it if wanted. */
+function Explorer({ cards, picked, onPick }: { cards: MacroCard[]; picked: string; onPick: (name: string) => void }) {
+  const [years, setYears] = useState('3');
+  const [beside, setBeside] = useState('');
+  const [zoomed, setZoomed] = useState(false);
+  const at = Math.max(0, cards.findIndex((c) => c.name === picked));
+  const card = cards[at];
+  const second = cards.find((c) => c.name === beside && c.name !== card.name);
+  const series = (c: MacroCard) => ({
+    name: macroName(c),
+    points: toPoints(c.history.periods, c.history.values),
+    show: (v: number) => fmt(v, c.unit ?? ''),
+    held: c.name === 'repo_rate',
+  });
+  const main = useMemo(() => series(card), [card]);
+  const other = useMemo(() => second && series(second), [second]);
+  // A series held for a few months has nothing to say about "3 years".
+  const span = main.points.length ? (main.points[main.points.length - 1].at - main.points[0].at) / (365.25 * 86_400_000) : 0;
+  const ranges = RANGES.filter(([n]) => n === '0' || Number(n) < span);
+  const range = ranges.some(([n]) => n === years) ? years : '0';
+  const step = (by: number) => onPick(cards[(at + by + cards.length) % cards.length].name);
   return (
-    <div className="ec-chart">
-      <div className="ec-chart-head">
-        <span className={`ec-read${hover === null ? ' ec-read-rest' : ''}`} aria-live="polite">
-          <b>{fmt(vs[shown], unit)}</b> {periodLabel(ps[shown])}
-        </span>
-        <span className="ec-ranges" role="group" aria-label="range">
-        {RANGES.map(([label, n]) => (
-          <button
-            key={label}
-            type="button"
-            className={n === years ? 'ec-on' : ''}
-            aria-pressed={n === years}
-            onClick={() => {
-              setYears(n);
-              setHover(null);
-            }}
-          >
-            {label}
+    <section className="tpanel ec-explorer" aria-label="Chart">
+      <header>
+        <span className="ec-step">
+          <button type="button" className="ticon sm" aria-label="Previous number" onClick={() => step(-1)}>
+            <ChevronLeft size={16} aria-hidden="true" />
           </button>
-        ))}
+          <select aria-label="Number on the chart" value={card.name} onChange={(event) => onPick(event.target.value)}>
+            {cards.map((c) => (
+              <option key={c.name} value={c.name}>
+                {macroName(c)}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="ticon sm" aria-label="Next number" onClick={() => step(1)}>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
         </span>
-      </div>
-      <div
-        ref={box}
-        className="ec-plot"
-        tabIndex={0}
-        role="img"
-        aria-label={`${periodLabel(ps[shown])}: ${fmt(vs[shown], unit)}. Arrow keys move along the line.`}
-        onPointerMove={(e) => pick(e.clientX)}
-        onPointerDown={(e) => pick(e.clientX)}
-        onPointerLeave={() => setHover(null)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowLeft') setHover(Math.max(0, shown - 1));
-          if (e.key === 'ArrowRight') setHover(Math.min(vs.length - 1, shown + 1));
-        }}
-      >
-        <svg width="100%" height={h} viewBox={`0 0 ${width} ${h}`} preserveAspectRatio="none">
-          {band && <rect className="ec-band" x="0" width={width} y={y(band[1])} height={Math.max(0, y(band[0]) - y(band[1]))} />}
-          {lo < 0 && hi > 0 && <line className="ec-zero" x1="0" x2={width} y1={y(0)} y2={y(0)} />}
-          <polyline points={pts} />
-          {dots && vs.map((v, i) => <circle key={ps[i]} className="ec-dot" cx={x(i)} cy={y(v)} r={2.2} />)}
-          {hover !== null && <line className="ec-cross" x1={x(shown)} x2={x(shown)} y1={0} y2={h} />}
-          <circle className="ec-dot-on" cx={x(shown)} cy={y(vs[shown])} r={3.5} />
-        </svg>
-      </div>
-      <div className="ec-axis">
-        <span>{periodLabel(ps[0])}</span>
+        <label className="ec-beside">
+          beside
+          <select value={second ? beside : ''} onChange={(event) => setBeside(event.target.value)}>
+            <option value="">nothing</option>
+            {cards
+              .filter((c) => c.name !== card.name)
+              .map((c) => (
+                <option key={c.name} value={c.name}>
+                  {macroName(c)}
+                </option>
+              ))}
+          </select>
+        </label>
+        {ranges.length > 1 && <Seg label="Range" value={range} options={ranges} onChange={setYears} />}
+      </header>
+      <TimeChart main={main} other={other} from={since(main.points, Number(range))} band={card.name === 'cpi_yoy' ? CPI_BAND : undefined} onZoom={setZoomed} />
+      <footer>
         <span>
-          {fmt(lo, unit)} – {fmt(hi, unit)}
+          {card.about}
+          {card.sectors ? ` Usually read for: ${card.sectors}.` : ''}
+          {card.known_at ? ` The latest reading became public ${card.known_at.slice(0, 16).replace('T', ' ')} IST.` : ''}
         </span>
-        <span>{periodLabel(ps[ps.length - 1])}</span>
-      </div>
-    </div>
+        <span className="ec-hint">{zoomed ? 'Double-click to see it all again' : 'Drag across the chart to look closer'}</span>
+      </footer>
+    </section>
   );
 }
 
-function Card({ card }: { card: MacroCard }) {
-  const band = card.name === 'cpi_yoy' ? ([2, 6] as [number, number]) : undefined;
-  return (
-    <div className="ec-card">
-      <div className="ec-card-head">
-        <span>{macroName(card)}</span>
-        <Info align="right">
-          {card.about}
-          {card.sectors ? ` Usually read for: ${card.sectors}.` : ''}
-          {card.available && card.known_at
-            ? ` This reading (${card.period}) became public ${card.known_at.slice(0, 16).replace('T', ' ')} IST.`
-            : ''}
-          {' '}Context, not a signal: not gated.
-        </Info>
+function Card({ card, on, onPick }: { card: MacroCard; on: boolean; onPick: () => void }) {
+  if (!card.available)
+    return (
+      <div className="ec-card" data-empty>
+        <span className="ec-card-k">{macroName(card)}</span>
+        <span className="ec-mute">Not held yet</span>
       </div>
-      {!card.available ? (
-        <div className="ec-empty">Not held yet</div>
-      ) : (
-        <>
-          <b className="ec-big">{value(card)}</b>
-          <div className="ec-meta">
-            <span>{card.period}</span>
-            <Delta value={card.change_1m} unit={card.unit ?? ''} good={card.good || undefined} />
-            <span className="ec-mute">3m</span>
-            <Delta value={card.change_3m} unit={card.unit ?? ''} good={card.good || undefined} />
-          </div>
-          <Chart periods={card.history.periods} values={card.history.values} unit={card.unit ?? ''} band={band} />
-          {card.sectors && <div className="ec-sectors">{card.sectors}</div>}
-        </>
-      )}
-    </div>
+    );
+  return (
+    <button type="button" className="ec-card" aria-pressed={on} onClick={onPick}>
+      <span className="ec-card-k">{macroName(card)}</span>
+      <b className="ec-big">{value(card)}</b>
+      <span className="ec-meta">
+        <Delta value={card.change_1m} unit={card.unit ?? ''} good={card.good || undefined} />
+        <span className="ec-mute">{periodLabel(card.period ?? '')}</span>
+      </span>
+      <Sparkline values={card.history.values.slice(-36)} height={34} />
+    </button>
   );
 }
 
 const BAND_WORD = { above: 'above band', inside: 'inside band', below: 'below band', unknown: '—' } as const;
 
-function Regime({ r }: { r: Ready['regime'] }) {
+function Regime({ r, picked, onPick }: { r: Ready['regime']; picked: string; onPick: (name: string) => void }) {
   const i = r.inflation;
   const g = r.growth;
   const m = r.money;
   const e = r.external;
   return (
     <div className="ec-regime">
-      <div className={`ec-tile ec-${i.band}`}>
+      <button type="button" className={`ec-tile ec-${i.band}`} aria-pressed={picked === 'cpi_yoy'} onClick={() => onPick('cpi_yoy')}>
         <span className="ec-tile-k">Inflation</span>
         <b>{pct(i.cpi, 2)}</b>
         <span className="ec-tile-v">
           {BAND_WORD[i.band]} · {i.trend}
         </span>
-        <div className="ec-gauge" role="img" aria-label={`CPI ${pct(i.cpi)} against RBI's ${i.band_low}-${i.band_high}% band`}>
+        <span className="ec-gauge" role="img" aria-label={`CPI ${pct(i.cpi)} against RBI's ${i.band_low}-${i.band_high}% band`}>
           <span className="ec-gauge-band" style={{ left: `${(i.band_low / 10) * 100}%`, width: `${((i.band_high - i.band_low) / 10) * 100}%` }} />
           {i.cpi !== null && <span className="ec-gauge-dot" style={{ left: `${Math.min(100, Math.max(0, (i.cpi / 10) * 100))}%` }} />}
-        </div>
+        </span>
         <span className="ec-tile-f">WPI − CPI {i.wpi_minus_cpi === null ? '—' : `${i.wpi_minus_cpi > 0 ? '+' : ''}${i.wpi_minus_cpi} pts`}</span>
-      </div>
-      <div className="ec-tile">
+      </button>
+      <button type="button" className="ec-tile" aria-pressed={picked === 'gdp_real_yoy'} onClick={() => onPick('gdp_real_yoy')}>
         <span className="ec-tile-k">Growth</span>
         <b>{pct(g.gdp, 1)}</b>
         <span className="ec-tile-v">real GDP · IIP {pct(g.iip)} {g.trend}</span>
         <span className="ec-tile-f">Capital goods {pct(g.capex)}</span>
-      </div>
-      <div className="ec-tile">
+      </button>
+      <button type="button" className="ec-tile" aria-pressed={picked === 'repo_rate'} onClick={() => onPick('repo_rate')}>
         <span className="ec-tile-k">Money & rates</span>
         <b>{pct(m.repo, 2)}</b>
-        <span className="ec-tile-v">repo · real {m.real_repo === null ? '—' : `${m.real_repo.toFixed(2)}%`}</span>
+        <span className="ec-tile-v">repo · real {m.real_repo === null ? '—' : fmt(m.real_repo, '%').replace('-', '−')}</span>
         <span className="ec-tile-f">
           Credit {pct(m.credit)} vs deposits {pct(m.deposits)}
         </span>
-      </div>
-      <div className="ec-tile">
+      </button>
+      <button type="button" className="ec-tile" aria-pressed={picked === 'fx_reserves_usd'} onClick={() => onPick('fx_reserves_usd')}>
         <span className="ec-tile-k">External</span>
         <b>{e.reserves_usd_bn === null ? '—' : `$${e.reserves_usd_bn}bn`}</b>
         <span className="ec-tile-v">forex reserves · {e.trend}</span>
         <span className="ec-tile-f">
           3 months {e.reserves_3m_usd_bn === null ? '—' : `${e.reserves_3m_usd_bn > 0 ? '+' : '−'}$${Math.abs(e.reserves_3m_usd_bn)}bn`}
         </span>
-      </div>
+      </button>
     </div>
   );
 }
 
-function Upcoming({ items }: { items: Ready['upcoming'] }) {
+function Upcoming({ items, onPick }: { items: Ready['upcoming']; onPick: (name: string) => void }) {
   if (!items.length) return null;
   return (
     <section>
@@ -351,8 +298,10 @@ function Upcoming({ items }: { items: Ready['upcoming'] }) {
         {items.map((r) => (
           <li key={`${r.release}-${r.due}`}>
             <time>{new Date(r.due).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</time>
-            <span>{r.release}</span>
-            <span className="ec-mute">{r.period ? `for ${r.period}` : ''}</span>
+            <button type="button" onClick={() => onPick(r.signal)}>
+              {r.release}
+            </button>
+            <span className="ec-mute">{r.period ? `for ${periodLabel(r.period)}` : ''}</span>
           </li>
         ))}
       </ol>
@@ -390,7 +339,7 @@ function Moves({ study }: { study: NonNullable<Ready['release_moves']> }) {
               </span>
               <b>{n.ratio.toFixed(2)}×</b>
               <span className="ec-mute">
-                {m.events} prints · |move| {n.mean_abs_pct.toFixed(2)}% · Bank {b ? `${b.ratio.toFixed(2)}×` : '—'}
+                Nifty moved {n.mean_abs_pct.toFixed(2)}% on {m.events} release days{b ? `, Bank Nifty ${b.ratio.toFixed(2)}× its usual` : ''}
               </span>
               {m.sectors && <SectorChips sectors={m.sectors} />}
               <span className="ec-dir">
@@ -426,42 +375,21 @@ function SectorChips({ sectors }: { sectors: Record<string, { ratio: number }> }
   );
 }
 
-/** One line for India → Overview: the four regime readings. */
-export function MacroBackdrop({ onOpen }: { onOpen?: () => void }) {
-  const { data } = useIndiaMacro();
-  if (!data || !data.available) return null;
-  const r = data.regime;
-  return (
-    <div className="ec-backdrop" aria-label="Economy">
-      <span>
-        CPI <b>{pct(r.inflation.cpi)}</b> {BAND_WORD[r.inflation.band]}
-      </span>
-      <span>
-        GDP <b>{pct(r.growth.gdp)}</b>
-      </span>
-      <span>
-        IIP <b>{pct(r.growth.iip)}</b> {r.growth.trend}
-      </span>
-      <span>
-        Repo <b>{pct(r.money.repo, 2)}</b>
-      </span>
-      <span>
-        Credit <b>{pct(r.money.credit)}</b>
-      </span>
-      <span>
-        Reserves <b>{r.external.reserves_usd_bn === null ? '—' : `$${r.external.reserves_usd_bn}bn`}</b>
-      </span>
-      {onOpen && (
-        <button type="button" className="ec-open" onClick={onOpen}>
-          Economy →
-        </button>
-      )}
-    </div>
-  );
-}
-
 export function IndiaEconomy() {
   const { data, error, loading, checked, reload } = useIndiaMacro();
+  const [picked, setPicked] = useState('cpi_yoy');
+  const [group, setGroup] = useState('');
+  const top = useRef<HTMLDivElement>(null);
+  const groups = useMemo(() => (data?.available ? data.groups : []), [data]);
+  const cards = useMemo(() => groups.flatMap((g) => g.cards).filter((c) => c.available && c.history.values.length > 1), [groups]);
+  const shown = groups.find((g) => g.key === group) ?? groups[0];
+  /** Put a number on the chart, and open the group it is in. */
+  const pick = (name: string) => {
+    if (!cards.some((c) => c.name === name)) return;
+    setPicked(name);
+    setGroup(groups.find((g) => g.cards.some((c) => c.name === name))?.key ?? '');
+    top.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
   return (
     <section className="ec">
       <h3 className="report-h ec-h">
@@ -469,7 +397,7 @@ export function IndiaEconomy() {
         {data?.available && <span className="tfine">as of {data.as_of.slice(0, 16).replace('T', ' ')} IST</span>}
         <button
           type="button"
-          className="ec-refresh"
+          className="tbtn sm ghost-line ec-refresh"
           onClick={() => reload(true)}
           disabled={loading}
           title={checked ? `Checked ${checked.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}; refreshes every 5 minutes` : 'Refresh'}
@@ -479,7 +407,7 @@ export function IndiaEconomy() {
         <Info>
           {data && !data.available
             ? `Not available: ${data.reason}.`
-            : "India's official numbers from MoSPI (CPI, WPI, IIP, GDP), RBI (rates, reserves, credit, money), PPAC (fuel demand), OEA (core sector), GSTN (GST) and Grid-India (power demand), each shown only once it was public. The tab refreshes itself every five minutes, so a release shows up without a reload. Arrows are the change on the month and on three months before; green and red say which way is usually good for Indian equities. CPI's shaded band is RBI's 2-6% target range. Numbers published before 28 Nov 2026 carry today's revised values (S-079). Context, not a signal: nothing here has passed the gate."}
+            : "India's official numbers from MoSPI (CPI, WPI, IIP, GDP), RBI (rates, reserves, credit, money), PPAC (fuel demand), OEA (core sector), GSTN (GST) and Grid-India (power demand), each shown only once it was public. The tab refreshes itself every five minutes, so a release shows up without a reload. Arrows are the change on the month and on three months before; green and red say which way is usually good for Indian equities. Press a tile, a card or a release to put its number on the chart. Numbers published before 28 Nov 2026 carry today's revised values (S-079). Context, not a signal: nothing here has passed the gate."}
         </Info>
       </h3>
       {error && !data ? (
@@ -490,19 +418,24 @@ export function IndiaEconomy() {
         <div className="tpanel ec-empty">Not held yet</div>
       ) : (
         <div className="ec-body">
-          <Regime r={data.regime} />
-          {data.groups.map((g) => (
-            <section key={g.key}>
-              <h4 className="ec-group">{g.label}</h4>
-              <div className="ec-cards">
-                {g.cards.map((c) => (
-                  <Card key={c.name} card={c} />
-                ))}
+          <Regime r={data.regime} picked={picked} onPick={pick} />
+          {cards.length > 0 && shown && (
+            <div className="ec-work" ref={top}>
+              <Explorer cards={cards} picked={picked} onPick={pick} />
+              <div>
+                <Seg label="Group" value={shown.key} options={data.groups.map((g) => [g.key, g.label.split(':')[0]] as [string, string])} onChange={setGroup} />
+                <div className="ec-cards">
+                  {shown.cards.map((c) => (
+                    <Card key={c.name} card={c} on={c.name === picked} onPick={() => pick(c.name)} />
+                  ))}
+                </div>
               </div>
-            </section>
-          ))}
-          <Upcoming items={data.upcoming} />
-          {data.release_moves && <Moves study={data.release_moves} />}
+            </div>
+          )}
+          <div className="ec-under">
+            <Upcoming items={data.upcoming} onPick={pick} />
+            {data.release_moves && <Moves study={data.release_moves} />}
+          </div>
         </div>
       )}
     </section>
