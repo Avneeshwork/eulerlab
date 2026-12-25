@@ -229,11 +229,12 @@ def test_improving_a_strategy_is_not_left_to_the_model(monkeypatch: pytest.Monke
         card: realistic_sharpe.Figure(id=card, sharpe=-0.53, basis="gated", label="", window="")
         for card in ("H-0001", "H-0002")
     }
+    fills["H-0002"].coverage = 0.6
     monkeypatch.setattr(realistic_sharpe, "load", lambda: fills)
     said = everyday.direct("How would I improve my worst strategy?")
     assert said.startswith("I would not adjust it. Your worst strategy is Gap: Sharpe -1.50, ")
     assert "3.00 below the luck bar" in said and "another trial" in said
-    assert "- Gap that recovers: Sharpe -0.53, dropped by our checks" in said
+    assert "- Gap that recovers: Sharpe -0.53 (priced on 60% of its trades), dropped by" in said
     assert "never priced" not in said, "no figure at real fills, so nothing to say"
     assert everyday.direct("my worst strategy, how do I improve it?") == said
     assert everyday.direct("Should I change to my best strategy?") == ""

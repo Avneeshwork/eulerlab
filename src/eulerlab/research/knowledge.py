@@ -34,6 +34,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -113,11 +114,18 @@ def claim_of(paper: Mapping[str, Any], *, at: str = "") -> Claim:
     )
 
 
+@lru_cache(maxsize=4096)
+def _parsed(path: Path, _mtime_ns: int, _size: int) -> Any:
+    """One YAML file, read again only when it changes. Every question read all 350 cards."""
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
 def _yaml_files(root: Path) -> list[dict[str, Any]]:
     out = []
     for path in sorted(root.glob("*.yaml")):
         try:
-            raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+            stat = path.stat()
+            raw = _parsed(path, stat.st_mtime_ns, stat.st_size)
         except (OSError, yaml.YAMLError):
             continue
         if isinstance(raw, dict) and raw.get("id"):
@@ -479,6 +487,7 @@ def answer(ask: str, about: str = "") -> str:
         # does not get; quoted alone it made losing cards look good (ADR-260).
         + (
             f". SHARPE TO QUOTE, at fills an order could get: {filled[r['card']].sharpe:.2f}"
+            + filled[r["card"]].share()
             if r["card"] in filled
             else ""
         )
