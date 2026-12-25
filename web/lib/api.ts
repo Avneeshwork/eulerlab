@@ -5,6 +5,7 @@ import type { DraftState, Form } from './content';
 import type { Direction, Reel, Style } from './film';
 import type { Signal, StrategyChoice, StrategyTrades } from './marks';
 import type { Money, PaperBook, Review, Terms } from './paper';
+import type { AskedLeg, Board, BookMoney, Look, NoBoard, Shape, StructureBook, StructureReview } from './structures';
 import type { ClosedTrade } from './trades';
 
 export type Feature = { name: string; description: string };
@@ -1817,6 +1818,17 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** Like `get` and `post`, but a refusal throws the server's own words. */
+async function ask<T>(path: string, init: RequestInit = { cache: 'no-store' }): Promise<T> {
+  const response = await fetch(path, init);
+  toLogin(response);
+  if (response.ok) return (await response.json()) as T;
+  const reply = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+  throw new Error(typeof reply?.detail === 'string' ? reply.detail : `The workbench server answered ${response.status}`);
+}
+const tell = <T,>(path: string, body: unknown) =>
+  ask<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
 /* ---------------- strategy builder ---------------- */
 
 export type BuilderParam = {
@@ -1961,6 +1973,7 @@ async function del<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+const STRUCTURES = '/api/manual/structures';
 const manual = (money: Money) => (money === 'paper' ? '/api/manual' : `/api/manual/delta/${money}`);
 
 export const api = {
@@ -2222,18 +2235,21 @@ export const api = {
   realBot: () => get<RealBot>('/api/live-money'),
   /** Trips the machine's kill switch, and closes that bot's positions. */
   kill: (reason: string) => post<{ tripped: boolean; closing?: string }>('/api/live-money/kill', { reason }),
-  /** Throws the server's own words when it refuses. */
-  paperAct: async <T extends PaperBook | Review = PaperBook>(money: Money, what: string, body: unknown): Promise<T> => {
-    const response = await fetch(`${manual(money)}/${what}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    toLogin(response);
-    if (response.ok) return (await response.json()) as T;
-    const reply = (await response.json().catch(() => null)) as { detail?: unknown } | null;
-    throw new Error(typeof reply?.detail === 'string' ? reply.detail : `The workbench server answered ${response.status}`);
-  },
+  paperAct: <T extends PaperBook | Review = PaperBook>(money: Money, what: string, body: unknown) => tell<T>(`${manual(money)}/${what}`, body),
+  /** The live option chain, and structures traded from it (ADR-270). */
+  optionBoard: (name: string, expiry: string, around: number) =>
+    get<Board | NoBoard>(`${STRUCTURES}/board?name=${encodeURIComponent(name)}&expiry=${expiry}&around=${around}`),
+  optionExpiries: (name: string) =>
+    get<{ ok: boolean; error?: string; expiries: string[] }>(`${STRUCTURES}/expiries?name=${encodeURIComponent(name)}`),
+  structureShapes: () => get<{ shapes: Shape[] }>(`${STRUCTURES}/shapes`),
+  readyStructure: (shape: string, name: string, expiry: string) =>
+    ask<{ name: string; legs: AskedLeg[] }>(`${STRUCTURES}/ready?shape=${shape}&name=${encodeURIComponent(name)}&expiry=${expiry}`),
+  structureLook: (legs: AskedLeg[]) => tell<Look>(`${STRUCTURES}/look`, { legs }),
+  structureMargin: (legs: AskedLeg[]) => tell<{ margin: number | null; why: string }>(`${STRUCTURES}/margin`, { legs }),
+  structureBook: (money: BookMoney) => ask<StructureBook>(`${STRUCTURES}/${money}/book`),
+  structureReview: (money: BookMoney, body: { name: string; legs: AskedLeg[]; keep: boolean; before_expiry: boolean }) =>
+    tell<StructureReview>(`${STRUCTURES}/${money}/review`, body),
+  structureAct: (money: BookMoney, what: string, body: unknown) => tell<StructureBook>(`${STRUCTURES}/${money}/${what}`, body),
   /** Expiry date to strikes, soonest first. */
   liveOptions: (underlying: string) =>
     get<{ ok: boolean; error?: string; expiries: Record<string, number[]> }>(

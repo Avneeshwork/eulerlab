@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 
-const COMMON = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX'];
+export const COMMON = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX'];
 
 export function OptionPicker({ onPick }: { onPick: (key: string) => void }) {
   const [underlying, setUnderlying] = useState('NIFTY');

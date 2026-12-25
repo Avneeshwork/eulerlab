@@ -134,6 +134,7 @@ help:
 	@echo "  make delta-demo-check  try every kind of order on Delta's demo account"
 	@echo "  make broker-check BROKER=dhan   read a broker account once (zerodha, angel)"
 	@echo "  make broker-stop  cancel orders and close same-day trades at the Indian brokers"
+	@echo "  make dhan-options-check  read Dhan's option chain, margin and account once, no order"
 	@echo "  make kill-stop REASON=\"...\"   stop trading now"
 	@echo "  make paper [FEATURE=... DAYS=n SLIPPAGE=25]"
 	@echo "                    run a strategy through the OMS against a paper broker"
@@ -965,6 +966,10 @@ broker-check:
 
 broker-stop:
 	@uv run python -m eulerlab.deploy.broker_stop --broker $(or $(BROKER),all)
+# What real option structures wait for (ADR-270). It only reads.
+.PHONY: dhan-options-check
+dhan-options-check:
+	@uv run python -m eulerlab.structures.check
 
 kill-status:
 	@uv run python -m eulerlab.oms.killswitch

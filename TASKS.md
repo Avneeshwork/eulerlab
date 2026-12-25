@@ -2489,3 +2489,6 @@ Operator, 2026-12-18: "correct the data series of stocks which are showing wrong
 | T-4934 | Haiku 5.5 first for chat and agents, the free Groq models behind it (research 302) | OPEN — operator's choice, and it needs Claude credit (T-4868) |
 | T-4935 | Gemini first for questions and behind Groq for agents, with accounts kept back (ADR-269) | DONE 2026-12-25. `uv run pytest -q tests/test_private.py` |
 | T-4936 | Compare Gemini's real daily limits at aistudio.google.com/rate-limit with `config/llm.yaml` (A-241) | OPEN — operator, needs their Google login |
+| T-4937 | Use the Live options page on paper through a market morning: chain, a structure opened and closed, a stop, an expiry. Compare fills with the bids and offers shown | TODO from Monday 28 December, 9:15 AM |
+| T-4938 | First real structure of one lot, with the operator at the screen, after `make dhan-options-check` passes and a fixed address is registered at Dhan. Compare with Dhan's own app | OPEN — operator |
+| T-4939 | Put the real-money switch of `structures/book.py` on `RealBook` (ADR-281) once that is on main, and one limits form for both pages | TODO |

@@ -367,6 +367,7 @@ ROW = {
     "SECURITY_ID": "41234",
     "LOT_SIZE": "75.0",
     "TICK_SIZE": "5.0000",
+    "SM_FREEZE_QTY": "1756",
 }
 
 
@@ -378,7 +379,7 @@ def test_the_instrument_list_becomes_chart_names(monkeypatch: pytest.MonkeyPatch
     share |= {"SERIES": "EQ", "INSTRUMENT_TYPE": "ES"}
     bond = {**share, "UNDERLYING_SYMBOL": "GOLDBOND", "SERIES": "GB", "INSTRUMENT_TYPE": "DBT"}
     found = options.parse([ROW, future, past, metal, share, bond])
-    assert found[OPTION] == options.Contract(41_234, "NSE_FNO", "OPTIDX", 75, 0.05)
+    assert found[OPTION] == options.Contract(41_234, "NSE_FNO", "OPTIDX", 75, 0.05, 1756)
     assert found["NSE:TCS"] == options.Contract(41_234, "NSE_EQ", "ES", 1, 0.1)
     assert len(found) == 3
     monkeypatch.setattr(options, "contracts", lambda: found)

@@ -1,0 +1,26 @@
+# Option structures sent by hand from the Options page (ADR-270). Limits on loss,
+# risk and number are not here: the operator sets them on the page, and none is set
+# to begin with.
+# ASSUMPTION: A-251 — every figure below is chosen by hand, not measured.
+
+# No opening order goes past the price shown at the review by more than the larger of
+# these: a share of the option's price, or this many price steps.
+slack_share: 0.03
+slack_ticks: 4
+
+# An order not filled in this long is cancelled and priced again.
+chase_s: 3.0
+
+# With nothing filled yet, how long to keep trying.
+start_within_s: 30.0
+
+# From the first fill, how long the rest has. Large orders get a second more for
+# every order they are cut into.
+complete_within_s: 20.0
+
+# A stop or target on a whole structure must hold this long, so one odd price in one
+# leg does not close it.
+hold_s: 3.0
+
+# When "close before expiry" is ticked, it is closed on the expiry day at this time.
+close_at: "15:15"
