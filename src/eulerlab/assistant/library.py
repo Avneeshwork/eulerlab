@@ -63,6 +63,7 @@ class Measure:
     """Whether more of it is better."""
     long: bool = False
     """Whether it needs a test of `LEAST_YEARS` at prices an order could get."""
+    means: str = ""
 
 
 MEASURES = {
@@ -70,7 +71,7 @@ MEASURES = {
     "worst_fall": Measure("fall", "fall", False, True),
     "win_rate": Measure("win rate", "wins", True),
     "trades": Measure("trades", "trades", True),
-    "sharpe": Measure("Sharpe", "sharpe", True),
+    "sharpe": Measure("Sharpe", "sharpe", True, means=" (return for the risk taken)"),
 }
 
 _BEST = r"best|top|strongest|safest|better"
@@ -199,8 +200,8 @@ def ranked(by: str, worst: bool = False) -> tuple[float, list[Row], list[Row]]:
     return bar, fair, [r for r in every if r not in fair]
 
 
-def figures(row: Row) -> str:
-    """One strategy's stored figures in a line."""
+def figures(row: Row, *, brief: bool = False) -> str:
+    """One strategy's stored figures in a line; `brief` for the ones after the first."""
     money = [
         f"{row.annual:.1%} a year after costs" if row.annual is not None else "",
         f"worst fall {row.fall:.0%}" if row.fall is not None else "",
@@ -208,10 +209,16 @@ def figures(row: Row) -> str:
     said = [
         *(money if row.comparable else []),
         f"Sharpe {row.sharpe:.2f}",
-        f"{row.wins:.0%} of trades won" if row.wins is not None else "",
-        f"{row.trades:,} trades" if row.trades is not None else "",
-        f"tested {row.start:%B %Y} to {row.end:%B %Y}" if row.start and row.end else "",
     ]
+    said += (
+        []
+        if brief
+        else [
+            f"{row.wins:.0%} of trades won" if row.wins is not None else "",
+            f"{row.trades:,} trades" if row.trades is not None else "",
+            f"tested {row.start:%B %Y} to {row.end:%B %Y}" if row.start and row.end else "",
+        ]
+    )
     return ", ".join(x for x in said if x)
 
 
@@ -226,13 +233,16 @@ def answer(by: str, worst: bool = False, show: int = 3) -> str:
     measure, first = MEASURES[by], fair[0]
     end = _ENDS.get(by, ("best", "worst"))[worst]
     lines = [
-        f"{first.title} has the {end} {measure.name} of the {len(fair)} backtested strategies "
+        f"{first.title} has the {end} {measure.name}{measure.means} of the {len(fair)} backtested strategies "
         f"compared: {figures(first)}."
     ]
     if by == "annual_return" and first.nifty is not None and first.years > 0:
         same = (1 + first.nifty) ** (1 / first.years) - 1
         lines.append(f"Nifty made {same:.1%} a year over the same time.")
-    lines += [f"{i}. {r.title}: {figures(r)}" for i, r in enumerate(fair[1:show], start=2)]
+    named = by not in ("win_rate", "trades")
+    lines += [
+        f"{i}. {r.title}: {figures(r, brief=named)}" for i, r in enumerate(fair[1:show], start=2)
+    ]
     if not worst:
         word = "beats" if first.beats else "does not beat"
         tail = "" if first.beats else ", so its result could still be luck"

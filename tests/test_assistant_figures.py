@@ -275,5 +275,15 @@ def test_a_name_means_the_closest_and_the_one_named_just_so(
         assert note in said if note else "matched" not in said
 
 
+def test_a_month_given_as_its_number_is_that_month() -> None:
+    by_number = figures.query(
+        "select return_pct from index_months where name = 'Nifty 50' and month = 1"
+    )
+    by_name = figures.query(
+        "select return_pct from index_months where name = 'Nifty 50' and month like '%-01'"
+    )
+    assert by_number == by_name and not by_number.startswith("No row")
+
+
 def test_a_name_with_a_quote_in_it_is_still_a_name() -> None:
     assert figures.query("select count(*) from books where alike(name, 'clenow''s stocks') > 0.6")

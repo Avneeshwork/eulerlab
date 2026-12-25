@@ -598,6 +598,10 @@ ALIKE = re.compile(r"\balike\(\s*(?:\w+\.)?(\w+)\s*,\s*'((?:[^']|\'\')*)'\s*\)",
 LIKE = re.compile(r"((?:\w+\.)?name)\s+like\s+'%?((?:[^'%_]|\'\')+)%?'", re.IGNORECASE)
 
 
+MONTH_NUMBER = re.compile(r"((?:\b\w+\.)?\bmonth) *= *'?(\d{1,2})'?(?![\d-])", re.IGNORECASE)
+"""`month = 12`, though the column holds 2026-12: a model lost two lookups to it."""
+
+
 def _meant(words: str, values: Iterable[str]) -> set[str]:
     """The values meant by these words: the closest, and of those the one named just so.
 
@@ -624,6 +628,7 @@ def _resolve(sql: str, names: list[str]) -> tuple[str, dict[str, set[str]]]:
         return f"alike({found[1]}, '{found[2]}') > 0.6"
 
     sql = LIKE.sub(spoken, sql)
+    sql = MONTH_NUMBER.sub(lambda m: f"substr({m[1]}, 6, 2) = '{int(m[2]):02d}'", sql)
     meant: dict[str, set[str]] = {}
     for column, words in ALIKE.findall(sql):
         words = words.replace("''", "'")

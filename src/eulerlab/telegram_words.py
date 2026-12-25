@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from collections import deque
@@ -73,6 +74,57 @@ def _clock(stamp: str) -> str:
     return when.strftime("%d %b %H:%M")
 
 
+_SMALL = {"of", "and", "the", "&", "limited", "ltd"}
+
+
+def _sounds(text: str) -> str:
+    """The consonants of a name, those that sound alike as one: "Reliance" and "rilayans"."""
+    text = re.sub(r"c(?=[eiy])", "s", text.lower())
+    for said, plain in (("ph", "f"), ("ck", "k"), ("x", "ks"), ("z", "j"), ("w", "v")):
+        text = text.replace(said, plain)
+    text = re.sub(r"[cq]", "k", re.sub(r"(?<=[a-z])h", "", text))
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[^b-df-gj-np-tv-z ]|(?<=\w)y", "", text)).strip()
+
+
+def named_like(said: str) -> list[str]:
+    """The symbols a company said or typed this way may be, the likeliest first.
+
+    "Metata motor" was looked up as META (2026-12-25), and "SBI" as every name that holds
+    those letters. Asked in turn: the initials, the words, the spelling, then the sound."""
+    from eulerlab.assistant import figures
+
+    names, wanted = _names(), " ".join(said.upper().split())
+    if len(wanted) < 2:
+        return []
+    initials = []
+    for symbol, name in names.items():
+        words = [w for w in name.split() if w.lower() not in _SMALL]
+        if wanted in ("".join(w[0] for w in words), "".join(w[0] for w in words) + "L"):
+            initials.append(symbol)
+    if len(initials) == 1 and len(wanted) > 2:
+        return initials
+    holds = [s for s, name in names.items() if wanted in s or wanted in name.upper()]
+    if holds:
+        starts = [s for s in holds if names[s].upper().startswith(f"{wanted} ")]
+        if len(starts) in (1, 2):
+            return sorted(starts, key=lambda s: len(names[s]))
+        return sorted(holds, key=lambda s: (not s.startswith(wanted), s))
+    score = {s: figures.alike(name, said) for s, name in names.items()}
+    top = max(score.values(), default=0.0)
+    if top < CLOSE_NAME:
+        sound = _sounds(said)
+        if just := [s for s in names if _sounds(s) == sound]:
+            return just[:1]
+        score = {s: float(f"{_sounds(n)} ".startswith(f"{sound} ")) for s, n in names.items()}
+        top = max(score.values(), default=0.0) if len(sound.replace(" ", "")) > 2 else 0.0
+    near = [s for s, found in score.items() if top and found == top]
+    return sorted(near, key=lambda s: len(names[s]))
+
+
+CLOSE_NAME = 0.85
+"""How much of a misheard name must be there. "Metata motor" is 0.85 like Tata Motors."""
+
+
 def _symbol(arg: str, word: str) -> tuple[str, str]:
     """(symbol, "") from what was typed, or ("", what to say instead)."""
     wanted = arg.strip().upper()
@@ -81,13 +133,12 @@ def _symbol(arg: str, word: str) -> tuple[str, str]:
     names = _names()
     if not names or wanted in names:
         return wanted, ""
-    matches = [s for s, name in names.items() if wanted in s or wanted in name.upper()]
+    matches = named_like(arg)
     if len(matches) == 1:
         return matches[0], ""
     if not matches:
         # Not every traded name is in the names file. Let the data decide.
         return wanted, ""
-    matches.sort(key=lambda s: (not s.startswith(wanted), s))
     listed = "\n".join(f"{s}: {names[s]}" for s in matches[:12])
     return "", f"'{arg.strip()}' matches {len(matches)} names. Send one symbol:\n{listed}"
 
@@ -535,7 +586,7 @@ def ask_enabled() -> bool:
 
 
 def ask(arg: str = "") -> str:
-    from eulerlab.assistant import chat, everyday
+    from eulerlab.assistant import chat, everyday, hindi
     from eulerlab.llm import client
 
     question = arg.strip()
@@ -543,15 +594,16 @@ def ask(arg: str = "") -> str:
         return "Ask a question in plain words, for example: ask which deployment did best?"
     if not ask_enabled():
         return f"The assistant is switched off for the bot ({ASK_ENV}=0)."
-    if known := everyday.direct(question):
+    turns = [*_turns, {"role": "user", "content": question}]
+    script = hindi.of_talk(turns)
+    alone = not everyday.follows(turns)
+    if alone and (known := everyday.direct(question, script)):
         return known
-    held = everyday.held(question)
+    held = everyday.held(question) if alone else ""
     try:
-        answer = chat.ask(
-            [*_turns, {"role": "user", "content": question}], system=chat.instructions(held)
-        )
+        answer = chat.ask(turns, system=chat.instructions(held))
     except (chat.Refused, client.LLMUnavailable) as exc:
-        return held or f"The assistant could not answer: {exc}"
+        return everyday.shown(held, script) or f"The assistant could not answer: {exc}"
     _turns.append({"role": "user", "content": question})
     _turns.append({"role": "assistant", "content": answer.text})
     looked = ", ".join(dict.fromkeys(str(u.get("tool")) for u in answer.used))

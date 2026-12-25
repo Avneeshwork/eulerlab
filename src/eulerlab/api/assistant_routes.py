@@ -12,13 +12,16 @@ the panel shows the reason to the operator instead of a failed request.
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.agents import talk
-from eulerlab.assistant import chat, everyday
+from eulerlab.agents.spec import home
+from eulerlab.assistant import chat, everyday, hindi
 from eulerlab.llm import client
 from eulerlab.llm.client import LLMUnavailable
 
@@ -82,12 +85,47 @@ def _ours(text: str, why: str = "") -> dict[str, Any]:
 
 @router.post("/chat")
 def assistant_chat(request: ChatRequest) -> dict[str, Any]:
-    question = request.messages[-1].content
-    if known := everyday.direct(question):
-        return _ours(known)
-    held = everyday.held(question) or talk.own(request.desk, question)
+    reply = answered(request)
+    _remember(request, reply)
+    return reply
+
+
+ASKED = "panel_talk.jsonl"
+"""Beside the desks' `talk.jsonl`, on this computer only: what the panel was asked and said.
+
+On 2026-12-25 the operator said the answers were not good enough, and an answer given
+without a model had left no trace to read (ADR-270)."""
+
+
+def _remember(request: ChatRequest, reply: dict[str, Any]) -> None:
+    row = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "page": request.page,
+        "question": request.messages[-1].content,
+        "answer": reply.get("text") or reply.get("error") or "",
+        "by": "our data" if reply.get("ours") else reply.get("model") or "nobody",
+        "why": reply.get("why") or "",
+        "looked": [used["arguments"] for used in reply.get("used") or []],
+    }
+    path = home() / ASKED
     try:
-        turns = [turn.model_dump() for turn in request.messages]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError:  # a full disk must not cost them the answer
+        return
+
+
+def answered(request: ChatRequest) -> dict[str, Any]:
+    """The panel's answer: our own data first, then a model with its lookups."""
+    question = request.messages[-1].content
+    turns = [turn.model_dump() for turn in request.messages]
+    script = hindi.of_talk(turns)
+    alone = not everyday.follows(turns)
+    if alone and (known := everyday.direct(question, script)):
+        return _ours(known)
+    held = (alone and everyday.held(question)) or talk.own(request.desk, question)
+    try:
         if request.provider or request.model:
             chosen = chat.selected_provider(name=request.provider, model=request.model)
             system = chat.instructions(held, request.page, request.facts)
@@ -96,11 +134,13 @@ def assistant_chat(request: ChatRequest) -> dict[str, Any]:
             answer = chat.ask_any(turns, page=request.page, facts=request.facts, held=held)
     except (chat.Refused, LLMUnavailable) as exc:
         if held:
-            return _ours(held, str(exc))
-        return {"ok": False, "error": everyday.cannot(str(exc))}
+            return _ours(everyday.shown(held, script), str(exc))
+        return {"ok": False, "error": everyday.cannot(str(exc), script)}
     if everyday.blank(answer.text):
         why = "I looked and did not find it in our stored results"
-        return _ours(held, why) if held else {"ok": False, "error": everyday.cannot(why)}
+        if held:
+            return _ours(everyday.shown(held, script), why)
+        return {"ok": False, "error": everyday.cannot(why, script)}
     return {
         "ok": True,
         "text": answer.text,

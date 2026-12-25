@@ -43,7 +43,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from eulerlab.assistant import anthropic_api, everyday, redact, tools
+from eulerlab.assistant import anthropic_api, everyday, hindi, redact, tools
 from eulerlab.llm import alerts, client, trace, usage
 
 ALLOWED_HOSTS = frozenset(
@@ -85,7 +85,9 @@ LOOKING_UP = """- For any figure, about strategies, books, holdings, trades, sto
 - The question may be misspelled, spoken, or part Hindi. Work out what was meant. A short follow-up ("and the worst?", "2023 mein?") keeps the subject of the talk so far: look it up by the full name given there. When two readings are likely, answer the likelier one and say which it is.
 - Give a lookup's figures as they are, and say loss, fall or sold for one below zero. Nobody can know a future price: say so.
 - A strategy with beats_luck_bar 0 may owe its result to luck. Say that whenever you call one good, and never call it reliable.
-- Answer in English, or in Hindi in English letters when that is how they asked.
+- Names in the tables are in English letters: turn a name said in Hindi (टाटा मोटर्स) into those before you search.
+- Asked for a stock that will rise: say nobody can know which, then name the top `stock_ideas` and their risk. Do not only refuse.
+- When our data does not hold it and the world outside does (news of a company, a rule or tax, a central bank's decision, what something is), call `web` before you say it is not held. Say whose words they are and the date. Never put an amount, a holding or an account of theirs in a search.
 """
 """How to read a question and look its answer up: the panel's rules and every desk's."""
 
@@ -372,7 +374,7 @@ PARSE_FAILURES = ("output_parse_failed",)
 Not `tool_use_failed` ("model called a tool" with none offered): that came
 back identically on a second try twice, so a retry only spends quota."""
 
-TOKENS_PER = {"letter": 0.163, "digit": 0.612, "other": 0.532}
+TOKENS_PER = {"letter": 0.163, "digit": 0.612, "other": 0.532, "devanagari": 0.5}
 """For guessing a request's size before it is sent (ASSUMPTION A-095). The
 guess is corrected from the host's own count after every reply. Fitted to
 gpt-oss's own tokenizer on 22 texts of ours, within 13% on each (research 295).
@@ -394,15 +396,19 @@ _PACE_LOCK = threading.Lock()
 def estimate_tokens(payload: dict[str, Any]) -> int:
     """About how many tokens a request sends, from the letters, digits and marks in its JSON."""
     text = json.dumps(payload)
+    # JSON writes a Hindi letter as six characters, \\u0915. It is under half a token.
+    text, hindi_letters = _DEVANAGARI.subn("", text)
     letters = len(_LETTERS.sub("", text))
     digits = len(_DIGITS.sub("", text))
     other = len(text) - letters - digits
     size = (letters * TOKENS_PER["letter"]) + (digits * TOKENS_PER["digit"])
+    size += hindi_letters * TOKENS_PER["devanagari"]
     return int(size + other * TOKENS_PER["other"]) + 1
 
 
 _LETTERS = re.compile(r"[^A-Za-z]+")
 _DIGITS = re.compile(r"[^0-9]+")
+_DEVANAGARI = re.compile(r"\\u09[0-7][0-9a-f]")
 
 
 def pace(
@@ -952,6 +958,9 @@ def ask(
     turns = _history(messages)
     if not turns or turns[-1]["role"] != "user":
         raise Unanswered("Ask a question.")
+    if spoken := hindi.rule(turns):
+        # Last, where it is followed. Among the other rules it was not (ADR-270).
+        system = f"{system}\n\n{spoken}"
     thread: list[dict[str, Any]] = [{"role": "system", "content": system}, *turns]
     used: list[dict[str, Any]] = []
     evidence: list[str] = []
@@ -1038,6 +1047,7 @@ PANEL_TOOLS = (
     "company",
     "next_rebalance",
     "market_read",
+    "web",
     "explain_metric",
     "claim_record",
     "search_knowledge",
@@ -1056,6 +1066,13 @@ LOOKED_UP = """
 Looked up for this question already. If it answers the question, answer from it and call no tool:
 {held}"""
 HELD_CHARS = 1_500
+
+FURTHER = """
+
+Our own data was asked already and did not hold the answer. Do not reply that it is not held.
+Call `web` with the words that would find it, then answer from what it returns and from
+what is commonly known. Say in a few words that this is from outside, naming the publisher and
+date for news. Give no figure that `web` did not return."""
 
 
 def instructions(held: str = "", page: str = "", facts: str = "") -> str:
@@ -1087,9 +1104,25 @@ def ask_any(
     and is never swapped. `page` and `facts` are what the browser says is on screen; they
     are data in the operator's own request and pass the same redaction. `held` is our own
     answer (`everyday.held`), so an everyday question takes one request. A desk sends its
-    own model as `first` and its own instructions as `system`."""
+    own model as `first` and its own instructions as `system`.
+
+    "Not held" is not the end: the question is asked once more, to be answered from the
+    public web (operator, 2026-12-25: "collect information and answer better")."""
     system = system or instructions(held, page, facts)
-    chosen = first or provider()
+    answer = _first_that_can(messages, post, first or provider(), system)
+    if not everyday.blank(answer.text):
+        return answer
+    try:
+        further = _first_that_can(messages, post, first or provider(), system + FURTHER)
+    except Refused:
+        return answer
+    further.used[:0], further.evidence[:0] = answer.used, answer.evidence
+    return further
+
+
+def _first_that_can(
+    messages: Sequence[dict[str, Any]], post: Post, chosen: client.Provider, system: str
+) -> Answer:
     failures: list[str] = []
     # Only where the panel already says your question goes, or this machine; same host first.
     near = {host_of(chosen), *LOCAL_HOSTS}

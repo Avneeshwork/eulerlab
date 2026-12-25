@@ -8,7 +8,8 @@
 Each question goes the way a real one does: our own data first, then a model with
 its lookups. A case with `sql` passes when every value of the reference's first row is in the
 answer, with its sign (`whole`: of every row; `not_sql`: and none of those rows); `expect`
-patterns must all be there and `never` ones must not. `judge: read` marks a
+patterns must all be there and `never` ones must not. `speaks` is the language it must be in:
+hi (Devanagari), hinglish or en. `judge: read` marks a
 case a person should read as well. It uses the free allowance: two to four requests a question.
 Nothing is written to the desks' talks; answers go to data/agents/eval/.
 """
@@ -28,7 +29,7 @@ from typing import Any
 import yaml
 
 from eulerlab.agents import grounding
-from eulerlab.assistant import everyday, figures
+from eulerlab.assistant import everyday, figures, hindi
 
 CASES = Path("config/agent_eval/any_question.yaml")
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -84,6 +85,8 @@ def score(case: Mapping[str, Any], answer: str) -> list[str]:
         f"no {p!r}" for p in case.get("expect", []) if not re.search(p, answer, re.IGNORECASE)
     ]
     wrong += [f"has {p!r}" for p in case.get("never", []) if re.search(p, answer, re.IGNORECASE)]
+    if case.get("speaks") and hindi.language(answer) != case["speaks"]:
+        wrong.append(f"not in {case['speaks']}")
     if everyday.blank(answer):
         wrong.append("empty")
     return wrong
@@ -94,7 +97,7 @@ def ask_panel(turns: list[dict[str, str]], provider: str = "") -> dict[str, Any]
     from eulerlab.api import assistant_routes as routes
 
     request = routes.ChatRequest(messages=[routes.Turn(**t) for t in turns], provider=provider)
-    said = routes.assistant_chat(request)
+    said = routes.answered(request)
     return {
         "text": str(said.get("text") or said.get("error") or ""),
         "by": "our data" if said.get("ours") else str(said.get("model") or "nobody"),

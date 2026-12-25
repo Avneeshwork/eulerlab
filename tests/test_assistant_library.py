@@ -127,7 +127,7 @@ def test_not_held_is_never_the_whole_answer(monkeypatch: pytest.MonkeyPatch, sai
     reply = chat.Answer(said, "groq", "m", "h", [], [])
     monkeypatch.setattr(chat, "ask_any", lambda *_, **__: reply)
     turn = routes.Turn(role="user", content="How would the fund do in a flood?")
-    answer = routes.assistant_chat(routes.ChatRequest(messages=[turn]))
+    answer = routes.answered(routes.ChatRequest(messages=[turn]))
     assert not answer["ok"] and "did not find it" in answer["error"]
 
 

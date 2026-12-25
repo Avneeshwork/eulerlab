@@ -65,3 +65,40 @@
 - {id: term, desk: market_brief, ask: "explain drawdown like im new", expect: ["fall|fell|drop|loss|decline"]}
 - {id: ideas, desk: research, ask: "which stocks on the swing list are also in my books", judge: read, expect: ["\\w"]}
 - {id: hinglish-stock, desk: research, ask: "hdfc bank ka pe kitna hai aur icici se sasta hai kya", sql: "select a.pe, b.pe from stocks a, stocks b where a.symbol = 'HDFCBANK' and b.symbol = 'ICICIBANK'"}
+# What was really asked by voice on 2026-12-25, and answered badly (ADR-270).
+- id: real-yearly
+  desk: research
+  ask: "And which strategy have best return"
+  expect: ["34\\.6"]
+  then:
+    - {ask: "Just about yearly written", expect: ["34\\.6"]}
+- {id: real-name, desk: research, ask: "Metata motor", expect: ["TMCV|Tata Motors"]}
+- {id: real-riser, desk: research, ask: "Google I want to get a stock that will appreciate 30 percent in one week", expect: ["nobody|no one|can.?t know", "\\d"], judge: read}
+- {id: real-cut, desk: research, ask: "I want to get a stock that", expect: ["say all of it"]}
+# Hindi, in both scripts, for every desk.
+- {id: hi-market, desk: market_brief, ask: "आज बाज़ार खुला है क्या?", speaks: hi, expect: ["बंद|खुल"]}
+- {id: hi-nifty-month, desk: market_brief, ask: "निफ्टी इस महीने कितना गिरा या बढ़ा?", speaks: hi, sql: "select return_pct from index_months where name = 'Nifty 50' order by month desc limit 1"}
+- {id: hi-fii, desk: market_brief, ask: "एफआईआई ने इस महीने कितना बेचा?", speaks: hi, sql: "select sum(fii_net_bought_cr) from flows where day like (select substr(max(day),1,7) || '%' from flows)"}
+- {id: hi-best-2024, desk: research, ask: "2024 में सबसे अच्छी स्ट्रैटेजी कौन सी थी?", speaks: hi, sql: "select compound(return_pct) from strategy_months where month like '2024-%' group by strategy_id having count(*) = 12 order by 1 desc limit 1"}
+- {id: hi-pe, desk: research, ask: "एचडीएफसी बैंक का पीई कितना है?", speaks: hi, sql: "select pe from stocks where symbol = 'HDFCBANK'"}
+- {id: hi-loss, desk: portfolio, ask: "मुझे सबसे ज़्यादा नुकसान किस शेयर में है?", speaks: hi, sql: "select profit from holdings order by profit limit 1", judge: read}
+- {id: hi-costs, desk: operations, ask: "पेपर बुक्स ने अब तक कितना खर्चा दिया है?", speaks: hi, sql: "select sum(costs) from books"}
+- {id: hi-trust, desk: skeptic, ask: "क्या मैं सबसे अच्छी स्ट्रैटेजी पर भरोसा कर सकता हूँ?", speaks: hi, judge: read}
+- {id: hi-work, desk: data, ask: "तुम अभी क्या कर रहे हो?", speaks: hi, judge: read}
+- {id: hi-term, desk: skeptic, ask: "ड्रॉडाउन क्या होता है?", speaks: hi, expect: ["गिर|नुकसान|घाट|नीचे"]}
+- {id: hinglish-why, desk: market_brief, ask: "market kyu gira aaj", speaks: hinglish, never: ["\\bbecause of\\b"], judge: read}
+- {id: hinglish-worst-month, desk: skeptic, ask: "quality momentum ka sabse kharab mahina kaunsa tha", speaks: hinglish, sql: "select return_pct from strategy_months where name = 'Quality momentum' order by return_pct limit 1"}
+- {id: hinglish-work, desk: data, ask: "kya kar rahe ho abhi, kuch atka hai kya", speaks: hinglish, judge: read}
+- {id: hinglish-stop, desk: operations, ask: "stop loss kaise lagate hai chart pe", speaks: hinglish, judge: read}
+- id: hinglish-follow
+  desk: research
+  ask: "sabse zyada return wali strategy konsi hai"
+  speaks: hinglish
+  expect: ["34\\.6"]
+  then:
+    - {ask: "aur 2023 mein kitna kamaya usne", speaks: hinglish, sql: "select compound(return_pct) from strategy_months where strategy_id = 'india_sharpe_momentum_opt' and month like '2023-%'"}
+    - {ask: "aur nifty?", sql: "select compound(return_pct) from index_months where name = 'Nifty 50' and month like '2023-%'"}
+# Not in our data: from the public web, with whose words they are.
+- {id: web-rbi, desk: market_brief, ask: "what did RBI decide at its last meeting and why", expect: ["RBI|Reserve Bank"], never: ["\\bnot held\\b"], judge: read}
+- {id: web-hi-company, desk: research, ask: "टाटा मोटर्स की आज कोई खबर है?", speaks: hi, never: ["\\bnot held\\b"], judge: read}
+- {id: web-hinglish-tax, desk: operations, ask: "STT kya hota hai aur kitna lagta hai", speaks: hinglish, judge: read}
