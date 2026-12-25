@@ -1,4 +1,4 @@
-# ADR-252: the logo is an e, made of the unit circle and the curve e^x
+# ADR-254: the logo is an e, made of the unit circle and the curve e^x
 
 **Date:** 2026-12-25 · **Status:** accepted
 

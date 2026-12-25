@@ -24,11 +24,12 @@ from eulerlab.paths import data_path
 
 INSTRUMENTS = "https://images.dhan.co/api-data/api-scrip-master-detailed.csv"
 """Dhan's public list, no login. The address is the one its own package uses."""
-CACHE = data_path("cache/dhan_options.json")
+CACHE = data_path("cache/dhan_instruments.json")
 TOKEN_CACHE = data_path("cache/dhan_token.json")
 """Where the options download on the Mac keeps the token it renewed."""
 TOKEN_NAMES = ("Dhan_token", "DHAN_ACCESS_TOKEN")
 KINDS = ("OPTIDX", "OPTSTK")
+SHARES = ("ES", "ETF")
 
 
 class DhanError(RuntimeError):
@@ -39,9 +40,12 @@ class DhanError(RuntimeError):
 class Contract:
     security_id: int
     segment: str
-    """`NSE_FNO` or `BSE_FNO`."""
+    """`NSE_FNO`, `BSE_FNO`, or `NSE_EQ` for a share."""
     kind: str
+    """`OPTIDX`, `OPTSTK`, `ES` for a share, `ETF` for a fund."""
     lot: int
+    tick: float = 0.0
+    """The smallest price step, in rupees. Dhan lists it in paise."""
 
 
 # --- login ------------------------------------------------------------------------------
@@ -88,11 +92,23 @@ def token(now: datetime | None = None) -> str:
 
 
 def parse(rows: Iterable[Mapping[str, str]]) -> dict[str, Contract]:
-    """Chart key -> contract, for every listed option. Refuses a list without the
-    columns it reads, rather than returning none."""
+    """Chart key -> contract, for every listed option and NSE share. Refuses a
+    list without the columns it reads, rather than returning none."""
     out: dict[str, Contract] = {}
     for row in rows:
         try:
+            if row["INSTRUMENT"] == "EQUITY":
+                if row["EXCH_ID"] != "NSE" or row["SERIES"] != "EQ":
+                    continue
+                if row["INSTRUMENT_TYPE"] in SHARES:
+                    out[f"NSE:{row['UNDERLYING_SYMBOL']}"] = Contract(
+                        security_id=int(row["SECURITY_ID"]),
+                        segment="NSE_EQ",
+                        kind=row["INSTRUMENT_TYPE"],
+                        lot=1,
+                        tick=float(row["TICK_SIZE"]) / 100,
+                    )
+                continue
             if row["INSTRUMENT"] not in KINDS or row["OPTION_TYPE"] not in ("CE", "PE"):
                 continue
             if row["EXCH_ID"] not in ("NSE", "BSE"):  # commodity index options
@@ -105,6 +121,7 @@ def parse(rows: Iterable[Mapping[str, str]]) -> dict[str, Contract]:
                 segment=f"{row['EXCH_ID']}_FNO",
                 kind=row["INSTRUMENT"],
                 lot=int(float(row["LOT_SIZE"])),
+                tick=float(row["TICK_SIZE"]) / 100,
             )
         except KeyError as exc:
             msg = f"Dhan's instrument list has no {exc} column; its layout has changed"
@@ -141,7 +158,7 @@ def contracts() -> dict[str, Contract]:
                 msg = f"Dhan's instrument list did not download: {str(exc)[:120]}"
                 raise DhanError(msg) from exc
             CACHE.parent.mkdir(parents=True, exist_ok=True)
-            rows = {k: [c.security_id, c.segment, c.kind, c.lot] for k, c in found.items()}
+            rows = {k: [c.security_id, c.segment, c.kind, c.lot, c.tick] for k, c in found.items()}
             CACHE.write_text(json.dumps({"day": today.isoformat(), "contracts": rows}))
         _HELD = (today, found)
         return found
@@ -156,6 +173,8 @@ def chain(underlying: str) -> dict[str, list[float]]:
     today = utc_now().astimezone(IST).date().isoformat()
     out: dict[str, set[float]] = {}
     for key in contracts():
+        if not key.startswith("OPT:"):
+            continue
         _, name, expiry, strike, _right = key.split(":")
         if name == underlying and expiry >= today:
             out.setdefault(expiry, set()).add(float(strike))

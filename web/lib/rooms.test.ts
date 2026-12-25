@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { HOSTS, ROOMS_NAV, marketHours, whereIs } from './rooms.ts';
+import { HOSTS, MOVED, ROOMS_NAV, marketHours, whereIs } from './rooms.ts';
 
 test('every address in the bar is there once, and every page knows its room', () => {
   const all = ROOMS_NAV.flatMap((r) => r.pages.map((p) => p.hash));
@@ -18,6 +18,14 @@ test('a page inside another keeps its room lit', () => {
   assert.equal(whereIs('deployment', 'paper-x').room.id, 'portfolio');
   assert.equal(whereIs('research', '2401.1').page.hash, 'research');
   assert.equal(whereIs('nonsense').room.id, 'today');
+  assert.equal(whereIs('settings', 'data').page.label, 'Data');
+});
+
+test('an address that moved opens a page that exists', () => {
+  for (const to of Object.values(MOVED)) {
+    const [page, rest] = to.split('/');
+    assert.equal(whereIs(page, rest).page.hash, to);
+  }
 });
 
 test('market hours come from the Indian clock', () => {

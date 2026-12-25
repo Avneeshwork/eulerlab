@@ -13,13 +13,16 @@
  * sets in `config/risk_watch.yaml`.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '@/lib/api';
 import type { RiskBook, RiskBookResponse, RiskDeployment, RiskLimit } from '@/lib/api';
 import { useSay } from '@/lib/desk';
 import type { Say } from '@/lib/desk';
-import { Info, Stat } from '@/components/terminal/ui';
+import { plainTitle } from '@/lib/strategyDesk';
+import { niceTicks, toPoints } from '@/lib/timeChart';
+import { TimeChart } from '@/components/terminal/TimeChart';
+import { Info, Seg, Stat } from '@/components/terminal/ui';
 import './riskbook.css';
 
 type View = 'overview' | 'performance' | 'stress';
@@ -112,7 +115,7 @@ function onlyHolding(risk: RiskBook): RiskBook {
   const keep = risk.deployments.filter((d) => !d.flat || d.days_live > 0 || d.made !== 0);
   return {
     ...risk,
-    deployments: keep.length ? keep : risk.deployments,
+    deployments: (keep.length ? keep : risk.deployments).map((d) => ({ ...d, title: plainTitle(d.title) })),
     stopped: risk.stopped.filter((d) => d.days_live > 0 || d.made !== 0),
   };
 }
@@ -267,48 +270,26 @@ function Overview({ risk }: { risk: RiskBook }) {
       ))}
 
       <div className="rk-row">
-        <section className="rk-card wide">
-          <h3 className="rk-h">Where the risk is<Info>Each deployment&rsquo;s share of the money beside its share of the VaR. A risk bar much longer than its money bar means it carries more than its size suggests.</Info></h3>
-          <div className="rk-legend" style={{ marginTop: 0, marginBottom: 12 }}>
-            <span className="rk-key"><span className="rk-dot" style={{ background: 'var(--rk-quiet)' }} />Share of the money</span>
-            <span className="rk-key"><span className="rk-dot" style={{ background: 'var(--rk-1)' }} />Share of the VaR</span>
+        <RiskShare risk={risk} />
+        <section className="rk-card narrow rk-tall">
+          <h3 className="rk-h">Where the money is<Info>All {lakh(b.equity)}: what is in shares, what is in cash, and which books hold the shares. Books that have not traded yet are all cash.</Info></h3>
+          <div className="rk-split" role="img" aria-label={`Invested ${pct(b.exposure, 0)}, cash ${pct(1 - b.exposure, 0)}`}>
+            <div style={{ flex: Math.max(0.02, b.exposure) }} data-part="in" />
+            <div style={{ flex: Math.max(0.02, 1 - b.exposure) }} />
           </div>
-          <div className="rk-bars">
-            {risk.deployments.map((d) => (
-              <div className="rk-bar-row" key={d.id}>
-                <div className="rk-bar-name" title={d.title}>{d.title}</div>
-                <div className="rk-bar-track rk-pair">
-                  <div><div className="rk-bar" style={{ width: `${Math.max(0, d.capital_share) * 100}%`, background: 'var(--rk-quiet)' }} /><span>{pct(d.capital_share, 0)}</span></div>
-                  <div><div className="rk-bar" style={{ width: `${Math.max(0, Math.min(1, d.var_share)) * 100}%`, background: 'var(--rk-1)' }} /><span>{risk.enough_history ? pct(d.var_share, 0) : '—'}</span></div>
-                </div>
-                <div className="rk-bar-value" title="Rupees this deployment adds to the book's VaR">{risk.enough_history ? inr(d.var_component) : '—'}</div>
-              </div>
-            ))}
+          <div className="rk-trio">
+            <Stat label="Invested" value={pct(b.exposure, 0)} sub={lakh(b.invested)} />
+            <Stat label="Cash" value={pct(1 - b.exposure, 0)} sub={lakh(b.cash)} />
           </div>
-          <div className="rk-foot"><Info>Right column: the rupees each deployment adds to the book&rsquo;s VaR. They sum to the total.</Info></div>
-        </section>
-
-        <section className="rk-card narrow">
-          <h3 className="rk-h">Allocation<Info>Where the {lakh(b.equity)} is right now.</Info></h3>
-          <div className="rk-stack" role="img" aria-label={risk.deployments.map((d) => `${d.title} ${pct(d.capital_share, 0)}`).join(', ')}>
-            {risk.deployments.map((d) => (
-              <div key={d.id} style={{ flex: Math.max(d.capital_share, 0.004), background: colourOf(d.slot) }} title={`${d.title}: ${pct(d.capital_share, 1)}`} />
-            ))}
-          </div>
-          <div className="rk-list">
-            {risk.deployments.map((d) => (
-              <div key={d.id}>
-                <span className="rk-dot" style={{ background: colourOf(d.slot) }} />
-                <span className="grow" title={d.title}>{d.title}</span>
-                <span className="rk-num">{lakh(d.equity)} · {pct(d.capital_share, 0)}</span>
-              </div>
+          <div className="rk-facts">
+            {[...risk.deployments].sort((one, two) => two.invested - one.invested).filter((d) => d.invested > 0).slice(0, 8).map((d) => (
+              <div key={d.id} title={plainTitle(d.title)}><span>{plainTitle(d.title)}</span><b className="rk-num">{lakh(d.invested)}</b></div>
             ))}
           </div>
           <div className="rk-facts">
             <div><span>Names held</span><b className="rk-num">{b.names}</b></div>
-            <div><span>Held by more than one deployment</span><b className="rk-num">{b.shared_names}</b></div>
+            <div><span>Held by more than one book</span><b className="rk-num">{b.shared_names}</b></div>
             <div><span>Largest name</span><b className="rk-num">{risk.names[0] ? `${risk.names[0].symbol} · ${pct(risk.names[0].share, 1)}` : '—'}</b></div>
-            <div><span>Largest sector, of what is invested</span><b className="rk-num">{risk.sectors[0] ? `${risk.sectors[0].sector} · ${pct(risk.sectors[0].share, 0)}` : '—'}</b></div>
           </div>
         </section>
       </div>
@@ -321,7 +302,7 @@ function Overview({ risk }: { risk: RiskBook }) {
               <tr><th scope="col">Limit</th><th scope="col" className="l" style={{ width: '24%' }}>Used</th><th scope="col">Now</th><th scope="col">Limit</th><th scope="col" className="l">State</th><th scope="col" className="l">When reached</th></tr>
             </thead>
             <tbody>
-              {risk.limits.map((row) => (
+              {[...risk.limits].sort((one, two) => two.used - one.used).map((row) => (
                 <tr key={row.name}>
                   <td className="name" title={row.name}>{row.name} <span className="rk-fine">· {row.kind === 'watch' ? 'watch' : 'kill switch'}</span></td>
                   <td className="l"><div className="rk-meter" data-state={row.state}><div style={{ width: `${Math.min(1, row.used) * 100}%` }} /></div></td>
@@ -336,6 +317,41 @@ function Overview({ risk }: { risk: RiskBook }) {
         </div>
       </section>
     </>
+  );
+}
+
+/** Money beside risk, the riskiest first: a blue bar past its grey one carries more than its size. */
+function RiskShare({ risk }: { risk: RiskBook }) {
+  const share = (d: RiskDeployment) => (risk.enough_history ? d.var_share : d.capital_share);
+  const held = risk.deployments.filter((d) => !d.flat).sort((a, b) => share(b) - share(a));
+  const top = Math.max(0.01, ...held.flatMap((d) => [d.var_share, d.capital_share]));
+  const money = held.reduce((sum, d) => sum + d.capital_share, 0);
+  const wide = (value: number) => ({ width: `${(Math.max(0, value) / top) * 100}%` });
+  return (
+    <section className="rk-card wide rk-tall">
+      <h3 className="rk-h">Where the risk is<Info>Each book&rsquo;s share of the value at risk beside its share of the money, the riskiest first. The rupees are what it adds to the book&rsquo;s VaR; they sum to the total. A book that holds nothing adds none and is left out.</Info></h3>
+      {risk.enough_history && held.length > 1 && (
+        <p className="rk-lead">
+          The top {Math.min(3, held.length)} carry <b>{pct(held.slice(0, 3).reduce((sum, d) => sum + d.var_share, 0), 0)}</b> of the risk. All {held.length} together use {pct(money, 0)} of the money.
+        </p>
+      )}
+      <div className="rk-legend">
+        <span className="rk-key"><span className="rk-dot" style={{ background: 'var(--rk-1)' }} />Share of the risk</span>
+        <span className="rk-key"><span className="rk-dot" style={{ background: 'var(--rk-quiet)' }} />Share of the money</span>
+      </div>
+      <div className="rk-rows">
+        {held.map((d) => (
+          <div className="rk-share" key={d.id}>
+            <span title={plainTitle(d.title)}>{plainTitle(d.title)}</span>
+            <span className="rk-share-bars" aria-hidden="true"><i style={wide(risk.enough_history ? d.var_share : 0)} /><i style={wide(d.capital_share)} /></span>
+            <b className="rk-num">{risk.enough_history ? pct(d.var_share, 0) : '—'}</b>
+            <span className="rk-num rk-fine">{pct(d.capital_share, 0)} of money</span>
+            <span className="rk-num">{risk.enough_history ? inr(d.var_component) : '—'}</span>
+          </div>
+        ))}
+        {held.length === 0 && <p className="rk-fine">Nothing is held.</p>}
+      </div>
+    </section>
   );
 }
 
@@ -447,7 +463,6 @@ function Histogram({ risk }: { risk: RiskBook }) {
 function Performance({ risk, onReport }: { risk: RiskBook; onReport?: (deploymentId: string) => void }) {
   const [picked, setPicked] = useState(risk.deployments.find((d) => !d.flat)?.id ?? risk.deployments[0]?.id ?? '');
   const chosen = risk.deployments.find((d) => d.id === picked) ?? risk.deployments[0];
-  const biggest = Math.max(1, ...risk.deployments.map((d) => Math.abs(d.today)));
   const b = risk.book;
 
   return (
@@ -515,153 +530,194 @@ function Performance({ risk, onReport }: { risk: RiskBook; onReport?: (deploymen
       </section>
 
       <div className="rk-row">
-        <section className="rk-card wide">
-          <h3 className="rk-h">Live against its backtest<Info>{chosen?.title}</Info></h3>
-          <div className="rk-foot"><Info>The shaded band is where its backtest says equity should be after this many days, nine times in ten. A line that leaves the band is not behaving as tested. Deposits and withdrawals are taken out of the line, as the backtest has none.</Info></div>
+        <section className="rk-card wide rk-tall">
+          <h3 className="rk-h">Live against its backtest<Info>The shaded band is where its backtest says equity should be after this many days, nine times in ten. A line that leaves the band is not behaving as tested. Deposits and withdrawals are taken out of the line, as the backtest has none.</Info></h3>
+          <select className="rk-pick" aria-label="Book on the chart" value={chosen?.id} onChange={(event) => setPicked(event.target.value)}>
+            {risk.deployments.map((d) => <option key={d.id} value={d.id}>{plainTitle(d.title)}</option>)}
+          </select>
           {chosen && <Band deployment={chosen} colour={colourOf(chosen.slot)} />}
         </section>
-
-        <section className="rk-card narrow">
-          <h3 className="rk-h">Is each one behaving as tested?<Info>Return since it started, beside what its backtest expected over the same number of days.</Info></h3>
-          <div className="rk-scroll">
-            <table className="rk-table">
-              <thead><tr><th scope="col">Deployment</th><th scope="col">Expected</th><th scope="col">Got</th><th scope="col" className="l">Verdict</th></tr></thead>
-              <tbody className="rk-num">
-                {risk.deployments.map((d) => (
-                  <tr key={d.id}>
-                    <td className="name" style={{ maxWidth: 170 }} title={d.title}>{d.title}</td>
-                    <td>{pct(d.against_backtest.expected, 1, true)}</td>
-                    <td>{pct(d.since_start, 1, true)}</td>
-                    <td className="l"><span className="rk-pill" data-state={d.against_backtest.verdict}>{VERDICT[d.against_backtest.verdict]}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="rk-foot"><Info>A deployment is judged only after 20 days live. Before that, almost any path is inside the band.</Info></div>
-        </section>
+        <Behaving deployments={risk.deployments} picked={chosen?.id ?? ''} onPick={setPicked} />
       </div>
 
       <div className="rk-row">
-        <section className="rk-card wide">
-          <h3 className="rk-h">Drawdown of the book<Info>How far the whole book&rsquo;s return sits below its best so far, with deposits and withdrawals taken out. Zero means a new high.</Info></h3>
-          <Underwater risk={risk} />
-        </section>
-
-        <section className="rk-card narrow">
-          <h3 className="rk-h">Who made and lost money in the last session<Info>Each deployment&rsquo;s profit or loss{risk.as_of ? ` on ${risk.as_of}` : ''}, not counting money added or withdrawn. They sum to {signedInr(b.today)}.</Info></h3>
-          <div className="rk-bars">
-            {risk.deployments.map((d) => (
-              <div className="rk-bar-row" key={d.id}>
-                <div className="rk-bar-name" style={{ flexBasis: 150 }} title={d.title}>{d.title}</div>
-                <div style={{ flex: 1, display: 'flex', minWidth: 0 }}>
-                  <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end' }}>
-                    {d.today < 0 && <div className="rk-bar" style={{ width: `${(Math.abs(d.today) / biggest) * 100}%`, background: 'var(--rk-loss)', borderRadius: '4px 0 0 4px' }} />}
-                  </div>
-                  <div style={{ width: 1, background: 'var(--rule-2)' }} />
-                  <div style={{ flex: 1 }}>{d.today > 0 && <div className="rk-bar" style={{ width: `${(d.today / biggest) * 100}%`, background: 'var(--rk-gain)' }} />}</div>
-                </div>
-                <div className="rk-bar-value" style={{ flexBasis: 80 }}>{signedInr(d.today)}</div>
-              </div>
-            ))}
-          </div>
-          <div className="rk-legend" style={{ marginTop: 16 }}>
-            <span className="rk-key"><span className="rk-dot" style={{ background: 'var(--rk-gain)' }} />Gain</span>
-            <span className="rk-key"><span className="rk-dot" style={{ background: 'var(--rk-loss)' }} />Loss</span>
-          </div>
-        </section>
+        <BookPath risk={risk} />
+        <WhoMade risk={risk} onPick={setPicked} picked={chosen?.id ?? ''} />
       </div>
     </>
+  );
+}
+
+/** Each book's return on the range its backtest allows, one row each. A press charts it. */
+function Behaving({ deployments, picked, onPick }: { deployments: RiskDeployment[]; picked: string; onPick: (id: string) => void }) {
+  const tested = deployments.filter((d) => d.against_backtest.band.length > 1);
+  const untested = deployments.filter((d) => d.against_backtest.band.length <= 1);
+  const rows = tested.map((d) => {
+    const band = d.against_backtest.band[d.against_backtest.band.length - 1];
+    return { d, low: band.low - 100, high: band.high - 100, mid: band.mid - 100, got: d.since_start * 100 };
+  });
+  const reach = Math.max(1, ...rows.flatMap((r) => [Math.abs(r.low), Math.abs(r.high), Math.abs(r.got)])) * 1.04;
+  const x = (value: number) => `${50 + (value / reach) * 50}%`;
+  const outside = rows.filter((r) => r.d.against_backtest.verdict === 'below').length;
+  return (
+    <section className="rk-card narrow rk-tall">
+      <h3 className="rk-h">Is each one behaving as tested?<Info>The bar is where its backtest puts the return after the same number of days, nine times in ten; the tick is the middle. The dot is what it made. A book is judged only after 20 days: before that, almost any path is inside the bar.</Info></h3>
+      <p className="rk-lead" data-tone={outside ? 'down' : 'up'}>
+        {rows.length === 0 ? 'No book here has a stored backtest to compare with.' : outside ? `${outside} of ${rows.length} is below its range` : `All ${rows.length} with a backtest are where it says they should be`}
+      </p>
+      <div className="rk-rows">
+        {rows.map(({ d, low, high, mid, got }) => (
+          <button type="button" key={d.id} className="rk-range" aria-pressed={d.id === picked} onClick={() => onPick(d.id)} title={`${VERDICT[d.against_backtest.verdict]}: ${low.toFixed(1)}% to ${high.toFixed(1)}%, middle ${mid.toFixed(1)}%`}>
+            <span className="rk-range-name">{plainTitle(d.title)}</span>
+            <b className="rk-num">{pct(d.since_start, 1, true)}</b>
+            <span className="rk-range-track" aria-hidden="true">
+              <i className="zero" />
+              <i className="span" style={{ left: x(low), right: `calc(100% - ${x(high)})` }} />
+              <i className="mid" style={{ left: x(mid) }} />
+              <i className="dot" data-verdict={d.against_backtest.verdict} style={{ left: x(got) }} />
+            </span>
+            <span className="rk-fine">{VERDICT[d.against_backtest.verdict]} · day {d.days_live}</span>
+          </button>
+        ))}
+      </div>
+      {untested.length > 0 && rows.length > 0 && (
+        <details className="rk-more">
+          <summary>{untested.length} more without a stored backtest</summary>
+          {untested.map((d) => (
+            <button type="button" key={d.id} aria-pressed={d.id === picked} onClick={() => onPick(d.id)}>
+              <span>{plainTitle(d.title)}</span>
+              <b className="rk-num">{pct(d.since_start, 1, true)}</b>
+            </button>
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}
+
+/** The whole book over time: what it is worth, or how far it is below its best. */
+function BookPath({ risk }: { risk: RiskBook }) {
+  const [show, setShow] = useState<'below' | 'value'>('below');
+  const { path, now, deepest, deepest_day } = risk.book.drawdown;
+  const main = useMemo(
+    () =>
+      show === 'below'
+        ? { name: 'Below its best', points: toPoints(path.map(([day]) => day), path.map(([, value]) => value * 100)), show: axisPct }
+        : { name: 'Value', points: toPoints(risk.book.curve.map(([day]) => day), risk.book.curve.map(([, value]) => value)), show: lakh },
+    [show, path, risk.book.curve],
+  );
+  return (
+    <section className="rk-card wide rk-tall">
+      <div className="rk-top">
+        <h3 className="rk-h">The book over time<Info>Below its best: how far the whole book&rsquo;s return sits under its high so far, with deposits and withdrawals taken out; zero is a new high. Value: what it is worth, so money added shows as a step up. Drag across the chart to look closer.</Info></h3>
+        <Seg label="Show" value={show} options={[['below', 'Below its best'], ['value', 'Value']]} onChange={setShow} />
+      </div>
+      <div className="rk-trio">
+        <Stat label="Now" value={pct(now, 1)} tone={now < 0 ? 'down' : ''} />
+        <Stat label="Deepest" value={pct(deepest, 1)} sub={deepest_day ?? undefined} />
+        <Stat label="Since start" value={signedInr(risk.book.since_start)} tone={risk.book.since_start < 0 ? 'down' : 'up'} sub={pct(risk.book.since_start_pct, 2, true)} />
+      </div>
+      <TimeChart main={main} from={0} height={330} />
+    </section>
+  );
+}
+
+/** Who made and who lost, best first, for the last session or since each started. */
+function WhoMade({ risk, picked, onPick }: { risk: RiskBook; picked: string; onPick: (id: string) => void }) {
+  const [over, setOver] = useState<'today' | 'made'>('today');
+  const rows = [...risk.deployments].filter((d) => d[over] !== 0).sort((a, b) => b[over] - a[over]);
+  const biggest = Math.max(1, ...rows.map((d) => Math.abs(d[over])));
+  const total = rows.reduce((sum, d) => sum + d[over], 0);
+  const up = rows.filter((d) => d[over] > 0).length;
+  const words = [up && `${up} made money`, rows.length > up && `${rows.length - up} lost`].filter(Boolean).join(', ');
+  return (
+    <section className="rk-card narrow rk-tall">
+      <div className="rk-top">
+        <h3 className="rk-h">Who made and lost money<Info>Each book&rsquo;s profit or loss, not counting money added or withdrawn. Last session is {risk.as_of ?? 'the latest close'}.</Info></h3>
+        <Seg label="Over" value={over} options={[['today', 'Last session'], ['made', 'Since start']]} onChange={setOver} />
+      </div>
+      <p className="rk-lead" data-tone={total < 0 ? 'down' : 'up'}><b>{signedInr(total)}</b> {words}</p>
+      <div className="rk-rows">
+        {rows.map((d) => (
+          <button type="button" key={d.id} className="rk-gain" aria-pressed={d.id === picked} onClick={() => onPick(d.id)} title={plainTitle(d.title)}>
+            <span>{plainTitle(d.title)}</span>
+            <i aria-hidden="true"><i data-side={d[over] < 0 ? 'down' : 'up'} style={{ width: `${(Math.abs(d[over]) / biggest) * 50}%` }} /></i>
+            <b className="rk-num">{signedInr(d[over])}</b>
+          </button>
+        ))}
+        {rows.length === 0 && <p className="rk-fine">Nothing moved.</p>}
+      </div>
+    </section>
   );
 }
 
 function Band({ deployment, colour }: { deployment: RiskDeployment; colour: string }) {
   const { live, band, verdict } = deployment.against_backtest;
-  const shape = useMemo(() => {
-    const values = [...live.map((p) => p.value), ...band.flatMap((p) => [p.low, p.high])];
-    const lo = Math.floor(Math.min(...values, 99) - 0.5);
-    const hi = Math.ceil(Math.max(...values, 101) + 0.5);
-    const last = Math.max(1, live[live.length - 1]?.day ?? 1, band[band.length - 1]?.day ?? 1);
-    const x = (day: number) => 44 + (day / last) * 496;
-    const y = (value: number) => 190 - ((value - lo) / (hi - lo)) * 170;
-    return { lo, hi, last, x, y };
-  }, [live, band]);
-  const { lo, hi, last, x, y } = shape;
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(700);
+  const [at, setAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (!box.current) return undefined;
+    const seen = new ResizeObserver(([entry]) => setWidth(Math.max(280, entry.contentRect.width)));
+    seen.observe(box.current);
+    return () => seen.disconnect();
+  }, []);
+  const height = 420;
+  const floor = height - 28;
+  if (live.length < 2) return <p className="rk-fine">This book has no trading days yet, so there is nothing to draw.</p>;
 
-  if (live.length < 2) return <p className="rk-fine">This deployment has no trading days yet, so there is nothing to draw.</p>;
-
-  const end = live[live.length - 1];
+  const values = [...live.map((p) => p.value), ...band.flatMap((p) => [p.low, p.high])];
+  const ticks = niceTicks(Math.min(...values, 99) - 100, Math.max(...values, 101) - 100, 5);
+  const last = Math.max(1, live[live.length - 1].day, band[band.length - 1]?.day ?? 1);
+  const x = (day: number) => 8 + (day / last) * (width - 72);
+  const y = (value: number) => 10 + (1 - (value - 100 - ticks[0]) / (ticks[ticks.length - 1] - ticks[0])) * (floor - 10);
   const area = band.length > 1 ? [...band.map((p) => `${x(p.day)},${y(p.high)}`), ...[...band].reverse().map((p) => `${x(p.day)},${y(p.low)}`)].join(' ') : '';
-  const mid = band[band.length - 1];
+  const here = live[at === null ? live.length - 1 : Math.min(at, live.length - 1)];
+  const then = [...band].reverse().find((p) => p.day <= here.day);
+  const from100 = (value: number) => pct((value - 100) / 100, 1, true);
   return (
     <>
-      <svg viewBox="0 0 560 222" role="img" aria-label={`Equity of ${deployment.title} over ${end.day} days, starting at 100. It is at ${end.value.toFixed(1)}. ${VERDICT[verdict]}.`}>
-        {[lo, (lo + hi) / 2, hi].map((tick) => (
-          <g key={tick}>
-            <line className={tick === lo ? 'axis' : 'grid'} x1={44} y1={y(tick)} x2={540} y2={y(tick)} />
-            <text x={38} y={y(tick) + 4} textAnchor="end">{tick.toFixed(tick % 1 ? 1 : 0)}</text>
-          </g>
-        ))}
-        {area && <polygon points={area} fill={colour} fillOpacity={0.14}><title>Backtest, 5th to 95th percentile</title></polygon>}
-        {band.length > 1 && (
-          <polyline points={band.map((p) => `${x(p.day)},${y(p.mid)}`).join(' ')} fill="none" stroke="var(--ink-3)" strokeWidth={2} strokeDasharray="5 5"><title>Backtest, middle path</title></polyline>
-        )}
-        <polyline points={live.map((p) => `${x(p.day)},${y(p.value)}`).join(' ')} fill="none" stroke={colour} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round"><title>Live equity, start = 100</title></polyline>
-        <circle cx={x(end.day)} cy={y(end.value)} r={5} fill={colour} stroke="var(--surface)" strokeWidth={2}><title>{`Day ${end.day}: ${end.value.toFixed(2)}`}</title></circle>
-        {/* Each label goes on the side away from the other line: with live
-            just under the middle path, "above live" and "below middle" were
-            the same pixels. */}
-        <text className="strong" x={x(end.day) - 8} y={!mid || end.value >= mid.mid ? Math.max(14, y(end.value) - 10) : Math.min(186, y(end.value) + 16)} textAnchor="end">Live {end.value.toFixed(1)}</text>
-        {mid && band.length > 1 && <text x={x(mid.day) - 8} y={end.value >= mid.mid ? Math.min(186, y(mid.mid) + 16) : Math.max(14, y(mid.mid) - 10)} textAnchor="end">Backtest middle {mid.mid.toFixed(1)}</text>}
-        <text x={44} y={208} textAnchor="middle">Day 0</text>
-        <text x={540} y={208} textAnchor="middle">Day {last}</text>
-      </svg>
-      <div className="rk-legend">
-        <span className="rk-key"><span className="rk-dot" style={{ background: colour }} />Live equity</span>
-        {band.length > 1 ? (
-          <>
-            <span className="rk-key"><span className="rk-dot" style={{ background: 'var(--ink-3)' }} />Backtest, middle path</span>
-            <span className="rk-key"><span className="rk-dot" style={{ background: colour, opacity: 0.3 }} />Backtest, 9 times in 10</span>
-          </>
-        ) : (
-          <span>No backtest of this strategy is stored, so there is no band to compare with.</span>
-        )}
+      <div className="rk-trio">
+        <Stat label={at === null ? `Now, day ${here.day}` : `Day ${here.day}`} value={from100(here.value)} tone={here.value < 100 ? 'down' : 'up'} />
+        <Stat label="Backtest, middle" value={then ? from100(then.mid) : '—'} sub={then ? undefined : 'no backtest stored'} />
+        <Stat label="Backtest, 9 times in 10" value={then ? `${from100(then.low)} to ${from100(then.high)}` : '—'} sub={at === null ? VERDICT[verdict] : undefined} />
+      </div>
+      <div
+        ref={box}
+        className="rk-band"
+        tabIndex={0}
+        role="img"
+        aria-label={`${deployment.title}, day ${here.day}: ${from100(here.value)}. ${VERDICT[verdict]}. Left and right arrows step through the days.`}
+        onPointerMove={(event) => {
+          const left = box.current?.getBoundingClientRect().left ?? 0;
+          setAt(Math.max(0, Math.min(live.length - 1, Math.round(((event.clientX - left - 8) / (width - 72)) * last))));
+        }}
+        onPointerLeave={() => setAt(null)}
+        onKeyDown={(event) => {
+          const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+          if (!step) return;
+          event.preventDefault();
+          setAt(Math.max(0, Math.min(live.length - 1, (at ?? live.length - 1) + step)));
+        }}
+      >
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+          {ticks.map((tick) => (
+            <g key={tick}>
+              <line className={tick === 0 ? 'axis' : 'grid'} x1={8} y1={y(tick + 100)} x2={width - 64} y2={y(tick + 100)} />
+              <text x={width - 56} y={y(tick + 100) + 4}>{tick > 0 ? '+' : tick < 0 ? '−' : ''}{Math.abs(tick)}%</text>
+            </g>
+          ))}
+          {area && <polygon points={area} fill={colour} fillOpacity={0.13} />}
+          {band.length > 1 && <polyline points={band.map((p) => `${x(p.day)},${y(p.mid)}`).join(' ')} fill="none" stroke="var(--ink-3)" strokeWidth={2} strokeDasharray="5 5" />}
+          <polyline points={live.map((p) => `${x(p.day)},${y(p.value)}`).join(' ')} fill="none" stroke={colour} strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
+          {at !== null && <line className="axis" x1={x(here.day)} x2={x(here.day)} y1={10} y2={floor} />}
+          <circle cx={x(here.day)} cy={y(here.value)} r={5} fill={colour} stroke="var(--surface)" strokeWidth={2} />
+          {[0, Math.round(last / 2), last].map((day) => (
+            <text key={day} x={x(day)} y={height - 6} textAnchor={day === 0 ? 'start' : 'middle'}>{day === 0 ? 'Start' : `Day ${day}`}</text>
+          ))}
+        </svg>
       </div>
     </>
-  );
-}
-
-function Underwater({ risk }: { risk: RiskBook }) {
-  const path = risk.book.drawdown.path;
-  if (path.length < 2) return <p className="rk-fine">Not enough days yet to draw.</p>;
-  const deepest = Math.min(...path.map(([, value]) => value), -0.001);
-  const floor = Math.floor(deepest * 100 - 0.5) / 100;
-  const x = (index: number) => 44 + (index / (path.length - 1)) * 496;
-  const y = (value: number) => 26 + (value / floor) * 112;
-  const line = path.map(([, value], i) => `${x(i)},${y(value)}`).join(' ');
-  const worst = path.findIndex(([, value]) => value === Math.min(...path.map(([, v]) => v)));
-  const last = path.length - 1;
-  return (
-    <svg viewBox="0 0 560 172" role="img" aria-label={`Drawdown of the whole book over ${path.length} days. Deepest ${pct(risk.book.drawdown.deepest, 1)}. Now ${pct(risk.book.drawdown.now, 1)}.`}>
-      {[0, floor / 2, floor].map((tick) => (
-        <g key={tick}>
-          <line className={tick === 0 ? 'axis' : 'grid'} x1={44} y1={y(tick)} x2={540} y2={y(tick)} />
-          <text x={38} y={y(tick) + 4} textAnchor="end">{tick === 0 ? '0' : pct(tick, 1)}</text>
-        </g>
-      ))}
-      <polygon points={`44,${y(0)} ${line} 540,${y(0)}`} fill="var(--rk-1)" fillOpacity={0.18} />
-      <polyline points={line} fill="none" stroke="var(--rk-1)" strokeWidth={2} strokeLinejoin="round"><title>Drawdown of the book</title></polyline>
-      {path[worst][1] < 0 && (
-        <>
-          <circle cx={x(worst)} cy={y(path[worst][1])} r={5} fill="var(--rk-1)" stroke="var(--surface)" strokeWidth={2}><title>{`${path[worst][0]}: ${pct(path[worst][1], 2)}`}</title></circle>
-          {worst !== last && <text x={x(worst)} y={y(path[worst][1]) + 18} textAnchor="middle">Deepest {pct(path[worst][1], 1)}</text>}
-        </>
-      )}
-      <circle cx={x(last)} cy={y(path[last][1])} r={5} fill="var(--rk-1)" stroke="var(--surface)" strokeWidth={2}><title>{`${path[last][0]}: ${pct(path[last][1], 2)}`}</title></circle>
-      <text className="strong" x={x(last) - 8} y={y(path[last][1]) + 18} textAnchor="end">Now {pct(path[last][1], 1)}</text>
-      <text x={44} y={160} textAnchor="start">{path[0][0]}</text>
-      <text x={540} y={160} textAnchor="end">{path[last][0]}</text>
-    </svg>
   );
 }
 
@@ -676,7 +732,11 @@ function Stress({ risk }: { risk: RiskBook }) {
   const sectorScale = Math.max(topSector, sectorLimit ? sectorLimit.limit / 100 : 0) * 1.05;
   const band = (value: number | null) => (value === null ? 0 : value >= 0.8 ? 4 : value >= 0.6 ? 3 : value >= 0.45 ? 2 : 1);
   const crossing = limitShare === null ? [] : risk.stress.filter((row) => Math.abs(row.share) >= limitShare);
-  const shown = risk.correlation.titles.length <= 6;
+  // The books that hold something: a row of dashes for each empty one hid the rest.
+  const pairs = risk.correlation.ids
+    .map((id, i) => ({ i, title: plainTitle(risk.correlation.titles[i]), held: risk.deployments.some((d) => d.id === id && !d.flat) }))
+    .filter((row) => row.held && risk.correlation.matrix[row.i].some((value, j) => j !== row.i && value !== null))
+    .slice(0, 14);
 
   return (
     <>
@@ -727,7 +787,7 @@ function Stress({ risk }: { risk: RiskBook }) {
             <table className="rk-table">
               <thead><tr><th scope="col">Name</th><th scope="col">Value</th><th scope="col">Of the book</th><th scope="col">Held by</th><th scope="col" className="l">Sector</th></tr></thead>
               <tbody className="rk-num">
-                {risk.names.map((row) => (
+                {risk.names.slice(0, 10).map((row) => (
                   <tr key={row.symbol}>
                     <td><a href={`/terminal/company/${encodeURIComponent(row.symbol)}`}>{row.symbol}</a></td>
                     <td>{inr(row.value)}</td>
@@ -745,35 +805,38 @@ function Stress({ risk }: { risk: RiskBook }) {
 
       <div className="rk-row">
         <section className="rk-card wide">
-          <h3 className="rk-h">Do the deployments lose together?<Info>How closely each pair&rsquo;s daily results have moved together over {risk.history_days} days. 1.0 means identical; near zero means unrelated. A pair above 0.8 is close to being one strategy. A dash means that deployment holds nothing.</Info></h3>
-          {shown ? (
+          <h3 className="rk-h">Do the books lose together?<Info>How closely each pair&rsquo;s daily results have moved together over {risk.history_days} days. 1.0 means identical; near zero means unrelated. A pair above 0.8 is close to being one strategy.</Info></h3>
+          {pairs.length > 1 ? (
             <>
-              <div className="rk-heat" role="img" aria-label={`Correlation between ${risk.correlation.titles.length} deployments.`} style={{ gridTemplateColumns: `minmax(120px, 220px) repeat(${risk.correlation.titles.length}, minmax(0, 1fr))` }}>
+              <div className="rk-heat" role="img" aria-label={`How alike ${pairs.length} books are, pair by pair.`} style={{ gridTemplateColumns: `minmax(110px, 1.6fr) repeat(${pairs.length}, minmax(0, 1fr))` }}>
                 <div />
-                {risk.correlation.titles.map((title, i) => (
-                  <div className="axis-label top" key={`top-${risk.correlation.ids[i]}`} title={title}>{i + 1}</div>
+                {pairs.map((row, n) => (
+                  <div className="axis-label top" key={row.i} title={row.title}>{n + 1}</div>
                 ))}
-                {risk.correlation.matrix.map((row, i) => (
-                  <div key={risk.correlation.ids[i]} style={{ display: 'contents' }}>
-                    <div className="axis-label" title={risk.correlation.titles[i]}>{i + 1}. {risk.correlation.titles[i]}</div>
-                    {row.map((value, j) => (
-                      <div className="rk-cell" key={risk.correlation.ids[j]} data-band={i === j ? 0 : band(value)} title={`${risk.correlation.titles[i]} and ${risk.correlation.titles[j]}`}>
-                        {value === null ? '—' : i === j ? '1' : value.toFixed(2)}
-                      </div>
-                    ))}
+                {pairs.map((row, n) => (
+                  <div key={row.i} style={{ display: 'contents' }}>
+                    <div className="axis-label" title={row.title}><span>{n + 1}. {row.title}</span></div>
+                    {pairs.map((column) => {
+                      const value = risk.correlation.matrix[row.i][column.i];
+                      return (
+                        <div className="rk-cell" key={column.i} data-band={row.i === column.i ? 0 : band(value)} title={`${row.title} and ${column.title}: ${value === null ? 'not known' : value.toFixed(2)}`}>
+                          {row.i === column.i ? '' : value === null ? '—' : value.toFixed(pairs.length > 8 ? 1 : 2)}
+                        </div>
+                      );
+                    })}
                   </div>
                 ))}
               </div>
-              <div className="rk-legend" style={{ marginTop: 14 }}>
+              <div className="rk-legend">
                 <span>Less alike</span>
                 {[1, 2, 3, 4].map((step) => (
                   <span key={step} className="rk-cell" data-band={step} style={{ width: 28, height: 10, display: 'inline-block' }} />
                 ))}
-                <span>More alike</span>
+                <span>More alike, 0.8 and up</span>
               </div>
             </>
           ) : (
-            <div className="rk-foot"><Info>More than six deployments: the pairs that move most alike are listed on the right.</Info></div>
+            <p className="rk-fine">Fewer than two books hold anything, so there is no pair to compare.</p>
           )}
         </section>
 

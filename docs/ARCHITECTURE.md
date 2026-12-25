@@ -1631,14 +1631,32 @@ your question ──► assistant (page, facts) ◄─────────�
 |---|---|
 | Today | the market, what waits for you |
 | Ideas | Stock picks, Monthly plan |
-| Strategies | Library, Build one, Papers, Data |
+| Strategies | Library, Build one, Papers |
 | Trade | Live charts, Options, Study charts |
 | Portfolio | Books, Performance, Risk, Orders |
 | Office | Floor, Results, Content |
+| Settings | General, Data, Data quality, Broker logins |
 
 A host's words are written by code from what the page has loaded, never by a
 model. A page with no data yet shows the host's greeting. The Trade pages and
 the office floor have no desk, because they need the height.
+
+**Settings** (ADR-252) is the drawer at the end of the bar, key 7. The look, the
+start page and the model are choices of this browser (`web/lib/prefs.ts`); a
+model that has no key or no allowance says so.
+
+**Ending a paper book** (ADR-252). Stop ends the book and, when no other active
+book trades the same strategy, moves the strategy to the archive. Delete is a
+second step, on the stopped book or in the archive. It removes the book's folder
+and leaves one line in `deleted.jsonl`: strategy, money, dates, total return. A
+deleted strategy leaves every list; its trials stay in the ledger, so the count a
+Sharpe is judged against does not fall. A running book, a real-money book and a
+strategy with a running book cannot be deleted.
+
+**A line you can work with** (`TimeChart.tsx`, used by Economy and by the book's
+history): placed by the calendar, so a daily and a monthly series line up. Point
+for a reading, drag to look closer, double-click to go back. A second series has
+its own scale on the left; a policy rate is drawn as steps.
 
 **What the server gets ready at start** (`server._preload`): the strategy list,
 Today from held prices, the risk page, then the price panel and the company
@@ -1723,6 +1741,13 @@ on the chart until you scroll back. The readout follows four times a second. The
 seconds without one in market hours, or with the feed down, the chart turns
 grey. Nothing in `live/` can send an order.
 
+**Candles are kept** (`live/shelf.py`, ADR-252). A chart asks first for what was
+kept from last time, in memory or in `data/derived/live_candles/`, and draws it;
+the venue's answer then replaces it. Only the candles since the last one are
+asked for, except on the first look of each day, when the whole window is asked
+again. Angel One gets one candle request at a time, a second apart, and a "too
+fast" refusal is asked again (A-231). Delta's pages are asked for together.
+
 **The Trade page** (`TradeTab.tsx`) holds many of the same charts in a Dockview
 layout: split, resize, tab, float, or open in a separate window (`/popout`, an
 empty page the chart moves into). The layout is saved in the browser on every
@@ -1738,6 +1763,18 @@ Equity daily bars are drawn split-adjusted (`/api/history?adjusted=true`), the
 prices a backtest reads; minute bars are raw. Intraday answers are kept in the
 API's memory for the day (24 at most), because a 4-hour chart reads 400 days
 of minute files and took 7 to 8 seconds.
+
+**Paper orders (ADR-249).** `/api/manual/*` takes orders for one hand-traded
+paper book. An order goes through the same `OMS` as the live pilot, with its own
+journal in `data/manual/`, to `PaperExchange`, which fills it from live prices.
+A thread in the API watches every symbol with a position or a waiting order, so
+stops work with no page open. Positions and profit are worked out from the
+journal's fills: realised profit = quantity x (exit - average entry) x contract
+size x rupee rate; charges come from `costs/router.py` on the whole order, so an
+order filled in parts pays one brokerage. Today's figure is the book's total now
+less its total at Indian midnight. The live price stream also says when the book
+has changed; the page then fetches it once and shares it (`web/lib/paper.ts`).
+On the chart, `TradeLayer.tsx` draws each order as a line you can drag.
 
 ## 7.1 The strategy builder
 

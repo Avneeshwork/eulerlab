@@ -43,7 +43,7 @@ export function TodayTray() {
           <b>{total ? `${total.trading} paper books, ${signed(total.back)}` : 'Paper books'}</b>
           <em>
             {total
-              ? `${inr(total.made)} on ${inr(total.put)}${total.stuck ? `. ${total.stuck} need a look` : ''}`
+              ? `${total.made < 0 ? '−' : '+'}${inr(Math.abs(total.made))} on ${inr(total.put)}${total.stuck ? `. ${total.stuck} need a look` : ''}`
               : 'Adding up…'}
           </em>
         </span>

@@ -25,6 +25,7 @@ const RETRY_MS = 3000;
 const listeners = new Map<string, Set<Listener>>();
 const newest = new Map<string, LiveTick>();
 const statuses = new Map<string, FeedStatus>();
+const orderWatchers = new Set<() => void>();
 let source: EventSource | null = null;
 let asked = new Set<string>();
 /** The symbols the open stream is delivering; empty while there is none. */
@@ -32,6 +33,12 @@ let live = new Set<string>();
 let lineUp = true;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let dueAt = Infinity;
+
+/** Runs when the paper order book changes, and when the stream (re)opens. */
+export function onOrders(run: () => void): () => void {
+  orderWatchers.add(run);
+  return () => void orderWatchers.delete(run);
+}
 
 function tell(keys: Iterable<string>, what: (listener: Listener, key: string) => void) {
   for (const key of keys) for (const listener of [...(listeners.get(key) ?? [])]) what(listener, key);
@@ -87,6 +94,7 @@ function open() {
     for (const [key, status] of Object.entries(all)) statuses.set(key, status);
     tell(Object.keys(all), (l, key) => l.onStatus?.(all[key], lineUp));
   });
+  next.addEventListener('orders', () => orderWatchers.forEach((run) => run()));
   next.addEventListener('ticks', (event) => take(JSON.parse((event as MessageEvent<string>).data) as LiveTick[]));
 }
 

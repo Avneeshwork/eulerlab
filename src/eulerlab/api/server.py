@@ -82,6 +82,7 @@ from eulerlab.api import (
     kite_routes,
     live_feed_routes,
     live_money_routes,
+    manual_routes,
     office_routes,
     research_routes,
     risk_routes,
@@ -153,6 +154,7 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
             target=autoupdate.watch, args=(stop,), daemon=True, name="autoupdate"
         ).start()
     from eulerlab import telegram_bot
+    from eulerlab.manual import desk
 
     # The words the operator can send the bot (`telegram_bot.COMMANDS`), all
     # read-only. `EULERLAB_TELEGRAM_BOT=0` switches the listener off.
@@ -160,6 +162,9 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
         threading.Thread(
             target=telegram_bot.listen, args=(stop,), daemon=True, name="telegram-bot"
         ).start()
+    # Stops and targets must be followed with no page open (ADR-249).
+    # `EULERLAB_MANUAL=0` switches the paper order book off.
+    desk.start(stop)
     # Read the price panel now, in the background, not on the first request.
     # The read takes about 19 seconds; left to the first request, the first
     # screen opened after a restart waited for all of it (29 s measured
@@ -215,6 +220,7 @@ app.include_router(company_routes.router)
 app.include_router(screener_routes.router)
 app.include_router(kite_routes.router)
 app.include_router(live_feed_routes.router)
+app.include_router(manual_routes.router)
 app.include_router(fyers_routes.router)
 app.include_router(risk_routes.router)
 app.include_router(agent_routes.router)
@@ -724,6 +730,8 @@ def fleet(workspace: str = "") -> dict[str, Any]:
     walks = walk_run.read()
     payload = _fleet_payload(tenant, shown, adopted_results, us_all_results, walks)
     put_away = strategy_archive.read(tenant)
+    if gone := strategy_archive.deleted(tenant):
+        payload["strategies"] = [s for s in payload["strategies"] if s["id"] not in gone]
     payload["bar_label"] = "luck bar (realistic fills)" if realistic else "luck bar"
     for item in payload["strategies"]:
         figure = realistic.get(str(item["id"]))
@@ -753,6 +761,31 @@ def archive_strategies(request: ArchiveRequest) -> dict[str, Any]:
     except ValueError as exc:
         return {"ok": False, "error": str(exc)}
     return {"ok": True, "archived": sorted(held)}
+
+
+class DeleteStrategiesRequest(BaseModel):
+    ids: list[str]
+    workspace: str = ""
+
+
+@app.post("/api/strategies/delete")
+def delete_strategies(request: DeleteStrategiesRequest) -> dict[str, Any]:
+    """Delete archived strategies for good, with their finished paper books (ADR-252).
+
+    Their trials stay in the ledger. One still paper trading is refused."""
+    from eulerlab.deploy import deployments
+
+    tenant = workspace_mod.resolve(request.workspace or None)
+    books = [d for d in deployments.all_deployments() if d.strategy_id in set(request.ids)]
+    if busy := next((d for d in books if d.status == "active" or d.mode != "paper"), None):
+        return {"ok": False, "error": f"{busy.strategy_id} has a book that is still trading"}
+    try:
+        strategy_archive.delete(tenant, request.ids)
+        for book in books:
+            deployments.delete(book)
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "deleted": list(request.ids), "books": len(books)}
 
 
 def _fleet_payload(

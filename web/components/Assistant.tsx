@@ -17,10 +17,9 @@ import { X } from 'lucide-react';
 import { assistantStatus, type AssistantStatus } from '@/lib/api';
 import { ask, clearChat, openChat, restoreChat, useChat, useHere } from '@/lib/desk';
 import { hostOf } from '@/lib/rooms';
+import { MODEL_PICK, readPref, writePref } from '@/lib/prefs';
 import { Portrait } from './terminal/OfficePerson';
 import './assistant.css';
-
-const PICK = 'eulerlab.assistant.model';
 
 function modelChoice(value: string): { provider: string; model: string } {
   const split = value.indexOf('::');
@@ -44,20 +43,16 @@ export default function Assistant() {
 
   useEffect(() => {
     restoreChat();
-    try {
-      setPick(window.localStorage.getItem(PICK) ?? '');
-    } catch {
-      /* no storage: the default model is used */
-    }
+    // The model can also be picked in Settings, while this is on the page.
+    const read = () => setPick(readPref(MODEL_PICK));
+    read();
+    window.addEventListener('storage', read);
+    return () => window.removeEventListener('storage', read);
   }, []);
 
   function choose(name: string) {
     setPick(name);
-    try {
-      window.localStorage.setItem(PICK, name);
-    } catch {
-      /* the pick lasts for this visit only */
-    }
+    writePref(MODEL_PICK, name);
   }
 
   useEffect(() => {

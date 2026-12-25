@@ -11,7 +11,7 @@ import struct
 import threading
 import time
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,8 @@ import pytest
 from eulerlab import accounts
 from eulerlab.api import live_feed_routes
 from eulerlab.ingest import angel_minute
-from eulerlab.live import history, options
+from eulerlab.intraday.tweezer import Candle
+from eulerlab.live import history, options, shelf
 from eulerlab.live.feeds import (
     AngelFeed,
     DeltaFeed,
@@ -32,7 +33,8 @@ from eulerlab.live.feeds import (
     read_dhan,
 )
 from eulerlab.live.hub import Hub
-from eulerlab.live.ticks import Tick, display_key, market_open
+from eulerlab.live.ticks import IST, Tick, display_key, market_open
+from eulerlab.oms.broker import BrokerUnreachable
 
 NOW = datetime(2026, 12, 24, 5, 0, tzinfo=UTC)  # 10:30 IST, a Thursday
 OPTION = "OPT:NIFTY:2026-12-29:26000:CE"
@@ -346,6 +348,7 @@ ROW = {
     "OPTION_TYPE": "CE",
     "SECURITY_ID": "41234",
     "LOT_SIZE": "75.0",
+    "TICK_SIZE": "5.0000",
 }
 
 
@@ -353,9 +356,13 @@ def test_the_instrument_list_becomes_chart_names(monkeypatch: pytest.MonkeyPatch
     future = {**ROW, "INSTRUMENT": "FUTIDX", "OPTION_TYPE": "XX"}
     past = {**ROW, "SM_EXPIRY_DATE": "2020-01-02"}
     metal = {**ROW, "EXCH_ID": "MCX", "UNDERLYING_SYMBOL": "MCXBULLDEX"}
-    found = options.parse([ROW, future, past, metal])
-    assert found[OPTION] == options.Contract(41_234, "NSE_FNO", "OPTIDX", 75)
-    assert len(found) == 2
+    share = {**ROW, "INSTRUMENT": "EQUITY", "UNDERLYING_SYMBOL": "TCS", "TICK_SIZE": "10.0000"}
+    share |= {"SERIES": "EQ", "INSTRUMENT_TYPE": "ES"}
+    bond = {**share, "UNDERLYING_SYMBOL": "GOLDBOND", "SERIES": "GB", "INSTRUMENT_TYPE": "DBT"}
+    found = options.parse([ROW, future, past, metal, share, bond])
+    assert found[OPTION] == options.Contract(41_234, "NSE_FNO", "OPTIDX", 75, 0.05)
+    assert found["NSE:TCS"] == options.Contract(41_234, "NSE_EQ", "ES", 1, 0.1)
+    assert len(found) == 3
     monkeypatch.setattr(options, "contracts", lambda: found)
     monkeypatch.setattr(options, "utc_now", lambda: NOW)
     assert options.chain("NIFTY") == {"2026-12-29": [26000.0]}
@@ -387,6 +394,84 @@ def test_the_longest_lived_dhan_token_is_used(
 
 
 # --- candles --------------------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _empty_shelf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shelf, "ROOT", tmp_path / "live_candles")
+    monkeypatch.setattr(shelf, "_slots", {})
+
+
+def _hours(first: datetime, n: int, close: float = 1.0) -> list[Candle]:
+    return [Candle(first + timedelta(hours=i), 1.0, 1.0, 1.0, close, 5.0) for i in range(n)]
+
+
+def test_a_second_open_is_drawn_from_what_was_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = datetime(2026, 12, 24, 12, 0, tzinfo=IST)
+    clock = [now]
+    monkeypatch.setattr(shelf, "utc_now", lambda: clock[0].astimezone(UTC))
+    asked: list[datetime] = []
+    oldest = now - timedelta(days=30)
+
+    def venue(at: datetime) -> list[Candle]:
+        asked.append(at)
+        hours = int((clock[0] - at) / timedelta(hours=1))
+        return _hours(at, hours + 1, close=float(len(asked)))
+
+    first = shelf.candles("NSE:NIFTY 50", 60, oldest, venue, oldest=oldest)
+    assert shelf.candles("NSE:NIFTY 50", 60, oldest, venue, oldest=oldest) == first
+    assert len(asked) == 1  # two charts of one symbol, one request
+
+    # Later that day only yesterday on is asked for, and the venue's figures win there.
+    clock[0] = now + timedelta(hours=1)
+    later = shelf.candles("NSE:NIFTY 50", 60, oldest, venue, oldest=oldest)
+    assert asked[1] == datetime(2026, 12, 23, tzinfo=IST)
+    assert (later[0].close, later[-1].close, later[-1].ts) == (1.0, 2.0, clock[0])
+    assert len({c.ts for c in later}) == len(later)
+
+    # After a restart the kept candles are drawn at once, with nobody asked.
+    monkeypatch.setattr(shelf, "_slots", {})
+    assert shelf.held("NSE:NIFTY 50", 60, oldest) == later
+
+    # The next day everything is asked for again, even by a chart that wants an hour.
+    clock[0] = now + timedelta(days=1)
+    shelf.candles("NSE:NIFTY 50", 60, now, venue, oldest=oldest)
+    assert asked[2] == oldest
+    assert shelf.held("NSE:NIFTY 50", 60, oldest)[0].close == 3.0
+
+
+def test_angel_is_asked_one_chart_at_a_time_and_again_when_it_says_too_fast(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr("eulerlab.live.history.time.sleep", slept.append)
+    monkeypatch.setattr(history, "_angel_last", [0.0])
+    replies: list[Any] = [
+        BrokerUnreachable("Couldn't parse the JSON response: b'Access denied"),
+        [["2026-12-24T09:15:00+05:30", 1, 2, 0.5, 1.5, 9]],
+        BrokerUnreachable("Read timed out"),
+    ]
+
+    def candles(self: Any, **_: Any) -> Any:
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    class Session:
+        def lines(self, symbols: Any) -> dict[str, tuple[str, str]]:
+            return dict.fromkeys(symbols, ("NSE", "1"))
+
+        def client(self) -> object:
+            return object()
+
+    monkeypatch.setattr("eulerlab.broker.smartapi.SmartAPIBroker.candles", candles)
+    session: Any = Session()
+    [bar] = history.recent("NSE:NIFTY 50", 5, session)
+    assert bar["close"] == 1.5
+    assert slept[1] == pytest.approx(history.ANGEL_GAP_S, abs=0.2)
+    with pytest.raises(BrokerUnreachable, match="timed out"):
+        history.recent("NSE:NIFTY BANK", 5, session)
 
 
 def test_recent_candles_carry_the_charts_own_keys(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -20,6 +20,7 @@ from fastapi.responses import StreamingResponse
 from eulerlab.live import history, options
 from eulerlab.live.feeds import FeedError
 from eulerlab.live.hub import ANGEL, HUB, Watcher
+from eulerlab.manual import desk
 
 router = APIRouter(prefix="/api/live")
 
@@ -39,11 +40,15 @@ async def _events(watcher: Watcher) -> AsyncIterator[str]:
     try:
         said: dict[str, Any] = {}
         at = 0.0
+        orders = -1
         while True:
             status = HUB.status(watcher.keys)
             if status != said or time.monotonic() - at >= STATUS_S:
                 said, at = status, time.monotonic()
                 yield _event("status", status)
+            if (now := desk.version()) != orders:
+                orders = now
+                yield _event("orders", now)
             ticks = watcher.take()
             if ticks:
                 yield _event("ticks", [t.wire() for t in ticks])
@@ -76,11 +81,12 @@ async def stream(keys: str) -> StreamingResponse:
 
 
 @router.get("/recent")
-def recent(key: str, minutes: int = 1, since: int = 0) -> dict[str, Any]:
-    """The venue's own candles up to now. `since` is epoch seconds."""
+def recent(key: str, minutes: int = 1, since: int = 0, held: bool = False) -> dict[str, Any]:
+    """The venue's own candles up to now. `since` is epoch seconds. `held` answers at once
+    with what was kept from the last look, so a chart has something to draw."""
     start = datetime.fromtimestamp(since, UTC) if since else None
     try:
-        return {"ok": True, "bars": history.recent(key, minutes, ANGEL, since=start)}
+        return {"ok": True, "bars": history.recent(key, minutes, ANGEL, since=start, held=held)}
     except FeedError as exc:
         return {"ok": False, "error": str(exc), "bars": []}
     except Exception as exc:  # the broker's library and network raise many kinds

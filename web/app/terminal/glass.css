@@ -551,3 +551,58 @@
 }
 
 /* The index row before its first fetch: a line, not an empty box. */
+
+/* ============================ fine elements (ADR-252) ============================
+   One look and one set of answers to the pointer for every control. The selectors carry
+   an attribute so they win over a screen's own stylesheet, whichever loads last. */
+
+/* The browser's own arrow sat hard against the edge. Two gradients draw one that is
+   inset; a picture address would need the security policy to allow it. */
+.terminal select:not([multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 32px;
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(45deg, transparent 41%, var(--ink-2) 41% 59%, transparent 59%),
+    linear-gradient(135deg, transparent 41%, var(--ink-2) 41% 59%, transparent 59%);
+  background-position: calc(100% - 18px) 55%, calc(100% - 13px) 55%;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+  border-color: var(--rule-2);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.terminal select:not([multiple]):hover:not(:disabled) { border-color: var(--ink-4); }
+.terminal select:not([multiple]):disabled { opacity: 0.5; cursor: not-allowed; }
+
+.terminal :is(.tbtn, .ticon, .tcmd, .tchip, .agent-link, .ui-seg button, .tseg button, .tnav button, .rl-tab)[class],
+.terminal :is(.ui-seg, .tseg, .tnav, .mc-seg) button {
+  transition: background-color 0.14s, border-color 0.14s, color 0.14s, box-shadow 0.14s, transform 0.08s;
+}
+.terminal :is(.tbtn, .ticon, .tcmd, .tchip):active:not(:disabled) { transform: scale(0.97); }
+.terminal :is(.ui-seg, .tseg, .tnav, .mc-seg, .mkttoggle, .rpt-tabs) button:focus-visible,
+.terminal :is(.tbtn, .ticon, .tcmd, .tchip, .agent-link):focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.terminal .tbtn-pair { align-items: center; }
+/* Two buttons side by side end at one height, whichever screen wrote them. */
+.terminal .tbtn.sm { font-size: 13px; padding: 0 13px; }
+.terminal .tchip { color: var(--ink-2); box-shadow: none; border-color: var(--rule-2); }
+.terminal .tchip:hover { color: var(--ink); }
+.terminal .tchip[aria-pressed='true'] { color: var(--brand-ink); border-color: transparent; }
+.terminal .tsettings { gap: 7px; padding: 0 14px; color: var(--ink-2); }
+.terminal .tsettings[aria-current='page'] { background: var(--brand-wash); color: var(--brand); font-weight: 600; }
+@media (max-width: 1180px) {
+  .terminal .tsettings { padding: 0 10px; }
+  .terminal .tsettings span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .terminal :is(.tbtn, .ticon, .tcmd, .tchip):active:not(:disabled) { transform: none; }
+}
+
+/* The finished books: one line for the facts, two at most for the reason. */
+.terminal .paper-ended .paper-bt { white-space: nowrap; }
+.terminal .paper-ended .paper-why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 62ch; }
+.terminal .paper-aside { align-items: center; }
