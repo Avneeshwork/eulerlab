@@ -26,6 +26,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
+import Image from 'next/image';
 import { Boxes, BriefcaseBusiness, Building2, CandlestickChart, Lightbulb, Moon, Search, Sun, SunMoon, Sunrise, type LucideIcon } from 'lucide-react';
 import { CommandPalette } from '@/components/CommandPalette';
 import AgentStrip from '@/components/terminal/AgentStrip';
@@ -38,6 +39,7 @@ import { openView } from '@/lib/aiFlow';
 import { setHere } from '@/lib/desk';
 import { HOSTS, MOVED, ROOMS_NAV, hostOf, whereIs } from '@/lib/rooms';
 import type { RoomId } from '@/lib/rooms';
+import logo from '../icon.svg';
 
 // Each page's code is fetched when the page is first opened, not with the
 // shell. Imported statically, every tab was one 242 KB bundle that each page
@@ -280,7 +282,7 @@ export default function TerminalPage() {
     <>
       <header className="tbar">
         <button className="tbrand" type="button" onClick={() => setPage('dashboard')}>
-          <span className="tbrand-mark" aria-hidden="true">E</span>
+          <Image className="tbrand-mark" src={logo} alt="" width={32} height={32} priority />
           <span className="tbrand-name">EulerLab</span>
         </button>
         <nav className="tnav" aria-label="Rooms">

@@ -6,7 +6,9 @@
  * page that asked. The session is an HttpOnly cookie the browser keeps.
  */
 
+import Image from 'next/image';
 import { useState } from 'react';
+import logo from '../icon.svg';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -38,7 +40,10 @@ export default function LoginPage() {
 
   return (
     <main style={{ maxWidth: 360, margin: '15vh auto', padding: '0 16px', fontFamily: 'inherit' }}>
-      <h1 style={{ fontSize: 22, marginBottom: 16 }}>EulerLab</h1>
+      <h1 style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 22, marginBottom: 16 }}>
+        <Image src={logo} alt="" width={36} height={36} priority />
+        EulerLab
+      </h1>
       <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
         <label style={{ display: 'grid', gap: 4 }}>
           Email
