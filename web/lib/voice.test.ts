@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { hear, pickVoice, pieces, placeOf, sayable } from './voice.ts';
+import { hear, PAUSE, pickVoice, pieces, placeOf, sayable } from './voice.ts';
 import type { Recognizer } from './voice.ts';
 
 test('an answer is said, not spelled', () => {
@@ -9,6 +9,12 @@ test('an answer is said, not spelled', () => {
   assert.equal(sayable('FII sold ₹2,535 Cr\n- See [the note](https://x.in/a)\n- High-beta names, 9-15'), 'FII sold 2,535 crore rupees. See the note. High-beta names, 9-15');
   assert.equal(sayable('| Name | Move |\n|---|---|\n| TCS | -1.2% |').includes('---'), false);
   assert.equal(sayable('On 2026-12-24 it held.'), 'On 2026-12-24 it held.');
+});
+
+test('Hindi is said in Hindi, and read in sentences', () => {
+  assert.equal(sayable('आपकी बुक्स में -₹4,527 हैं।'), 'आपकी बुक्स में माइनस 4,527 रुपये हैं।');
+  assert.equal(sayable('FII ने ₹2,535 करोड़ बेचे\nऔर ₹3 लाख'), 'FII ने 2,535 करोड़ रुपये बेचे। और 3 लाख रुपये');
+  assert.deepEqual(pieces('निफ्टी 25,280.40 पर बंद हुआ। आज छुट्टी है।'), ['निफ्टी 25,280.40 पर बंद हुआ।', 'आज छुट्टी है।']);
 });
 
 test('long answers are read in pieces, and none of the words is lost', () => {
@@ -29,6 +35,9 @@ test('only a voice on this computer reads, Indian English first', () => {
   assert.equal(pickVoice(voices)?.name, 'Rishi');
   assert.equal(pickVoice(voices.slice(0, 2))?.name, 'Alex');
   assert.equal(pickVoice(voices.slice(0, 1)), undefined);
+  assert.equal(pickVoice(voices, 'निफ्टी गिरा')?.name, 'Lekha', 'Hindi script needs a Hindi voice');
+  assert.equal(pickVoice(voices, 'Nifty aaj gira')?.name, 'Rishi', 'Hindi in English letters does not');
+  assert.equal(pickVoice(voices.slice(0, 3), 'निफ्टी गिरा'), undefined);
 });
 
 const kind = (states: Record<string, string>): Recognizer => {
@@ -46,6 +55,32 @@ test('speech stays on this computer whenever the browser can keep it there', asy
   assert.equal((await placeOf(kind({}))).where, 'away');
   assert.equal((await placeOf(class {} as unknown as Recognizer)).where, 'away', 'an older browser cannot say, so it is asked about');
   assert.equal((await placeOf(undefined)).where, 'none');
+  assert.deepEqual(await placeOf(kind({ 'en-IN': 'available', 'hi-IN': 'downloadable' }), 'hi'), { where: 'download', lang: 'hi-IN' });
+  assert.deepEqual(await placeOf(kind({ 'en-IN': 'available' }), 'hi'), { where: 'away', lang: 'hi-IN' }, 'never an English ear for Hindi');
+});
+
+test('a breath does not end a question, and a pause does', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let ear: { onresult: (e: unknown) => void; continuous?: boolean } | undefined;
+  let stops = 0;
+  class Fake {
+    constructor() {
+      ear = this as unknown as typeof ear;
+    }
+    start() {}
+    stop() {
+      stops += 1;
+    }
+  }
+  hear(Fake as unknown as Recognizer, { where: 'here', lang: 'hi-IN' }, () => {}, () => {});
+  assert.equal(ear?.continuous, true);
+  ear?.onresult({ results: [{ 0: { transcript: 'I want a stock that' } }] });
+  t.mock.timers.tick(PAUSE - 1);
+  ear?.onresult({ results: [{ 0: { transcript: 'I want a stock that pays' } }] });
+  t.mock.timers.tick(PAUSE - 1);
+  assert.equal(stops, 0);
+  t.mock.timers.tick(1);
+  assert.equal(stops, 1);
 });
 
 test('what was heard arrives as it is spoken, and once at the end', () => {

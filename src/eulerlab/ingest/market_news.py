@@ -278,9 +278,9 @@ def parse_rss(payload: bytes, search: Search, s: Setup, now: datetime) -> list[d
     return out
 
 
-def search_rss(search: Search, s: Setup, now: datetime) -> list[dict[str, Any]]:
+def search_rss(search: Search, s: Setup, now: datetime, *, days: int = 1) -> list[dict[str, Any]]:
     where = "&gl=IN&ceid=IN:en&hl=en-IN" if search.country == "IN" else "&gl=US&ceid=US:en&hl=en-US"
-    q = urllib.parse.quote(f"{search.keywords} when:1d")
+    q = urllib.parse.quote(f"{search.keywords} when:{days}d")
     # Google returns up to 100 a search; Currents 20. The same cap keeps a day's count
     # comparable whichever source answered (2026-11-04: 556 Google stories in one day).
     rows = parse_rss(news._open(f"https://news.google.com/rss/search?q={q}{where}"), search, s, now)
