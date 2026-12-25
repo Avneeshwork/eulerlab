@@ -199,6 +199,14 @@ def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> N
     said = everyday.direct("Which strategies beat the luck bar?")
     assert said.startswith("1 of 2 backtested strategies beat the luck bar, a Sharpe of 1.55.")
     assert "- Gap: Sharpe 1.90" in said and "Dead" not in said
+    rows.append(row("Put away", -9.0, "loses", archived=True))
+    worst = everyday.direct("What is my worst strategy?")
+    assert worst.startswith(
+        "The worst of the 2 backtested strategies on the Library page is Momentum: Sharpe 1.20."
+    )
+    how = "How would I improve my worst strategy?"
+    assert everyday.direct(how) == "", "advice is the model's"
+    assert everyday.held(how) == worst, "which one it is about is ours"
 
 
 def test_stocks_on_more_than_one_list(monkeypatch: pytest.MonkeyPatch) -> None:
