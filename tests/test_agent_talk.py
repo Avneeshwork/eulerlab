@@ -34,7 +34,7 @@ def test_the_model_gets_the_desks_records_and_the_talk_is_kept(ran: Path) -> Non
     talk.ask("research", "And tomorrow?", ran, asker=model)
     system, user = seen[1]
     assert "Research agent" in system and runtime.SHARED_RULES in system
-    assert "Read 37 papers, 2 worth a card" in user and "CEO: What did you find?" in user
+    assert "Read 37 papers, 2 worth a card" in system and "CEO: What did you find?" in user
     assert [r["by"] for r in talk.history("research", ran)] == ["ceo", "research"] * 2
     assert talk.history("lab", ran) == []
 

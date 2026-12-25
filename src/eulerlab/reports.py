@@ -500,6 +500,14 @@ def _path(workspace: Workspace, strategy_id: str, configuration: str) -> Path:
     return workspace.root / "reports" / strategy_id / f"{configuration}.json"
 
 
+def path_of(workspace: Workspace, strategy_id: str, configuration: str) -> Path | None:
+    """The stored report's file, when there is one."""
+    if not all(_safe_name(name) for name in (strategy_id, configuration)):
+        return None
+    path = _path(workspace, strategy_id, configuration)
+    return path if path.exists() else None
+
+
 def _run_path(workspace: Workspace, strategy_id: str, configuration: str, run_id: str) -> Path:
     return workspace.root / "reports" / strategy_id / "runs" / configuration / f"{run_id}.json"
 
@@ -687,10 +695,8 @@ def headline(workspace: Workspace, strategy_id: str, configuration: str) -> dict
     """The few report figures a list of strategies shows: trades, win rate,
     the period traded and the annual return. Cached by the file's modification time, because a
     report can be 600 KB and the list reads one per strategy on every load."""
-    if not all(_safe_name(name) for name in (strategy_id, configuration)):
-        return {}
-    path = _path(workspace, strategy_id, configuration)
-    if not path.exists():
+    path = path_of(workspace, strategy_id, configuration)
+    if path is None:
         return {}
     key = (str(path), path.stat().st_mtime_ns)
     if key not in _HEADLINE_CACHE:

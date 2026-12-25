@@ -831,3 +831,7 @@ Believed: with the tab asking every five minutes (ADR-226) and the nightly run f
 **Also believed:** `claim_record` tells an agent how a tried idea did. **True:** it gave only the first screen's Sharpe, at the official open or close. H-0198 read 1.03 there and is -0.53 at fills an order could get, so losing cards were offered as proof of an improvement. Each line now leads with the figure at real fills, where one is held.
 
 **Also believed:** a model with a results lookup can say which strategy did best. **True:** the lookup listed old intraday runs with no annual return, so "highest annual return" was answered "not held" (25 December). And the greeting rule cut "Hi" off "Highest". No stored figure is affected.
+
+## 2026-12-25 — fixing one question at a time
+
+**Believed:** an answer written in code is safer than the model's, so more of them is better (ADR-260). **True:** only for the exact question. Of 55 questions nobody had planned for, eight got a ready answer to a different one: "how much have the paper books paid in costs" was read the books' profit. The desks also had no lookups, so any figure outside their own records was "not held". Fixed in ADR-266. No stored figure is affected.

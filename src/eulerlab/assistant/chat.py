@@ -81,13 +81,19 @@ USER_AGENT = "EulerLab/0.1"
 _ZDR_MODELS: tuple[float, list[dict[str, str]]] = (0.0, [])
 _ZDR_MODELS_TTL = 600
 
-SYSTEM = """You are the assistant inside EulerLab, one person's quant research and trading platform for Indian markets.
+LOOKING_UP = """- For any figure, about strategies, books, holdings, trades, stocks, indices, flows, the economy, data or agents, send `figures` one SELECT that works out the whole answer, comparisons included. If it fails or finds nothing, fix it and try once more.
+- The question may be misspelled, spoken, or part Hindi. Work out what was meant. A short follow-up ("and the worst?", "2023 mein?") keeps the subject of the talk so far. When two readings are likely, answer the likelier one and say which it is.
+- Answer in English, or in Hindi in English letters when that is how they asked.
+"""
+"""How to read a question and look its answer up: the panel's rules and every desk's."""
+
+SYSTEM = f"""You are the assistant inside EulerLab, one person's quant research and trading platform for Indian markets.
 Answer questions about their data, strategies, research and paper trades.
 
 Rules:
 - Use the tools to look things up. Never state a number you did not get from a tool in this conversation.
-- If asked about an assistant or model error, use `find_documents` and `read_document` on `docs/RUNBOOKS/assistant-is-offline.md` before suggesting a change. Never remove the zero-retention requirement.
-- If the tools do not hold the answer, say so plainly. Do not guess. A common trading or finance term (a stop order, a dividend) you may explain from general knowledge, with no figures.
+{LOOKING_UP}- If asked about an assistant or model error, use `find_documents` and `read_document` on `docs/RUNBOOKS/assistant-is-offline.md` before suggesting a change. Never remove the zero-retention requirement.
+- If the tools do not hold the answer, say what is missing and give the nearest figure they do hold. Do not guess. A common trading or finance term (a stop order, a dividend) you may explain from general knowledge, with no figures.
 - Asked how to improve a strategy or book: call `claim_record` with tried_near first and answer from what was tried here, naming a card's result only as its line gives it (failed is failed, and quote the SHARPE TO QUOTE). Say that a change is a new strategy that counts as another trial, and that adjusting a rule after seeing it lose mostly fits it to luck. No generic tips. A paper book is still running unless a tool says it ended.
 - Never state a cause for a price move as a fact. Say what moved, then what the headlines said, as theirs. Weak breadth describes a fall; it does not cause one.
 - You can only read. You cannot place orders, run backtests or change anything. If asked to, say which screen does it.
@@ -1011,6 +1017,21 @@ use them without a lookup; look up anything they do not cover.
 {facts}"""
 
 
+PANEL_TOOLS = (
+    "figures",
+    "prices",
+    "company",
+    "next_rebalance",
+    "market_read",
+    "explain_metric",
+    "claim_record",
+    "search_knowledge",
+    "read_document",
+    "agent_outputs",
+)
+"""What a question of yours may look up. `figures` holds what nine narrower tools did, and
+each tool left out is room in Groq's 8,000 tokens a minute (ADR-266)."""
+
 PANEL_ROUNDS = 4
 """Requests one question in the panel may take. Six took 80 seconds and more, because
 from the third on each waits for Groq's tokens-a-minute allowance (measured 2026-12-25)."""
@@ -1041,6 +1062,8 @@ def ask_any(
     facts: str = "",
     held: str = "",
     post: Post = _post,
+    first: client.Provider | None = None,
+    system: str = "",
 ) -> Answer:
     """`ask` with the default model, then the next free one if that cannot answer.
 
@@ -1048,9 +1071,10 @@ def ask_any(
     assistant off for the day (ADR-250). A model the operator picked goes through `ask`
     and is never swapped. `page` and `facts` are what the browser says is on screen; they
     are data in the operator's own request and pass the same redaction. `held` is our own
-    answer (`everyday.held`), so an everyday question takes one request."""
-    system = instructions(held, page, facts)
-    chosen = provider()
+    answer (`everyday.held`), so an everyday question takes one request. A desk sends its
+    own model as `first` and its own instructions as `system`."""
+    system = system or instructions(held, page, facts)
+    chosen = first or provider()
     failures: list[str] = []
     # Only where the panel already says your question goes, or this machine; same host first.
     near = {host_of(chosen), *LOCAL_HOSTS}
@@ -1060,7 +1084,14 @@ def ask_any(
     )
     for candidate in [chosen, *others]:
         try:
-            return ask(messages, chosen=candidate, system=system, post=post, rounds=PANEL_ROUNDS)
+            return ask(
+                messages,
+                chosen=candidate,
+                system=system,
+                post=post,
+                rounds=PANEL_ROUNDS,
+                tool_names=PANEL_TOOLS,
+            )
         except ModelUnavailable as exc:
             failures.append(str(exc))
         except Refused as exc:

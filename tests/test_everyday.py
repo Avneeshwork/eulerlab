@@ -284,3 +284,45 @@ def test_the_model_is_given_the_clock_and_what_we_hold() -> None:
     told = chat.instructions("Nifty 50: 25,280.40", "Today", "Fear: calm")
     assert "It is " in told and "NSE and BSE: " in told
     assert "Nifty 50: 25,280.40" in told and "Fear: calm" in told
+
+
+@pytest.mark.parametrize(
+    ("question", "whole"),
+    [
+        ("How are my paper books doing?", True),
+        ("which paper book is losing the most", True),
+        ("am i up or down today", True),
+        ("what do I hold", True),
+        ("which data is behind?", True),
+        ("what did the agents do today", True),
+        ("which sector do my paper books hold the most of?", False),
+        ("which stock is held by the most books", False),
+        ("how much have the paper books paid in costs so far", False),
+        ("how many trades did the paper books do in december", False),
+        ("how many paper books are in profit and how many in loss", False),
+        ("what is my biggest losing position in rupees", False),
+        ("which agent did the most runs today", False),
+    ],
+)
+def test_a_ready_answer_is_given_only_to_the_whole_question(
+    monkeypatch: pytest.MonkeyPatch, question: str, whole: bool
+) -> None:
+    """A word the answer does not take in may be the one that matters (ADR-266)."""
+    ours = {f: (lambda _: "OURS") for f in everyday._KNOWN}
+    known = {ours[f]: words for f, words in everyday._KNOWN.items()}
+    routes_now = tuple((p, ours.get(f, f)) for p, f in everyday._ROUTES)
+    monkeypatch.setattr(everyday, "_KNOWN", known)
+    monkeypatch.setattr(everyday, "_ROUTES", routes_now)
+    assert everyday.direct(question) == ("OURS" if whole else "")
+    # With no model to ask, it is still the nearest thing held, and says so.
+    assert everyday.held(question) == ("OURS" if whole else f"{everyday.NEAR}\nOURS")
+
+
+def test_a_price_at_another_time_is_not_the_last_price() -> None:
+    assert everyday.direct("how did reliance do over the last 60 sessions") == ""
+    assert everyday.direct("what was the price of infosys in 2020") == ""
+
+
+def test_not_held_with_a_reason_after_it_is_still_no_answer() -> None:
+    assert everyday.blank("not held. I looked for the number of paper books running now.")
+    assert not everyday.blank("not held: option chains. The nearest held is Nifty, at 25,280.")
