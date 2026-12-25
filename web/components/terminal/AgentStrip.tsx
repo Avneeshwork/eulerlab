@@ -22,6 +22,7 @@ import { agentsApi } from '@/lib/api';
 import { usePoll } from '@/lib/usePoll';
 import { AGENT_STRIP } from '@/lib/poll';
 import type { AgentActivity, AgentFinding, AgentItem, MarketBrief, SkepticTarget } from '@/lib/api';
+import { InboxList } from './InboxList';
 import { BriefCard } from './MarketBriefView';
 
 const GRADE_KEY =
@@ -247,6 +248,8 @@ export default function AgentStrip({
   const [picked, setPicked] = useState('');
   // A tile picked on one page should not stay open on the next.
   useEffect(() => setPicked(''), [page]);
+  const [deciding, setDeciding] = useState(false);
+  useEffect(() => setDeciding(false), [picked]);
 
   const load = useCallback(async () => {
     try {
@@ -342,6 +345,11 @@ export default function AgentStrip({
               total={a?.findings_total ?? 0}
             />
           )}
+          {deciding && waiting > 0 && (
+            <div className="agent-inbox">
+              <InboxList items={items.filter((i) => i.agent === w.name)} onDone={load} />
+            </div>
+          )}
           {w.key && <p className="agent-key">{w.key}</p>}
           {a?.cli_only && (
             <div className="agent-cli">
@@ -356,8 +364,8 @@ export default function AgentStrip({
           <footer>
             <span className="agent-next">{w.next}</span>
             {waiting > 0 && (
-              <button type="button" className="agent-link" onClick={() => onOpenAI()}>
-                {waiting} waiting on you
+              <button type="button" className="agent-link" aria-expanded={deciding} onClick={() => setDeciding(!deciding)}>
+                {deciding ? 'Hide what waits on you' : `${waiting} waiting on you`}
               </button>
             )}
             {w.name === 'skeptic' && (
@@ -375,6 +383,9 @@ export default function AgentStrip({
                 ))}
               </select>
             )}
+            <button type="button" className="agent-link" onClick={() => onOpenAI()}>
+              All its results
+            </button>
             {!a?.cli_only && (
               <button
                 type="button"

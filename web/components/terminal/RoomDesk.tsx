@@ -19,6 +19,7 @@ import { hostOf, marketHours } from '@/lib/rooms';
 import { useNow } from '@/lib/useNow';
 import { Portrait } from './OfficePerson';
 import { RoomScene } from './RoomScene';
+import { AloudButton, MicButton, ReadButton } from './Voice';
 import './room.css';
 
 const FOLDED = 'eulerlab.desk.folded';
@@ -44,10 +45,12 @@ function useSpoken(text: string): { shown: string; talking: boolean } {
       return undefined;
     }
     setCount(0);
+    // About two seconds at most: a long answer is there to be read, not watched.
+    const step = Math.max(3, Math.ceil(text.length / 90));
     const timer = window.setInterval(() => {
       setCount((n) => {
         if (n >= text.length) window.clearInterval(timer);
-        return Math.min(text.length, n + 3);
+        return Math.min(text.length, n + step);
       });
     }, 22);
     return () => window.clearInterval(timer);
@@ -113,7 +116,7 @@ export function RoomDesk({
   const lines = useMemo(() => [say?.line ?? host.hello, ...(say?.tips ?? [])], [say, host.hello]);
   const words = aside || (chat.busy ? 'Let me look that up…' : answer ? answer.content : lines[tip % lines.length]);
   const long = words.length > 320;
-  const { shown, talking } = useSpoken(long ? `${words.slice(0, 300).replace(/\s+\S*$/, '')}…` : words);
+  const { shown, talking } = useSpoken(words);
 
   const next = useCallback(() => {
     setAside('');
@@ -161,17 +164,21 @@ export function RoomDesk({
             {host.name}, {host.role}
           </span>
         </header>
-        <div className="rd-says" data-failed={answer?.failed} aria-live="polite">
-          <p>
+        <div className="rd-says" data-failed={answer?.failed} data-long={long || undefined} aria-live="polite">
+          {/* The whole answer, here: a long one scrolls (ADR-258). */}
+          <p tabIndex={long ? 0 : undefined}>
             <span className="rd-shown">{shown}</span>
             <span className="rd-ghost" aria-hidden="true">
-              {(long ? words.slice(0, 301) : words).slice(shown.length)}
+              {words.slice(shown.length)}
             </span>
           </p>
-          {(long || answer) && !chat.busy && (
-            <button type="button" className="rd-more" onClick={() => openChat(true)}>
-              <MessageCircle size={13} /> {long ? 'Read it all' : 'Open the chat'}
-            </button>
+          {answer && !chat.busy && (
+            <>
+              <button type="button" className="rd-more" onClick={() => openChat(true)}>
+                <MessageCircle size={13} /> Open the whole conversation
+              </button>
+              <ReadButton text={answer.content} />
+            </>
           )}
         </div>
         <div className="rd-asks">
@@ -190,14 +197,16 @@ export function RoomDesk({
         >
           <input
             aria-label={`Ask ${host.name}`}
-            placeholder={`Ask ${host.name} anything`}
+            placeholder={`Ask ${host.name}, or speak`}
             maxLength={1000}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />
+          <MicButton disabled={chat.busy} onWords={setDraft} onSaid={send} />
           <button type="submit" aria-label="Ask" disabled={chat.busy || !draft.trim()}>
             <SendHorizontal size={15} />
           </button>
+          <AloudButton />
         </form>
       </div>
       <aside className="rd-wall">

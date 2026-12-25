@@ -18,7 +18,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from eulerlab import workspace
-from eulerlab.live import history, marks, options
+from eulerlab.live import headlines, history, marks, options
 from eulerlab.live.feeds import FeedError
 from eulerlab.live.hub import ANGEL, HUB, Watcher
 from eulerlab.manual import desk
@@ -92,6 +92,12 @@ def recent(key: str, minutes: int = 1, since: int = 0, held: bool = False) -> di
         return {"ok": False, "error": str(exc), "bars": []}
     except Exception as exc:  # the broker's library and network raise many kinds
         return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}", "bars": []}
+
+
+@router.get("/headlines")
+def india_headlines() -> dict[str, Any]:
+    """Indian market news from Google News, newest first (ADR-258)."""
+    return headlines.HEADLINES.latest()
 
 
 @router.get("/options")

@@ -6,7 +6,9 @@
 
 **2026-12-25:** economy figures on release day (ADR-259): a half-hourly job, `make india-macro-due`, asks a source only when its number should be out and is not held, asks again the same day, and says on the Economy tab and once on Telegram when one is late. Tested on past release dates; no real release has landed under it yet (T-4906).
 
-**2026-12-25:** Shorts and long videos from the content agent's scripts, as flat drawings or in 3D (ADR-257): Office ► Content, "Make a video". It plans the shots, you change them, say each line in your own voice (the Mac reads the rest as a guide), and save the video to Movies. Nothing is uploaded. Not yet tried with a real voice or a real model's directions (T-4903).
+**2026-12-25:** a Today page you can act on (ADR-258): decisions, stuck books and stock ideas with their buttons, a chart that opens on today, Indian headlines, and answers in full where you asked. Ask any desk by voice and hear it answer; the page says when your voice would leave the Mac. Downloads can be stopped, and broker logins have their own page. Not yet tried with a real voice or in market hours (T-4907, T-4908).
+
+**2026-12-25:** Shorts and long videos from the content agent's scripts, as flat drawings, a stickman story, a royal storybook or in 3D (ADR-257): Office ► Content, "Make a video". It plans the shots, you change them, say each line in your own voice (the Mac reads the rest as a guide), and save the video to Movies. Nothing is uploaded. Not yet tried with a real voice or a real model's directions (T-4903).
 
 **2026-12-25:** security and resilience audit, five fixes (ADR-255): other web pages can no longer reach the local app; live trading survives lost files, a full disk and refused logins; model-written code is tested without the broker keys; orders, paper books and unpushed commits are backed up; libraries updated. Fake broker only. On the Mac: 7.8 GB free and no backup since 15 December, so `make health` is red until `make agents-backup` runs (T-4895).
 

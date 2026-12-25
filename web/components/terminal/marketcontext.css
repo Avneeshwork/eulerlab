@@ -237,34 +237,6 @@
   font-weight: 600;
   color: var(--ink-2);
 }
-.mc-tile-close {
-  font-size: 20px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-}
-.mc-heat {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 3px;
-}
-.mc-heat-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 3px 0;
-  border-radius: var(--r-xs);
-  background: var(--surface-2);
-  font-variant-numeric: tabular-nums;
-}
-.mc-heat-cell em { font-style: normal; font-size: 9px; color: var(--ink-3); }
-.mc-heat-cell b { font-size: 10px; font-weight: 600; }
-.mc-heat-cell.pos.l1 { background: color-mix(in srgb, var(--clear) 18%, transparent); }
-.mc-heat-cell.pos.l2 { background: color-mix(in srgb, var(--clear) 34%, transparent); }
-.mc-heat-cell.pos.l3 { background: color-mix(in srgb, var(--clear) 52%, transparent); }
-.mc-heat-cell.neg.l1 { background: color-mix(in srgb, var(--fail) 18%, transparent); }
-.mc-heat-cell.neg.l2 { background: color-mix(in srgb, var(--fail) 34%, transparent); }
-.mc-heat-cell.neg.l3 { background: color-mix(in srgb, var(--fail) 52%, transparent); }
 
 /* Valuation range bars */
 .mc-range-row {
@@ -653,3 +625,5 @@
    on one line along the bottom (ADR-252). */
 .mc-pulse .mc-card > .mc-spark { flex: 1 1 52px; min-height: 0; }
 .mc-pulse .mc-card > .mc-dial { margin-block: auto; }
+
+.mc-open { align-self: flex-start; margin-top: auto; }

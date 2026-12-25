@@ -2508,9 +2508,16 @@ and `/v1/schema` on port 8010, read-only, with `as_of` limiting each value to
 what was public by that day.
 
 Order: NSE end-of-day → participant OI → index closes and delivery → market
-history → price panel → Nifty options → **paper books** → mutual funds,
-calendar, crypto, FX, news, index levels, option chain, US bars → US panel →
-mirror (uploads only keys B2 lacks or holds at a smaller size) → census.
+history → price panel → Nifty options → mutual funds, calendar, crypto, FX, news, index levels, option chain, US bars → US panel →
+mirror (uploads only keys B2 lacks or holds at a smaller size) → census. The
+paper books follow a finished run by themselves (`autoupdate.catch_up_apart`).
+
+**Stop (ADR-258).** `POST /api/data/feed/stop` sets the running job's `stop`
+event. Each source prints a line per file, and `_ThreadStdout.write` raises
+`Stopped` there, a `BaseException` so that a source's own error handling cannot
+swallow it. Nothing is cut inside a file, and what landed is kept. Steps in
+`REBUILDS`, which rewrite a built table, finish first; the upload stops between
+folders. A stopped run is reported as "stopped after N of M sources".
 
 **US bars are fetched from the first of last month, not 2016.** The history
 is in B2; `make us-bars FROM=2016-01-01` refills it. `alpaca.land_bars` first
@@ -2537,7 +2544,8 @@ any key, not the largest file name.
 
 **One dataset at a time.** Each coverage row carries `steps`
 (`coverage.STEPS_FOR`): the fetch it derives from, then its build — the price
-panel is NSE end-of-day → price panel; a paper book adds paper books. Its
+panel is NSE end-of-day → price panel; a paper book adds paper books, whose
+button is on the Paper trading page and shows only when they are behind. Its
 Update button sends those as `only` with `mirror=false`; each group header
 sends the union of its rows. `refresh` runs them in `STEPS` order whatever
 order they arrive in. Unknown step names are refused.
@@ -3075,6 +3083,24 @@ second tap, a click elsewhere or Escape. Hover tooltips remain only for values.
 The breadth series is still computed (Participation and the new-high lists use
 it), but its chart is not drawn.
 
+### Overview: decide, watch, read (ADR-258)
+
+`TodayDesk.tsx` has three panels, each with its buttons: agents' items to
+approve or dismiss (`InboxList.tsx`, shared with the Office), paper books with
+the stuck ones first, and stock ideas with a button to their live chart.
+
+`MarketBoard.tsx` has a tile per index and one chart, which opens on today's
+session and moves with the live price. Before the open, on a holiday or with no
+Angel One login it shows the last session and says which. The dashed line is
+the close before it, and the colour turns there: `lib/indexChart.ts` has the
+rules (which session, which base, which points).
+
+The headlines beside it are Google News' India edition: five searches
+(`live/headlines.py`, `GET /api/live/headlines`), held in memory, asked again
+when over five minutes old and always behind the answer. Nothing is stored and
+no backtest reads them. When Google cannot be reached, the India stories of the
+stored table are shown with that said.
+
 ### One visual language for every screen (ADR-102)
 
 Every terminal screen is built from `web/components/terminal/ui/`: `Info` (the
@@ -3308,7 +3334,15 @@ through `EULERLAB_DATA_DIR=/data` (ADR-163). `docker compose up -d` on a VPS
 is the whole deployment; `make` on the Mac is unchanged. What is not there
 yet: Postgres (#114) and anything per-user (#113).
 
-## Kite login from the Instruments page
+## Broker logins (ADR-258)
+
+Settings ► Broker logins (`web/components/terminal/BrokerLogins.tsx`) has one
+card per broker with its logo. `GET /api/brokers/status` says for Angel One and
+Dhan whether the keys are set and the login is held. Looking never signs in.
+`POST /api/brokers/angel/login` signs in to Angel One now, instead of at the
+day's first live chart. No route returns a key, a token or an account number.
+
+### Kite login
 
 India's minute bars need a Kite token minted the same day. `api/kite_routes.py`
 gives the page the two ends of a login Zerodha insists on hosting itself:
@@ -3323,17 +3357,16 @@ returns the token, the key or the secret.
 row's own Update button. Without a token minted today it reports "skipped" and
 passes.
 
-## FYERS login from the Instruments page
+### FYERS login
 
-The Instruments page also has a FYERS login card. `GET /api/fyers/status`
+The Broker logins page also has a FYERS card. `GET /api/fyers/status`
 reports whether today's access token is held and creates a short-lived login
 state. The user opens FYERS' hosted sign-in page, copies its final redirect
 address, and submits it to `POST /api/fyers/login`. The route checks the
 one-time state before `exchange_auth_code` exchanges the code. `GET
 /api/fyers/callback` supports a registered local callback URL. The app secret
 and access token never go to the browser; the token is stored in the ignored
-`.env`, with expiry metadata in `data/cache/fyers_session.json`. The login card
-is in `web/components/terminal/FyersLogin.tsx` beside the Kite card.
+`.env`, with expiry metadata in `data/cache/fyers_session.json`.
 
 ## Backtest results and the bucket
 
@@ -3446,6 +3479,17 @@ out with the reason. The pick is kept in the browser.
 **What the operator sees.** The host and model in the header, and under each
 answer the tools that were sent with their sizes. `GET /api/assistant/status`
 gives the reason when it is off and never calls the provider.
+
+
+**By voice (ADR-258, research 296).** The desk, the chat panel and the office
+have a microphone and a loudspeaker button (`web/components/terminal/Voice.tsx`,
+`web/lib/voice.ts`). `placeOf` asks the browser where speech would become words.
+On this computer: it listens. After a download: it asks first. Elsewhere: it
+says the sound may go to the browser's maker, and waits for a yes. On a desk
+and in the chat the question is asked when the speaker stops; in the office the
+words fill the box and wait. Answers are read by a voice installed on this
+computer or not at all. Speaking a question turns reading on for later answers,
+until it is switched off.
 
 
 ## Five intraday microstructure rules (research 133)
@@ -4128,7 +4172,7 @@ A picture depends on its frame number alone, so the preview and the video cannot
 differ. `web/lib/speech.ts` works out how each line is said: it reads the sounds off the
 spelling, fits them to the loudness of the voice (vowels on loud frames, M, B and P on the
 dips), and gives each frame its lip shape, the word being said, a feeling and a hand pose.
-Both styles and the captions draw from that. It never listens to the words themselves, so a
+Every style and the captions draw from that. It never listens to the words themselves, so a
 recording that strays from the script moves the wrong lips. A take is filed under the words
 it says: edit one line and only that line needs saying again. A film refuses a
 script that breaks a rule, has no route that sends it anywhere, keeps no frames,
@@ -4136,10 +4180,14 @@ never overwrites a finished video, and stops before the disk has under 3 GB free
 One film is made at a time. The screens must be running, since Chrome opens
 their `/studio` page.
 
-Two styles, chosen per video and changed at any time without losing a take. `flat`
-(`studio/flat.ts`, `hero.ts`) is line drawings where one character acts out each scene;
-`3d` (`studio/film.ts`, `props.ts`, `actor.ts`) is people and objects in three.js. Both
-take the same shot list, and `studio/over.ts` writes the banner, title and captions on both.
+Four styles, chosen per video and changed at any time without losing a take. Three are
+drawn by `studio/flat.ts`, where one character acts out each scene: `flat` on plain paper,
+`stick` (a stickman in an Indian street, office or field, with cuts to close-ups) and
+`royal` (a king in a palace hall, a treasury or a moonlit city, with a slow camera).
+`skins.ts` holds what differs: colours, who plays the hero (`hero.ts`) and which place
+(`places.ts`, painted once per film) each scene uses. `3d` (`studio/film.ts`, `props.ts`,
+`actor.ts`) is people and objects in three.js. All take the same shot list, and
+`studio/over.ts` writes the banner, title and captions on every one.
 
 A `script` draft becomes a Short, 1080 by 1920. A `long` draft becomes a widescreen
 video, 1920 by 1080, up to 160 shots. Its `[names in brackets]` are chapters: shown on

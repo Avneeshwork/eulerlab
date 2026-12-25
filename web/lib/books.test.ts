@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { bookTotals, groupOf, sayBooks } from './books.ts';
+import { booksDue, bookTotals, groupOf, sayBooks } from './books.ts';
 
 const book = (status: string, state: object) => ({ status, capital: 100, state });
 
@@ -40,4 +40,10 @@ test('the desk names the best and the weakest book, and points at what is stuck'
   assert.equal(said.line, 'Your 2 paper books are up ₹5 (+2.5%) together. The best is The good one at +10.0%.');
   assert.equal(said.tips?.[0], 'The weakest is The poor one at −5.0%.');
   assert.match(said.tips?.[1] ?? '', /^1 stopped on an error/);
+});
+
+test('the Update button shows only when a book is behind its day', () => {
+  const row = (status: string, last = '2026-12-24', group = 'Paper trading') => ({ group, status, last, expected: '2026-12-24' });
+  assert.deepEqual(booksDue([row('ok'), row('ok', '2026-12-23'), row('info', ''), row('missing', ''), row('behind', '2026-12-20', 'NSE')]), { behind: 0, through: '2026-12-24' });
+  assert.equal(booksDue([row('ok'), row('behind', '2026-12-22'), row('stale', '2026-12-01')]).behind, 2);
 });

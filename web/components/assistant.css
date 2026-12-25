@@ -217,7 +217,7 @@
   outline-offset: 1px;
   border-color: var(--rule-2);
 }
-.asst-form button {
+.asst-form button[type='submit'] {
   height: 40px;
   flex-shrink: 0;
   border: 1px solid var(--rule-strong);
@@ -229,7 +229,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-.asst-form button:disabled {
+.asst-form button[type='submit']:disabled {
   opacity: 0.4;
   cursor: default;
 }

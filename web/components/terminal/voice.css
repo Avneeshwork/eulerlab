@@ -1,0 +1,42 @@
+/* The microphone and the reading buttons (ADR-258). */
+.vo { display: inline-flex; flex-shrink: 0; }
+.terminal .vo-mic, .terminal .vo-aloud {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--rule-2);
+  border-radius: 50%;
+  background: var(--surface-solid);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.terminal .vo-mic:hover:not(:disabled), .terminal .vo-aloud:hover, .terminal .vo-aloud[aria-pressed='true'] { border-color: var(--brand); background: var(--surface-solid); color: var(--brand); }
+.terminal .vo-mic:disabled { background: var(--surface-solid); color: var(--ink-4); cursor: default; }
+.terminal .vo-mic:focus-visible, .terminal .vo-aloud:focus-visible, .vo-read:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.terminal .vo[data-step='listening'] .vo-mic { border-color: var(--down); background: var(--down); color: #ffffff; animation: vo-beat 1.4s ease-in-out infinite; }
+@keyframes vo-beat { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--down) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .terminal .vo[data-step='listening'] .vo-mic { animation: none; } }
+.vo-card {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  display: grid;
+  gap: 6px;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 10px 13px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-md);
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: var(--t-small);
+  line-height: 1.45;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.16);
+}
+.vo-row { display: flex; gap: 6px; }
+.vo-read { all: unset; display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: var(--t-small); cursor: pointer; }
+.vo-read:hover { color: var(--brand); text-decoration: underline; }

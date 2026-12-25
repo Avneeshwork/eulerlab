@@ -19,6 +19,7 @@ import { ask, clearChat, openChat, restoreChat, useChat, useHere } from '@/lib/d
 import { hostOf } from '@/lib/rooms';
 import { MODEL_PICK, readPref, writePref } from '@/lib/prefs';
 import { Portrait } from './terminal/OfficePerson';
+import { AloudButton, MicButton, ReadButton } from './terminal/Voice';
 import './assistant.css';
 
 function modelChoice(value: string): { provider: string; model: string } {
@@ -210,6 +211,7 @@ export default function Assistant() {
                 >
                   {entry.role === 'assistant' && <em>{hostOf(entry.page).name}</em>}
                   <p>{entry.content}</p>
+                  {entry.role === 'assistant' && <ReadButton text={entry.content} />}
                   {entry.role === 'assistant' && !entry.failed && !entry.records && (
                     <small>
                       {entry.used && entry.used.length > 0
@@ -254,6 +256,8 @@ export default function Assistant() {
                 }
               }}
             />
+            <MicButton disabled={busy} onWords={setDraft} onSaid={send} />
+            <AloudButton />
             <button type="submit" disabled={busy || !draft.trim()}>
               Send
             </button>

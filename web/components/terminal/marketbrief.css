@@ -114,3 +114,6 @@
   .mb-val, .mb-norm { grid-column: 2 / -1; }
   .mb-tone { margin-left: 0; }
 }
+
+.mb-whole { max-height: 460px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 8px; }
+.mb-card-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
