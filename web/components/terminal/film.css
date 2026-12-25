@@ -1,10 +1,13 @@
-/* The 3D video of a script (ADR-257), inside a draft on the Content screen. */
+/* The video of a script (ADR-257), inside a draft on the Content screen. */
 
 .fm { display: grid; gap: var(--s3); padding-top: var(--s4); border-top: 1px solid var(--rule); min-width: 0; }
 .fm header { display: grid; gap: 6px; justify-items: start; }
 .fm h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--t-lead); }
 .fm .tfine { margin: 0; }
 
+
+.fm-style { display: flex; gap: 6px; }
+.fm-style .tbtn[aria-pressed='true'] { background: var(--brand); border-color: var(--brand); color: #fff; }
 .fm-body { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .fm-preview { display: grid; gap: var(--s2); }
 .fm-preview canvas { width: 100%; aspect-ratio: 9 / 16; border-radius: 14px; background: #0b1226; }

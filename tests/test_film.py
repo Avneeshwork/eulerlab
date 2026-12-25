@@ -213,6 +213,11 @@ def test_from_script_to_shots_to_your_change(script: str, tmp_path: Path) -> Non
     mine[0] = film_plan.Direction(title="Guaranteed")
     assert "promises" in film_routes.film_shots(script, film_routes.ShotsEdit(shots=mine))["error"]
 
+    assert film["reel"]["style"] == "flat"
+    assert film_routes.film_style(script, film_routes.StyleEdit(style="3d"))["ok"]
+    assert _run(root, args={"film": script}).status == "ok"
+    assert film_routes.film(script)["reel"]["style"] == "3d", "planning again keeps your style"
+
     desk.save(script, text=f"{SCRIPT} More.")
     assert film_routes.film(script)["stale"]
     with pytest.raises(HTTPException, match="changed since"):
@@ -293,6 +298,9 @@ def test_the_mac_reads_what_you_have_not_and_such_a_video_is_a_draft(
     (tmp_path / "luck").mkdir()
     (tmp_path / "luck" / "luck-v1-draft.mp4").touch()
     assert store.next_video(plan, tmp_path).name == "luck-v2.mp4"
+    solid = plan.model_copy(update={"style": "3d"})
+    (tmp_path / "luck" / "luck-v2-3d-draft.mp4").touch()
+    assert store.next_video(solid, tmp_path).name == "luck-v3-3d.mp4", "one count for both styles"
     _take(store.take(plan, plan.shots[1], tmp_path), 1.0)
     assert store.guided(plan, tmp_path) == 1, "your take always wins"
 

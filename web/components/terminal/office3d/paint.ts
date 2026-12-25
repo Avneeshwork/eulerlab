@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 
 import type { DeskState } from '@/lib/api';
+import { dice } from '@/lib/dice';
 
 export type Palette = ReturnType<typeof palette>;
 
@@ -32,15 +33,6 @@ export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingCon
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
-}
-
-/** The same numbers every time, so the floorboards do not change between visits. */
-export function dice(seed: number): () => number {
-  let n = seed;
-  return () => {
-    n = (n * 16807) % 2147483647;
-    return n / 2147483647;
-  };
 }
 
 function boards(base: THREE.Color, dark: boolean): THREE.CanvasTexture {

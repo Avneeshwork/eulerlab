@@ -1,4 +1,4 @@
-"""The 3D video of a content agent script: its shots, your takes, making it (ADR-257).
+"""The video of a content agent script: its shots, your takes, making it (ADR-257).
 
 Everything stays on this computer. There is no route here that sends a video anywhere.
 """
@@ -33,6 +33,12 @@ class ShotsEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     shots: list[film_plan.Direction] = Field(min_length=1, max_length=film_plan.MAX_SHOTS)
+
+
+class StyleEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    style: film_plan.Style
 
 
 def _held(draft: str) -> film_plan.Plan:
@@ -93,6 +99,13 @@ def film_shots(draft: str, request: ShotsEdit) -> dict[str, Any]:
             return {"ok": False, "error": f"Shot {number}: {'; '.join(wrong)}"}
         changed.append(film_plan.Shot(say=old.say, chapter=old.chapter, **new.model_dump()))
     store.save(plan.model_copy(update={"shots": changed}))
+    return {"ok": True}
+
+
+@router.post("/api/agents/content/film/{draft}/style")
+def film_style(draft: str, request: StyleEdit) -> dict[str, Any]:
+    """Flat or 3D. The shots, the words and your takes stay as they are."""
+    store.save(_held(draft).model_copy(update={"style": request.style}))
     return {"ok": True}
 
 

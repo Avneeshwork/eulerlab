@@ -84,6 +84,10 @@ class NoAnswer(Exception):
     """No model can be asked any more: the shots left take the fixed directions."""
 
 
+Style = Literal["flat", "3d"]
+"""How a film is drawn: clean flat drawings, or 3D people and objects."""
+
+
 class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -92,6 +96,7 @@ class Plan(BaseModel):
     script: str
     """The draft's text this was cut from; a later edit makes the plan stale."""
     by: str = "rules"
+    style: Style = "flat"
     wide: bool = False
     """A long video, 1920 by 1080 with chapters. Otherwise a Short, 1080 by 1920."""
     shots: list[Shot] = Field(min_length=1, max_length=MAX_SHOTS)
@@ -236,6 +241,7 @@ def build(
     say: Callable[[str], None] = lambda _: None,
     by: Callable[[], str] = lambda: "model",
     wide: bool = False,
+    style: Style = "flat",
     leave_out: str = "",
 ) -> Plan:
     """The shot list for a script. `ask` is one model request, for up to `BATCH` shots; without
@@ -284,5 +290,6 @@ def build(
         script=script,
         by=by() if used else "rules",
         wide=wide,
+        style=style,
         shots=shots,
     )

@@ -2,7 +2,7 @@
 // surfaces as a compile error rather than as `undefined` in the UI.
 
 import type { DraftState, Form } from './content';
-import type { Direction, Reel } from './film';
+import type { Direction, Reel, Style } from './film';
 import type { Signal, StrategyChoice, StrategyTrades } from './marks';
 import type { PaperBook, Terms } from './paper';
 
@@ -3272,7 +3272,7 @@ export type ContentResponse = {
   week: { day: string; weekday: string; form: Form; kind: string; title: string }[];
 };
 
-/** The 3D video of a script (ADR-257): `/api/agents/content/film/{draft}`. */
+/** The video of a script (ADR-257): `/api/agents/content/film/{draft}`. */
 export type FilmResponse = {
   ok: boolean;
   refused: string;
@@ -3290,6 +3290,7 @@ type Done = { ok: boolean; error?: string };
 export const filmApi = {
   read: (draft: string) => get<FilmResponse>(film(draft)),
   shots: (draft: string, shots: Direction[]) => post<Done>(film(draft, '/shots'), { shots }),
+  style: (draft: string, style: Style) => post<Done>(film(draft, '/style'), { style }),
   make: (draft: string) => post<Done>(film(draft, '/make'), {}),
   stop: (draft: string) => post<Done>(film(draft, '/stop'), {}),
   removeTake: (draft: string, shot: number) => post<Done>(film(draft, `/voice/${shot}/remove`), {}),
