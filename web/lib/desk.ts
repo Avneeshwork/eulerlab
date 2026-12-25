@@ -11,6 +11,7 @@ import { agentsApi, assistantChat } from './api';
 import type { AssistantTurn, AssistantUse } from './api';
 import { fromThePage } from './pageAnswer';
 import { hostOf } from './rooms';
+import { answered, hush } from './voice';
 
 export type Note = { label: string; value: string; tone?: 'up' | 'down' | 'warn'; title?: string };
 
@@ -126,34 +127,39 @@ export async function ask(page: string, title: string, question: string, pick = 
   const text = question.trim();
   if (!text || chat.get().busy) return;
   const next: Entry[] = [...chat.get().thread, { role: 'user', content: text, page }];
+  hush();
   put(next, true);
+  const reply = (entry: Omit<Entry, 'role'>) => {
+    put([...next, { role: 'assistant', ...entry }], false);
+    answered(entry.content);
+  };
   const turns = next.filter((e) => !e.failed).slice(-12).map(({ role, content }) => ({ role, content }));
   let why = '';
   try {
-    const reply = await assistantChat(turns, pick.provider, pick.model, title, factsOf(said.get()[page]));
-    if (reply.ok) {
-      put([...next, { role: 'assistant', content: reply.text, used: reply.used, page }], false);
+    const got = await assistantChat(turns, pick.provider, pick.model, title, factsOf(said.get()[page]));
+    if (got.ok) {
+      reply({ content: got.text, used: got.used, page });
       return;
     }
-    why = reply.error;
+    why = got.error;
   } catch (error) {
     why = error instanceof Error ? error.message : String(error);
   }
   const seen = fromThePage(text, said.get()[page]);
   if (seen) {
     const content = `${seen}\n\n(${why} So this is what the page itself says.)`;
-    put([...next, { role: 'assistant', content, page, records: true }], false);
+    reply({ content, page, records: true });
     return;
   }
   try {
     const own = await agentsApi.talk(hostOf(page).agent, text);
     if (own.ok && own.answer) {
       const content = `${own.answer.text}\n\n(${why} So this is from my own records.)`;
-      put([...next, { role: 'assistant', content, page, records: true }], false);
+      reply({ content, page, records: true });
       return;
     }
   } catch {
     /* the first reason is the one worth showing */
   }
-  put([...next, { role: 'assistant', content: why, page, failed: true }], false);
+  reply({ content: why, page, failed: true });
 }

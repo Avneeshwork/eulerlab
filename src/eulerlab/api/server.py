@@ -73,6 +73,7 @@ from eulerlab.accounts.middleware import RequireLogin
 from eulerlab.api import (
     agent_routes,
     assistant_routes,
+    broker_routes,
     builder_routes,
     company_routes,
     deploy_routes,
@@ -221,6 +222,7 @@ app.include_router(assistant_routes.router)
 app.include_router(company_routes.router)
 app.include_router(screener_routes.router)
 app.include_router(kite_routes.router)
+app.include_router(broker_routes.router)
 app.include_router(live_feed_routes.router)
 app.include_router(manual_routes.router)
 app.include_router(fyers_routes.router)
@@ -277,6 +279,8 @@ class Job:
     finished: float = 0.0
     result: dict[str, Any] = field(default_factory=dict)
     error: str = ""
+    stop: threading.Event = field(default_factory=threading.Event)
+    """Set by the page's Stop button; only a data run looks at it (ADR-258)."""
 
     def payload(self) -> dict[str, Any]:
         return {
@@ -286,6 +290,7 @@ class Job:
             "elapsed": round((self.finished or time.time()) - self.started, 1),
             "result": self.result,
             "error": self.error,
+            "stopping": self.stop.is_set() and not self.finished,
         }
 
 
@@ -2477,6 +2482,19 @@ def _run_sync(job: Job) -> None:
         job.finished = time.time()
 
 
+BOOKS_STEP = "paper books"
+
+
+def _feeds_running() -> list[Job]:
+    """The data fetches this server started that have not ended."""
+    with JOBS_LOCK:
+        return [
+            j
+            for j in JOBS.values()
+            if j.status in ("queued", "running") and j.result.get("kind") == "feed"
+        ]
+
+
 def _run_feed(job: Job, only: list[str] | None = None, mirror: bool = True) -> None:
     """Fetch every source, then mirror. Individual failures do not stop the run.
 
@@ -2492,13 +2510,19 @@ def _run_feed(job: Job, only: list[str] | None = None, mirror: bool = True) -> N
         def progress(index: int, total: int, name: str) -> None:
             job.message = f"{index}/{total} — {name}"
 
-        run = daily_feed.refresh(only=only or (), on_step=progress, sync=mirror)
+        # The paper books belong to the Paper trading page and follow by
+        # themselves once the new prices are in (ADR-258).
+        skip = () if only and BOOKS_STEP in only else (BOOKS_STEP,)
+        run = daily_feed.refresh(
+            only=only or (), on_step=progress, sync=mirror, skip=skip, stop=job.stop
+        )
         _forget_derived()
         job.result = {
             "kind": "feed",
             "only": only or [],
             "mirrored": mirror,
             "summary": run.summary,
+            "stopped": run.stopped,
             "uploaded": run.synced,
             "sync_error": run.sync_error,
             "steps": [
@@ -2522,6 +2546,14 @@ def _run_feed(job: Job, only: list[str] | None = None, mirror: bool = True) -> N
         job.error = job.message
     finally:
         job.finished = time.time()
+    if job.status == "done" and not job.stop.is_set():
+        from eulerlab.deploy import autoupdate
+
+        # The run has let go of the feed lock, so the books need not wait for the
+        # five-minute check. A failure here is that check's to report.
+        with contextlib.suppress(Exception):
+            if autoupdate.enabled():
+                autoupdate.catch_up_apart()
 
 
 def _forget_derived() -> None:
@@ -2548,7 +2580,7 @@ def data_feed_plan() -> dict[str, Any]:
 
     return {
         "ok": True,
-        "sources": [name for name, _work in STEPS],
+        "sources": [name for name, _work in STEPS if name != BOOKS_STEP],
         "excluded": [f"{name} — {why}" for name, why in TERMINAL_ONLY.items()],
         "keeps_local": True,
         "busy": holder("feed"),
@@ -2573,6 +2605,7 @@ def data_coverage() -> dict[str, Any]:
         "rows": [asdict(r) for r in rows],
         "summary": coverage.summary(rows),
         "busy": holder("feed"),
+        "job": next((job.id for job in _feeds_running()), ""),
         "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
 
@@ -2628,6 +2661,30 @@ def data_feed(request: FeedRequest | None = None) -> dict[str, Any]:
         target=carry(_run_feed), args=(job, request.only, request.mirror), daemon=True
     ).start()
     return {"ok": True, "job": job.id}
+
+
+@app.post("/api/data/feed/stop")
+def data_feed_stop() -> dict[str, Any]:
+    """Ask the running data fetch to stop at its next safe point (ADR-258).
+
+    Only a run this server started can be asked: `make daily` in a terminal is
+    another program, stopped there with Ctrl-C.
+    """
+    running = _feeds_running()
+    for job in running:
+        job.stop.set()
+    if running:
+        return {"ok": True, "job": running[0].id}
+
+    from eulerlab.ingest.filelock import holder
+
+    busy = holder("feed")
+    if busy:
+        return {
+            "ok": False,
+            "error": f"{busy.get('what')} was not started from this page, so it cannot be stopped from here",
+        }
+    return {"ok": False, "error": "no data fetch is running"}
 
 
 @app.post("/api/data/sync")

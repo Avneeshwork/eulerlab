@@ -12,15 +12,15 @@
 import { Info } from '@/components/terminal/ui';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { PAPER_GROUP } from '@/lib/books';
 import { useSay } from '@/lib/desk';
 import { ASSET_CLASSES, assetClassLabel } from '@/lib/assetClasses';
 import type { DataCoverage, InstrumentList } from '@/lib/api';
+import { Square } from 'lucide-react';
 
 // Labels come from `lib/assetClasses`, the single source three components used
 // to each keep a private copy of.
 
-/** `ingest/coverage._paper_rows`' group: shown on the Paper trading page instead. */
-const PAPER_GROUP = 'Paper trading';
 
 export function InstrumentsTab() {
   const [query, setQuery] = useState('');
@@ -77,8 +77,15 @@ export function InstrumentsTab() {
       .catch(() => setCoverage(null));
   }, [reloadAt]);
   const busy = coverage?.busy ?? null;
-  // Paper books are updated from the Paper trading page (operator, 2026-11-28),
-  // so their rows and their Update button are not shown here.
+  // Leaving the page does not end a run: coming back finds it, with its Stop button.
+  const runningJob = coverage?.job ?? '';
+  useEffect(() => {
+    if (!runningJob || feedJob) return;
+    setSync({ state: 'running', note: 'updating…' });
+    watchFeed(runningJob, '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a run is found
+  }, [runningJob]);
+  // Paper books have their own page and follow new prices by themselves (ADR-258).
   const dataRows = (coverage?.rows ?? []).filter((r) => r.group !== PAPER_GROUP);
   const groups = Array.from(new Set(dataRows.map((r) => r.group)));
   const [rack, setRack] = useState('');
@@ -136,16 +143,38 @@ export function InstrumentsTab() {
       setSync({ state: 'failed', note: started.error ?? 'could not start' });
       return;
     }
-    const id = started.job;
+    watchFeed(started.job, only.length ? label : '');
+  }
+
+  /** Stop the running fetch. The server ends it at the next safe point. */
+  const [feedJob, setFeedJob] = useState('');
+  const [stopping, setStopping] = useState(false);
+  async function stopFeed() {
+    setStopping(true);
+    const answer = await api.stopFeed().catch((e) => ({ ok: false, error: String(e) }));
+    if (!answer.ok) {
+      setStopping(false);
+      setSync((prev) => ({ ...prev, note: answer.error ?? 'could not be stopped' }));
+    }
+  }
+
+  function watchFeed(id: string, label: string) {
+    setFeedJob(id);
+    setStopping(false);
+    if (polling.current) window.clearInterval(polling.current);
     polling.current = window.setInterval(async () => {
       const job = await api.job(id).catch(() => null);
       if (!job) return;
+      setStopping(Boolean(job.stopping));
       setSync((prev) => ({ state: 'running', note: job.message || prev.note }));
       if (job.status === 'done' || job.status === 'failed') {
         if (polling.current) window.clearInterval(polling.current);
+        setFeedJob('');
+        setStopping(false);
         const result = job.result as
           | {
               summary?: string;
+              stopped?: boolean;
               uploaded?: number;
               steps?: FeedStep[];
               sync_error?: string;
@@ -154,14 +183,16 @@ export function InstrumentsTab() {
           | undefined;
         setSteps(result?.steps ?? []);
         setTarget(null);
-        const uploaded = result?.mirrored
+        const uploaded = result?.stopped
+          ? ''
+          : result?.mirrored
           ? ` · ${result?.uploaded ?? 0} object${result?.uploaded === 1 ? '' : 's'} uploaded`
-          : ' · not mirrored yet — Mirror to cloud uploads it';
+          : ' · on this machine only until Mirror to cloud';
         setSync({
           state: job.status,
           note:
             job.status === 'done'
-              ? `${only.length ? `${label}: ` : ''}${result?.summary ?? 'finished'}${uploaded}${
+              ? `${label ? `${label}: ` : ''}${result?.summary ?? 'finished'}${uploaded}${
                   result?.sync_error ? ` · mirror failed: ${result.sync_error}` : ''
                 }`
               : job.error || 'failed',
@@ -285,6 +316,11 @@ export function InstrumentsTab() {
           >
             {sync.state === 'running' ? 'Working…' : 'Update all data'}
           </button>
+          {feedJob && (
+            <button className="tbtn danger" type="button" onClick={stopFeed} disabled={stopping} title="Ends the download after the file it is on. What has landed is kept.">
+              <Square size={12} fill="currentColor" aria-hidden="true" /> {stopping ? 'Stopping…' : 'Stop'}
+            </button>
+          )}
           <button
             className="tbtn ghost-line"
             type="button"
@@ -331,15 +367,17 @@ export function InstrumentsTab() {
               <>
                 <span className="ui-chip warn">Another data run is going</span>
                 <Info>
-                  {busy.what ?? 'make daily'}, since {busy.since ?? '?'}. Wait for it to finish.
+                  {busy.what ?? 'make daily'}, since {busy.since ?? '?'}. It was not started from this page, so it cannot be stopped here.
                 </Info>
               </>
             ) : sync.state === 'idle' ? (
               <Info align="right">
                 {plan
-                  ? `Update downloads only what is missing from ${plan.sources.length} sources, rebuilds every table and the paper books, then uploads what the cloud lacks. Mirror only uploads. Delete removes local files B2 already holds, after asking.`
+                  ? `Update downloads only what is missing from ${plan.sources.length} sources, rebuilds every table, then uploads what the cloud lacks. Stop ends it after the file it is on and keeps what landed. Mirror only uploads. Delete removes local files B2 already holds, after asking.`
                   : 'Downloads only what is missing, rebuilds every table, then uploads what the cloud lacks.'}
               </Info>
+            ) : stopping ? (
+              `Stopping after the file it is on. ${sync.note}`
             ) : (
               sync.note
             )}

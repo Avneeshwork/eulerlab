@@ -1,7 +1,7 @@
 /** What a chart symbol is called, and where its candles come from. */
 
 /** Drawn from the live venue alone; we store no bars for these names. */
-export const INDICES = ['NSE:NIFTY 50', 'NSE:NIFTY BANK', 'NSE:SENSEX', 'NSE:INDIA VIX'];
+export const INDICES = ['NIFTY 50', 'NIFTY BANK', 'SENSEX', 'INDIA VIX', 'NIFTY 500', 'NIFTY MIDCAP 150', 'NIFTY SMALLCAP 250'].map((name) => `NSE:${name}`);
 export const COINS = ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'BNBUSD', 'DOGEUSD'].map((coin) => `DELTA:${coin}`);
 
 /** Whether we hold our own bars for a charted symbol, and under what name.
@@ -33,4 +33,27 @@ export function symbolName(key: string): string {
   if (venue !== 'OPT') return name ?? key;
   const [, month, day] = expiry.split('-').map(Number);
   return `${name} ${day} ${MONTHS[month - 1]} ${strike} ${right}`;
+}
+
+const OPEN = 'eulerlab.trade.open';
+
+/** Open the Live charts page on a symbol, from anywhere. */
+export function openTrade(symbol: string): void {
+  try {
+    window.sessionStorage.setItem(OPEN, symbol);
+  } catch {
+    /* it opens on the last layout instead */
+  }
+  window.location.hash = 'trade';
+}
+
+/** The symbol another page asked for, once. */
+export function askedSymbol(): string {
+  try {
+    const symbol = window.sessionStorage.getItem(OPEN) ?? '';
+    window.sessionStorage.removeItem(OPEN);
+    return ownOf(symbol) ? symbol : '';
+  } catch {
+    return '';
+  }
 }

@@ -1,0 +1,26 @@
+/* Broker logins (ADR-258). */
+.bl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: stretch; }
+@media (max-width: 900px) { .bl { grid-template-columns: minmax(0, 1fr); } }
+.bl-card { display: grid; gap: var(--s4); margin: 0; align-content: start; }
+.bl-card > header { display: flex; align-items: center; gap: var(--s4); }
+.bl-card > header > div { flex: 1; min-width: 0; }
+.terminal .bl-card h3 { display: flex; align-items: center; margin: 0; font-size: 18px; }
+.bl-card header p { margin: 2px 0 0; color: var(--ink-3); font-size: var(--t-small); }
+/* The marks are drawn for white, so they keep a white tile in the dark look too. */
+.bl-logo { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--rule); border-radius: 16px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.06); }
+.bl-logo img { display: block; width: 34px; height: 34px; object-fit: contain; }
+.bl-state { flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-2); font-size: 12.5px; font-weight: 600; }
+.bl-card[data-tone='up'] .bl-state { background: var(--up-wash); color: var(--up); }
+.bl-card[data-tone='warn'] .bl-state { background: var(--caveat-wash); color: var(--caveat); }
+.bl-card[data-tone='down'] .bl-state { background: var(--down-wash); color: var(--down); }
+.bl-line, .bl-why { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); margin: 0; font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
+.bl-why::first-letter { text-transform: uppercase; }
+.bl-why { display: block; color: var(--ink-3); }
+.bl-steps { counter-reset: step; display: grid; gap: var(--s4); margin: 0; padding: var(--s4) 0 0; border-top: 1px solid var(--rule); list-style: none; }
+.bl-steps li { counter-increment: step; position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); min-height: 26px; padding-left: 38px; font-size: 14px; }
+.bl-steps li::before { content: counter(step); position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--brand-wash); color: var(--brand); font-size: 13px; font-weight: 650; }
+.bl-steps li[data-done]::before { content: '✓'; background: var(--up-wash); color: var(--up); }
+.bl-steps .tbtn { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
+.bl-steps form { display: flex; align-items: center; gap: var(--s2); width: 100%; }
+.bl-steps input { flex: 1; min-width: 0; }
+@media (max-width: 520px) { .bl-card > header { flex-wrap: wrap; } .bl-card > header > div { flex-basis: calc(100% - 80px); } .bl-state { margin-left: 72px; margin-top: -8px; } }
