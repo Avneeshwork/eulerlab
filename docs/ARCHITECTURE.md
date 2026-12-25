@@ -4110,7 +4110,11 @@ a short or long video script ─► film/plan.py: cut into shots of about 22 wor
 ```
 
 A picture depends on its frame number alone, so the preview and the video cannot
-differ. Mouths follow the loudness of the voice. A take is filed under the words
+differ. `web/lib/speech.ts` works out how each line is said: it reads the sounds off the
+spelling, fits them to the loudness of the voice (vowels on loud frames, M, B and P on the
+dips), and gives each frame its lip shape, the word being said, a feeling and a hand pose.
+Both styles and the captions draw from that. It never listens to the words themselves, so a
+recording that strays from the script moves the wrong lips. A take is filed under the words
 it says: edit one line and only that line needs saying again. A film refuses a
 script that breaks a rule, has no route that sends it anywhere, keeps no frames,
 never overwrites a finished video, and stops before the disk has under 3 GB free.

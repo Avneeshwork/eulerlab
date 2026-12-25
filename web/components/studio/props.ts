@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { candles, clamp, mix, pop, smooth } from '@/lib/film';
 import type { ReelShot, Scene } from '@/lib/film';
 
+import { chatter } from '@/lib/speech';
 import { dice as seeded } from '@/lib/dice';
 
 import { canvasTexture } from '../terminal/office3d/paint';
@@ -450,12 +451,7 @@ function crowd(shot: ReelShot, kit: Kit): Prop {
   return {
     root,
     move: (t) => {
-      cast.forEach((person, i) => {
-        const turn = Math.floor((t + i * 0.9) / 1.7);
-        const into = (t + i * 0.9) % 1.7;
-        const pick = (n: number) => (['talk', 'cheer', 'shrug', 'talk', 'think'] as const)[(n * 2 + i) % 5];
-        person.act(t, into, pick(turn + 4), pick(turn), Math.max(0, Math.sin(t * 9 + i * 2)) * 0.6);
-      });
+      cast.forEach((person, i) => person.act(t, t, chatter(t, i)));
       tags.forEach((tag, i) => sized(tag, pop(t, 0.5 + i * 0.3, 0.4)));
     },
   };

@@ -5,11 +5,12 @@
  */
 
 import { dice as seeded } from '@/lib/dice';
-import { candles, clamp, mix, mouthAt, pop, shotAt, smooth, total } from '@/lib/film';
+import { candles, clamp, mix, pop, shotAt, smooth, total } from '@/lib/film';
 import type { Reel, ReelShot, Scene } from '@/lib/film';
+import { chatter, voiceOf } from '@/lib/speech';
 
-import { C, handOf, headOf, hero } from './hero';
-import type { Hero, Spot } from './hero';
+import { C, HEAD, handOf, headOf, hero } from './hero';
+import type { Hero, Life, Spot } from './hero';
 import { FONT, Words, sheetOf, wrap } from './over';
 import type { Picture } from './over';
 
@@ -21,7 +22,7 @@ const TINT: Record<Scene, string> = {
 };
 
 /** One moment of a shot. `k` spreads things out sideways where the picture is wide. */
-type Now = { g: CanvasRenderingContext2D; shot: ReelShot; t: number; long: number; time: number; open: number; k: number };
+type Now = { g: CanvasRenderingContext2D; shot: ReelShot; t: number; long: number; time: number; life: Life; k: number };
 /** `who` is the hero at that moment; `back` is drawn behind them and `front` before them. */
 type Act = { who: (n: Now) => Hero; back: (n: Now, h: Hero) => void; front?: (n: Now, h: Hero) => void };
 
@@ -73,8 +74,6 @@ function coin(g: CanvasRenderingContext2D, x: number, y: number, r: number, turn
     if (Math.abs(Math.cos(turn)) > 0.5) shape(g, null, () => g.ellipse(0, 0, r * 0.6 * Math.abs(Math.cos(turn)), r * 0.6, 0, 0, Math.PI * 2), 4);
   });
 }
-/** A hand that talks: up and down with the voice. */
-const chat = (n: Now, h: Hero, side: number): Spot => [h.x + side * (74 + Math.sin(n.time * 2.3) * 10) * h.size, h.y - (150 + Math.sin(n.time * 4.1 + side) * 26 * (0.4 + n.open)) * h.size];
 const pace = (n: Now, count: number, most: number, spare: number) => Math.min(most, (n.long - spare) / Math.max(count, 1));
 
 const presenter: Act = {
@@ -83,8 +82,9 @@ const presenter: Act = {
     const h: Hero = { x: -90, y: G, size: 1.75, lean: Math.sin(n.time * 1.1) * 0.04 };
     if (n.shot.gesture === 'cheer') h.hop = n.t > 0.7 && n.t < 2.1 ? Math.abs(Math.sin((n.t - 0.7) * 4.5)) * 26 : 0;
     const thing: Spot = [235, -190];
-    h.left = n.shot.gesture === 'cheer' ? [h.x - 150, h.y - 480] : chat(n, h, -1);
+    // They show you what popped up, then talk with both hands.
     h.right = [thing[0], thing[1] + 90];
+    h.holdRight = smooth(n.t, 0.6, 0.85) * (1 - smooth(n.t, 1.7, 2.1));
     h.look = Math.sin(n.time * 1.2) > 0.3 ? thing : undefined;
     return h;
   },
@@ -148,10 +148,12 @@ const chart: Act = {
     const u = walked(n);
     const { here, slope } = along(road(n), u);
     const moving = u > 0.001 && u < 0.999;
-    const h: Hero = { x: here[0], y: here[1] - 3, size: 0.72, lean: moving ? 0.12 - slope * 0.18 : 0, mood: slope > 0.5 ? 'sad' : 'happy' };
+    const h: Hero = { x: here[0], y: here[1] - 3, size: 0.72, lean: moving ? 0.12 - slope * 0.18 : 0, mood: !moving ? undefined : slope > 0.5 ? 'worried' : slope < -0.5 ? 'happy' : undefined };
     if (moving) h.stride = u * 14 * n.k * 2.6;
-    h.left = [h.x - 70, h.y - (moving ? 150 + slope * 60 : 220)];
-    h.right = [h.x + 70, h.y - (moving ? 150 - slope * 60 : 220)];
+    // Arms out for balance on the way, like on a tightrope; free to talk once there.
+    h.left = [h.x - 90, h.y - 118 - slope * 50];
+    h.right = [h.x + 90, h.y - 118 + slope * 50];
+    h.holdLeft = h.holdRight = smooth(n.t, 0.45, 0.7) * (1 - smooth(u, 0.94, 1));
     h.look = [h.x + 200, h.y - 150 + slope * 200];
     return h;
   },
@@ -197,9 +199,14 @@ const bars: Act = {
   who: (n) => {
     const [x, tall] = barAt(n, 0);
     const h: Hero = { x, y: G - tall - 4, size: 0.72, lean: Math.sin(n.time * 5) * 0.09 * (1 - smooth(n.t, 0.6, 1.8)) };
-    h.left = [h.x - 90, h.y - 170 - Math.sin(n.time * 6) * 20 * (1 - smooth(n.t, 0.8, 1.8))];
     const [ox, ot] = barAt(n, 1);
-    h.right = n.t > 1.4 ? [ox, G - ot] : [h.x + 90, h.y - 170];
+    const wobble = 1 - smooth(n.t, 1.2, 1.6);
+    h.left = [h.x - 90, h.y - 130 - Math.sin(n.time * 6) * 20];
+    h.holdLeft = wobble;
+    // Balance first, then point down at the shorter one, then talk.
+    h.right = [mix(ox, h.x + 90, wobble), mix(G - ot, h.y - 130, wobble)];
+    h.holdRight = 1 - smooth(n.t, 3, 3.4);
+    h.gripRight = wobble > 0.5 ? 'open' : 'point';
     h.look = n.t > 1.2 ? [ox, G - ot] : undefined;
     return h;
   },
@@ -221,9 +228,12 @@ const bars: Act = {
 
 const coins: Act = {
   who: (n) => {
-    const h: Hero = { x: -330 * n.k, y: G, size: 1.05, mood: n.t > 1.2 ? 'sad' : 'happy' };
+    const h: Hero = { x: -330 * n.k, y: G, size: 1.05, mood: n.t > 1.2 ? 'worried' : undefined };
     h.right = [-60, 60];
-    h.left = n.t > 2 ? [h.x - 40, h.y - 240] : undefined;
+    // Reaching after the coins, then a hand to the head.
+    h.holdRight = 1 - smooth(n.t, 3.2, 3.6);
+    h.left = [h.x - 34, h.y - 212];
+    h.holdLeft = smooth(n.t, 1.9, 2.2) * (1 - smooth(n.t, 3.4, 3.8));
     h.look = [120, -40];
     h.lean = 0.08 + Math.sin(n.time * 1.4) * 0.03;
     return h;
@@ -267,7 +277,8 @@ const dice: Act = {
     const swing = smooth(into, 0, 0.35) * (1 - smooth(into, 0.9, 1.5));
     const h: Hero = { x: -320 * n.k, y: G, size: 1.05, lean: mix(-0.08, 0.2, swing) };
     h.right = [h.x + mix(20, 130, swing), h.y - mix(120, 250, Math.sin(swing * 2.4))];
-    h.left = into > 1.6 ? [h.x - 90, h.y - 210 - n.open * 20] : undefined;
+    h.holdRight = 1 - smooth(into, 1.3, 1.7) * (1 - smooth(into, EVERY - 0.35, EVERY));
+    h.gripRight = into < 0.22 || into > EVERY - 0.35 ? 'fist' : 'open';
     h.look = [100, G - 100];
     return h;
   },
@@ -294,8 +305,9 @@ const scales: Act = {
   who: (n) => {
     const h: Hero = { x: -400 * n.k, y: G, size: 0.95 };
     const first = n.t < 1;
-    h.right = [h.x + 120, h.y - (first ? 230 : 170 + Math.sin(n.time * 3) * 14)];
-    h.left = n.t > 1.8 ? [h.x + 6, h.y - 205] : undefined;
+    h.right = [h.x + 120, h.y - (first ? 230 : 170)];
+    h.holdRight = smooth(n.t, 0.2, 0.4) * (1 - smooth(n.t, 1.7, 2.1));
+    h.gripRight = 'point';
     h.look = [first ? -150 : 330, 0];
     return h;
   },
@@ -349,6 +361,7 @@ const board: Act = {
     const row = clamp(Math.floor((n.t - 0.3) / pace(n, count, 1.2, 1.2)), 0, count - 1);
     const h: Hero = { x: -365 * n.k, y: G, size: 1 };
     h.right = [-190 * n.k, mix(rowOf(n, Math.max(row - 1, 0)), rowOf(n, row), smooth((n.t - 0.3) % pace(n, count, 1.2, 1.2), 0, 0.3)) + 40];
+    h.gripRight = 'fist';
     h.look = [200, rowOf(n, row)];
     return h;
   },
@@ -402,6 +415,9 @@ const calendar: Act = {
     const pull = n.t > 0.7 ? smooth(into, 0, 0.2) * (1 - smooth(into, 0.3, 0.5)) : 0;
     const h: Hero = { x: -290 * n.k, y: G, size: 1.1, lean: mix(0.12, -0.14, pull) };
     h.right = [mix(-60, h.x + 70, pull), mix(0, 90, pull)];
+    h.gripRight = pull > 0.1 ? 'fist' : 'pinch';
+    // Between pages the hand is free to talk.
+    h.holdRight = Math.max(pull, n.t < 0.7 ? smooth(n.t, 0.3, 0.6) : smooth(into, turning(n) - 0.35, turning(n)), 1 - smooth(into, 0.5, 0.9));
     h.look = [120, 0];
     return h;
   },
@@ -440,6 +456,7 @@ const search: Act = {
   who: (n) => {
     const h: Hero = { x: -340 * n.k, y: G, size: 1.05, lean: 0.12 + Math.sin(n.time * 1.05) * 0.05 };
     h.right = lensAt(n);
+    h.gripRight = 'fist';
     h.look = h.right;
     return h;
   },
@@ -483,13 +500,15 @@ const warning: Act = {
   who: (n) => {
     const u = smooth(n.t, 0.5, 1.7);
     const stop = smooth(n.t, 1.6, 1.85);
-    const h: Hero = { x: mix(-430, -105, u) * n.k, y: G, size: 1.05, mood: stop ? 'sad' : 'happy' };
+    const h: Hero = { x: mix(-430, -105, u) * n.k, y: G, size: 1.05, mood: stop ? 'surprised' : undefined };
     if (u > 0 && u < 1) h.stride = u * 13;
     const wobble = stop * Math.exp(-Math.max(0, n.t - 1.8) * 1.3) * Math.sin((n.t - 1.8) * 11);
     h.lean = mix(0.1, -0.16, stop) + wobble * 0.14;
     if (stop > 0) {
       h.left = [h.x - 120, h.y - 230 + wobble * 60];
       h.right = [h.x + 100, h.y - 230 - wobble * 60];
+      h.holdLeft = h.holdRight = stop * (1 - smooth(n.t, 3, 3.5));
+      if (n.t > 3.2) h.mood = 'worried';
       h.look = [120 * n.k, G + 60];
     }
     return h;
@@ -538,6 +557,7 @@ const gears: Act = {
     const h: Hero = { x: -370 * n.k, y: G, size: 1.05 };
     const [x, y] = pinOf(n);
     h.right = [h.x + 78 + (x - BIG[0] * n.k) * 0.32, h.y - 172 + (y - BIG[1]) * 0.3];
+    h.gripRight = 'fist';
     h.lean = 0.1 + Math.cos(spin(n)) * 0.09;
     h.look = [100, 0];
     return h;
@@ -584,12 +604,11 @@ const gears: Act = {
   },
 };
 
-const PEOPLE = [[-420, C.green], [-300, C.gold], [190, C.red], [310, C.gold], [430, C.green]] as const;
+const PEOPLE = [[-405, C.green], [-285, C.gold], [180, C.red], [295, C.gold], [410, C.green]] as const;
 const crowd: Act = {
   who: (n) => {
-    const h: Hero = { x: -165 * n.k, y: G, size: 0.86 };
+    const h: Hero = { x: -165 * n.k, y: G, size: 0.78 };
     h.right = [h.x + 110, h.y - 170 - Math.sin(n.t * 3.4) * 14];
-    h.left = chat(n, h, -1);
     h.look = [190 * n.k, 60];
     return h;
   },
@@ -599,13 +618,13 @@ const crowd: Act = {
     PEOPLE.forEach(([x, color], i) => {
       const up = pop(t, 0.1 + i * 0.1, 0.4);
       const side = x < 0 ? 1 : -1;
-      const who: Hero = { x: x * k, y: G, size: 0.8, color, lean: Math.sin(time * 1.5 + i) * 0.05, look: [0, 60] };
+      const who: Hero = { x: x * k, y: G, size: 0.7, color, lean: Math.sin(time * 1.5 + i) * 0.05, look: [0, 60] };
       who.hop = Math.max(0, Math.sin(time * 3.2 + i * 1.9)) * 9;
       const near = Math.abs(x) < 200;
       if (near) who.left = [who.x - 110, who.y - 160];
       else if (side > 0) who.right = [who.x + 60, who.y - 190 - Math.sin(time * 4 + i) * 24];
       else who.left = [who.x - 60, who.y - 190 - Math.sin(time * 4 + i) * 24];
-      if (up > 0.02) hero(g, who, time + i * 0.7, Math.max(0, Math.sin(time * 8 + i * 2)) * 0.5, up);
+      if (up > 0.02) hero(g, who, { time: time + i * 7.3, ...chatter(time, i) }, up);
     });
     // Money goes one way over the gap, and a share of something comes back the other.
     const u = (t * 0.75) % 1;
@@ -645,9 +664,11 @@ export class FlatFilm implements Picture {
     this.frames = total(reel);
   }
 
-  private now(index: number, t: number, time: number, open: number): Now {
-    const shot = this.reel.shots[index];
-    return { g: this.g, shot, t, long: shot.frames / this.reel.fps, time, open, k: this.reel.wide ? 1.5 : 1 };
+  private now(index: number, into: number, time: number): Now {
+    const { reel } = this;
+    const shot = reel.shots[index];
+    const life = { time, ...voiceOf(shot, reel.fps, reel.lead).at(into) };
+    return { g: this.g, shot, t: into / reel.fps, long: shot.frames / reel.fps, time, life, k: this.reel.wide ? 1.5 : 1 };
   }
 
   draw(frame: number): void {
@@ -656,7 +677,7 @@ export class FlatFilm implements Picture {
     const shot = reel.shots[index];
     const t = into / reel.fps;
     const time = frame / reel.fps;
-    const n = this.now(index, t, time, mouthAt(shot, into, reel.fps, reel.lead));
+    const n = this.now(index, into, time);
     const last = index === reel.shots.length - 1;
     const leave = last ? 0 : smooth(t, n.long - 0.28, n.long);
     const scale = this.canvas.width / sheet.w;
@@ -685,7 +706,7 @@ export class FlatFilm implements Picture {
     const grown = pop(t, index === 0 ? 0.15 : 0.45, 0.4) * (1 - leave);
     if (land < 1) {
       const before = reel.shots[index - 1];
-      const old = this.now(index - 1, before.frames / reel.fps, time, 0);
+      const old = this.now(index - 1, before.frames, time);
       const from = headOf(ACTS[before.scene].who(old));
       const to = headOf(who);
       const spot = (u: number): Spot => [mix(from[0], to[0], u), mix(from[1], to[1], u) - Math.sin(u * Math.PI) * 170];
@@ -696,13 +717,13 @@ export class FlatFilm implements Picture {
       }, 6, C.blue);
       const [x, y] = spot(land);
       const small = mix(ACTS[before.scene].who(old).size, who.size, land);
-      shape(g, C.blue, () => g.arc(x, y, 44 * small, 0, Math.PI * 2));
+      shape(g, C.blue, () => g.arc(x, y, HEAD * small, 0, Math.PI * 2));
     } else {
-      hero(g, who, time, n.open, Math.max(0, grown));
+      hero(g, who, n.life, Math.max(0, grown));
       if (act.front && leave === 0) act.front(n, who);
     }
     g.restore();
-    this.words.draw(index, t, n.long, (frame + 1) / this.frames, C.blue);
+    this.words.draw(index, into, n.long, (frame + 1) / this.frames, C.blue);
   }
 
   dispose(): void {

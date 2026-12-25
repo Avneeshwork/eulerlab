@@ -5,6 +5,7 @@
 
 import { captionAt, captions, chapters, clamp, pop, smooth } from '@/lib/film';
 import type { Caption, Reel } from '@/lib/film';
+import { voiceOf } from '@/lib/speech';
 
 export const FONT = '-apple-system, "SF Pro Display", Inter, "Segoe UI", sans-serif';
 const BANNER = 'ONLY FOR EDUCATIONAL PURPOSE';
@@ -57,10 +58,11 @@ export class Words {
     this.starts = reel.wide ? chapters(reel) : [];
   }
 
-  /** `done` is how much of the film has played, 0 to 1; `line` colours its progress. */
-  draw(index: number, t: number, long: number, done: number, line: string): void {
+  /** `into` is the frame of the shot; `done` how much of the film has played; `line` colours its progress. */
+  draw(index: number, into: number, long: number, done: number, line: string): void {
     const { g, reel, at, look } = this;
     const shot = reel.shots[index];
+    const t = into / reel.fps;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = GOLD;
@@ -78,8 +80,7 @@ export class Words {
     const title = (opens && shot.chapter) || shot.title || (index === 0 ? reel.title : '');
     if (title) this.title(title, t, 1 - smooth(t, long - 0.2, long));
 
-    // Captions run with the voice, not with the silence around it.
-    const said = clamp((t - reel.lead) / Math.max(long - reel.lead - 0.4, 0.1), 0, 0.9999);
+    const said = voiceOf(shot, reel.fps, reel.lead).part(into);
     const now = captionAt(this.lines[index], said);
     if (now) this.caption(now.caption.words, now.word, (said - now.caption.from) * long);
 

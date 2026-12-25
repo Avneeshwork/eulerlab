@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { candles, captionAt, captions, chapters, mouthAt, pasted, shotAt, total } from './film.ts';
+import { candles, captionAt, captions, chapters, pasted, shotAt, total } from './film.ts';
 import type { Reel, ReelShot, Shape } from './film.ts';
 
 const shot = (frames: number, more: Partial<ReelShot> = {}): ReelShot => ({
@@ -37,15 +37,6 @@ test('captions keep every word in order, end at full stops and cover the whole l
   const end = captionAt(all, 0.9999);
   assert.equal(end?.caption.words[end.word], 'seen.');
   assert.equal(captionAt([], 0.5), null);
-});
-
-test('the mouth follows your take, and rests when nothing is said', () => {
-  const voiced = shot(20, { voiced: true, mouth: [0.2, 0.9] });
-  assert.equal(mouthAt(voiced, 0, 30, 0.15), 0);
-  assert.equal(mouthAt(voiced, 5, 30, 0.15), 0.2);
-  assert.equal(mouthAt(voiced, 6, 30, 0.15), 0.9);
-  assert.equal(mouthAt(voiced, 19, 30, 0.15), 0);
-  assert.equal(mouthAt(shot(60), 59, 30, 0.15), 0);
 });
 
 test('made-up candles stay inside the chart and are the same every time', () => {

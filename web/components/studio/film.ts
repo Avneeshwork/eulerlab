@@ -8,8 +8,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 import { dice } from '@/lib/dice';
-import { clamp, mix, mouthAt, pop, shotAt, smooth, total } from '@/lib/film';
+import { clamp, mix, pop, shotAt, smooth, total } from '@/lib/film';
 import type { Reel, Scene } from '@/lib/film';
+import { voiceOf } from '@/lib/speech';
 
 import { paints } from '../terminal/office3d/paint';
 import type { Paints, Palette } from '../terminal/office3d/paint';
@@ -201,7 +202,7 @@ export class Film implements Picture {
     const walk = stood === stands ? 0 : Math.sin(Math.PI * clamp(t / 0.95));
     this.host.root.position.set(mix(this.at.host[0], 0, middle), 0, mix(this.at.host[1], 0.3, middle));
     this.host.root.rotation.y = mix(0.32, 0, middle) + walk * (stands ? 0.7 : -0.7);
-    this.host.act(time, t, before.gesture, shot.gesture, mouthAt(shot, into, reel.fps, reel.lead), { walk, object: !stands });
+    this.host.act(time, t, voiceOf(shot, reel.fps, reel.lead).at(into), { walk, object: !stands });
 
     const [from, to] = [this.view(Math.max(index - 1, 0)), this.view(index)];
     const [x, y, z, lx, ly, lz] = to.map((v, i) => mix(from[i], v, cut));
@@ -245,7 +246,7 @@ export class Film implements Picture {
     shade.addColorStop(1, 'rgba(6,10,24,0.78)');
     g.fillStyle = shade;
     g.fillRect(0, dim, w, h - dim);
-    this.words.draw(index, t, long, (frame + 1) / this.frames, is.ring);
+    this.words.draw(index, into, long, (frame + 1) / this.frames, is.ring);
   }
 
   /** Behind the 3D picture: a sky that takes the shot's colours, turning rays and drifting lights. */

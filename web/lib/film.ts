@@ -134,15 +134,6 @@ export function captionAt(all: Caption[], part: number): { caption: Caption; wor
   return { caption, word: Math.max(0, word) };
 }
 
-/** How open the mouth is: the voice where there is one, else a made-up murmur while words are due. */
-export function mouthAt(shot: ReelShot, into: number, fps: number, lead: number): number {
-  const frame = into - Math.round(lead * fps);
-  if (shot.mouth.length) return shot.mouth[frame] ?? 0;
-  if (frame < 0 || into > shot.frames - 0.5 * fps) return 0;
-  const t = frame / fps;
-  return clamp(0.42 + 0.4 * Math.sin(t * 17) * Math.sin(t * 5.3) + 0.2 * Math.sin(t * 29));
-}
-
 /** Made-up candles in the shape asked for: open, high, low, close, all within 0 to 1. */
 export function candles(shape: Shape, n: number, roll: () => number): [number, number, number, number][] {
   const drift = { rise: 0.055, fall: -0.055, calm: 0, wild: 0, gap: 0.015, spike: 0 }[shape];
