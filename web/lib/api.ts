@@ -4,7 +4,7 @@
 import type { DraftState, Form } from './content';
 import type { Direction, Reel, Style } from './film';
 import type { Signal, StrategyChoice, StrategyTrades } from './marks';
-import type { PaperBook, Terms } from './paper';
+import type { Money, PaperBook, Review, Terms } from './paper';
 
 export type Feature = { name: string; description: string };
 
@@ -1954,6 +1954,8 @@ async function del<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
+const manual = (money: Money) => (money === 'paper' ? '/api/manual' : `/api/manual/delta/${money}`);
+
 export const api = {
   builderCatalog: () => get<BuilderCatalog>('/api/builder/catalog'),
   papers: () => get<{ papers: PaperView[] }>('/api/research/papers'),
@@ -2201,22 +2203,22 @@ export const api = {
     get<{ signals: Record<string, Signal[]>; problem: string }>(
       `/api/live/signals?key=${encodeURIComponent(key)}&ids=${encodeURIComponent(ids.join(','))}`,
     ),
-  /** The hand-traded paper book (ADR-249). */
-  paperBook: () => get<PaperBook>('/api/manual/book'),
-  paperTerms: (key: string) => get<Terms>(`/api/manual/instrument?key=${encodeURIComponent(key)}`),
+  /** The hand-traded books: paper (ADR-249), and a Delta account (ADR-264). */
+  paperBook: (money: Money) => get<PaperBook>(`${manual(money)}/book`),
+  paperTerms: (money: Money, key: string) => get<Terms>(`${manual(money)}/instrument?key=${encodeURIComponent(key)}`),
   paperCost: (query: { key: string; side: string; quantity: number; price: number; product: string }) =>
     get<{ cost: number; round_trip: number; value: number }>(
       `/api/manual/cost?${new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]))}`,
     ),
   /** Throws the server's own words when it refuses. */
-  paperAct: async (what: string, body: unknown): Promise<PaperBook> => {
-    const response = await fetch(`/api/manual/${what}`, {
+  paperAct: async <T extends PaperBook | Review = PaperBook>(money: Money, what: string, body: unknown): Promise<T> => {
+    const response = await fetch(`${manual(money)}/${what}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
     toLogin(response);
-    if (response.ok) return (await response.json()) as PaperBook;
+    if (response.ok) return (await response.json()) as T;
     const reply = (await response.json().catch(() => null)) as { detail?: unknown } | null;
     throw new Error(typeof reply?.detail === 'string' ? reply.detail : `The workbench server answered ${response.status}`);
   },

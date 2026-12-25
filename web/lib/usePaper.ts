@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { LiveTick } from './live';
 import { follow } from './liveStream';
-import { paperState, termsOf, watchPaper, type PaperPosition, type Terms } from './paper';
+import { paperState, termsOf, watchPaper, type Money, type PaperPosition, type Terms } from './paper';
 import { gain } from './paperMath';
 
 /** One part of the paper book. Re-renders only when that part changes. */
@@ -13,16 +13,17 @@ export function usePaper<T>(pick: (state: ReturnType<typeof paperState>) => T): 
 
 /** What can be traded, and in what steps. Null until known. */
 export function useTerms(key: string | null): Terms | null {
-  const [held, setHeld] = useState<{ key: string; terms: Terms } | null>(null);
+  const money = usePaper((s) => s.money);
+  const [held, setHeld] = useState<{ key: string; money: Money; terms: Terms } | null>(null);
   useEffect(() => {
     if (!key) return undefined;
     let current = true;
-    void termsOf(key).then((terms) => current && setHeld({ key, terms }));
+    void termsOf(money, key).then((terms) => current && setHeld({ key, money, terms }));
     return () => {
       current = false;
     };
-  }, [key]);
-  return held && held.key === key ? held.terms : null;
+  }, [money, key]);
+  return held && held.key === key && held.money === money ? held.terms : null;
 }
 
 /** Calls `draw` with each position's profit, at most five times a second and
@@ -45,7 +46,7 @@ export function useProfits(positions: PaperPosition[], draw: (made: Map<string, 
       );
     };
     show();
-    const stops = positions.map(({ key }) =>
+    const stops = positions.filter(({ own }) => !own).map(({ key }) =>
       follow(key, {
         onTicks: (ticks: LiveTick[]) => {
           marks.set(key, ticks[ticks.length - 1].p);

@@ -1,7 +1,8 @@
 'use client';
 
 /** The order ticket for the active chart: side, size, price, stop, target, the
- *  best five bids and offers, and what it will cost. Paper only (ADR-249). */
+ *  best five bids and offers, and what it will cost. Paper (ADR-249), or a Delta
+ *  account, where a second press sends it (ADR-264). */
 
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
@@ -10,6 +11,7 @@ import { freshness, type LiveTick } from '@/lib/live';
 import { editDraft, keepLeverage, keepLots, keepProduct, leverageOf, lotsOf, place, productOf, setDraft, type Draft, type Kind, type Listed } from '@/lib/paper';
 import { digitsOf, gain, kindAt, liquidationAt, onTick, rupeeMove, rupees, sizeOf } from '@/lib/paperMath';
 import { symbolName } from '@/lib/symbols';
+import { WHOSE } from './MoneyBar';
 import { useLive } from '@/lib/useLive';
 import { usePaper, useTerms } from '@/lib/usePaper';
 
@@ -110,6 +112,7 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
 
   const book = usePaper((s) => s.book);
   const problem = usePaper((s) => s.problem);
+  const money = usePaper((s) => s.money);
   const position = book?.positions.find((p) => p.key === key);
   const quantity = draft.lots * lot;
   const signed = draft.side === 'buy' ? quantity : -quantity;
@@ -146,13 +149,17 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
   const [sent, setSent] = useState(0); // starts the price boxes afresh
   const why =
     problem ? problem
-    : !book ? 'Opening the paper order book'
+    : !book ? 'Opening the order book'
+    : book.account && !book.account.read ? book.account.problem || 'Asking Delta about the account'
+    : book.account?.problem ? book.account.problem
     : draft.lots < 1 ? 'Enter a size'
     : entry === null ? (draft.kind === 'now' ? 'Waiting for a price' : 'Enter a price')
     : closes ? ''
+    : book.account && !book.account.on ? 'Real money is switched off. You can still close'
+    : book.account?.unsure ? 'Delta has not said yet what became of your last order'
     : book.killed ? `The kill switch is on: ${book.killed}`
     : book.stopped ? `Your loss limit of ${rupees(book.limits.loss ?? 0)} a day is reached`
-    : borrows && margin > free ? `Needs ${rupees(margin)} of margin. The paper wallet has ${rupees(Math.max(0, free))} free`
+    : borrows && margin > free ? `Needs ${rupees(margin)} of margin. Your ${WHOSE[money].toLowerCase()} wallet has ${rupees(Math.max(0, free))} free`
     : fresh.tone === 'closed' ? 'The market is closed'
     : fresh.tone !== 'live' ? 'Prices are late, so new orders wait'
     : '';
@@ -174,6 +181,8 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
     setSent(sent + 1);
     editDraft({ kind: 'now', price: null, stop: null, target: null });
   };
+  const word = draft.side === 'buy' ? 'Buy' : 'Sell';
+  const goes = { paper: `Paper ${draft.side}`, demo: `Demo ${draft.side}`, real: closes ? `${word} with real money` : `Review real ${draft.side}` }[money];
   const pickKind = (kind: Kind) => editDraft({ kind, price: kind === 'now' ? null : (draft.price ?? (tick ? onTick(tick.p, step) : null)) });
   const guardHint = (at: number | null) => (at !== null && entry !== null ? rupeeMove(gain(signed, entry, at, worth)) : undefined);
 
@@ -251,7 +260,7 @@ function Ticket({ terms, draft }: { terms: Listed; draft: Draft }) {
         </dl>
       )}
       <button type="submit" className="tkt-go" data-side={draft.side} disabled={Boolean(why) || sending}>
-        Paper {draft.side} {sizeOf(key, quantity, lot)}
+        {goes} {sizeOf(key, quantity, lot)}
         {entry !== null && <small>{draft.kind === 'now' ? `at about ${fmt(entry, digits)}` : `${draft.kind} ${fmt(entry, digits)}`}</small>}
       </button>
       <p className="tkt-why" role="status">
@@ -305,16 +314,17 @@ function Leverage({ terms, value }: { terms: Listed; value: number }) {
 export function OrderTicket({ symbol }: { symbol: string | null }) {
   const terms = useTerms(symbol);
   const draft = usePaper((s) => s.draft);
+  const money = usePaper((s) => s.money);
   useEffect(() => {
     if (!terms?.ok) return setDraft(null);
     setDraft({ key: terms.key, side: 'buy', kind: 'now', product: productOf(terms), lots: lotsOf(terms.key), leverage: leverageOf(terms), price: null, stop: null, target: null });
     return () => setDraft(null);
   }, [terms]);
   return (
-    <aside className="tkt" aria-label="Paper order ticket">
+    <aside className="tkt" aria-label={`${WHOSE[money]} order ticket`} data-money={money}>
       <div className="tkt-head">
         <b>{symbol ? symbolName(symbol) : 'No chart'}</b>
-        <span className="tpaper">Paper</span>
+        <span className="tpaper" data-money={money}>{WHOSE[money]}</span>
       </div>
       {terms?.ok && draft?.key === terms.key ? (
         <Ticket key={terms.key} terms={terms} draft={draft} />

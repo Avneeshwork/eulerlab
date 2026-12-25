@@ -1798,6 +1798,19 @@ and the charge is cut to what is left, so the loss is the margin at most. Fundin
 = -rate x contracts held x contract size x mark price x rupee rate, booked once
 for each funding time by a separate thread that asks Delta what was paid.
 
+**A Delta account, demo or real (ADR-264).** `/api/manual/delta/{demo|real}/*`
+goes to `manual/account.py`, one `AccountBook` for each account, through the same
+`OMS` to `broker/delta_account.py`. Unlike the paper book it works nothing out
+from its own fills: every two seconds while in use it reads positions, waiting
+orders and balance from Delta, and shows those. It keeps three things: which
+press was which order, the operator's limits, and the day's start. Today's result
+= payments of trading kinds since Indian midnight + (mark - entry) x contracts x
+contract size, less the same sum at midnight. An order that opens something needs
+`review` and then `place`; `reduce_only` ones do not wait. Stops and targets are
+Delta's own bracket orders. `deploy/delta_stop.py` is the emergency stop, another
+process with another key. `manual/account_check.py` runs the whole path on the
+demo account; the real one cannot be switched on until it has passed.
+
 ## 7.1 The strategy builder
 
 Tools → Strategy Builder (`web/components/terminal/StrategyBuilder.tsx`,

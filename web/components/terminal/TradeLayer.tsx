@@ -152,7 +152,7 @@ export function TradeLayer({ engine, manager, symbol, terms, lastTick, body, liv
     }
     const p = held.current;
     if (p && profit.current && lastTick.current) {
-      const price = lastTick.current.p;
+      const price = p.own ? p.mark : lastTick.current.p;
       profit.current.textContent = sayNow.current(p, price);
       profit.current.dataset.way = gain(p.quantity, p.average, price, 1) >= 0 ? 'up' : 'down';
     }
@@ -333,7 +333,7 @@ export function TradeLayer({ engine, manager, symbol, terms, lastTick, body, liv
           id="position"
           at={position.average}
           tone="held"
-          text={(price) => say(position, lastTick.current?.p ?? price)}
+          text={(price) => say(position, position.own ? position.mark : (lastTick.current?.p ?? price))}
           textRef={profit}
           onCancel={() => void act('close', { key: symbol })}
           cancel="Close the position now"

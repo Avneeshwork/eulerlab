@@ -30,7 +30,9 @@
 
 **2026-12-24:** agents that turn up (ADR-242, `docs/RUNBOOKS/agents-back-on.md`): Claude requests now count against the Rs 1,000 cap (they were logged as 0 tokens); when Groq fails an agent asks Claude Haiku, then fixed rules; a task that found no model waits and runs again; a repeated alert is one row; `make agents-tidy` clears stuck tasks. Tested offline only; the backup needs credit.
 
-**2026-12-25:** paper crypto with leverage (ADR-261, research 297): Delta's own choices for each coin, a ₹1,00,000 paper wallet, margin, funding, and liquidation by Delta's fair price, drawn on the chart. Stops and targets only when the operator sets them. Limits on loss, order size, position and orders a day are now settings on the page, none preset (ADR-262). Real crypto orders are planned, not built (T-4866).
+**2026-12-25:** real crypto orders from the Trade page (ADR-264, research 298), **switched off and not yet tried on Delta**: Paper, Demo and Real money side by side, a phrase to switch real money on for one day, a second press for each order that opens something, stops held by Delta, and `make delta-stop`. It cannot be switched on until `make delta-demo-check` passes, which waits for the Mac's address to be allowed on the demo key (T-4917).
+
+**2026-12-25:** paper crypto with leverage (ADR-261, research 297): Delta's own choices for each coin, a ₹1,00,000 paper wallet, margin, funding, and liquidation by Delta's fair price, drawn on the chart. Stops and targets only when the operator sets them. Limits on loss, order size, position and orders a day are now settings on the page, none preset (ADR-262).
 
 **2026-12-25:** strategies on the Trade page's charts (ADR-253): tick any that traded the symbol to see past and paper trades with their score there and the gate's verdict; 14 minute rules also signal live. NSE signals still need a run in market hours (T-4883).
 

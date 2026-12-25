@@ -41,6 +41,7 @@ import { useTerms } from '@/lib/usePaper';
 import { DrawingText, DrawRail, SelectedDrawing } from './DrawTools';
 import { StrategyLines, StrategyMenu } from './StrategyMenu';
 import { StudyMenu } from './StudyMenu';
+import { WHOSE } from './MoneyBar';
 import { TradeLayer } from './TradeLayer';
 
 const DAY = 86_400;
@@ -537,7 +538,7 @@ export function OwnChart({
                         type="button"
                         data-side={side}
                         disabled={fresh.tone !== 'live'}
-                        title={`Paper ${side} ${sizeOf(live, quantity, terms.lot)}${terms.leverages.length > 1 ? ` at ${leverage}x` : ''} now`}
+                        title={`${WHOSE[paperState().money]} ${side} ${sizeOf(live, quantity, terms.lot)}${terms.leverages.length > 1 ? ` at ${leverage}x` : ''} now`}
                         onClick={() => void placeOrder({ key: live, side, quantity, kind: 'now', product: mine?.product ?? productOf(terms), leverage })}
                       >
                         {side === 'buy' ? 'Buy' : 'Sell'} <b />

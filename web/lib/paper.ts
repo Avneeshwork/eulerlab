@@ -1,14 +1,19 @@
 /**
- * The hand-traded paper book, as the page sees it (ADR-249).
+ * The hand-traded book, as the page sees it: paper (ADR-249), or a Delta
+ * account, demo or real (ADR-264). One is shown at a time, and the page always
+ * opens on paper.
  *
  * The server owns it. The page holds one copy, fetched again whenever the live
  * stream says the book changed, and shared by every chart, the ticket and the
- * positions list. Nothing here can reach a real broker.
+ * positions list. An order that opens something on a Delta account is reviewed
+ * by the server first and sent by a second press.
  */
 
 import { api } from './api';
 import { onOrders } from './liveStream';
 
+/** Whose money an order uses. */
+export type Money = 'paper' | 'demo' | 'real';
 export type Side = 'buy' | 'sell';
 export type Kind = 'now' | 'limit' | 'stop';
 export type Role = 'entry' | 'close' | 'stop' | 'target' | 'liquidation';
@@ -52,6 +57,35 @@ export type PaperPosition = {
   liquidation: number | null;
   /** Rupees of funding received (or paid, below zero) since it opened. */
   funding: number;
+  /** Priced by its own exchange: the demo one is not the live chart's. */
+  own?: boolean;
+};
+/** A Delta account's state, beside its book. */
+export type Account = {
+  name: Money;
+  /** New orders can be opened. */
+  on: boolean;
+  until: string | null;
+  /** What is still needed before real money can be switched on. */
+  missing: string[];
+  problem: string;
+  /** Delta has answered at least once. */
+  read: boolean;
+  /** Orders whose fate Delta has not told yet. */
+  unsure: number;
+};
+/** What an order would mean, worked out by the server on the first press. */
+export type Review = {
+  pass: string;
+  asked: { key: string; side: Side; quantity: number; kind: Kind; price: number; stop: number | null; target: number | null; leverage: number };
+  reduces: boolean;
+  value: number;
+  margin: number;
+  fee: number;
+  worst: number;
+  liquidation: number | null;
+  lot: number;
+  tick: number;
 };
 /** Yours to set, in rupees at full value; null is no limit. */
 export type Limits = { loss: number | null; order: number | null; position: number | null; orders: number | null };
@@ -69,6 +103,7 @@ export type PaperBook = {
   /** The paper Delta wallet, in rupees. `margin` counts waiting orders too. */
   wallet: { money: number; margin: number; free: number };
   notes: { id: string; at: string; text: string; tone: string }[];
+  account?: Account;
 };
 export type Terms =
   | { ok: true; key: string; tick: number; lot: number; multiplier: number; rate: number; products: Product[]; leverages: number[]; maintenance: number }
@@ -90,9 +125,9 @@ export type Draft = {
 };
 
 export type Said = { id: string; text: string; tone: string };
-type State = { book: PaperBook | null; problem: string; draft: Draft | null; said: Said[] };
+type State = { money: Money; book: PaperBook | null; problem: string; draft: Draft | null; said: Said[]; review: Review | null };
 
-let state: State = { book: null, problem: '', draft: null, said: [] };
+let state: State = { money: 'paper', book: null, problem: '', draft: null, said: [], review: null };
 const watchers = new Set<() => void>();
 const heard = new Set<string>();
 let first = true;
@@ -110,8 +145,9 @@ let shown = 0;
 async function take(ask: Promise<PaperBook>): Promise<PaperBook> {
   asked += 1;
   const mine = asked;
+  const { money } = state;
   const book = await ask;
-  if (mine >= shown) {
+  if (mine >= shown && money === state.money) {
     shown = mine;
     const news = book.notes.filter(({ id }) => !heard.has(id));
     news.forEach(({ id }) => heard.add(id));
@@ -124,7 +160,17 @@ async function take(ask: Promise<PaperBook>): Promise<PaperBook> {
 }
 
 export function refresh() {
-  take(api.paperBook()).catch(() => set({ problem: 'The paper order book is not answering' }));
+  const { money } = state;
+  take(api.paperBook(money)).catch(() => money === state.money && set({ problem: 'The order book is not answering' }));
+}
+
+/** Show another book, and trade in it from now on. */
+export function pickMoney(money: Money) {
+  if (money === state.money) return;
+  answer(false);
+  first = true;
+  set({ money, book: null, problem: '', draft: null });
+  refresh();
 }
 
 let stop: (() => void) | null = null;
@@ -151,9 +197,9 @@ export function say(text: string, tone = '') {
 }
 
 /** Do something to the book. False, and the reason on the page, if refused. */
-export async function act(what: 'order' | 'move' | 'protect' | 'cancel' | 'close' | 'close-all' | 'settle' | 'limits', body: object): Promise<boolean> {
+export async function act(what: 'order' | 'move' | 'protect' | 'cancel' | 'close' | 'close-all' | 'settle' | 'limits' | 'on' | 'off', body: object): Promise<boolean> {
   try {
-    await take(api.paperAct(what, body));
+    await take(api.paperAct(state.money, what, body));
     return true;
   } catch (problem) {
     say(problem instanceof Error ? problem.message : 'The order was not taken', 'bad');
@@ -162,9 +208,39 @@ export async function act(what: 'order' | 'move' | 'protect' | 'cancel' | 'close
   }
 }
 
-/** One press, one order: the ticket makes a request sent twice count once. */
-export const place = (order: { key: string; side: Side; quantity: number; kind: Kind; product: Product; leverage: number; price?: number; stop?: number; target?: number }) =>
-  act('order', { ticket: crypto.randomUUID(), ...order });
+let settle: ((yes: boolean) => void) | null = null;
+/** The second press, or a change of mind. */
+export function answer(yes: boolean) {
+  settle?.(yes);
+  settle = null;
+  if (state.review) set({ review: null });
+}
+
+/** One press, one order: the ticket makes a request sent twice count once. On a
+ *  Delta account an order that opens something waits for `answer`. */
+export async function place(order: { key: string; side: Side; quantity: number; kind: Kind; product: Product; leverage: number; price?: number; stop?: number; target?: number }): Promise<boolean> {
+  const ticket = crypto.randomUUID();
+  const { money } = state;
+  if (money === 'paper') return act('order', { ticket, ...order });
+  const { product: _product, ...asked } = order;
+  let review: Review;
+  try {
+    review = await api.paperAct<Review>(money, 'review', asked);
+  } catch (problem) {
+    say(problem instanceof Error ? problem.message : 'The order was not taken', 'bad');
+    return false;
+  }
+  if (money !== state.money) return false;
+  if (!review.reduces) {
+    answer(false); // only the newest question stands
+    const yes = await new Promise<boolean>((resolve) => {
+      settle = resolve;
+      set({ review });
+    });
+    if (!yes || money !== state.money) return false;
+  }
+  return act('order', { ticket, token: review.pass });
+}
 
 export const setDraft = (draft: Draft | null) => set({ draft });
 export const editDraft = (part: Partial<Draft>) => {
@@ -174,14 +250,15 @@ export const editDraft = (part: Partial<Draft>) => {
 // --- terms, asked for once a symbol ---------------------------------------------------
 
 const terms = new Map<string, Promise<Terms>>();
-export function termsOf(key: string): Promise<Terms> {
-  let held = terms.get(key);
+export function termsOf(money: Money, key: string): Promise<Terms> {
+  const name = `${money} ${key}`;
+  let held = terms.get(name);
   if (!held) {
-    held = api.paperTerms(key).catch((): Terms => ({ ok: false, error: 'The workbench server is not answering' }));
-    terms.set(key, held);
+    held = api.paperTerms(money, key).catch((): Terms => ({ ok: false, error: 'The workbench server is not answering' }));
+    terms.set(name, held);
     void held.then((answer) => {
       // A refusal may pass (the exchange did not answer): ask again next time.
-      if (!answer.ok) terms.delete(key);
+      if (!answer.ok) terms.delete(name);
     });
   }
   return held;

@@ -1,0 +1,24 @@
+# Trading real money on Delta: getting ready, and when it goes wrong
+
+## Before the first time
+
+1. **Two keys for the real account**, made at Delta. Allow trading, never withdrawals. Add this Mac's internet address to each ([api.ipify.org](https://api.ipify.org) shows it, with any VPN off).
+2. Put them in `.env`: `Delta_Exchange_Key` and `Delta_Exchange_Secret` for trading, `Delta_Stop_Key` and `Delta_Stop_Secret` for the emergency stop.
+3. At Delta, set the account to isolated margin.
+4. Run `make delta-demo-check`. It uses the demo account and pretend money, and must end in PASSED.
+5. Trade page, Real money, set your limits, type `REAL MONEY`.
+
+## Symptom, and what to do
+
+| The page or program says | Do this |
+|---|---|
+| Add … to the key's allowed addresses | Your internet address changed. Add the new one at Delta, to every key |
+| Delta did not answer | Look at Delta's app. Stops already placed are held by Delta and still work |
+| May or may not be there | Do not send it again. It is being looked up; new orders wait until it is known |
+| The kill switch is on | `docs/RUNBOOKS/kill-switch-tripped.md`. Closing still works |
+| Something looks wrong and you want out | `make delta-stop`. It cancels every order and closes every position in the account |
+| `NOT EMPTY` or `NOT STOPPED` | Close everything in Delta's app now |
+
+## Prevention
+
+Set a stop on each trade. If the Mac sleeps or loses its connection, only what Delta holds protects you.

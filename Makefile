@@ -130,6 +130,8 @@ help:
 	@echo "  make montecarlo [FEATURE=... DAYS=n]  drawdown path risk + Sharpe interval"
 	@echo "  make chaos        kill it mid-order and check it tells the truth"
 	@echo "  make kill-status  is the kill switch tripped, and why"
+	@echo "  make delta-stop   cancel and close everything on the real Delta account"
+	@echo "  make delta-demo-check  try every kind of order on Delta's demo account"
 	@echo "  make kill-stop REASON=\"...\"   stop trading now"
 	@echo "  make paper [FEATURE=... DAYS=n SLIPPAGE=25]"
 	@echo "                    run a strategy through the OMS against a paper broker"
@@ -939,6 +941,15 @@ db-restore:
 #   make account ARGS="token you@example.com alpha laptop"   (prints the token once)
 account:
 	@uv run --extra db python -m eulerlab.accounts $(ARGS)
+
+# Delta crypto by hand (ADR-264). The check is pretend money on the demo account; the
+# stop cancels every order and closes every position, on the real one unless told.
+.PHONY: delta-demo-check delta-stop
+delta-demo-check:
+	@uv run python -m eulerlab.manual.account_check
+
+delta-stop:
+	@uv run python -m eulerlab.deploy.delta_stop --account $(or $(ACCOUNT),real)
 
 kill-status:
 	@uv run python -m eulerlab.oms.killswitch
