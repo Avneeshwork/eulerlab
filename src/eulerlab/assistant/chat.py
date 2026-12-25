@@ -873,7 +873,8 @@ def _what_to_do(too_large: bool, closed: bool) -> str:
 
 LAST_ROUND = (
     "No more lookups are available. Answer now, in plain text, from the tool results "
-    'above. For anything they do not hold, say "not held". Do not call a tool.'
+    'above. For anything they do not hold, say "not held", '
+    "and what you looked for: never only those words. Do not call a tool."
 )
 """Opens the last round's final message, which carries no tools."""
 

@@ -201,9 +201,7 @@ def test_the_luck_bar_is_the_library_pages(monkeypatch: pytest.MonkeyPatch) -> N
     assert "- Gap: Sharpe 1.90" in said and "Dead" not in said
     rows.append(row("Put away", -9.0, "loses", archived=True))
     worst = everyday.direct("What is my worst strategy?")
-    assert worst.startswith(
-        "The worst of the 2 backtested strategies on the Library page is Momentum: Sharpe 1.20."
-    )
+    assert worst.startswith("Momentum has the worst Sharpe of the 2 backtested strategies ")
     assert everyday.direct("Why is my worst strategy losing?") == "", "a model explains"
     assert everyday.held("Why is my worst strategy losing?") == worst, "but not which one"
 

@@ -290,14 +290,15 @@ def ask(
             why = f"no model could answer: {str(exc)[:160]}"
         else:
             loose = grounding.check(said, [held, talk], question).unsupported
-            if said and not loose:
+            if everyday.blank(said):
+                why = "I looked and did not find it in our stored results" if said else ""
+                why = why or "the model sent an empty answer"
+            elif not loose:
                 answer = said[:2000]
             else:
                 why = "its answer used figures its records do not hold: " + ", ".join(loose[:5])
                 # The figure is for the log. Saying it here would pass it on.
                 spoken = "My answer used a figure my records do not hold, so I am not giving it"
-                if not said:
-                    why, spoken = "the model sent an empty answer", ""
     how = "model" if answer else "records"
     reply = _say(base, name, name, answer or ours or everyday.cannot(spoken or why), how)
     # The log keeps that you talked and how it was answered; the words are in `FILE`.

@@ -3489,6 +3489,7 @@ answer when no model can be reached. Both match the shape of the whole
 question, not a word in it, and give nothing when unsure. Then the reply is that it cannot
 be answered now, and why. The panel allows 4 requests a question (`PANEL_ROUNDS`). The
 office's desks and the Telegram bot use the same functions.
+`assistant/library.py` answers which strategy is best, worst, highest or lowest on a figure.
 
 **Pacing (ADR-125).** Every request re-sends the whole thread, so a tool loop
 grows fast. For a provider with `tokens_per_minute` in `config/llm.yaml`
