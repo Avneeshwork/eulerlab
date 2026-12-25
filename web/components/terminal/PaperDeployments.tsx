@@ -15,7 +15,7 @@ import { ChevronDown, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { Spark } from '@/components/terminal/Spark';
-import { bookTotals, booksDue, groupOf, sayBooks } from '@/lib/books';
+import { backtestFigures, bookTotals, booksDue, groupOf, noTrades, sayBooks } from '@/lib/books';
 import { useSay } from '@/lib/desk';
 import { usePoll } from '@/lib/usePoll';
 import { plainTitle } from '@/lib/strategyDesk';
@@ -213,19 +213,15 @@ export function PaperDeployments({
   }, [busy, load]);
 
   const title = (id: string) => items?.find((d) => d.strategy_id === id)?.title ?? fleet.find((s) => s.id === id)?.title ?? id;
-  // The backtest beside the paper book: its Sharpe (realistic fills where the
-  // server has it, ADR-205) and annual return, linked to the full report.
+  // The backtest beside the paper book, linked to the full report. Both figures
+  // come from one test, or only the Sharpe is shown (`lib/books.ts`).
   const backtestLink = (id: string) => {
     if (!onBacktest) return null;
     const f = fleet.find((x) => x.id === id);
     const sharpe = f
       ? headlineSharpe(f)
       : null;
-    const annual = f?.table?.annual_return;
-    const figures =
-      sharpe === null
-        ? ' report'
-        : `: Sharpe ${sharpe.toFixed(2)}${annual !== null && annual !== undefined ? ` · ${pct(annual)}/yr` : ''}`;
+    const figures = backtestFigures(sharpe, f?.table?.annual_return, !!f?.realistic);
     return (
       <button className="paper-bt" type="button" onClick={() => onBacktest(id)}>
         Backtest{figures} →
@@ -351,8 +347,8 @@ export function PaperDeployments({
           </span>
           <span className="paper-fig">
             <b>{rupees(s.equity ?? s.invested ?? d.capital)}</b>
-            <i className={s.total_return === undefined ? '' : s.total_return >= 0 ? 'pos' : 'neg'}>
-              {s.total_return === undefined ? 'not traded yet' : pct(s.total_return)}
+            <i className={s.total_return === undefined || noTrades(s) ? '' : s.total_return >= 0 ? 'pos' : 'neg'}>
+              {s.total_return === undefined || noTrades(s) ? 'No trades booked yet' : pct(s.total_return)}
             </i>
           </span>
           <span className="paper-spark">
@@ -422,7 +418,9 @@ export function PaperDeployments({
             <b>{rupees(s.costs)}</b>
           </div>
           <div>
-            <span>Traded through</span>
+            <span>
+              Checked through<Info>The last session the rule was run on. It does not mean a trade was made.</Info>
+            </span>
             <b>{s.traded_through ?? '—'}</b>
           </div>
           <div>

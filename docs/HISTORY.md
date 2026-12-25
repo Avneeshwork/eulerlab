@@ -843,3 +843,13 @@ Believed: with the tab asking every five minutes (ADR-226) and the nightly run f
 ## 2026-12-25 — the agents' free models were not all being asked
 
 **Believed:** when an agent's model fails, the backup and then the free models answer (ADR-242). **True:** only for a single request. An agent that uses tools stopped at the paid backup, which had no credit, so on 14 December the research loop failed without asking Groq. **Also believed:** leaving 30 of each 100 requests keeps Groq free for the operator (ADR-250). **True:** at about 3,000 tokens a request the 200,000 tokens a day run out first: 73 requests used 221,009 on 25 December. And an agent turned away at its share switched that model off for half an hour, for the operator too, when both ran in one process. No result or backtest number changes.
+
+## 2026-12-25 — fourteen paper books that could not trade
+
+**Believed:** a paper book at 0% with no trades had found no signal, and "7 sessions with no decay" meant it was running well. **True:** twelve of fourteen could not signal.
+
+- **Too little history.** Engine cards were given only prices after 17 October 2026, so a 250-session high could not exist before October 2027. H-0028 ranks over 504 sessions and was loaded with 400.
+- **New disclosures were never read.** `nse_reports._parsed` stops at the research window's end (31 December 2025) unless told otherwise, and `rule_engine.LiveData` did not tell it. Every promoter-purchase and bulk-deal rule on recent data saw none.
+- **All fourteen were moved up the ladder** on 30 November without a trade.
+
+**Now invalid:** forward-shadow scores (`make forward-shadow`) of rules that use `promoter_buy`, `bulk_buy` or `bulk_sell`: they were scored with no such events in 2026. The next run scores them again. Live-price plans for those rules listed nothing. Backtests are not affected, since they end inside the window. H-0162's own book passed the dates and is correct.

@@ -895,8 +895,10 @@ half the profit. Sharpe at 3x costs is shown for information.
 
 `validation/intraday.source(h)` falls back to the engine for a card with an
 `engine:` block, so `make validate`, `make gate`, `library_reports` and
-`rule_book` (through `deploy/engine_book.py`, which reads data after the holdout
-end only) take an engine card with no new code.
+`rule_book` (through `deploy/engine_book.py`) take an engine card with no new
+code. The book reads daily bars and delivery from 450 days before its start, to
+work out averages and highs; disclosures come only from after the holdout end,
+and no entry before the start is made or counted (ADR-271).
 
 **The nightly loop** (`make agents-autopilot`, part of `make agents-ideas`):
 
@@ -4843,7 +4845,8 @@ rebalance. The version lock fingerprints the card text and the trading code.
 with deposits and withdrawals (`flows`) taken out (`forward.growth_values`, the
 same index as `risk.book.growth`; HISTORY #88): days, annualised Sharpe, max
 drawdown, and the ledger's best backtest Sharpe. The ladder's decay check reads
-the same returns (`forward.state_returns`).
+the same returns (`forward.state_returns`). A book with no fill is neither
+promoted nor failed (ADR-271).
 `ready_for_live` applies `mandate.yaml` `forward_test:` (`min_days`,
 `min_sharpe_ratio_of_backtest`, `max_drawdown`); with no such section it says
 "not set". Live preflight also needs a fresh Kite session and a proven adapter;

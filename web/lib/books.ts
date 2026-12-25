@@ -28,6 +28,20 @@ export function groupOf(book: Book): BookGroup {
   return book.state?.equity === undefined || !book.state.traded_through ? 'waiting' : 'trading';
 }
 
+/** Whether a book has run and booked nothing. Its return of 0% is not a result (ADR-271). */
+export function noTrades(state: { fills_total?: number }): boolean {
+  return state.fills_total === 0;
+}
+
+/** The backtest's figures beside a paper book. The Sharpe at realistic fills has no yearly
+ *  return of its own, so none is shown with it: the stored one is from another test, at ideal
+ *  prices, and −0.56 once stood beside +11.6% a year. */
+export function backtestFigures(sharpe: number | null, annual: number | null | undefined, realistic: boolean): string {
+  if (sharpe === null) return ' report';
+  if (realistic) return `: Sharpe ${sharpe.toFixed(2)} at realistic fills`;
+  return `: Sharpe ${sharpe.toFixed(2)}${annual === null || annual === undefined ? '' : ` · ${pct(annual)}/yr`}`;
+}
+
 /** What the books that trade have made together, on the money put into them. */
 export function bookTotals(books: Book[]): { trading: number; waiting: number; stuck: number; ended: number; put: number; made: number; back: number } {
   const count = { trading: 0, waiting: 0, stuck: 0, ended: 0 };
