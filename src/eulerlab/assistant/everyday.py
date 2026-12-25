@@ -8,7 +8,7 @@
 
 `direct` answers only when it knows every word of the question. "Which strategy made the most
 in 2024" was read the best strategy of all years, because only "2024" was not understood
-(ADR-266). `direct` is asked before any model: a model took 80 seconds and five searches to find
+(ADR-267). `direct` is asked before any model: a model took 80 seconds and five searches to find
 whether it was a holiday, and 20 to 30 to repeat a figure it had been handed. For a longer
 question `held` goes to the model, so it need not look, and is the answer itself when no
 model can be reached. Both give "" for anything they do not recognise. **A near miss is worse than
@@ -719,7 +719,7 @@ _KNOWN = {
 
 def _whole(answer: Callable[[str], str], text: str) -> bool:
     """Whether an answer is about the whole question. "What have my books paid in costs" was
-    read the books' profit, because it held the word "books" (ADR-266)."""
+    read the books' profit, because it held the word "books" (ADR-267)."""
     if answer not in _KNOWN or _THINK.search(text):
         # "Should I stop the worst book" is for a model, which needs to know the book.
         return True

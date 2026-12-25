@@ -15,7 +15,7 @@ What is checked, in the answer outside its "Sources:" part:
   file paths ending .md, .yaml, .py or .json.
 
 A loss is held as -42.96 and said as "lost 42.96%": a figure without its minus counts only
-beside a word for a loss (ADR-266).
+beside a word for a loss (ADR-267).
 
 Single digits are not checked: list numbers and "two of three" would make
 every answer fail, and a wrong single digit is the case this misses.
@@ -36,7 +36,7 @@ INDEX_NAME = re.compile(
     r"(?![,.%]\d)",
     re.IGNORECASE,
 )
-"""The 50 in "Nifty 50" is a name. It was called a made-up figure (ADR-266)."""
+"""The 50 in "Nifty 50" is a name. It was called a made-up figure (ADR-267)."""
 _MONTH = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
 DAY = re.compile(
     rf"\b(?:(\d{{1,2}})(?:st|nd|rd|th)?(?: of)? {_MONTH}|{_MONTH} (\d{{1,2}})(?:st|nd|rd|th)?)\b"

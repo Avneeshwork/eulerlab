@@ -1,4 +1,4 @@
-"""One SELECT over every stored figure: right answers, and nothing it could change (ADR-266)."""
+"""One SELECT over every stored figure: right answers, and nothing it could change (ADR-267)."""
 
 from __future__ import annotations
 
@@ -21,14 +21,18 @@ STRATEGIES = {
     "c": ("Steady carry", 15.0, 9.0),
 }
 MONTHS = [
-    ("a", "Quality momentum", "2023-01", 10.0),
-    ("a", "Quality momentum", "2023-02", -5.0),
-    ("a", "Quality momentum", "2024-01", 2.0),
-    ("b", "Piotroski value", "2023-01", -4.0),
-    ("b", "Piotroski value", "2023-02", 6.0),
-    ("b", "Piotroski value", "2024-01", 1.0),
+    ("a", "Quality momentum", "2023-01", 2023, 10.0),
+    ("a", "Quality momentum", "2023-02", 2023, -5.0),
+    ("a", "Quality momentum", "2024-01", 2024, 2.0),
+    ("b", "Piotroski value", "2023-01", 2023, -4.0),
+    ("b", "Piotroski value", "2023-02", 2023, 6.0),
+    ("b", "Piotroski value", "2024-01", 2024, 1.0),
 ]
-NIFTY = [("Nifty 50", "2023-01", 3.0), ("Nifty 50", "2023-02", -2.0), ("Nifty 50", "2024-01", 1.0)]
+NIFTY = [
+    ("Nifty 50", "2023-01", 2023, 3.0),
+    ("Nifty 50", "2023-02", 2023, -2.0),
+    ("Nifty 50", "2024-01", 2024, 1.0),
+]
 BOOKS = [("1", "Steady carry", 4.2), ("2", "Quality momentum", -8.1), ("3", "Never traded", None)]
 
 
@@ -66,7 +70,7 @@ def _first(sql: str) -> list[str]:
         # A filter, a year, two strategies, a kind of market: nobody wrote a route for any.
         ("select name from strategies where worst_fall_pct < 30", ["Steady carry"]),
         (
-            "select name, compound(return_pct) from strategy_months where month like '2023-%' "
+            "select name, compound(return_pct) from strategy_months where year = 2023 "
             "group by strategy_id order by 2 desc limit 1",
             ["Quality momentum", "4.50"],
         ),
@@ -242,9 +246,9 @@ def test_an_average_over_nothing_says_what_the_column_holds() -> None:
 
 
 BLENDS = [
-    ("d", "Blend: quality momentum 70%, trees 30%", "2023-01", -1.0),
-    ("e", "Volatility-adjusted momentum, top 10", "2023-01", 5.0),
-    ("f", "risk adjusted momentum", "2023-01", 1.0),
+    ("d", "Blend: quality momentum 70%, trees 30%", "2023-01", 2023, -1.0),
+    ("e", "Volatility-adjusted momentum, top 10", "2023-01", 2023, 5.0),
+    ("f", "risk adjusted momentum", "2023-01", 2023, 1.0),
 ]
 
 

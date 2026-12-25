@@ -1,4 +1,4 @@
-# Questions nobody wrote a route for, asked of every desk (ADR-266): `make ask-eval`.
+# Questions nobody wrote a route for, asked of every desk (ADR-267): `make ask-eval`.
 # `sql` is the reference: every value of its first row must be in the answer, with its sign;
 # `whole: true` asks for every row, and `not_sql` for none of its rows. `expect` is a
 # list of patterns that must all be found; `never` of ones that must not. `then` holds
@@ -32,7 +32,7 @@
 - {id: rising, desk: research, ask: "which strategy gains the most in months when nifty rises", sql: "select s.name from strategy_months s join index_months i on i.month = s.month and i.name = 'Nifty 50' where i.return_pct > 0 group by s.strategy_id having count(*) >= 12 order by avg(s.return_pct) desc limit 1"}
 - {id: bad-months, desk: skeptic, ask: "how many months did quality momentum lose money", sql: "select count(*) from strategy_months where name = 'Quality momentum' and return_pct < 0"}
 - {id: worst-month, desk: research, ask: "what was the worst month ever for quality momentum", sql: "select return_pct from strategy_months where name = 'Quality momentum' order by return_pct limit 1"}
-- {id: steady, desk: research, ask: "which strategy made money in the most calendar years", expect: ["\\d"], judge: read}
+- {id: steady, desk: research, ask: "which strategy made money in the most calendar years", sql: "select max(n) from (select count(*) n from (select strategy_id, compound(return_pct) r from strategy_months group by strategy_id, year) where r > 0 group by strategy_id)"}
 - {id: correlation, desk: skeptic, ask: "are quality momentum and piotroski value moving together? give the correlation", sql: "select corr(a.return_pct, b.return_pct) from strategy_months a join strategy_months b using (month) where a.name = 'Quality momentum' and b.name = 'Piotroski value'"}
 - {id: sector-held, desk: portfolio, ask: "which sector do my paper books hold the most of?", sql: "select s.sector from holdings h join stocks s using (symbol) group by s.sector order by sum(h.value) desc limit 1", alternatives: ["select s.sector from holdings h join stocks s using (symbol) group by s.sector order by count(*) desc limit 1"]}
 - {id: held-twice, desk: portfolio, ask: "which stock is held by the most books", sql: "select symbol from holdings group by symbol order by count(distinct book) desc, sum(value) desc limit 1", judge: read}

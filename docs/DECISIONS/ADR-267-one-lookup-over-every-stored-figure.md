@@ -1,4 +1,4 @@
-# ADR-266: one lookup over every stored figure
+# ADR-267: one lookup over every stored figure
 
 **Date:** 2026-12-25 · **Status:** accepted
 
@@ -15,7 +15,7 @@
 
 **What the first 24 questions on the operator's Mac found** (gpt-oss-20b, 25 December: 14 right). Three right answers were thrown away by the number check: it took the 50 in "Nifty 50" and the 23 in "23 March 2020" for made-up figures, and "lost 4,289" for one, because -4,288.68 was held. It now reads index names, held dates, and a loss said beside a word for a loss. An average over no rows came back as one empty row, which looked like an answer; it now says what the column holds. A count was over two strategies with like names. Two wrong answers had passed: the scorer now checks signs, and whole lists where a list was asked for.
 
-**The second round** (six questions: four right, both earlier misses among them). Both new misses took the wrong one of several like names, although a note said there were several. So code now settles a name: the closest, and of those the one named just so. Only when several are equally close does the result list them.
+**The second round** (six questions: four right, both earlier misses among them). Both new misses took the wrong one of several like names, although a note said there were several. So code now settles a name: the closest, and of those the one named just so. Only when several are equally close does the result list them. The monthly tables also carry the year, because SQLite's own date function finds none in 2024-03.
 
 **Your questions to a desk use your share of the day.** 30 of each model's 100 free requests are kept for the operator (ADR-250), but a question typed to a desk was counted as the agent's, and refused after 70. It now counts as yours.
 

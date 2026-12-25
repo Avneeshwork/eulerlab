@@ -246,7 +246,7 @@ def _look_up(
     """The desk's answer, and what its lookups returned.
 
     A desk could only read its own records, so a question about anything else on a page
-    was "not held" (ADR-266). It looks things up as the panel does now."""
+    was "not held" (ADR-267). It looks things up as the panel does now."""
     from eulerlab.llm import usage
 
     with usage.asking(name, chat_id, yours=True):

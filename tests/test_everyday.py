@@ -307,7 +307,7 @@ def test_the_model_is_given_the_clock_and_what_we_hold() -> None:
 def test_a_ready_answer_is_given_only_to_the_whole_question(
     monkeypatch: pytest.MonkeyPatch, question: str, whole: bool
 ) -> None:
-    """A word the answer does not take in may be the one that matters (ADR-266)."""
+    """A word the answer does not take in may be the one that matters (ADR-267)."""
     ours = {f: (lambda _: "OURS") for f in everyday._KNOWN}
     known = {ours[f]: words for f, words in everyday._KNOWN.items()}
     routes_now = tuple((p, ours.get(f, f)) for p, f in everyday._ROUTES)

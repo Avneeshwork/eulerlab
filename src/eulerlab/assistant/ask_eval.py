@@ -1,4 +1,4 @@
-"""Ask every desk questions nobody planned for, and score the answers (ADR-266).
+"""Ask every desk questions nobody planned for, and score the answers (ADR-267).
 
     make ask-eval                       # every question in config/agent_eval/any_question.yaml
     make ask-eval ONLY=typo,falling     # some of them

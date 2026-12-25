@@ -1,4 +1,4 @@
-"""Every stored figure the pages show, as tables one read-only SQL SELECT can ask (ADR-266).
+"""Every stored figure the pages show, as tables one read-only SQL SELECT can ask (ADR-267).
 
     the model writes a SELECT ─► only the tables it names are built, in memory
                               ─► up to MAX_ROWS rows come back as text
@@ -121,7 +121,7 @@ def _strategy_months() -> Rows:
         if r.run and not library.why_not(r):
             path = reports.path_of(home, r.id, r.run)
             if path is not None:
-                out += [(r.id, r.title, month, made) for month, made in _MONTHS(path)]
+                out += [(r.id, r.title, m, int(m[:4]), made) for m, made in _MONTHS(path)]
     return out
 
 
@@ -243,7 +243,7 @@ def _index_months() -> Rows:
     from eulerlab import market_context
 
     return [
-        (name, month, made)
+        (name, month, int(month[:4]), made)
         for name, days in market_context.indices().items()
         for month, made in _by_month((d.day.isoformat(), d.close) for d in days)
     ]
@@ -361,7 +361,7 @@ TABLES: dict[str, Table] = {
         _strategies,
     ),
     "strategy_months": Table(
-        ("strategy_id", "name", "month", "return_pct"), "backtest by month, 2024-03; join several with compound, never sum",
+        ("strategy_id", "name", "month", "year", "return_pct"), "backtest by month, 2024-03; join several with compound, never sum",
         _strategy_months
     ),
     "falling_market": Table(
@@ -400,7 +400,9 @@ TABLES: dict[str, Table] = {
         "'Nifty 50', 'Nifty Bank' (never Bank Nifty), 'India VIX' and the sector indices",
         _index_days,
     ),
-    "index_months": Table(("name", "month", "return_pct"), "the same by month", _index_months),
+    "index_months": Table(
+        ("name", "month", "year", "return_pct"), "the same by month", _index_months
+    ),
     "stocks": Table(
         (
             "symbol", "company", "sector", "industry", "price", "day_change_pct", "market_cap_cr",
@@ -444,7 +446,7 @@ def described() -> str:
 ABOUT = f"""Any figure the platform holds, by one SQLite SELECT over these tables. Join, filter, group and rank as needed; let the SELECT do the arithmetic. Also: alike(name, 'words') is 0 to 1 and forgives spelling, use > 0.6 for any name; compound(return_pct) turns monthly returns into one; median, stdev, corr(a, b). Dates are text, 2024-03-31. At most {MAX_ROWS} rows come back.
 {described()}
 Examples.
-One year: SELECT name, compound(return_pct) r FROM strategy_months WHERE month LIKE '2024-%' GROUP BY strategy_id ORDER BY r DESC LIMIT 3
+One year: SELECT name, compound(return_pct) r FROM strategy_months WHERE year = 2024 GROUP BY strategy_id ORDER BY r DESC LIMIT 3
 One strategy: SELECT * FROM strategies WHERE alike(name, 'quality momentum') > 0.6
 When Nifty rises: SELECT s.name, avg(s.return_pct) r, count(*) n FROM strategy_months s JOIN index_months i ON i.month = s.month AND i.name = 'Nifty 50' WHERE i.return_pct > 0 GROUP BY s.strategy_id HAVING n >= 12 ORDER BY r DESC LIMIT 3"""
 
@@ -601,7 +603,7 @@ def _meant(words: str, values: Iterable[str]) -> set[str]:
 
     "Quality momentum" is also in the name of a blend that holds some of it, and "volatility
     adjusted momentum" is two thirds alike with "risk adjusted momentum". A model took either
-    without a word (ADR-266). One word, such as momentum, may mean every value that has it."""
+    without a word (ADR-267). One word, such as momentum, may mean every value that has it."""
     scores = {v: alike(v, words) for v in values}
     top = max(scores.values(), default=0.0)
     if top <= 0:

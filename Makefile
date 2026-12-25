@@ -559,7 +559,7 @@ agent-fix-apply:
 	@test -n "$(ID)" || (echo "usage: make agent-fix-apply ID=<fix id from the inbox>"; exit 2)
 	@uv run python -m eulerlab.devtools.fixer $(ID)
 
-# Questions nobody planned for, asked of every desk (ADR-266). Two to four requests each.
+# Questions nobody planned for, asked of every desk (ADR-267). Two to four requests each.
 ask-eval:
 	@uv run python -m eulerlab.assistant.ask_eval $(if $(ONLY),--only $(ONLY),) $(if $(PROVIDER),--provider $(PROVIDER),) $(if $(DESKS),--desks,)
 

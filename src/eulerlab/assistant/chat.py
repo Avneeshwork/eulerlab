@@ -895,7 +895,7 @@ def _last_round(
         for m in thread
         for c in m.get("tool_calls") or []
     }
-    # With what was asked: "r, 56.26" alone was answered "not held" (ADR-266).
+    # With what was asked: "r, 56.26" alone was answered "not held" (ADR-267).
     found = "\n\n".join(
         f"[{m.get('name') or 'tool'} {asked.get(str(m.get('tool_call_id') or ''), '')}]\n"
         f"{m.get('content') or ''}"
@@ -1044,7 +1044,7 @@ PANEL_TOOLS = (
     "agent_outputs",
 )
 """What a question of yours may look up. `figures` holds what nine narrower tools did, and
-each tool left out is room in Groq's 8,000 tokens a minute (ADR-266)."""
+each tool left out is room in Groq's 8,000 tokens a minute (ADR-267)."""
 
 PANEL_ROUNDS = 4
 """Requests one question in the panel may take. Six took 80 seconds and more, because
