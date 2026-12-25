@@ -113,7 +113,7 @@ def test_when_the_second_try_fails_the_first_reply_stands(monkeypatch: pytest.Mo
         ("RBI repo rate 6% Union Budget 2027", "RBI repo rate 6% Union Budget 2027"),
         ("news for my 250 shares of TCS worth ₹4,52,700", "news for my of TCS worth"),
         ("is Rs 5.2 lakh in Infosys safe", "is in Infosys safe"),
-        ("account 9876543210 me@example.com margin rule", "account margin rule"),
+        ("call 9876543210 me@example.com margin rule", "call margin rule"),
         ("order 1234-5678-90 TCS", "order TCS"),
         ("why india_sharpe_momentum_opt H-0198 failed", "why failed"),
         ("a1b2c3d4e5f6 delta exchange", "delta exchange"),
@@ -121,3 +121,9 @@ def test_when_the_second_try_fails_the_first_reply_stands(monkeypatch: pytest.Mo
 )
 def test_nothing_about_the_operator_is_searched_for(asked_for: str, leaves: str) -> None:
     assert web.fit_to_leave(asked_for) == leaves
+
+
+@pytest.mark.parametrize("words", ["my Zerodha account balance", "मेरे खाते में कितना पैसा है"])
+def test_an_account_is_never_searched_for(asked: list[str], words: str) -> None:
+    assert "Nothing was sent" in web.search(words)
+    assert asked == []

@@ -18,6 +18,8 @@ any tool the model asked for. Nothing else. Three locks:
    Groq it is an account setting code cannot see, so the assistant stays off
    until the operator states in `.env` (`EULERLAB_ASSISTANT_ZDR`) that it is on.
 3. `redact.scrub`. Every request body is scrubbed of every value in `.env`.
+4. Accounts. Google may keep and read what it is sent, which the operator accepted for
+   everything but trading accounts and logins (ADR-269). `private.py` keeps those back.
 
 ### What it cannot do
 
@@ -43,14 +45,14 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from eulerlab.assistant import anthropic_api, everyday, hindi, redact, tools
+from eulerlab.assistant import anthropic_api, everyday, hindi, private, redact, tools
 from eulerlab.llm import alerts, client, trace, usage
 
 ALLOWED_HOSTS = frozenset(
-    {"openrouter.ai", "api.groq.com", "api.anthropic.com", "localhost", "127.0.0.1"}
+    {"openrouter.ai", "api.groq.com", "api.anthropic.com", "localhost", "127.0.0.1", private.HOST}
 )
-"""OpenRouter and Groq: research 073. Anthropic: research 129, ADR-095. The
-loopback names are a model on this machine."""
+"""OpenRouter and Groq: research 073. Anthropic: research 129, ADR-095. Google: ADR-269,
+for a provider marked `no_accounts` only. The loopback names are a model on this machine."""
 
 RETAINED = frozenset({"api.anthropic.com"})
 """Hosts the operator accepted without zero retention (ADR-095): Anthropic
@@ -75,7 +77,6 @@ MAX_ROUNDS = 6
 
 MAX_HISTORY = 8
 MAX_QUESTION = 2000
-TIMEOUT_SECONDS = 60
 USER_AGENT = "EulerLab/0.1"
 
 _ZDR_MODELS: tuple[float, list[dict[str, str]]] = (0.0, [])
@@ -159,6 +160,22 @@ class TooLarge(ModelUnavailable):
         super().__init__(message, served=False)
 
 
+class KeptBack(ModelUnavailable):
+    """The request holds an account or a login, which this host is never sent (ADR-269).
+    Says nothing about the model, so the next question may still go to it."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, served=False)
+
+
+class KeptForYou(ModelUnavailable):
+    """An agent reached the share of the day's allowance kept for the operator. The model
+    itself is fine, so it is not skipped: that kept it from the operator's own question too."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, served=False)
+
+
 @dataclass(frozen=True)
 class Answer:
     text: str
@@ -193,10 +210,10 @@ def provider(config: client.LLMConfig | None = None, name: str = "") -> client.P
     except client.LLMUnavailable as exc:
         raise Refused(str(exc)) from exc
     host = host_of(chosen)
-    if chosen.public_only:
+    if host == private.HOST and not chosen.no_accounts:
         raise Refused(
-            f"{chosen.name} may keep and read what it is sent, so it is sent published "
-            "papers only. See docs/DECISIONS/ADR-264."
+            f"{chosen.name} may keep and read what it is sent, so config/llm.yaml must mark "
+            "it `no_accounts: true`. See docs/DECISIONS/ADR-269."
         )
     if host not in ALLOWED_HOSTS:
         raise Refused(
@@ -282,6 +299,8 @@ def selected_provider(name: str = "", model: str = "") -> client.Provider:
 
 
 def _policy(host: str) -> str:
+    if host == private.HOST:
+        return "Google may keep it, read it and learn from it; accounts and logins are never sent"
     if host in ROUTING:
         return "zero retention, enforced on every request"
     if host in LOCAL_HOSTS:
@@ -500,23 +519,30 @@ def fit(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 KEPT_FOR_YOU = 0.3
-"""The share of a model's daily requests no agent may use (ADR-250). Groq's free
+"""The share of a model's daily requests and tokens no agent may use (ADR-250, ADR-268). Groq's free
 allowance fell from 1,000 a day to 100 (research 295); fifteen agents could use it
 all by the afternoon, and then your own question was the one refused."""
 
 
 def leave_some(chosen: client.Provider) -> None:
-    """Turn an agent away once it is into the requests kept for your questions."""
+    """Turn an agent away once it is into the requests or tokens kept for your questions.
+
+    A tool loop sends about 3,000 tokens a request, so Groq's 200,000 tokens a day run
+    out at some 65 requests, before its 100 requests do (221,009 tokens in 73 requests
+    on 25 December 2026)."""
     agent, _ = usage.agent_run()
-    if not agent or usage.is_yours() or not chosen.requests_per_day:
+    if not agent or usage.is_yours():
         return
-    room = int(chosen.requests_per_day * (1 - KEPT_FOR_YOU))
-    if usage.day_requests(chosen.name, chosen.model) >= room:
-        raise ModelUnavailable(
-            f"{chosen.model} has answered {room} requests in 24 hours; the rest of its "
-            f"{chosen.requests_per_day} are kept for your own questions.",
-            served=False,
-        )
+    limits = (chosen.requests_per_day, chosen.tokens_per_day)
+    if not any(limits):
+        return
+    used = usage.day_use(chosen.name, chosen.model)
+    for limit, spent, what in zip(limits, used, ("requests", "tokens"), strict=True):
+        if limit and spent >= int(limit * (1 - KEPT_FOR_YOU)):
+            raise KeptForYou(
+                f"{chosen.model} has used {spent:,} {what} in 24 hours; the rest of its "
+                f"{limit:,} are kept for your own questions."
+            )
 
 
 def _used_up(exc: urllib.error.HTTPError) -> str:
@@ -599,6 +625,8 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
             if exc.retryable:
                 raise ModelUnavailable(str(exc)) from exc
             raise Refused(str(exc)) from exc
+    if chosen.no_accounts and (why := private.check(payload)):
+        raise KeptBack(f"Not sent to {chosen.name}: {why}.")
     refuse_oversized(chosen, estimate_tokens(payload))
     leave_some(chosen)
     key = client._api_key(chosen)
@@ -617,10 +645,12 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
         for attempt in (1, 2):
             pace(chosen, estimate_tokens(payload))
             try:
-                with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+                with urllib.request.urlopen(request, timeout=chosen.timeout_seconds) as response:
                     parsed: dict[str, Any] = json.loads(response.read().decode())
                     sent = getattr(response, "headers", None)
                     settle(chosen, sent.get("x-ratelimit-remaining-tokens") if sent else None)
+                    if host_of(chosen) == private.HOST:
+                        parsed["usage"] = usage.with_thinking(parsed.get("usage"))
                     usage.record(chosen.name, chosen.model, parsed.get("usage"))
                     return parsed
             except urllib.error.HTTPError as first:
@@ -660,7 +690,7 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
         ) from exc
     except TimeoutError as exc:
         raise ModelUnavailable(
-            f"{chosen.name} did not answer in {TIMEOUT_SECONDS} seconds. Ask again."
+            f"{chosen.name} did not answer in {chosen.timeout_seconds} seconds. Ask again."
         ) from exc
     except (http.client.HTTPException, ConnectionError, json.JSONDecodeError) as exc:
         # Seen 2026-10-17: IncompleteRead, the host closing mid-answer.
@@ -724,6 +754,9 @@ on 2026-10-17 a free model trickled for 470 seconds and then broke off."""
 TOTAL_SECONDS = 420
 """The whole walk's limit, inside the web proxy's ten minutes (`web/next.config.mjs`)."""
 
+BUSY_SECONDS = 300
+"""How long a `chat_first` model that failed is passed over."""
+
 DEAD_SECONDS = 1800
 """How long a model that turned a request away is skipped."""
 
@@ -760,6 +793,43 @@ def _alternatives(chosen: client.Provider) -> list[client.Provider]:
             seen.add((candidate.base_url, candidate.model))
             unique.append(candidate)
     return unique
+
+
+def carrying_on(post: Post, say: Callable[[str], None] | None = None) -> Post:
+    """`post` for a tool loop that goes on with a sister model when its own stops answering.
+
+    A loop whose fifth request was refused lost the first four and began again with
+    another model. The next model on the same host takes the thread as it stands, so
+    nothing looked up is lost. Same host only: the key and the data terms are the same.
+    Free models only. A model that stopped is not asked again in this loop."""
+    now: list[client.Provider] = []
+
+    def send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
+        if not now:
+            now.append(chosen)
+        while True:
+            current = now[-1]
+            try:
+                return post(current, {**payload, "model": current.model})
+            except (TooLarge, KeptBack):
+                raise
+            except ModelUnavailable as exc:
+                tried = {p.model for p in now}
+                sister = next(
+                    (
+                        p
+                        for p in (_alternatives(chosen) if chosen.free else [])
+                        if p.base_url == chosen.base_url and p.model not in tried
+                    ),
+                    None,
+                )
+                if sister is None:
+                    raise
+                if say is not None:
+                    say(f"{current.name} stopped ({str(exc)[:120]}); {sister.name} carries on")
+                now.append(sister)
+
+    return send
 
 
 def _within(seconds: float, system: str, user: str, chosen: client.Provider) -> Answer:
@@ -851,7 +921,7 @@ def complete_any(
             except ModelUnavailable as exc:
                 answered += exc.served
                 too_large |= isinstance(exc, TooLarge)
-                if not exc.served and not isinstance(exc, TooLarge):
+                if not exc.served and not isinstance(exc, TooLarge | KeptForYou | KeptBack):
                     _DEAD[key] = time.monotonic() + DEAD_SECONDS
                 failures.append(f"{current.model}: {exc}")
             except ValueError as exc:
@@ -958,6 +1028,8 @@ def ask(
     turns = _history(messages)
     if not turns or turns[-1]["role"] != "user":
         raise Unanswered("Ask a question.")
+    if chosen.no_accounts and (why := private.talk(messages)):
+        raise KeptBack(f"Not sent to {chosen.name}: {why}.")
     if spoken := hindi.rule(turns):
         # Last, where it is followed. Among the other rules it was not (ADR-270).
         system = f"{system}\n\n{spoken}"
@@ -1020,7 +1092,8 @@ def ask(
             if tool_names is not None and name not in tool_names:
                 result = f"There is no tool '{name}'. Tools: {', '.join(tool_names)}."
             else:
-                result = redact.scrub(box.call(name, arguments))
+                with private.withheld(chosen.no_accounts):
+                    result = redact.scrub(box.call(name, arguments))
             used.append({"tool": name, "arguments": arguments[:200], "characters": len(result)})
             evidence.append(result)
             thread.append(
@@ -1087,6 +1160,34 @@ def instructions(held: str = "", page: str = "", facts: str = "") -> str:
     )
 
 
+def instructions_for(chosen: client.Provider, held: str, page: str, facts: str) -> str:
+    """`instructions`, without what may be an account's when `chosen` is Google's."""
+    if chosen.no_accounts:
+        held, facts = private.own_answer(held), private.page_facts(page, facts)
+    return instructions(held, page, facts)
+
+
+def first_choices() -> list[client.Provider]:
+    """The `chat_first` models that may be asked now: a key is set, the day's free requests
+    are not used up and it did not fail in the last few minutes. In the order of `config/llm.yaml` (ADR-269)."""
+    try:
+        loaded = client.load_config()
+    except client.LLMUnavailable:
+        return []
+    out = []
+    for name in loaded.chat_first:
+        try:
+            one = provider(loaded, name)
+        except Refused:
+            continue
+        if _DEAD.get((one.base_url, one.model), 0.0) > time.monotonic():
+            continue
+        spent = usage.day_requests(one.name, one.model)
+        if not one.requests_per_day or spent < one.requests_per_day:
+            out.append(one)
+    return out
+
+
 def ask_any(
     messages: Sequence[dict[str, Any]],
     *,
@@ -1106,14 +1207,21 @@ def ask_any(
     answer (`everyday.held`), so an everyday question takes one request. A desk sends its
     own model as `first` and its own instructions as `system`.
 
+    `first_choices` are asked before either (ADR-269). They get the page's figures only
+    if those cannot be an account's, and an account question goes past them.
+
     "Not held" is not the end: the question is asked once more, to be answered from the
     public web (operator, 2026-12-25: "collect information and answer better")."""
-    system = system or instructions(held, page, facts)
-    answer = _first_that_can(messages, post, first or provider(), system)
+    chosen = first or provider()
+
+    def told(candidate: client.Provider, more: str = "") -> str:
+        return (system or instructions_for(candidate, held, page, facts)) + more
+
+    answer = _first_that_can(messages, post, chosen, told)
     if not everyday.blank(answer.text):
         return answer
     try:
-        further = _first_that_can(messages, post, first or provider(), system + FURTHER)
+        further = _first_that_can(messages, post, chosen, lambda c: told(c, FURTHER))
     except Refused:
         return answer
     further.used[:0], further.evidence[:0] = answer.used, answer.evidence
@@ -1121,9 +1229,31 @@ def ask_any(
 
 
 def _first_that_can(
-    messages: Sequence[dict[str, Any]], post: Post, chosen: client.Provider, system: str
+    messages: Sequence[dict[str, Any]],
+    post: Post,
+    chosen: client.Provider,
+    told: Callable[[client.Provider], str],
 ) -> Answer:
+    """The first model's answer that comes. `told` gives each its instructions."""
     failures: list[str] = []
+    for candidate in first_choices():
+        try:
+            return ask(
+                messages,
+                chosen=candidate,
+                system=told(candidate),
+                post=post,
+                rounds=PANEL_ROUNDS,
+                tool_names=PANEL_TOOLS,
+            )
+        except KeptBack:
+            break  # the others are the same company
+        except ModelUnavailable as exc:
+            # Google's strong models are often too busy (503): do not wait on them each time.
+            if not isinstance(exc, TooLarge):
+                _DEAD[candidate.base_url, candidate.model] = time.monotonic() + BUSY_SECONDS
+        except Refused:
+            continue
     # Only where the panel already says your question goes, or this machine; same host first.
     near = {host_of(chosen), *LOCAL_HOSTS}
     others = sorted(
@@ -1135,7 +1265,7 @@ def _first_that_can(
             return ask(
                 messages,
                 chosen=candidate,
-                system=system,
+                system=told(candidate),
                 post=post,
                 rounds=PANEL_ROUNDS,
                 tool_names=PANEL_TOOLS,

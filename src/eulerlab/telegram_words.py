@@ -601,7 +601,8 @@ def ask(arg: str = "") -> str:
         return known
     held = everyday.held(question) if alone else ""
     try:
-        answer = chat.ask(turns, system=chat.instructions(held))
+        chosen = chat.provider()
+        answer = chat.ask(turns, chosen=chosen, system=chat.instructions_for(chosen, held, "", ""))
     except (chat.Refused, client.LLMUnavailable) as exc:
         return everyday.shown(held, script) or f"The assistant could not answer: {exc}"
     _turns.append({"role": "user", "content": question})

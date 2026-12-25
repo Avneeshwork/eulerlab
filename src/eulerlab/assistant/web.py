@@ -19,7 +19,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
-from eulerlab.assistant import redact
+from eulerlab.assistant import private, redact
 from eulerlab.ingest import market_news, news
 from eulerlab.last_seen import IST
 from eulerlab.live import headlines
@@ -101,6 +101,8 @@ def fit_to_leave(words: str) -> str:
 
 def search(words: str) -> str:
     """Headlines and encyclopedia openings for these words, or what went wrong."""
+    if why := private.check({"messages": [{"role": "user", "content": words}]}):
+        return f"Not searched, because {why}. Nothing was sent."
     words = fit_to_leave(words)
     if not words:
         return "Give a few words to search for."

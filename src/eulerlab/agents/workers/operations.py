@@ -118,6 +118,8 @@ def run(ctx: Context) -> WorkerResult:
 
     for d in deployments.all_deployments():
         current = deployments.read_state(d) or {}
+        # Marked, so that it is kept from Google (`assistant/private.py`).
+        live = "" if d.mode == "paper" else f" ({d.mode})"
         if d.status != "active":
             items.append(
                 Item(
@@ -133,7 +135,9 @@ def run(ctx: Context) -> WorkerResult:
         for warning in list(current.get("warnings") or [])[:3]:
             items.append(
                 Item(
-                    kind="finding", title=f"{d.strategy_id}: {str(warning)[:150]}", severity="info"
+                    kind="finding",
+                    title=f"{d.strategy_id}{live}: {str(warning)[:150]}",
+                    severity="info",
                 )
             )
 

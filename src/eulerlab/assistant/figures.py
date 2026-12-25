@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from eulerlab.assistant import private
+
 MAX_ROWS = 40
 MAX_CHARS = 3200
 """Under the tools' own cut (`tools.MAX_CHARS`), which does not say how many rows there were."""
@@ -453,14 +455,16 @@ When Nifty rises: SELECT s.name, avg(s.return_pct) r, count(*) n FROM strategy_m
 
 # --- one question ---------------------------------------------------------------------
 
-_BUILT: dict[str, tuple[float, Rows]] = {}
+_BUILT: dict[tuple[str, bool], tuple[float, Rows]] = {}
+"""By table, and by whether live books were left out of it (`private.withheld`)."""
 
 
 def _rows(name: str) -> Rows:
-    held = _BUILT.get(name)
+    key = (name, private.hidden("live"))
+    held = _BUILT.get(key)
     if held is None or time.monotonic() - held[0] > FRESH_S:
         held = (time.monotonic(), TABLES[name].build())
-        _BUILT[name] = held
+        _BUILT[key] = held
     return held[1]
 
 
