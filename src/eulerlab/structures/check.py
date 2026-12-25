@@ -31,6 +31,7 @@ ON = "NIFTY"
 
 def look(client: DhanClient, chains: Chains, say: Callable[[str], None] = print) -> list[str]:
     """What is wrong, in words. Empty when everything reads as it should."""
+    options.token()  # says at once, in its own words, when it has run out
     wrong = []
     listed = options.chain(ON)
     expiry = next(iter(listed))

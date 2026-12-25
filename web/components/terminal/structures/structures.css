@@ -105,6 +105,7 @@
 
 .so-held .so-scroll { max-height: 340px; overflow: auto; border-top: 1px solid var(--rule); }
 .so-held > .so-none, .so-held > form { border-top: 1px solid var(--rule); }
+.tstrip.so-held :is(td, th) { padding-inline: 8px; }
 .tstrip.so-held :is(td, th):last-child { padding-right: 10px; }
 .so-more { display: inline-flex; gap: 3px; align-items: center; }
 .so-held td > small { margin-left: 16px; white-space: pre; }

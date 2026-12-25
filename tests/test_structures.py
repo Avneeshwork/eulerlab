@@ -694,3 +694,12 @@ def test_the_page_is_told_when_something_is_not_there(page: TestClient) -> None:
     assert page.get(f"{root}/demo/book").status_code == 422
     mixed = [{"key": key(26_000, "CE", on), "side": 1, "lots": 1} for on in ("NIFTY", "TCS")]
     assert page.post(f"{root}/look", json={"legs": mixed}).status_code == 409
+
+
+def test_the_workbench_sends_these_addresses_here_and_not_to_the_share_books() -> None:
+    from eulerlab.api.server import app
+
+    client = TestClient(app, base_url="http://127.0.0.1:8000")
+    # 503 is ours: no book runs in this test. The share books' address would answer 422.
+    assert client.get("/api/manual/structures/paper/book").status_code == 503
+    assert client.post("/api/manual/structures/real/close", json={"id": "x"}).status_code == 503

@@ -227,8 +227,10 @@ app.include_router(screener_routes.router)
 app.include_router(kite_routes.router)
 app.include_router(broker_routes.router)
 app.include_router(live_feed_routes.router)
+app.include_router(
+    structure_routes.router
+)  # before manual's, whose `/{where}/{name}/` would take its addresses
 app.include_router(manual_routes.router)
-app.include_router(structure_routes.router)
 app.include_router(fyers_routes.router)
 app.include_router(risk_routes.router)
 app.include_router(agent_routes.router)
