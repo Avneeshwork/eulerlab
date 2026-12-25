@@ -71,15 +71,10 @@
   letter-spacing: -0.02em;
 }
 .tbrand-mark {
+  /* app/icon.svg, whose corner is a quarter of its width. */
   width: 32px;
   height: 32px;
-  border-radius: var(--r-sm);
-  display: grid;
-  place-items: center;
-  background: var(--brand);
-  color: var(--brand-ink);
-  font-size: 16px;
-  font-weight: 800;
+  border-radius: 8px;
 }
 .terminal .tnav { gap: 4px; }
 .terminal .tnav button {
