@@ -41,7 +41,8 @@
   line-height: 1.45;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.16);
 }
-.vo-row { display: flex; gap: 6px; }
+.vo-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.vo-row button { white-space: nowrap; }
 .vo-read { all: unset; display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: var(--t-small); cursor: pointer; }
 .vo-read:hover { color: var(--brand); text-decoration: underline; }
 
