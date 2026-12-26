@@ -28,6 +28,10 @@ NEMOTRON = client.Provider(
     free=True,
     no_accounts=True,
 )
+MODELS = {
+    "nvidia-nemotron": NEMOTRON,
+    "gemini-helium": NEMOTRON.model_copy(update={"name": "gemini-helium", "model": "h"}),
+}
 
 
 @pytest.fixture
@@ -131,6 +135,15 @@ def test_the_lock_is_where_the_request_leaves(monkeypatch: pytest.MonkeyPatch) -
         chat._send(NEMOTRON, account)
 
 
+def test_the_strongest_model_is_for_single_hard_requests(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(chat, "provider", lambda _loaded, name: MODELS[name])
+    everyday, strongest = ["nvidia-nemotron"], ["gemini-helium", "nvidia-nemotron"]
+    assert runtime.research_first("lab", hard=True) == strongest
+    assert runtime.research_first("lab") == everyday, "a tool loop"
+    assert runtime.research_first("content", hard=True) == everyday
+    assert runtime.research_first("operations", hard=True) == []
+
+
 def test_the_committed_config_keeps_accounts_from_nvidia() -> None:
     loaded = client.load_config()
     theirs = [p for p in loaded.providers if chat.host_of(p) == private.NVIDIA]
@@ -139,6 +152,7 @@ def test_the_committed_config_keeps_accounts_from_nvidia() -> None:
     assert set(loaded.research_agents) <= set(load_specs())
     books = {"head_portfolio", "portfolio", "operations", "data", "watchdog", "head_platform"}
     assert not books & set(loaded.research_agents)
+    assert set(loaded.hard_agents) <= set(loaded.research_agents)
     assert not {p.name for p in theirs} & {*(loaded.offered or []), *loaded.chat_first}
 
 

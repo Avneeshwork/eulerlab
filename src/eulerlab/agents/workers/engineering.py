@@ -137,7 +137,7 @@ def models(ctx: Context, size: int) -> list[str]:
     from eulerlab.llm import client
 
     own = [str(m) for m in ctx.options.get("models") or [ctx.agent.spec.provider or FIX_MODEL]]
-    wanted = [*research_first(ctx.name), *own]
+    wanted = [*research_first(ctx.name, hard=True), *own]
     try:
         loaded = client.load_config()
     except Exception:  # an unreadable config means only the names given

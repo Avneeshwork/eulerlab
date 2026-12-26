@@ -5,8 +5,8 @@
     make agent-skills IMPROVE=1       and one better way of working tried for each (weekly)
 
 `agents/evals.py` scored five roles; most agents that use a model had no test at all. Here each
-is asked with the instructions its worker really uses, by the model it really uses, and its
-answer is judged by code: the choice it had to make, the words it must or must not use, and no
+is asked with the instructions its worker really uses, by the model it uses for everyday work
+(not `hard_first`, whose few requests a day are for the real work), and its answer is judged by code: the choice it had to make, the words it must or must not use, and no
 figure that was not in what it was given. The cases are made up, so nothing private is sent.
 
 **It improves only on proof.** For an agent that failed a case, a model reads the failures and

@@ -6,6 +6,8 @@
 
 **Choice.** (c). Search joins words and `multilingual-e5-small`, which runs on this machine (`agents/meaning.py`). "Wrong?" under an answer saves what was right (`assistant/corrections.py`). `make agent-skills` scores each agent on made-up cases, half hidden (`agents/skills.py`). Once a week one piece of guidance per agent may be tried, and is used only if it wins on the hidden cases twice, a week apart. Nemotron 3.5 Super at NVIDIA is asked first by the research agents only (`chat.may_ask`); accounts, logins and keys stay blocked in code, as for Google. The operator chose this knowing that NVIDIA keeps what it is sent and may train on it.
 
+**Added the same day.** The operator: "models optimized for level of task". Three levels: the hardest single requests (new rules and signals, attacks on results, code fixes) go to Gemini Helium first; other research, strategy and coding work and all tool loops to Nemotron; everything that sees accounts, and routine checks, stays on Groq. Each falls to the next when it does not answer.
+
 **Why.** Training needs data and a GPU we do not have. The local model costs nothing, sends nothing, and uses PyTorch that the news tone already installs. Measured: 43 of 45 questions find their record, against 28 before and 38 by words alone.
 
 **Cost if wrong.** Strategies sent to NVIDIA cannot be taken back. Its trial terms are for testing, so access may end; the agents then use Groq as before. The hidden cases are few (1 to 5 an agent), so a win can be luck, which is why it must win twice.

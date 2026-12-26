@@ -4398,6 +4398,9 @@ question ─► a list by words, a list by meaning (and one more for Hindi or Hi
   `chat.may_ask` refuses it to every other agent and to a question you type, where the request
   leaves; `private.check` refuses accounts, logins and keys, as for Google. If it does not
   answer, the agent's own model is asked.
+- **The level of the task.** `hard_first` (Gemini Helium) goes before that for one-off requests
+  of `hard_agents`: the idea lab, the rule writer, the skeptic and code fixes. Tool loops skip
+  it, since it is slow and answers few a day.
 
 **Gemini, and what it is never sent (ADR-269).** Google may keep, read and learn from
 what its free tier is sent. The operator allows that for everything but trading accounts.

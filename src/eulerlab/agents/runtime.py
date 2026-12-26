@@ -201,8 +201,10 @@ def resolve_provider(wanted: str = "") -> str:
     return loaded.assistant or loaded.default
 
 
-def research_first(agent: str) -> list[str]:
-    """The stronger models a research agent asks before its own (ADR-283), usable now."""
+def research_first(agent: str, *, hard: bool = False) -> list[str]:
+    """The stronger models a research agent asks before its own (ADR-283), usable now.
+
+    `hard`: one request worth the strongest model, for the agents whose work needs it."""
     from eulerlab.assistant import chat
     from eulerlab.llm import client
 
@@ -213,7 +215,8 @@ def research_first(agent: str) -> list[str]:
     if agent not in loaded.research_agents and not agent.startswith("eval-"):
         return []
     out = []
-    for name in loaded.research_first:
+    strongest = loaded.hard_first if hard and agent in loaded.hard_agents else []
+    for name in [*strongest, *loaded.research_first]:
         with contextlib.suppress(chat.Refused):
             one = chat.provider(loaded, name)
             if chat._DEAD.get((one.base_url, one.model), 0.0) <= time.monotonic():
@@ -446,7 +449,7 @@ class Context:
             raise BudgetSpent(msg)
         if self.asker is None:
             provider = resolve_provider(routed_provider(self.agent.spec))
-            first = research_first(self.name)
+            first = research_first(self.name, hard=True)
             self.model = first[0] if first else provider
             self.asker = _model_asker(provider, self.answered_by(self.model), first)
         self.requests += 1

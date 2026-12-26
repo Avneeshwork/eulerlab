@@ -149,6 +149,14 @@ class LLMConfig(BaseModel):
     """Models those agents ask before their own, in this order. One with no key, or that
     failed in the last few minutes, is passed over."""
 
+    hard_agents: list[str] = Field(default_factory=list)
+    """Research agents whose single requests need the most thought: a new rule, an attack on a
+    result, a code fix (operator, 2026-12-26: models "optimized for level of task")."""
+
+    hard_first: list[str] = Field(default_factory=list)
+    """Models asked before `research_first` for those requests. Strong, slow and few a day, so
+    never for a tool loop, which asks many times."""
+
     offered: list[str] | None = None
     """The providers the assistant panel and Research Library list, in order.
     Unset lists every provider. Set 2026-10-29 at the operator's request, so

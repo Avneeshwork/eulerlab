@@ -10,6 +10,9 @@
 | https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf (version of 19 September 2025) | For testing, not production (1.2, 1.4). No confidential or personal data (2.6, 4.3). Content stored 30 days for some services (2.4). Used to improve NVIDIA's products, AI models included (3.3) |
 | https://arxiv.org/abs/2612.02850 (NVIDIA's own paper) | Retrieval score: Nemotron 3.5 Embed 8B 75.45, its 1B 71.04, Qwen3 Embedding 8B 70.88, EmbeddingGemma 300M 62.49. No Hindi score is given |
 | https://huggingface.co/intfloat/multilingual-e5-small | MIT licence, 384 numbers a passage, 512 tokens read, about 100 languages, "query:" and "passage:" in front of each text |
+| https://artificialanalysis.ai/articles/gemini-helium | Gemini Helium: 55 at its deepest thinking, 50 at its default. Made-up answers 18% at the deepest |
+| https://felloai.com/gemini-helium/ (secondary) | Free tier exists, no limit given. By thinking level: 55, 50, 40, 25, 21 |
+| https://dev.to/gde/gemini-4-helium-against-neon-hydrogen-carbon-argon-flash-and-gemma-same-scores-smallest-bill-2o8l | `gemini-4-helium` and `gemini-helium` are both listed; treated as one model |
 | https://huggingface.co/moonshotai/Kimi-K3.1-Pro | 1,561 GB, so it cannot run on this Mac |
 
 ## What was tried on the operator's key (made-up prompts, 2026-12-26)
@@ -42,6 +45,8 @@ The last three were chosen between on the shown questions. The hidden ones were 
 ## Decision
 
 `multilingual-e5-small` on this machine, and Nemotron 3.5 Super first for the research agents. Nemotron 3.5 Embed 1B scores higher in general but needs 3.1 GB of disk; the Mac has under 7 GB free and 8 GB of memory. It was not measured on our records.
+
+**By level of task.** Helium (50) first for the hardest single requests, Nemotron (13) for everyday research work and tool loops, Groq for routine work and anything near an account. Helium is not used for everything because it takes 20 to 80 seconds and is assumed to answer 20 requests a day (A-241).
 
 **Confidence.** High that search is better. Medium that Nemotron helps every agent: `make agent-skills` has not yet been run with a real model.
 

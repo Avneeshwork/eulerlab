@@ -210,7 +210,11 @@ def provider(config: client.LLMConfig | None = None, name: str = "") -> client.P
     wanted = name.strip() or loaded.assistant
     if not wanted:
         raise Refused("config/llm.yaml names no `assistant` provider.")
-    listed = loaded.offered is None or wanted in [*loaded.offered, *loaded.research_first]
+    listed = loaded.offered is None or wanted in [
+        *loaded.offered,
+        *loaded.research_first,
+        *loaded.hard_first,
+    ]
     if name.strip() and loaded.offered is not None and not listed:
         raise Refused(f"{wanted} is not offered. Offered: {', '.join(loaded.offered)}.")
     try:
