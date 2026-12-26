@@ -23,7 +23,7 @@ from collections.abc import Callable
 from typing import Any
 
 from eulerlab.assistant import private, redact
-from eulerlab.llm import client, trace, usage
+from eulerlab.llm import client, limits, trace, usage
 from eulerlab.research.paper_search import Candidate
 
 USER_AGENT = "paper-reader/1.0"
@@ -81,11 +81,18 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
         method="POST",
     )
     try:
+        limits.take(chosen)
+    except limits.Limited as exc:
+        raise Unread(str(exc), stop=True) from exc
+    try:
         with urllib.request.urlopen(request, timeout=chosen.timeout_seconds) as response:
             body = json.loads(response.read().decode())
     except urllib.error.HTTPError as exc:
         # A spent allowance or a bad key fails every paper; a 400 or 500 may be this one.
         stop = exc.code in (401, 403, 404, 429)
+        if exc.code == 429:
+            detail = exc.read().decode(errors="replace")
+            limits.refused(chosen, detail, exc.headers.get("retry-after"))
         raise Unread(f"HTTP {exc.code}", stop=stop) from exc
     except (OSError, http.client.HTTPException, ValueError) as exc:
         raise Unread(type(exc).__name__) from exc

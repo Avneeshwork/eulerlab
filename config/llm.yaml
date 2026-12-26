@@ -108,6 +108,7 @@ providers:
     model: openai/gpt-oss-120b
     api_key_var: GROQ_API_KEY
     free: true
+    requests_per_minute: 10
     max_tokens: 4096
     # Groq's own x-ratelimit-limit-tokens header said 8000 on 2026-11-03 (research 143).
     tokens_per_minute: 8000
@@ -126,6 +127,7 @@ providers:
     api_key_var: GROQ_API_KEY
     not_for_research: true
     free: true
+    requests_per_minute: 10
     max_tokens: 4096
     tokens_per_minute: 8000
     # ASSUMPTION: A-230.
@@ -144,6 +146,7 @@ providers:
     model: gemini-3.8-flash
     api_key_var: GEMINI_API_KEY
     free: true
+    requests_per_minute: 5
     no_accounts: true
     max_tokens: 16384
     timeout_seconds: 60
@@ -156,6 +159,8 @@ providers:
     model: gemini-helium
     api_key_var: GEMINI_API_KEY
     free: true
+    # ASSUMPTION: A-257, the same as 3.8 Flash; nobody has published Helium's.
+    requests_per_minute: 5
     no_accounts: true
     max_tokens: 16384
     timeout_seconds: 180
@@ -168,6 +173,7 @@ providers:
     model: gemini-3.5-flash-lite
     api_key_var: GEMINI_API_KEY
     free: true
+    requests_per_minute: 15
     no_accounts: true
     max_tokens: 16384
     timeout_seconds: 60
@@ -185,6 +191,8 @@ providers:
     model: nvidia/nemotron-3.5-super-vl-120b-a12b
     api_key_var: NVIDIA_API_SECRET
     free: true
+    # Under the 40 others report (A-255).
+    requests_per_minute: 30
     no_accounts: true
     max_tokens: 16384
     timeout_seconds: 120

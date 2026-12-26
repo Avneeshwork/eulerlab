@@ -106,6 +106,10 @@ class Provider(BaseModel):
     """How long one request may take. The stronger Claude models think before they
     answer and were cut off at 60 seconds (ADR-264)."""
 
+    requests_per_minute: int | None = Field(default=None, gt=0)
+    """The host's requests-a-minute limit. Every program on this machine shares one count
+    of it, and waits for its turn (`llm/limits.py`)."""
+
     requests_per_day: int | None = Field(default=None, gt=0)
     tokens_per_day: int | None = Field(default=None, gt=0)
     """The host's requests-a-day limit for this model, if it has one. Agents stop
