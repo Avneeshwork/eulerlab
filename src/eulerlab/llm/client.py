@@ -145,6 +145,9 @@ class LLMConfig(BaseModel):
     """The Gemini provider that reads published papers for the research agent
     (`research/public_reader.py`, ADR-264). Unset: Groq reads them, as before."""
 
+    public_reader_backup: str | None = None
+    """Reads a paper `public_reader` could not, before the drafting model does (ADR-283)."""
+
     research_agents: list[str] = Field(default_factory=list)
     """Agents whose work is research, strategies or code. Only they may use `research_first`
     (operator, 2026-12-26, ADR-283); `chat._send` refuses anyone else."""

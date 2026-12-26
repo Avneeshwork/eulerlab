@@ -19,13 +19,14 @@ REPO = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 12, 21, 4, 0, tzinfo=UTC)
 CONFIG = client.load_config(REPO / "config" / "llm.yaml")
 HELIUM = CONFIG.get("gemini-helium")
+NEMOTRON = CONFIG.get("nvidia-nemotron")
 NOTES = "The paper sorts stocks on overnight return and holds to the close. " * 10
 
 
 @pytest.fixture(autouse=True)
 def _keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(REPO)
-    for name in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY"):
+    for name in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY", "NVIDIA_API_SECRET"):
         monkeypatch.setenv(name, "test-value-for-unit-tests")
     monkeypatch.setenv(chat.ZDR_ENV, "1")
     monkeypatch.setattr(client, "load_config", lambda *a, **k: CONFIG)
@@ -72,7 +73,7 @@ def test_the_request_is_the_paper_and_a_fixed_instruction() -> None:
 def test_a_reader_that_is_elsewhere_is_not_used() -> None:
     elsewhere = HELIUM.model_copy(update={"base_url": "https://example.com/v1"})
     said: list[str] = []
-    config = CONFIG.model_copy(update={"providers": [elsewhere]})
+    config = CONFIG.model_copy(update={"providers": [elsewhere], "public_reader_backup": None})
     assert public_reader.from_config(said.append, config) is None
     assert "not used" in said[0]
 
@@ -88,7 +89,27 @@ def test_a_spent_allowance_stops_the_asking_and_the_paper_is_still_read(
     read = public_reader.from_config(said.append)
     assert read is not None
     assert [read(_paper(), "text"), read(_paper(), "text")] == ["", ""]
-    assert len(sent) == 1 and len(said) == 1
+    assert [body["model"] for body in sent] == [HELIUM.model, NEMOTRON.model]
+    assert len(said) == 2
+
+
+def test_nemotron_reads_the_paper_when_heliums_day_is_used_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent = _answers(monkeypatch, NOTES)
+    for _ in range(HELIUM.requests_per_day or 0):
+        usage.record(HELIUM.name, HELIUM.model, {})
+    read = public_reader.from_config(print)
+    assert read is not None
+    assert read(_paper(), "text") == NOTES.strip()
+    assert sent == [public_reader.request_for(NEMOTRON, _paper(), "text")]
+
+
+def test_nemotron_is_next_after_helium_for_every_hard_agent() -> None:
+    from eulerlab.agents.runtime import research_first
+
+    for agent in CONFIG.hard_agents:
+        assert research_first(agent, hard=True)[:2] == [HELIUM.name, NEMOTRON.name]
 
 
 def test_the_days_free_requests_are_not_passed(monkeypatch: pytest.MonkeyPatch) -> None:

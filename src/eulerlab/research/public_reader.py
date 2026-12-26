@@ -6,6 +6,9 @@ instruction which does not name the platform. There is no argument through which
 strategy, a position, the operator's brief, a lesson or a tool's answer could travel.
 The card itself is drafted afterwards by the research agent's own model.
 
+When it cannot answer, `public_reader_backup` reads the paper instead (operator,
+2026-12-26: Nemotron, because Helium's day is used up). It is sent the same request.
+
 `.env` values are still scrubbed, as in every other request.
 """
 
@@ -19,11 +22,12 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
-from eulerlab.assistant import redact
-from eulerlab.assistant.private import HOST
+from eulerlab.assistant import private, redact
 from eulerlab.llm import client, trace, usage
 from eulerlab.research.paper_search import Candidate
 
+USER_AGENT = "paper-reader/1.0"
+"""Generic on purpose: the request never says who is asking."""
 MIN_NOTES = 200
 MAX_NOTES = 8_000
 """Characters. The notes go to Groq, whose free minute holds about 6,000 tokens."""
@@ -69,7 +73,11 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
     request = urllib.request.Request(
         f"{chosen.base_url.rstrip('/')}/chat/completions",
         data=redact.scrub(json.dumps(payload)).encode(),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {key}",
+            "User-Agent": USER_AGENT,
+        },
         method="POST",
     )
     try:
@@ -83,8 +91,9 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
         raise Unread(type(exc).__name__) from exc
     if not isinstance(body, dict):
         raise Unread("the reply was not an object")
-    body["usage"] = usage.with_thinking(body.get("usage"))
-    usage.record(chosen.name, chosen.model, body["usage"])
+    if urllib.parse.urlsplit(chosen.base_url).hostname == private.HOST:
+        body["usage"] = usage.with_thinking(body.get("usage"))
+    usage.record(chosen.name, chosen.model, body.get("usage"))
     return body
 
 
@@ -102,34 +111,48 @@ def notes(chosen: client.Provider, paper: Candidate, text: str) -> str:
     return written[:MAX_NOTES]
 
 
-def from_config(log: Callable[[str], Any], config: client.LLMConfig | None = None) -> Reader | None:
-    """The configured reader, or None when there is none, its key is missing, or it is unsafe.
+def _usable(
+    loaded: client.LLMConfig, name: str, log: Callable[[str], Any]
+) -> client.Provider | None:
+    """`name` when it has a key and is on a host allowed to read public papers."""
+    try:
+        chosen = loaded.get(name)
+        client._api_key(chosen)
+    except client.LLMUnavailable as exc:
+        log(f"{name} does not read papers: {str(exc).splitlines()[0]}")
+        return None
+    url = urllib.parse.urlsplit(chosen.base_url)
+    if url.scheme != "https" or url.hostname not in private.KEEPERS:
+        log(f"{chosen.name} is not used: a public reader must be on {' or '.join(private.KEEPERS)}")
+        return None
+    return chosen
 
-    The reader gives "" for a paper it could not read, so the caller's own model reads it."""
+
+def from_config(log: Callable[[str], Any], config: client.LLMConfig | None = None) -> Reader | None:
+    """The configured reader and then its backup, or None when neither can be used.
+
+    The reader gives "" for a paper neither could read, so the caller's own model reads it."""
     try:
         loaded = config or client.load_config()
-        if not loaded.public_reader:
-            return None
-        chosen = loaded.get(loaded.public_reader)
-        client._api_key(chosen)
     except client.LLMUnavailable as exc:
         log(f"papers are read without the public reader: {str(exc).splitlines()[0]}")
         return None
-    url = urllib.parse.urlsplit(chosen.base_url)
-    if url.scheme != "https" or url.hostname != HOST:
-        log(f"{chosen.name} is not used: a public reader must be on {HOST}")
+    names = [n for n in (loaded.public_reader, loaded.public_reader_backup) if n]
+    readers = [one for n in names if (one := _usable(loaded, n, log)) is not None]
+    if not readers:
         return None
-    stopped: list[str] = []
+    stopped: set[str] = set()
 
     def read(paper: Candidate, text: str) -> str:
-        if stopped:
-            return ""
-        try:
-            return notes(chosen, paper, text)
-        except Unread as exc:
-            log(f"{chosen.name} did not read a paper ({exc}); the drafting model reads it instead")
-            if exc.stop:
-                stopped.append(str(exc))
-            return ""
+        for chosen in readers:
+            if chosen.name in stopped:
+                continue
+            try:
+                return notes(chosen, paper, text)
+            except Unread as exc:
+                log(f"{chosen.name} did not read a paper ({exc}); the next model reads it instead")
+                if exc.stop:
+                    stopped.add(chosen.name)
+        return ""
 
     return read

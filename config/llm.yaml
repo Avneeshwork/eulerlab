@@ -59,6 +59,9 @@ agent_backup_reserve_inr: 200
 # (ADR-264). Free, and strong. Google may keep, read and learn from what the free
 # tier is sent. Remove the line to turn it off.
 public_reader: gemini-helium
+# Reads the paper when Helium's day is used up or it does not answer (operator,
+# 2026-12-26). NVIDIA keeps the request for 30 days; it holds only the published paper.
+public_reader_backup: nvidia-nemotron
 
 # Asked before their own model by the agents listed next, in this order (operator,
 # 2026-12-26, ADR-283: "NVIDIA for research only"). Free, and much stronger than Groq's:

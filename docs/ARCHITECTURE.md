@@ -2037,7 +2037,7 @@ Cards stop there; papers go into the library (ADR-126).
       -> drop papers already known by any name, and ones sharing no topic word
       -> read arXiv HTML (first 16,000 chars), else OpenAlex's open-access HTML copy,
          else the abstract, or Crossref's, else OpenAlex's; record which (version_read)
-      -> public_reader (Gemini Helium, free) reads up to 60,000 characters and writes notes;
+      -> public_reader (Gemini Helium, free; Nemotron when Helium cannot answer) reads up to 60,000 characters and writes notes;
          when it cannot, the next model reads the first 16,000 itself (ADR-264)
       -> research_agent model (one retry) -> JSON reply -> library.Paper + Card
       -> research/papers/<id>.yaml for every paper judged, even "not a trading idea"
