@@ -17,12 +17,13 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.agents import talk
 from eulerlab.agents.spec import home
-from eulerlab.assistant import chat, corrections, everyday, hindi
+from eulerlab.assistant import chat, corrections, ear, everyday, hindi, spoken
 from eulerlab.llm import client
 from eulerlab.llm.client import LLMUnavailable
 
@@ -48,6 +49,8 @@ class ChatRequest(BaseModel):
     """What is on the operator's screen, so a question about it needs no lookup."""
     desk: str = Field(default="", max_length=60)
     """The agent at this page's desk, for a question about its own work."""
+    aloud: bool = False
+    """The answer will be read aloud, so it is worded as speech (ADR-285)."""
 
 
 @router.get("/status")
@@ -82,6 +85,19 @@ def _ours(text: str, why: str = "") -> dict[str, Any]:
         "ours": True,
         "why": why,
     }
+
+
+@router.post("/hear")
+async def assistant_hear(request: Request) -> dict[str, Any]:
+    """The words in a recording (`assistant/ear.py`). `off`: use the browser's own ear."""
+    if int(request.headers.get("content-length") or 0) > ear.MOST_BYTES:
+        return {"ok": False, "error": "That was too long to write down.", "off": False}
+    kind = request.headers.get("content-type", "")
+    try:
+        words = await run_in_threadpool(ear.hear, await request.body(), kind)
+    except ear.Unheard as exc:
+        return {"ok": False, "error": str(exc), "off": exc.off}
+    return {"ok": True, "words": words}
 
 
 @router.post("/chat")
@@ -158,8 +174,17 @@ def answered(request: ChatRequest) -> dict[str, Any]:
     wrong = corrections.near(question)
     # An answer you corrected is not given again by the code that gave it (ADR-283).
     if alone and not wrong and (known := everyday.direct(question, script)):
-        return _ours(known)
-    taught = corrections.teller(question)
+        return _ours(spoken.human(known, question, script, aloud=request.aloud))
+    told = corrections.teller(question)
+
+    def taught(chosen: client.Provider) -> str:
+        how = spoken.rules(script, aloud=request.aloud)
+        return "\n\n".join(part for part in (told(chosen), how) if part)
+
+    def shown(ours: str) -> str:
+        said = everyday.shown(ours, script)
+        return spoken.human(said, question, script, aloud=True) if request.aloud else said
+
     held = (alone and everyday.held(question)) or talk.own(request.desk, question)
     try:
         if request.provider or request.model:
@@ -173,16 +198,16 @@ def answered(request: ChatRequest) -> dict[str, Any]:
             )
     except (chat.Refused, LLMUnavailable) as exc:
         if held:
-            return _ours(everyday.shown(held, script), str(exc))
+            return _ours(shown(held), str(exc))
         return {"ok": False, "error": everyday.cannot(str(exc), script)}
     if everyday.blank(answer.text):
         why = "I looked and did not find it in our stored results"
         if held:
-            return _ours(everyday.shown(held, script), why)
+            return _ours(shown(held), why)
         return {"ok": False, "error": everyday.cannot(why, script)}
     return {
         "ok": True,
-        "text": answer.text,
+        "text": spoken.human(answer.text, question, script, aloud=request.aloud),
         "provider": answer.provider,
         "model": answer.model,
         "host": answer.host,

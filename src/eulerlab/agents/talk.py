@@ -279,9 +279,17 @@ def _look_up(
 
 
 def ask(
-    name: str, question: str, root: Path | None = None, *, asker: Asker | None = None
+    name: str,
+    question: str,
+    root: Path | None = None,
+    *,
+    asker: Asker | None = None,
+    aloud: bool = False,
 ) -> dict[str, Any]:
-    """Your question and the desk's answer, both saved. `asker` replaces the model (tests)."""
+    """Your question and the desk's answer, both saved. `asker` replaces the model (tests).
+    `aloud`: it will be read out, so it is worded as speech (ADR-285)."""
+    from eulerlab.assistant import spoken as speech
+
     base = home(root)
     agents = all_effective(base)
     if name not in agents:
@@ -330,7 +338,12 @@ def ask(
                 said = asker(system, f"{talk}\nCEO: {question}").strip()
             else:
                 provider = runtime.resolve_provider(runtime.routed_provider(spec))
-                told = corrections.teller(question, base)
+                teller = corrections.teller(question, base)
+                how_to_say = speech.rules(script, aloud=aloud)
+
+                def told(chosen: Provider) -> str:
+                    return "\n\n".join(p for p in (teller(chosen), how_to_say) if p)
+
                 said, found = _look_up(name, provider, mine["id"], system, turns, told)
                 said = said.strip()
         except Exception as exc:
@@ -349,7 +362,10 @@ def ask(
                 spoken = "My answer used a figure my records do not hold, so I am not giving it"
     how = "model" if answer else "records"
     fallback = known or everyday.shown(ours, script) or everyday.cannot(spoken or why, script)
-    reply = _say(base, name, name, answer or fallback, how)
+    final = answer or fallback
+    if asker is None and (answer or ours):
+        final = speech.human(final, question, script, aloud=aloud)
+    reply = _say(base, name, name, final, how)
     # The log keeps that you talked and how it was answered; the words are in `FILE`.
     log.append("talk", name, {"question": mine["id"], "answer": reply["id"], "how": how}, root=base)
     return {"ok": True, "question": mine, "answer": reply, "why": why}

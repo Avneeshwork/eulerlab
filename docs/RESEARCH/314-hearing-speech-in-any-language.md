@@ -1,0 +1,30 @@
+# 314 — How can the app hear Hindi, English and both without being told which?
+
+**Date:** 2026-12-26 · **Confidence:** high for the limits and terms.
+
+## Sources
+
+| Source | URL | Fetched | Type |
+|---|---|---|---|
+| Groq speech to text | https://console.groq.com/docs/speech-to-text | 2026-12-26 (copy of 2026-12-25) | Primary |
+| Groq, your data | https://console.groq.com/docs/your-data | 2026-12-26 | Primary |
+| Groq rate limits | https://console.groq.com/docs/rate-limits | 2026-12-26 (copy of 2026-12-25) | Primary |
+| The operator's last 15 talks, from the trace store | (measured) | 2026-12-26 | Measured |
+
+The pages were read through a summariser.
+
+## Findings
+
+1. A browser's speech recognition takes one language, set beforehand. Three of the 15 questions look misheard ("Hello kitten but that's activities").
+2. Whisper large v3 and its turbo version are multilingual, and `language` is optional. Browser recordings (webm, mp4) are accepted, up to 25 MB.
+3. Free: 10 requests a minute, 100 a day and two hours of sound a day, for each model.
+4. Speech is covered by Zero Data Retention.
+5. Of the 15 answers, five were English to a Hindi or Hinglish question, one read out a column name (`beats_luck_bar 1`), one held about 15 figures, and a greeting got a market report.
+
+## Not found
+
+- Whether Whisper writes this operator's Hindi in Hindi or Urdu letters. It is asked again as Hindi when other letters come back.
+
+## Decision
+
+ADR-285.

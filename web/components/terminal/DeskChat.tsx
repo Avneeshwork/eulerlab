@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { agentsApi } from '@/lib/api';
 import type { DeskDetail, OfficeControl } from '@/lib/api';
 import { clock, conversation } from '@/lib/office';
-import { answered, hush, spoke } from '@/lib/voice';
+import { answered, hush, isAloud, spoke } from '@/lib/voice';
 import { AloudButton, MicButton, ReadButton } from './Voice';
 import { WrongButton } from './WrongButton';
 
@@ -47,7 +47,7 @@ export function DeskChat({
     setText('');
     setError('');
     agentsApi
-      .talk(desk.name, question)
+      .talk(desk.name, question, isAloud())
       .then((r) => {
         if (r.ok && r.answer) {
           onAnswer(r.answer.text);

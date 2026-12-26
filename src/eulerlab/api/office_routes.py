@@ -258,13 +258,14 @@ class Question(BaseModel):
 
     desk: str = Field(max_length=32)
     text: str = Field(max_length=talk.MAX_QUESTION)
+    aloud: bool = False
 
 
 @router.post("/ask")
 def office_ask(question: Question) -> dict[str, Any]:
     """Ask one desk something. It answers in words and starts nothing (ADR-245)."""
     try:
-        return talk.ask(question.desk, question.text)
+        return talk.ask(question.desk, question.text, aloud=question.aloud)
     except (controls.Refused, OSError) as exc:
         return {"ok": False, "error": str(exc)}
 

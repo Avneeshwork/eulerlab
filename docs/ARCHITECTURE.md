@@ -3610,6 +3610,14 @@ answer the tools that were sent with their sizes. `GET /api/assistant/status`
 gives the reason when it is off and never calls the provider.
 
 
+**Said like a person, in any language (ADR-285).** The microphone records one question
+(`web/lib/ear.ts`, which stops after a pause) and `/api/assistant/hear` has Whisper at Groq
+write it down in the language it was said in (`assistant/ear.py`). Nothing is kept: the same
+Zero Data Retention lock as the assistant's. When that cannot answer, the browser's own ear
+below is used. If the answer will be read aloud (`aloud`), the model is told how to talk
+(`assistant/spoken.py`: `rules`), and `human` has an answer said again when it is a list of
+figures or in the wrong language. `grounding.check` refuses a version with a changed figure.
+
 **By voice (ADR-258, research 296).** The desk, the chat panel and the office
 have a microphone and a loudspeaker button (`web/components/terminal/Voice.tsx`,
 `web/lib/voice.ts`). `placeOf` asks the browser where speech would become words.

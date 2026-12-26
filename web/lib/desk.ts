@@ -11,7 +11,7 @@ import { assistantChat } from './api';
 import type { AssistantTurn, AssistantUse } from './api';
 import { fromThePage } from './pageAnswer';
 import { hostOf } from './rooms';
-import { answered, hush } from './voice';
+import { answered, hush, isAloud } from './voice';
 
 export type Note = { label: string; value: string; tone?: 'up' | 'down' | 'warn'; title?: string };
 
@@ -138,7 +138,7 @@ export async function ask(page: string, title: string, question: string, pick = 
   const turns = next.filter((e) => !e.failed).slice(-12).map(({ role, content }) => ({ role, content }));
   let why = '';
   try {
-    const got = await assistantChat(turns, pick.provider, pick.model, title, factsOf(said.get()[page]), hostOf(page).agent);
+    const got = await assistantChat(turns, pick.provider, pick.model, title, factsOf(said.get()[page]), hostOf(page).agent, isAloud());
     if (got.ok) {
       reply({ content: got.text, used: got.used, page, records: got.ours, why: got.why });
       return;

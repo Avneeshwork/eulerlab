@@ -6,6 +6,8 @@
 
 **2026-12-26:** agents that search everything and learn from corrections (ADR-283, research 312). Search now reads whole files, by words and by meaning, Hindi and Hinglish too: 43 of 45 test questions find their record, against 28. "Wrong?" under any answer saves what was right. Ten agents have a skill test, and each week may try one better way of working, kept only if it wins on hidden cases twice. NVIDIA's Nemotron 3.5 Super is asked first for research, strategy and coding work, and Gemini Helium before it for the hardest requests; NVIDIA may keep and train on what it is sent, and accounts stay blocked. Not yet run with a real model: `make agent-skills` on the Mac (T-4953). Kimi and MiniMax did not answer on the key (T-4954). Nemotron now also reads papers when Helium is used up, and all programs share one count of each free model's limits (ADR-284).
 
+**2026-12-26, later:** spoken answers are worded like a person says them, in the language asked in, and the microphone hears English, Hindi or both without a switch (ADR-285, research 314).
+
 **2026-12-25:** paper books that could not trade (ADR-271): 12 of the 14 deleted books lacked price history or never saw new disclosures. Both are fixed, a book with no trade is no longer promoted, and the page says so. No book was restarted (T-4952).
 
 **2026-12-25:** Indian shares and ETFs from the Trade page with real money, at Dhan, Zerodha or Angel One (ADR-281, research 310), **switched off, tested only against pretend brokers**. Each broker first needs its fixed internet address, `make broker-check BROKER=...`, and one supervised share in market hours (T-4945, T-4942). Steps: `docs/RUNBOOKS/share-real-money.md`.

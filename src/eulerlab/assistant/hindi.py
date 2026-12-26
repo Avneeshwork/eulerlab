@@ -59,11 +59,23 @@ def language(text: str) -> str:
     return HINGLISH
 
 
+_WISH = (
+    (HINGLISH, re.compile(r"\bhinglish\b", re.IGNORECASE)),
+    (HI, re.compile(r"\b(?:in|only|speak|use) (?:simple )?hindi\b|हिंदी में|हिन्दी में", re.IGNORECASE)),
+    (EN, re.compile(r"\b(?:in|only|speak|use) (?:simple )?english\b|\benglish me(?:in)?\b|अंग्रेज़?ी में", re.IGNORECASE)),
+)  # fmt: skip
+"""A language asked for by name wins over the one it was asked in."""
+
+
 def of_talk(turns: Sequence[Mapping[str, Any]]) -> str:
-    """The language to answer in: the last question's, or the one before it when that is
-    only a name or a year."""
+    """The language to answer in: the one asked for, else the last question's, or the one
+    before it when that is only a name or a year."""
     for turn in reversed(turns):
-        if turn.get("role") == "user" and (found := language(str(turn.get("content") or ""))):
+        if turn.get("role") != "user":
+            continue
+        said = str(turn.get("content") or "")
+        wished = next((tongue for tongue, wish in _WISH if wish.search(said)), "")
+        if found := wished or language(said):
             return found
     return EN
 
