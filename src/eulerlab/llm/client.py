@@ -98,6 +98,10 @@ class Provider(BaseModel):
     passes `assistant/private.py` first. Google's host is refused without this flag, and
     `complete` below, which has no such check, refuses a provider with it."""
 
+    not_for_research: bool = False
+    """Too weak for the research agents, who have stronger free models. It is kept for what
+    may only go to a host that keeps nothing (ADR-283)."""
+
     timeout_seconds: int = Field(default=60, gt=0)
     """How long one request may take. The stronger Claude models think before they
     answer and were cut off at 60 seconds (ADR-264)."""

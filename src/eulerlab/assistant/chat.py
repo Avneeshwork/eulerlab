@@ -314,9 +314,11 @@ def may_ask(chosen: client.Provider) -> bool:
     """Whether whoever is asking now may use this model. NVIDIA's are for the research agents'
     own work and its tests, never for a question you typed or an agent that sees your books
     (operator, 2026-12-26, ADR-283)."""
+    agent, _ = usage.agent_run()
+    if chosen.not_for_research:
+        return usage.is_yours() or agent not in client.load_config().research_agents
     if host_of(chosen) != private.NVIDIA:
         return True
-    agent, _ = usage.agent_run()
     if usage.is_yours():
         return False
     return agent.startswith("eval-") or agent in client.load_config().research_agents
@@ -650,7 +652,7 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
                 raise ModelUnavailable(str(exc)) from exc
             raise Refused(str(exc)) from exc
     if not may_ask(chosen):
-        raise KeptBack(f"{chosen.name} is for the agents' research, strategy and coding work only.")
+        raise KeptBack(f"{chosen.name} is not for this work (`may_ask`, ADR-283).")
     if chosen.no_accounts and (why := private.check(payload)):
         raise KeptBack(f"Not sent to {chosen.name}: {why}.")
     refuse_oversized(chosen, estimate_tokens(payload))

@@ -2177,9 +2177,9 @@ into a run.
   reject it. A hallucinated feature name produces an error listing the ten that
   actually exist.
 - **The operator sees it before it runs.** Drafting starts no backtest.
-- **Provider-agnostic.** Any OpenAI-compatible endpoint; the default is local
-  Ollama, which is free, has no quota and sends nothing anywhere.
-  Three roles in `config/llm.yaml`: `default` (Ollama, for the translator and
+- **Provider-agnostic.** Any OpenAI-compatible endpoint; the default is Groq,
+  which is free and keeps nothing.
+  Three roles in `config/llm.yaml`: `default` (Groq, for the translator and
   the audit), `assistant` (Groq `openai/gpt-oss-120b`, the chat panel's default; `offered` adds the paid Claude models) and `research_agent` (Groq
   `openai/gpt-oss-120b`, the paper agent). Research 123 has their free limits.
 

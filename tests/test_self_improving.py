@@ -30,6 +30,7 @@ NEMOTRON = client.Provider(
 )
 MODELS = {
     "nvidia-nemotron": NEMOTRON,
+    "gemini-lite": NEMOTRON.model_copy(update={"name": "gemini-lite", "model": "l"}),
     "gemini-helium": NEMOTRON.model_copy(update={"name": "gemini-helium", "model": "h"}),
 }
 
@@ -125,10 +126,19 @@ def test_nvidia_is_for_the_research_agents_work_only() -> None:
         assert not chat.may_ask(NEMOTRON), "a question you typed at the lab's desk"
 
 
+def test_the_weak_model_is_only_for_what_the_others_may_not_see() -> None:
+    weak = client.load_config().get("groq-small")
+    with usage.asking("skeptic", "r1"):
+        assert not chat.may_ask(weak)
+    with usage.asking("operations", "r1"):
+        assert chat.may_ask(weak)
+    assert chat.may_ask(weak), "your own question"
+
+
 def test_the_lock_is_where_the_request_leaves(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NVIDIA_API_SECRET", "x")
     body = {"model": "m", "messages": [{"role": "user", "content": "momentum in banks"}]}
-    with usage.asking("operations", "r1"), pytest.raises(chat.KeptBack, match="research"):
+    with usage.asking("operations", "r1"), pytest.raises(chat.KeptBack, match="not for this work"):
         chat._send(NEMOTRON, body)
     account = {**body, "messages": [{"role": "user", "content": "my Zerodha account balance"}]}
     with usage.asking("lab", "r1"), pytest.raises(chat.KeptBack):
@@ -137,7 +147,8 @@ def test_the_lock_is_where_the_request_leaves(monkeypatch: pytest.MonkeyPatch) -
 
 def test_the_strongest_model_is_for_single_hard_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(chat, "provider", lambda _loaded, name: MODELS[name])
-    everyday, strongest = ["nvidia-nemotron"], ["gemini-helium", "nvidia-nemotron"]
+    everyday = ["nvidia-nemotron", "gemini-lite"]
+    strongest = ["gemini-helium", *everyday]
     assert runtime.research_first("lab", hard=True) == strongest
     assert runtime.research_first("lab") == everyday, "a tool loop"
     assert runtime.research_first("content", hard=True) == everyday
@@ -148,7 +159,7 @@ def test_the_committed_config_keeps_accounts_from_nvidia() -> None:
     loaded = client.load_config()
     theirs = [p for p in loaded.providers if chat.host_of(p) == private.NVIDIA]
     assert theirs and all(p.no_accounts and p.free for p in theirs)
-    assert {p.name for p in theirs} >= set(loaded.research_first)
+    assert {p.name for p in theirs} <= set(loaded.research_first)
     assert set(loaded.research_agents) <= set(load_specs())
     books = {"head_portfolio", "portfolio", "operations", "data", "watchdog", "head_platform"}
     assert not books & set(loaded.research_agents)
