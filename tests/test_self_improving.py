@@ -355,3 +355,29 @@ def test_an_agent_is_given_the_records_only_where_an_index_is(tmp_path: Path) ->
     knowledge_index.build(REPO, tmp_path)
     runtime.run("watchdog", root=tmp_path, worker=worker)
     assert given[0] == "" and "kill" in given[1].lower() and "<untrusted" in given[1]
+
+
+def test_an_agent_is_given_your_pages_on_its_figures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def page(name: str, text: str) -> knowledge_index.Entry:
+        return knowledge_index.Entry("metric", f"docs/METRICS/{name}.md", name, text, 0.0)
+
+    pages = [
+        page("India VIX", "Fear gauge. Calm is 11 to 14."),
+        page("Delivery share", "Shares taken home, not traded."),
+        knowledge_index.Entry("decision", "a.md", "India VIX", "An old choice.", 0.0),
+    ]
+    monkeypatch.setattr(knowledge_index, "load", lambda **_: pages)
+    monkeypatch.setattr(knowledge_index, "held", lambda _: True)
+    said: list[str] = []
+
+    def worker(ctx: runtime.Context) -> runtime.WorkerResult:
+        said.append(ctx.reading("India VIX rose"))
+        said.append(ctx.reading("zzzz"))
+        return runtime.WorkerResult(summary="", items=[])
+
+    runtime.run("research", root=tmp_path, worker=worker, asker=lambda *_: "")
+    assert "Calm is 11 to 14" in said[0] and "never as today's figure" in said[0]
+    assert "An old choice" not in said[0] and "taken home" not in said[0]
+    assert said[1] == ""

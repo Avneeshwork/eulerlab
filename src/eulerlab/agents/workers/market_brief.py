@@ -614,12 +614,13 @@ def run(ctx: Context) -> WorkerResult:
     commentary = ""
     if ctx.can_ask():
         plain = brief_text(brief, read_text, "")
+        pages = ctx.reading(plain)
         try:
-            commentary = ctx.ask(QUESTIONS, untrusted("brief", plain))
+            commentary = ctx.ask(QUESTIONS, untrusted("brief", plain) + pages)
         except Exception as exc:
             notes.append(f"no commentary: {type(exc).__name__}: {str(exc)[:120]}")
         if commentary:
-            found = grounding.check(commentary, [plain, detail])
+            found = grounding.check(commentary, [plain, detail, pages])
             if not found.ok:
                 notes.append(
                     "commentary dropped: it used figures not in the brief "

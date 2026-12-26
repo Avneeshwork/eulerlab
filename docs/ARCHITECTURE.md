@@ -4409,6 +4409,8 @@ question ─► a list by words, a list by meaning (and one more for Hindi or Hi
 - **The level of the task.** `hard_first` (Gemini Helium) goes before that for one-off requests
   of `hard_agents`: the idea lab, the rule writer, the skeptic and code fixes. Tool loops skip
   it, since it is slow and answers few a day.
+- **The operator's pages.** `Context.reading` gives the market brief and stock research the
+  `docs/METRICS` pages nearest to their figures: what each means and what is normal (ADR-285).
 - **Every other agent** asks Flash-Lite first (`agents_first`, ADR-284). `private.check` refuses
   a request about an account there, and it goes to Groq.
 - **Limits.** Every program on the machine shares one count of what each free model was sent,

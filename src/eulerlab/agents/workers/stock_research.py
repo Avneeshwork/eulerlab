@@ -14,6 +14,7 @@ so the agent reports its own forward record before anything else.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -55,14 +56,16 @@ def notes(ctx: Context, found: dict[str, Any]) -> int:
             if not ctx.can_ask():
                 return kept
             evidence = _evidence(idea, book)
+            # The names of its figures, so the pages found are about those.
+            pages = ctx.reading(re.sub(r"[\W\d_]+", " ", evidence))
             try:
-                answer = ctx.ask(THESIS, untrusted("stock_idea", evidence)).strip()
+                answer = ctx.ask(THESIS, untrusted("stock_idea", evidence) + pages).strip()
             except BudgetSpent:
                 return kept
             except Exception as exc:  # a model error loses a note, never the list
                 ctx.step(f"No note for {idea['symbol']}: {type(exc).__name__}")
                 continue
-            check = grounding.check(answer, [evidence])
+            check = grounding.check(answer, [evidence, pages])
             if check.ok and answer:
                 idea["note"] = {"text": answer, "model": ctx.model, "grounded": True}
                 kept += 1
