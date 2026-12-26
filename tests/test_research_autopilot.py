@@ -833,4 +833,5 @@ def test_the_list_of_tried_ideas_passes_the_privacy_check(tmp_path: Path) -> Non
     listed = writer.tried(tmp_path)
     assert "H-9001 published-2026-45-dte-straddle-nifty" in listed
     assert not private.about(listed) and private.about("zerodha-2026")
-    assert private.check({"messages": [{"role": "user", "content": writer.tried()}]}) == ""
+    every = writer.prompt(date(2026, 12, 26), 10) + writer.tried() + writer.papers(date.min, 9999)
+    assert private.check({"messages": [{"role": "user", "content": every}]}) == ""
