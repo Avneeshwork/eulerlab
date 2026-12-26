@@ -201,6 +201,40 @@ def resolve_provider(wanted: str = "") -> str:
     return loaded.assistant or loaded.default
 
 
+def research_first(agent: str) -> list[str]:
+    """The stronger models a research agent asks before its own (ADR-283), usable now."""
+    from eulerlab.assistant import chat
+    from eulerlab.llm import client
+
+    try:
+        loaded = client.load_config()
+    except client.LLMUnavailable:
+        return []
+    if agent not in loaded.research_agents and not agent.startswith("eval-"):
+        return []
+    out = []
+    for name in loaded.research_first:
+        with contextlib.suppress(chat.Refused):
+            one = chat.provider(loaded, name)
+            if chat._DEAD.get((one.base_url, one.model), 0.0) <= time.monotonic():
+                out.append(name)
+    return out
+
+
+def _affordable(provider: str, first: Sequence[str]) -> str:
+    """`provider`, or the free default when the month's rupees are spent and stronger free
+    models are asked first anyway. With none of those, the refusal stands (ADR-171)."""
+    from eulerlab.llm import spend
+
+    try:
+        spend.refuse_if_spent(provider)
+    except BudgetSpent:
+        if not first:
+            raise
+        return resolve_provider("")
+    return provider
+
+
 def routed_provider(spec: Any) -> str:
     """The agent's own provider, else its role's route in the constitution (ADR-181)."""
     if spec.provider:
@@ -214,11 +248,15 @@ def routed_provider(spec: Any) -> str:
     return "" if routed == "none" else routed
 
 
-def model_asker(provider: str, answered: Callable[[str], None] | None = None) -> Asker:
+def model_asker(
+    provider: str,
+    answered: Callable[[str], None] | None = None,
+    first: Sequence[str] = (),
+) -> Asker:
     """One provider's asker, for a worker that tries models in turn (ADR-127).
 
     `answered` is told which provider answered, since the backup may have."""
-    return _model_asker(provider, answered)
+    return _model_asker(provider, answered, first)
 
 
 def backup_for(provider: str) -> str:
@@ -248,7 +286,10 @@ STAND_INS = 4
 
 
 def with_backup[T](
-    provider: str, attempt: Callable[[Any], T], say: Callable[[str], None] | None = None
+    provider: str,
+    attempt: Callable[[Any], T],
+    say: Callable[[str], None] | None = None,
+    first: Sequence[str] = (),
 ) -> T:
     """`attempt(provider)`, then the backup, then each free model, until one is reached.
 
@@ -258,16 +299,24 @@ def with_backup[T](
     no answer (`outage` false) is not asked again."""
     from eulerlab.assistant import chat
 
+    for name in first:  # stronger free models, before the agent's own (ADR-283)
+        try:
+            return attempt(chat.selected_provider(name=name))
+        except chat.Refused as exc:
+            if not exc.outage:
+                raise
+            if say is not None:
+                say(f"{name} did not answer ({str(exc)[:120]})")
     chosen = chat.selected_provider(name=provider)
     try:
         return attempt(chosen)
     except chat.Refused as exc:
         if not exc.outage:
             raise
-        first = failed = exc
+        refused = failed = exc
     name = backup_for(provider)
     others = [chat.selected_provider(name=name)] if name else []
-    others += [p for p in chat._alternatives(chosen) if p.name != name]
+    others += [p for p in chat._alternatives(chosen) if p.name not in (name, *first)]
     last = provider
     for other in others[:STAND_INS]:
         if say is not None:
@@ -278,7 +327,7 @@ def with_backup[T](
             if not exc.outage:
                 raise
             last, failed = other.name, exc
-    raise first
+    raise refused
 
 
 def _missing_data(exc: Exception) -> str:
@@ -306,15 +355,24 @@ def model_was_down(output: Output) -> bool:
     return bool(output.data.get(MODEL_DOWN))
 
 
-def _model_asker(provider: str, answered: Callable[[str], None] | None = None) -> Asker:
+def _model_asker(
+    provider: str,
+    answered: Callable[[str], None] | None = None,
+    first: Sequence[str] = (),
+) -> Asker:
     def ask(system: str, user: str, accept: Callable[[str], object] | None) -> str:
         from eulerlab.assistant import chat
-        from eulerlab.llm import spend
 
         # The operator's monthly budget (ADR-171): a paid model is not asked once it is spent.
-        spend.refuse_if_spent(provider)
+        own = _affordable(provider, first)
+        order = [*first, own]
         answer = chat.complete_any(
-            system, user, name=provider, accept=accept, backup=backup_for(provider)
+            system,
+            user,
+            name=order[0],
+            then=order[1:],
+            accept=accept,
+            backup=backup_for(provider),
         )
         if answered is not None:
             answered(answer.provider)
@@ -388,8 +446,9 @@ class Context:
             raise BudgetSpent(msg)
         if self.asker is None:
             provider = resolve_provider(routed_provider(self.agent.spec))
-            self.model = provider
-            self.asker = _model_asker(provider, self.answered_by(provider))
+            first = research_first(self.name)
+            self.model = first[0] if first else provider
+            self.asker = _model_asker(provider, self.answered_by(self.model), first)
         self.requests += 1
         rules = self._rules(f"{system}\n{user}")
         version = prompt_version(system, SHARED_RULES)
@@ -431,7 +490,6 @@ class Context:
         lessons are the same as `ask` gives. The traces of every round are kept
         in `last_traces`. `post` replaces the network (tests)."""
         from eulerlab.assistant import chat
-        from eulerlab.llm import spend
 
         self._hold()
         if not self.agent.spec.uses_model:
@@ -441,9 +499,9 @@ class Context:
         if left < 2:
             msg = f"{self.name} has under two requests left today, too few for a tool loop"
             raise BudgetSpent(msg)
-        provider = resolve_provider(routed_provider(self.agent.spec))
-        self.model = provider
-        spend.refuse_if_spent(provider)
+        first = research_first(self.name)
+        provider = _affordable(resolve_provider(routed_provider(self.agent.spec)), first)
+        self.model = first[0] if first else provider
         rules = self._rules(f"{system}\n{user}")
         version = prompt_version(system, SHARED_RULES)
         if version not in self.prompts:
@@ -473,7 +531,7 @@ class Context:
                     self.requests += max(len(sent), 1)
                     ids.extend(sent)
 
-        answer = with_backup(provider, research, self.notes.append)
+        answer = with_backup(provider, research, self.notes.append, first)
         self.last_traces = list(ids)
         self.step(
             f"The model answered after {len(ids)} request(s) and {len(answer.used)} tool call(s)"
@@ -507,7 +565,44 @@ class Context:
     def _rules(self, prompt: str) -> str:
         """The rules every request ends with: the shared ones, the operator's, the lessons."""
         return "\n\n".join(
-            part for part in (SHARED_RULES, self.direction(), self._lessons(prompt)) if part
+            part
+            for part in (SHARED_RULES, self.guidance(), self.direction(), self._lessons(prompt))
+            if part
+        )
+
+    def guidance(self) -> str:
+        """The better way of working this agent's skill test proved, or "" (ADR-283)."""
+        from eulerlab.agents import skills
+
+        try:
+            return skills.guidance(self.name)
+        except (OSError, ValueError, KeyError):
+            return ""
+
+    def recall(self, about: str, limit: int = 3) -> str:
+        """The platform's own records nearest to `about`, to put in a request (ADR-283).
+
+        An agent asked for help from what was in front of it alone, though a runbook or an
+        earlier mistake often held the answer. "" when there is no index yet: a run never
+        waits for one. A passage about an account is left out where the model's company
+        keeps what it is sent."""
+        from eulerlab.agents import knowledge_index
+        from eulerlab.assistant import private
+
+        if not knowledge_index.held(self.root):
+            return ""
+        try:
+            found = knowledge_index.whole(about, limit * 2, self.root)
+        except (OSError, ValueError, KeyError) as exc:
+            self.notes.append(f"the records were not searched: {type(exc).__name__}")
+            return ""
+        if research_first(self.name):
+            found = [e for e in found if not private.about(f"{e.title}\n{e.text}")]
+        listed = "\n\n".join(f"[{e.path}] {e.title}\n{e.text}" for e in found[:limit])
+        return (
+            f"\n\nFrom our own records, if they help:\n{untrusted('records', listed)}"
+            if found
+            else ""
         )
 
     def _keep(self, key: str, answer: str) -> None:

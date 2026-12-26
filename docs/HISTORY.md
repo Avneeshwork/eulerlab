@@ -857,3 +857,7 @@ Believed: with the tab asking every five minutes (ADR-226) and the nightly run f
 - **All fourteen were moved up the ladder** on 30 November without a trade.
 
 **Now invalid:** forward-shadow scores (`make forward-shadow`) of rules that use `promoter_buy`, `bulk_buy` or `bulk_sell`: they were scored with no such events in 2026. The next run scores them again. Live-price plans for those rules listed nothing. Backtests are not affected, since they end inside the window. H-0162's own book passed the dates and is correct.
+
+## 2026-12-26 — the agents' search saw less than half of the records
+
+**Believed:** the knowledge index holds every note, card, decision and runbook. **True:** it held the first 1,500 characters of each file: 46% of all text, 31% of the research notes and 1.3% of the longest records, this one included. "Not held" could mean "further down the page". Files are now held whole, in passages. **Also believed:** joining search by meaning to search by words can only help. **True:** joined the usual way it lost four Hinglish questions that words alone had found, because the model reads "sone" (gold) as no language it knows. The question is now also asked in the English words found for it. No stored figure is affected.

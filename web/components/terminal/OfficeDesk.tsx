@@ -2,7 +2,7 @@
 
 'use client';
 
-import { FileText, Hand, StickyNote } from 'lucide-react';
+import { FileText, Hand, StickyNote, TriangleAlert } from 'lucide-react';
 
 import type { OfficeDesk as Desk } from '@/lib/api';
 import { STATES } from '@/lib/office';
@@ -36,6 +36,11 @@ export function OfficeDesk({ desk, open, onOpen }: { desk: Desk; open: boolean; 
           {desk.today && (
             <span title="A rule for today is in force">
               <Hand size={12} /> Today only
+            </span>
+          )}
+          {desk.skill?.weak && (
+            <span className="of-weak" title="It got under 80% of its hidden skill cases right">
+              <TriangleAlert size={12} /> Skill test {Math.round(desk.skill.share * 100)}%
             </span>
           )}
           {desk.tasks > 0 && (

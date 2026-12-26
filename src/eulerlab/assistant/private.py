@@ -1,4 +1,4 @@
-"""What never goes to Google: your trading accounts, your logins and your keys (ADR-269).
+"""What never goes to Google or NVIDIA: your trading accounts, your logins and your keys (ADR-269).
 
 Google's free Gemini tier may keep what it is sent, let people read it and train on it
 (research 298). The operator accepted that on 2026-12-25 for everything except accounts.
@@ -21,6 +21,9 @@ Four locks, for a provider marked `no_accounts` in `config/llm.yaml`:
    runs a live book. `.env` values are scrubbed there too (`redact.scrub`).
 
 A refusal costs nothing: the question goes to Groq or a local model.
+
+NVIDIA's free endpoints are the same case: requests are kept 30 days and may train its models
+(ADR-283). The operator allowed them for research, strategy and coding work on 2026-12-26.
 """
 
 from __future__ import annotations
@@ -33,6 +36,9 @@ from contextvars import ContextVar
 from typing import Any
 
 HOST = "generativelanguage.googleapis.com"
+NVIDIA = "integrate.api.nvidia.com"
+KEEPERS = {HOST: "Google", NVIDIA: "NVIDIA"}
+"""Hosts that keep and learn from what they are sent: refused without `no_accounts`."""
 
 _WITHHELD: ContextVar[bool] = ContextVar("accounts_withheld", default=False)
 

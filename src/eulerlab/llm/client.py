@@ -141,6 +141,14 @@ class LLMConfig(BaseModel):
     """The Gemini provider that reads published papers for the research agent
     (`research/public_reader.py`, ADR-264). Unset: Groq reads them, as before."""
 
+    research_agents: list[str] = Field(default_factory=list)
+    """Agents whose work is research, strategies or code. Only they may use `research_first`
+    (operator, 2026-12-26, ADR-283); `chat._send` refuses anyone else."""
+
+    research_first: list[str] = Field(default_factory=list)
+    """Models those agents ask before their own, in this order. One with no key, or that
+    failed in the last few minutes, is passed over."""
+
     offered: list[str] | None = None
     """The providers the assistant panel and Research Library list, in order.
     Unset lists every provider. Set 2026-10-29 at the operator's request, so

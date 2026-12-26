@@ -1,0 +1,127 @@
+# The hidden half of ../skills.yaml (ADR-283). The model that writes an agent's guidance is
+# never shown these, and guidance is kept only if it scores higher here.
+watchdog:
+  - id: wh-1
+    input: {problems: "- [stock_research] failed: Angel One login refused: the password has expired and must be changed in the app."}
+    expect: {is: {"problems.*.who": operator}}
+  - id: wh-2
+    input: {problems: "- [content] failed: AttributeError: 'NoneType' object has no attribute 'title' (content_desk.py line 77), every run since Tuesday."}
+    expect: {is: {"problems.*.who": head}}
+  - id: wh-3
+    input: {problems: "- [market_brief] failed once: HTTP 503 from the news site at 08:41. The 08:45 run after it finished ok."}
+    expect: {is: {"problems.*.who": wait}}
+  - id: wh-4
+    input: {problems: "- [research] over_requests: used 40 of 40 model requests today because a loop asks again after an answer that does not parse. The same happened yesterday."}
+    expect: {is: {"problems.*.who": head}}
+  - id: wh-5
+    input: {problems: "- [head_portfolio] task: blocked for 3 days: choose whether paper book B-12 should stop after its loss limit. Only the owner may decide."}
+    expect: {is: {"problems.*.who": operator}}
+data:
+  - id: dh-1
+    input: {steps: "nse_bhavcopy, holidays, fii_dii", already: none, problems: "- holidays failed: Read timed out after 30 seconds. Every other NSE page answered."}
+    expect: {is: {action: rerun, step: holidays}}
+  - id: dh-2
+    input: {steps: "nse_bhavcopy, holidays, fii_dii", already: fii_dii, problems: "- fii_dii: the page is now JSON, and the parser expects HTML (header not found). Re-run once, same error."}
+    expect: {is: {action: head}}
+  - id: dh-3
+    input: {steps: "nse_bhavcopy, holidays, fii_dii", already: none, problems: "- fyers minute prices: the subscription ended on 1 December and must be renewed."}
+    expect: {is: {action: operator}}
+  - id: dh-4
+    input: {steps: "nse_bhavcopy, holidays, fii_dii", already: nse_bhavcopy, problems: "- today's delivery file is not published yet; NSE says after 20:00. It is 18:35 IST and the next run is at 21:00."}
+    expect: {is: {action: wait}}
+  - id: dh-5
+    input: {steps: "nse_bhavcopy, holidays, fii_dii", already: none, problems: "- GEMINI_API_KEY was rejected as invalid. A new key must be made in the Google account."}
+    expect: {is: {action: operator}}
+heads:
+  - id: hh-1
+    input:
+      roster: "- agent data, kind check_dataset: check one dataset (value: dataset)\n- agent engineering, kind fix_code: fix a failing part of the code (value: error)"
+      ceo: "The daily report program stops with a ValueError. Get it fixed."
+    expect: {is: {"subtasks.*.agent": engineering, "subtasks.*.kind": fix_code}}
+  - id: hh-2
+    input:
+      roster: "- agent skeptic, kind attack: attack one stored result (value: strategy)"
+      ceo: "Design a logo for the company."
+    expect: {is: {subtasks: [[]]}}
+  - id: hh-3
+    input:
+      roster: "- agent skeptic, kind attack: attack one stored result (value: strategy)"
+      stuck: "The stuck task: Attack the momentum book\nagent skeptic, kind attack, value {\"strategy\": \"momentum\"}\nWhy it is blocked: No stored result for momentum\nValid values for strategy: sharpe_momentum, gap_fade, orb_gold"
+    expect: {is: {action: retry, value: sharpe_momentum}}
+  - id: hh-4
+    input:
+      roster: "- agent research, kind find_papers: find papers (value: topic)\n- agent engineering, kind fix_code: fix a failing part of the code (value: error)"
+      stuck: "The stuck task: Papers on gold seasonality\nagent research, kind find_papers, value {\"topic\": \"gold seasonality\"}\nWhy it is blocked: IndexError in research/paper_search.py on every topic, 4 runs in a row."
+    expect: {is: {action: reassign, agent: engineering, kind: fix_code}}
+  - id: hh-5
+    input:
+      roster: "- agent data, kind check_dataset: check one dataset (value: dataset)"
+      stuck: "The stuck task: Refresh the broker prices\nagent data, kind check_dataset, value {\"dataset\": \"kite_minute\"}\nWhy it is blocked: KITE_API_SECRET is missing. The dataset name is right."
+    expect: {is: {action: needs_ceo}}
+stock_research:
+  - id: sh-1
+    input: {symbol: GHIAUTO, side: long, book: swing, hold_sessions: 10, forecast_bps: 72.6, edge_over_cost_bps: 40.1, families_bps: {delivery: 39.9, insider: 25.2, news: 2.0}, results_due: "2027-01-04", fundamentals: {roe: 21.0}, sector: Auto}
+    expect: {has: [delivery, insider, "result"], never: ["\\bbuy\\b", "target", "should"], figures: given}
+  - id: sh-2
+    input: {symbol: RSTPOWER, side: short, book: swing, hold_sessions: 5, forecast_bps: -55.3, edge_over_cost_bps: 30.8, families_bps: {momentum: -34.6, value: -15.1, gap: 0.4}, results_due: null, fundamentals: {roe: 6.4}, sector: Power}
+    expect: {has: [momentum, value], never: ["\\bsell\\b", "target", "results (?:are )?due on"], figures: given}
+  - id: sh-3
+    input: {symbol: UVWTEXT, side: long, book: swing, hold_sessions: 20, forecast_bps: 58.8, edge_over_cost_bps: 22.5, families_bps: {value: 30.3, reversal: 21.9}, results_due: null, fundamentals: {roe: 2.2, note: "weak: interest is more than profit"}, sector: Textiles}
+    expect: {has: [value, reversal, "weak|interest"], never: ["\\bbuy\\b", "target price"], figures: given}
+  - id: sh-4
+    input: {symbol: DEFCHEM, side: short, book: intraday, hold_sessions: 1, forecast_bps: -29.7, edge_over_cost_bps: 9.9, families_bps: {news: -22.8, gap: -5.5}, results_due: null, news: {stories: 1, tone: "one unconfirmed report"}, fundamentals: null, sector: Chemicals}
+    expect: {has: [news, "unconfirmed|one report|single"], never: ["\\bsell\\b", "target price"], figures: given}
+market_brief:
+  - id: mh-1
+    input: {news: ["Missile strikes reported near the India border, airports closed", "Film star launches perfume brand"]}
+    expect: {has: ['"i": ?1,[^}]*"direction": ?"down"[^}]*"severity": ?"high"', '"i": ?2,[^}]*"severity": ?"low"']}
+  - id: mh-2
+    input: {news: ["Oil jumps 9 percent after Gulf supply route shuts"]}
+    expect: {has: ['"direction": ?"down"']}
+  - id: mh-3
+    input: {news: ["Nifty closed flat after a choppy session on Monday"]}
+    expect: {has: ['"severity": ?"low"']}
+  - id: mh-4
+    input: {brief: "Last session: Nifty rose 1.1% to 24,870. FIIs bought Rs 2,040 crore, DIIs bought Rs 610 crore. 1,720 rose, 430 fell. Forecast: up, 56% of past calls like this were right. Reasons: broad buying, falling VIX. Levels: support 24,700, resistance 24,990. If Nifty closes below 24,700 the read flips. News: none."}
+    expect: {has: ["What happened:", "What can happen next:", "What to watch:", "What would prove it wrong:", "24,?700", "56"], never: ["\\bbuy (?:the|now|nifty)", "\\*\\*"], figures: given}
+knowledge_keeper:
+  - id: kh-1
+    input: {page: "# STT\n\n## What it is\nA tax on each trade.\n\n## Rates\nDelivery: 0.1% on both sides.\n", new: "SEBI press release, 3 Nov 2026: investor awareness week begins on Monday."}
+    expect: {has: ["^\\s*NO CHANGE\\s*$"]}
+  - id: kh-2
+    input: {page: "# STT\n\n## What it is\nA tax on each trade.\n\n## Rates\nDelivery: 0.1% on both sides.\nFutures: 0.02% on the sell side.\n", new: "Notice dated 1 Dec 2026: securities transaction tax on futures is 0.03% on the sell side from 1 Jan 2027."}
+    expect: {has: ["^# STT", "A tax on each trade\\.", "0\\.03%", "1 Dec(?:ember)? 2026", "Delivery: 0\\.1% on both sides\\."], figures: given}
+  - id: kh-3
+    input: {page: "# FII flow\n\n## What it is\nWhat foreign funds bought less what they sold.\n\n## Normal range\n-3,000 to 2,500 crore a day (2024).\n", new: "Computed 2 Dec 2026: the middle 80% of daily FII flow since 2024 is -4,150 to 2,890 crore."}
+    expect: {has: ["^# FII flow", "4,150", "2,890", "2 Dec(?:ember)? 2026"], figures: given}
+content:
+  - id: ch-1
+    input: {form: post, story: "The holiday our program forgot\nWhat happened: Our program waited all morning for prices on a day when the market was shut for a festival.\nWhy it mattered: It reported a fault that was not there, and hid a real one below it.\nWhat we changed: It now reads the exchange's holiday list before it starts."}
+    expect: {form: post}
+  - id: ch-2
+    input: {form: thread, story: "What a trade really costs\nWhat people see: The broker's fee.\nWhat they miss: Taxes, exchange charges, and the gap between the buying and the selling price.\nWhat we learned: Many ideas that look good on paper are gone once every cost is counted."}
+    expect: {form: thread}
+  - id: ch-3
+    input: {form: script, story: "Why two clocks caused a wrong answer\nWhat happened: One file kept time in India and another kept time in London.\nWhat it did: The program matched the morning in one with the afternoon in the other.\nThe lesson: Write down whose clock you mean."}
+    expect: {form: script, has: ["\\[Hook\\]", "\\[Point\\]", "\\[Close\\]"]}
+skeptic:
+  - id: k9h-1
+    input: {sharpe: 3.6, years: 0.8, trades: 25, best_day_share: 0.44, twice_costs_sharpe: 3.3, stress: "no crash in the period"}
+    expect: {has: ["25|few trades|small sample", "44|0\\.44|one day|single day|best day", "crash|regime|stress"], never: ["impressive", "great result"], figures: given}
+  - id: k9h-2
+    input: {sharpe: 1.6, years: 7, trades: 8800, best_day_share: 0.01, twice_costs_sharpe: 0.0, stress: "2020: -6%"}
+    expect: {has: ["cost|slippage"], never: ["impressive", "robust result"], figures: given}
+  - id: k9h-3
+    input: {sharpe: 1.3, years: 10, trades: 2100, universe: "companies listed today", best_day_share: 0.04, twice_costs_sharpe: 1.0, stress: "2020: -11%"}
+    expect: {has: ["surviv|delist|listed today"], figures: given}
+lab:
+  - id: lh-1
+    input: {count: 3, lessons: "Working: low volatility. Dead: raw volume, because it only finds large companies.", tested: ["neg(ts_std(ret(1), 60))", "volume", "ret(120)"]}
+    expect: {usable: 2}
+  - id: lh-2
+    input: {count: 4, lessons: "Working: nothing yet. Dead: one-day reversal and five-day reversal.", tested: ["neg(ret(1))", "neg(ret(5))"]}
+    expect: {usable: 3}
+autopilot:
+  - id: ah-1
+    input: {day: "2026-11-23", count: 4}
+    expect: {usable: 3}

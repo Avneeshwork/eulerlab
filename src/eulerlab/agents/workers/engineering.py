@@ -27,7 +27,8 @@ test, proves it (purity check, ruff, mypy, its test, the shared coded-feature
 test, the engine self-test), pushes `agent-feature/<name>-...` and opens a pull
 request. The operator merges; the lab's next run tests the card.
 
-**Which model.** `options.models`, in order: free Groq first, then Claude Opus
+**Which model.** `research_first` in config/llm.yaml (ADR-283), then `options.models`,
+in order: free Groq first, then Claude Opus
 if Groq is unreachable, its request would not fit Groq's free per-minute limit,
 or its code failed the checks (operator, 2026-11-03: "ensure engineering agent
 can use free model too"). The checks are the same whichever model wrote it.
@@ -55,7 +56,7 @@ OPERATOR_OWNED = (
     "mandate.yaml",
     *(
         f"config/agent_eval/heldout/{r}.yaml"
-        for r in ("on_call", "red_team", "generator", "scout", "engineer")
+        for r in ("on_call", "red_team", "generator", "scout", "engineer", "skills", "find")
     ),
 )
 """Files no agent's change may touch: the gate, the mandate, the held-out evals (ADR-183)."""
@@ -132,10 +133,11 @@ FIT = 0.8
 def models(ctx: Context, size: int) -> list[str]:
     """Providers to try, in order: `options.models`, skipping any that is unreachable
     or whose limit a request of `size` tokens would not fit. Says why in the notes."""
-    from eulerlab.agents.runtime import resolve_provider
+    from eulerlab.agents.runtime import research_first, resolve_provider
     from eulerlab.llm import client
 
-    wanted = [str(m) for m in ctx.options.get("models") or [ctx.agent.spec.provider or FIX_MODEL]]
+    own = [str(m) for m in ctx.options.get("models") or [ctx.agent.spec.provider or FIX_MODEL]]
+    wanted = [*research_first(ctx.name), *own]
     try:
         loaded = client.load_config()
     except Exception:  # an unreadable config means only the names given

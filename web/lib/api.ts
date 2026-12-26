@@ -2422,6 +2422,10 @@ export type AssistantReply =
   | { ok: true; text: string; provider: string; model: string; host: string; used: AssistantUse[]; /** Our own data answered, not a model; `why` is what stopped the model. */ ours?: boolean; why?: string }
   | { ok: false; error: string };
 
+/** Mark an answer wrong. It is remembered for a question like it, and tested (ADR-283). */
+export const correctAnswer = (wrong: { question: string; answer: string; right: string; desk: string }) =>
+  post<{ ok: boolean; id?: string; error?: string }>('/api/assistant/corrections', wrong);
+
 export const assistantStatus = (provider = '', model = '') =>
   get<AssistantStatus>(`/api/assistant/status?provider=${encodeURIComponent(provider)}&model=${encodeURIComponent(model)}`);
 export const assistantModels = () =>
@@ -3172,6 +3176,8 @@ export type OfficeDesk = {
   requests: number;
   inr: number;
   tasks: number;
+  /** Its newest skill test: the share of hidden cases it got right (ADR-283). Null before the first. */
+  skill: { share: number; at: string; weak: boolean } | null;
 };
 export type Handoff = {
   id: string;

@@ -13,6 +13,7 @@ the panel shows the reason to the operator instead of a failed request.
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -21,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.agents import talk
 from eulerlab.agents.spec import home
-from eulerlab.assistant import chat, everyday, hindi
+from eulerlab.assistant import chat, corrections, everyday, hindi
 from eulerlab.llm import client
 from eulerlab.llm.client import LLMUnavailable
 
@@ -116,22 +117,60 @@ def _remember(request: ChatRequest, reply: dict[str, Any]) -> None:
         return
 
 
+class Wrong(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=2_000)
+    answer: str = Field(default="", max_length=20_000)
+    right: str = Field(min_length=1, max_length=1_000)
+    """What it should have said, in the operator's words."""
+    desk: str = Field(default="", max_length=60)
+
+
+@router.get("/corrections")
+def corrections_held() -> dict[str, Any]:
+    return {"ok": True, "corrections": [asdict(c) for c in reversed(corrections.load())]}
+
+
+@router.post("/corrections")
+def correct(request: Wrong) -> dict[str, Any]:
+    """Mark an answer wrong. It is found again for a question like it, and tested (ADR-283)."""
+    try:
+        made = corrections.add(request.question, request.answer, request.right, desk=request.desk)
+    except (ValueError, OSError) as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "id": made.id}
+
+
+@router.post("/corrections/{which}/take-back")
+def uncorrect(which: str) -> dict[str, Any]:
+    if corrections.take_back(which):
+        return {"ok": True}
+    return {"ok": False, "error": "that correction is not held"}
+
+
 def answered(request: ChatRequest) -> dict[str, Any]:
     """The panel's answer: our own data first, then a model with its lookups."""
     question = request.messages[-1].content
     turns = [turn.model_dump() for turn in request.messages]
     script = hindi.of_talk(turns)
     alone = not everyday.follows(turns)
-    if alone and (known := everyday.direct(question, script)):
+    wrong = corrections.near(question)
+    # An answer you corrected is not given again by the code that gave it (ADR-283).
+    if alone and not wrong and (known := everyday.direct(question, script)):
         return _ours(known)
+    taught = corrections.teller(question)
     held = (alone and everyday.held(question)) or talk.own(request.desk, question)
     try:
         if request.provider or request.model:
             chosen = chat.selected_provider(name=request.provider, model=request.model)
             system = chat.instructions_for(chosen, held, request.page, request.facts)
+            system = "\n\n".join(part for part in (system, taught(chosen)) if part)
             answer = chat.ask(turns, chosen=chosen, system=system, tool_names=chat.PANEL_TOOLS)
         else:
-            answer = chat.ask_any(turns, page=request.page, facts=request.facts, held=held)
+            answer = chat.ask_any(
+                turns, page=request.page, facts=request.facts, held=held, corrected=taught
+            )
     except (chat.Refused, LLMUnavailable) as exc:
         if held:
             return _ours(everyday.shown(held, script), str(exc))

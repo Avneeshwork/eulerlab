@@ -4368,6 +4368,37 @@ for lack of credit (again only after a paid answer in between) and one at 80% of
 month; `make health` stays red while credit is gone. `timeout_seconds` is per provider:
 240 for Opus, Sonnet and Fable, 60 for the rest.
 
+**Records found by words and by meaning, and agents that learn (ADR-283).**
+
+```
+docs, cards, notes ─► passages of 1,500 characters ─┬─► words (BM25), Hindi put into English words
+                                                    └─► multilingual-e5-small, on this machine
+question ─► a list by words, a list by meaning (and one more for Hindi or Hinglish)
+         ─► each file scores the sum of 1 / (10 + its place in each list) ─► the best passage
+```
+
+- **Search.** `knowledge_index.find`. The nightly knowledge run reads new and changed passages
+  into `data/agents/knowledge/vectors.npz` (`meaning.catch_up`), and fetches the model (0.5 GB)
+  the first time. Without it, words answer alone. Nothing is sent out for a search.
+  `Context.recall` puts the nearest records into a request for help from the watchdog, the data
+  agent, the heads, the skeptic and the research agent. Score: `make find-eval`.
+- **Corrections.** "Wrong?" under an answer writes what was right to
+  `data/agents/corrections.jsonl`. A question that shares 60% of its words, with the same years,
+  carries it from then on, and code no longer answers that question by itself. One about an
+  account is not given to a company that keeps what it is sent. `make corrections` lists them,
+  `make ask-eval CORRECTIONS=1` asks them all again.
+- **Skill tests.** `make agent-skills`: ten jobs, each with its worker's own instructions, judged
+  by code. Below 80% of the hidden cases shows on the Office page. Research, engineering and the
+  knowledge agent keep their older tests (`agent-evals`, `agent-eval`).
+- **Getting better.** Sunday's run (`--improve`) shows a model the failed shown cases and asks for
+  up to 600 characters of guidance. It goes on trial if it beats the present way on the hidden
+  cases, is scored again a week later, and only then joins that agent's requests. It is text: it
+  cannot reach the gate, the limits, the ledger or an order.
+- **NVIDIA.** `research_first` in `config/llm.yaml` is asked first by `research_agents` only.
+  `chat.may_ask` refuses it to every other agent and to a question you type, where the request
+  leaves; `private.check` refuses accounts, logins and keys, as for Google. If it does not
+  answer, the agent's own model is asked.
+
 **Gemini, and what it is never sent (ADR-269).** Google may keep, read and learn from
 what its free tier is sent. The operator allows that for everything but trading accounts.
 Google's host is refused unless the provider is marked `no_accounts`, and then

@@ -257,17 +257,22 @@ def _read_document(args: Mapping[str, Any]) -> str:
 # --- the agent network (ADR-085) ---------------------------------------------------------------
 
 
+def _place(offset: int) -> str:
+    return f" (offset {offset})" if offset else ""
+
+
 def _search_knowledge(args: Mapping[str, Any]) -> str:
     from eulerlab.agents import knowledge_index
 
     query = str(args.get("query") or "").strip()
     if not query:
         return "Give words to search for."
-    hits = knowledge_index.search(query, knowledge_index.load())
+    hits = knowledge_index.find(query)
     if not hits:
         return "Nothing in the papers, cards, decisions, runbooks or data grades matches."
     return "\n".join(
-        f"{h['kind']} · {h['path']} — {h['title']}\n  {h['snippet'][:220]}" for h in hits
+        f"{h['kind']} · {h['path']}{_place(h['offset'])} — {h['title']}\n  {h['snippet'][:320]}"
+        for h in hits
     )
 
 

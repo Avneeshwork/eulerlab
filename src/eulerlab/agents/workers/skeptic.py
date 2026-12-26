@@ -278,6 +278,12 @@ def attack_all(ctx: Context) -> WorkerResult:
     return WorkerResult(summary, items, data={"checked": len(scored), "unread": unread})
 
 
+REVIEW = """You are a skeptical reviewer of one backtest. From the numbers given, list the five \
+most likely ways the result could still be fake that these numbers cannot rule out \
+(for example lookahead, survivorship, a data error, crowding, a regime that will not \
+return, costs or capacity). One line each, specific to these numbers. No praise."""
+
+
 def run(ctx: Context) -> WorkerResult:
     named = str(ctx.args.get("strategy") or "").strip()
     if not str(ctx.args.get("report") or "").strip() and named in ("", "all"):
@@ -300,11 +306,9 @@ def run(ctx: Context) -> WorkerResult:
     if ctx.can_ask():
         try:
             text = ctx.ask(
-                "You are a skeptical reviewer of one backtest. From the numbers given, list the five "
-                "most likely ways the result could still be fake that these numbers cannot rule out "
-                "(for example lookahead, survivorship, a data error, crowding, a regime that will not "
-                "return, costs or capacity). One line each, specific to these numbers. No praise.",
-                untrusted("attacks", json.dumps(found, default=str)),
+                REVIEW,
+                untrusted("attacks", json.dumps(found, default=str))
+                + ctx.recall(f"a result that proved false: {path.parent.name.replace('_', ' ')}"),
             )
             items.append(Item(kind="review", title="five ways this could still be fake", body=text))
         except Exception as exc:

@@ -1,0 +1,35 @@
+# Finding the right record (ADR-283): `make find-eval`. No model is asked.
+# A case passes when one of the first five results is a file matching `path` whose passage
+# also holds `says` (both are patterns, case ignored). The held-out half is in heldout/.
+# Written 2026-12-26 from the files' headings, before the search was changed.
+cases:
+- {id: f-01, ask: "why were Nifty sector signals not neutral in the stock research agent", path: "HISTORY|209-", says: "neutrali"}
+- {id: f-02, ask: "how is a rights issue adjusted in old prices", path: "010-|ARCHITECTURE", says: "rights"}
+- {id: f-03, ask: "how do we work out the deflated sharpe ratio", path: "ARCHITECTURE|deflated", says: "deflated"}
+- {id: f-04, ask: "what to do when the kill switch has tripped", path: "kill-switch-tripped|ARCHITECTURE", says: "kill"}
+- {id: f-05, ask: "which weekend sessions did we never collect", path: "HISTORY|183-|ADR-157", says: "muhurat|weekend"}
+- {id: f-06, ask: "how many requests a day does Groq allow for free", path: "295-|ADR-250|123-|ASSUMPTIONS", says: "requests"}
+- {id: f-07, ask: "do block deals predict the next days return", path: "243-|164-|H-0\\d+|block", says: "block|bulk"}
+- {id: f-08, ask: "how does paper trading compare with the backtest", path: "ARCHITECTURE|ADR-|paper", says: "paper"}
+- {id: f-09, ask: "order stuck in unknown state after a timeout", path: "order-stuck-in-unknown|ARCHITECTURE", says: "unknown"}
+- {id: f-10, ask: "why did fourteen paper books never trade", path: "HISTORY|ADR-271", says: "paper book"}
+- {id: f-11, ask: "is there an edge in shorting stocks on the F&O ban list", path: "H-009[68]|H-0147|164-|165-", says: "ban"}
+- {id: f-12, ask: "why do we use the median and not the mean for data quality", path: "ARCHITECTURE|012-", says: "median"}
+- {id: f-13, ask: "the corporate actions feed skipped a year", path: "HISTORY", says: "corporate"}
+- {id: f-14, ask: "what does Delta take as liquidation price", path: "297-|ADR-261", says: "liquidat"}
+- {id: f-15, ask: "stop order that the crypto exchange accepted and then lost", path: "HISTORY|299-", says: "stop"}
+- {id: f-16, ask: "how much margin does a retail share trade get intraday", path: "168-|ADR-146|ARCHITECTURE|29\\d-|310-|H-0\\d+", says: "MIS|margin"}
+- {id: f-17, ask: "bitcoin mein minute wali scalping se paisa banta hai kya", path: "235-|H-03\\d\\d|ADR-230", says: "scalp|minute"}
+- {id: f-18, ask: "results ke din gap ko fade karna kaisa raha", path: "H-0168|176-|HISTORY|H-0\\d+", says: "result"}
+- {id: f-19, ask: "sone ki opening range strategy fail kyu hui", path: "241-|H-0390|ADR-234", says: "gold"}
+- {id: f-20, ask: "kal bada move karne wale share kaise dhundhe", path: "236-|ADR-229", says: "mover|move"}
+- {id: f-21, ask: "mac ki disk bhar gayi to backup ka kya kare", path: "RUNBOOKS|ADR-255|STATE", says: "disk|backup"}
+- {id: f-22, ask: "promoter kharidari ke baad share badhta hai kya", path: "H-0153|H-0162|172-|173-|insider|promoter", says: "promoter"}
+- {id: f-23, ask: "kite login roz kyu karna padta hai", path: "kite-login|ADR-|016-", says: "login|token"}
+- {id: f-24, ask: "groq ka limit khatam ho jaye to agent kya karte hai", path: "ADR-2(42|50|68)|295-|142-|agents-back-on|assistant-is-offline", says: "groq"}
+- {id: f-25, ask: "बिटकॉइन में सपोर्ट और रेजिस्टेंस काम करते हैं क्या", path: "23[1-4]-|H-03\\d\\d|ADR-230", says: "support|resistance"}
+- {id: f-26, ask: "बैंक निफ्टी स्ट्रैडल एक्सपायरी के दिन बेचना कैसा रहा", path: "H-010[34]|166-|ADR-145|H-0041", says: "straddle"}
+- {id: f-27, ask: "डेल्टा एक्सचेंज पर ट्रेडिंग की लागत कितनी है", path: "23\\d-|297-|ADR-23\\d|ADR-261", says: "cost|fee|bps"}
+- {id: f-28, ask: "मोमेंटम स्ट्रैटेजी का ड्रॉडाउन कितना था", path: "H-00\\d\\d|014-|STATE|165-|momentum", says: "momentum"}
+- {id: f-29, ask: "कम वोलैटिलिटी वाले शेयर भारत में बेहतर करते हैं क्या", path: "014-|low-vol|H-00\\d\\d|H-0\\d+", says: "volatil"}
+- {id: f-30, ask: "एजेंट काम पर वापस कैसे लाएं", path: "agents-back-on|ADR-242|agent", says: "agent"}

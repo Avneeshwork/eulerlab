@@ -268,6 +268,7 @@ def run(ctx: Context) -> WorkerResult:
 
     ctx.step(f"Searching arXiv and OpenAlex; drafting up to {limit} cards")
     guidance = memory_of_tests(lab) if lab is not None else ""
+    guidance += ctx.recall(topic)
     sources = [str(x) for x in ctx.options.get("sources") or paper_search.DEFAULT_SOURCES]
     ctx.step(f"Sources: {', '.join(sources)}")
     result = paper_agent.run(

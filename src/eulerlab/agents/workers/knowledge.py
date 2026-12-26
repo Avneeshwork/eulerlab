@@ -24,21 +24,23 @@ from __future__ import annotations
 
 from typing import Any
 
-from eulerlab.agents import grounding, knowledge_index
+from eulerlab.agents import grounding, knowledge_index, meaning
 from eulerlab.agents.runtime import (
     BudgetSpent,
     Context,
     Item,
     WorkerResult,
+    research_first,
     resolve_provider,
     with_backup,
 )
+from eulerlab.assistant import corrections
 
 SYSTEM = """You are the knowledge agent of Euler Lab, one person's quant research and trading platform for Indian markets.
 You answer questions about what the platform holds: its research papers, idea cards (hypotheses), backtest results, datasets and their quality grades, decisions, runbooks and history.
 
 How you answer:
-- Look everything up with the tools first. Start with `search_knowledge`, then read what it points to.
+- Look everything up with the tools first. Start with `search_knowledge`, then read what it points to, at the offset it gives.
 - For whether an idea was tried, replicated in India, or failed and why, use `claim_record`.
 - For what a metric, term, indicator or rule means, the pages of kind "metric" (docs/METRICS) are the reference; answer in the order docs/METRICS/HOW_TO_ANSWER.md sets.
 - Every number, date and name you state must come from a tool result in this conversation. Never from memory.
@@ -102,13 +104,15 @@ def run(ctx: Context) -> WorkerResult:
     if not question:
         kinds: dict[str, int] = {}
         for e in entries:
-            kinds[e.kind] = kinds.get(e.kind, 0) + 1
+            if not e.offset:  # the first passage of each file
+                kinds[e.kind] = kinds.get(e.kind, 0) + 1
         parts = ", ".join(f"{v} {_plural(k, v)}" for k, v in sorted(kinds.items()))
         from eulerlab.research import knowledge as claims
 
+        seen = meaning.catch_up(entries, ctx.root, say=ctx.step)
         new = claims.sync()  # the day's new papers get their claim rows (ADR-180)
         return WorkerResult(
-            f"index holds {len(entries)} entries: {parts}; {len(new)} new claims",
+            f"index holds {sum(kinds.values())} entries: {parts}; {len(new)} new claims; {seen}",
             data={"kinds": kinds, "new_claims": new},
         )
 
@@ -127,8 +131,8 @@ def run(ctx: Context) -> WorkerResult:
 
     history = ctx.args.get("history") or []
     turns = [t for t in history if isinstance(t, dict)] if isinstance(history, list) else []
-    wishes = ctx.direction()
-    system = SYSTEM + (f"\n\n{wishes}" if wishes else "")
+    taught = corrections.teller(question, ctx.root)
+    system = "\n\n".join(part for part in (SYSTEM, ctx.direction(), ctx.guidance()) if part)
     ctx.prompts.append(grounding.prompt_version(system))
     asked = [*turns, {"role": "user", "content": question}]
     used_provider: list[client.Provider] = []
@@ -140,12 +144,12 @@ def run(ctx: Context) -> WorkerResult:
             asked,
             post=chat.carrying_on(counted, ctx.notes.append),
             chosen=chosen,
-            system=system,
+            system=f"{system}\n\n{taught(chosen)}".strip(),
             tool_names=TOOLS,
             rounds=ROUNDS,
         )
 
-    answer = with_backup(wanted, first_try, ctx.notes.append)
+    answer = with_backup(wanted, first_try, ctx.notes.append, research_first(ctx.name))
     chosen = used_provider[0]
     evidence = list(answer.evidence)
     used = list(answer.used)

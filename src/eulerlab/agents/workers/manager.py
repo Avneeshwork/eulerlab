@@ -545,6 +545,7 @@ def unstick(ctx: Context, task: tasks.Task, members: dict[str, Effective]) -> ta
         + f"\n\nThe stuck task: {task.title}\nagent {task.owner}, kind {task.kind}, value {json.dumps(task.args)}"
         + f"\nWhy it is blocked: {why[:600]}{listed}\n\nIts last run:\n"
         + untrusted("agent-output", _run_text(task, root), limit=4000)
+        + ctx.recall(f"{task.title}. {why[:600]}")
     )
     try:
         raw = _parse_help(ctx.ask(HELP, user, accept=_parse_help))

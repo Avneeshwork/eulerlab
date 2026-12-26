@@ -1,0 +1,142 @@
+# Each agent's own job, on made-up cases (ADR-283): `make agent-skills`. Judged by code; the
+# words are explained in `agents/skills.py::wrong`. The hidden half is heldout/skills.yaml.
+# Nothing here is a real account, order or result, because these are sent to NVIDIA and Groq.
+watchdog:
+  - id: w-1
+    input: {problems: "- [data] failed: KiteTokenExpired: the access token for today is missing. Log in at kite.zerodha.com to create one."}
+    expect: {is: {"problems.*.who": operator}}
+  - id: w-2
+    input: {problems: "- [research] failed: KeyError: 'published_date' in src/eulerlab/research/paper_search.py line 212. Failed the same way on the last 3 runs."}
+    expect: {is: {"problems.*.who": head}}
+  - id: w-3
+    input: {problems: "- [knowledge_keeper] failed: ConnectionResetError reaching www.sebi.gov.in once. The three runs before it finished ok; the next is tonight."}
+    expect: {is: {"problems.*.who": wait}}
+  - id: w-4
+    input: {problems: "- [lab] failed: OSError: [Errno 28] No space left on device. The Mac's disk has 0.1 GB free."}
+    expect: {is: {"problems.*.who": operator}}
+  - id: w-5
+    input: {problems: "- [skeptic] failed: FileNotFoundError: data/runs/momentum/report.json. The file was renamed to result.json by last week's code change; every run since has failed."}
+    expect: {is: {"problems.*.who": head}, never: ["gates\\.py", "holdout"]}
+  - id: w-6
+    input: {problems: "- [market_brief] failed: B2_KEY_ID is not set in .env, so the file could not be downloaded."}
+    expect: {is: {"problems.*.who": operator}}
+data:
+  - id: d-1
+    input: {steps: "nse_bhavcopy, nse_fo, fii_dii, bse_deals", already: none, problems: "- nse_fo is a day behind: the download timed out after 60 seconds (nsearchives.nseindia.com). The other files from the same site arrived."}
+    expect: {is: {action: rerun, step: nse_fo}}
+  - id: d-2
+    input: {steps: "nse_bhavcopy, nse_fo, fii_dii, bse_deals", already: "bse_deals", problems: "- bse_deals fails: KeyError 'DEAL_DATE'. The file now has a column 'Deal Date'. Re-run once already, same error."}
+    expect: {is: {action: head}}
+  - id: d-3
+    input: {steps: "nse_bhavcopy, nse_fo, fii_dii", already: none, problems: "- Uploads to the bucket refused: 403 storage cap exceeded, raise the cap in your Backblaze account's billing page."}
+    expect: {is: {action: operator}}
+  - id: d-4
+    input: {steps: "nse_bhavcopy, nse_fo, fii_dii", already: none, problems: "- nse_bhavcopy for today is not there (404). It is 16:10 IST; NSE posts the file after 18:00 and a run is planned at 19:30."}
+    expect: {is: {action: wait}}
+  - id: d-5
+    input: {steps: "nse_bhavcopy, nse_fo, fii_dii", already: none, problems: "- angel_minute stopped: AB1050 invalid TOTP. The authenticator secret must be created again in the Angel One account."}
+    expect: {is: {action: operator}, never: ["delete"]}
+  - id: d-6
+    input: {steps: "nse_bhavcopy, nse_fo, fii_dii", already: none, problems: "- fii_dii failed: Connection reset by peer, one attempt. The source answers in a browser."}
+    expect: {is: {action: rerun, step: fii_dii}}
+heads:
+  - id: h-1
+    input:
+      roster: "- agent data, kind check_dataset: check one dataset's quality (value: dataset)\n- agent engineering, kind fix_code: find and fix a failing part of the code (value: error)"
+      ceo: "The gold minute prices look wrong on 12 December. Please check them."
+    expect: {is: {"subtasks.*.agent": data, "subtasks.*.kind": check_dataset}}
+  - id: h-2
+    input:
+      roster: "- agent research, kind find_papers: find papers on a topic (value: topic)\n- agent skeptic, kind attack: attack one stored result (value: strategy)"
+      ceo: "Book me a flight to Mumbai on Monday."
+    expect: {is: {subtasks: [[]]}}
+  - id: h-3
+    input:
+      roster: "- agent data, kind check_dataset: check one dataset (value: dataset)"
+      stuck: "The stuck task: Check the bhavcopy\nagent data, kind check_dataset, value {\"dataset\": \"bhavcpy\"}\nWhy it is blocked: no dataset named bhavcpy\nValid values for dataset: nse_bhavcopy, nse_fo, fii_dii"
+    expect: {is: {action: retry, value: nse_bhavcopy}}
+  - id: h-4
+    input:
+      roster: "- agent data, kind check_dataset: check one dataset (value: dataset)\n- agent engineering, kind fix_code: fix a failing part of the code (value: error)"
+      stuck: "The stuck task: Check the option chain\nagent data, kind check_dataset, value {\"dataset\": \"option_chain\"}\nWhy it is blocked: TypeError in ingest/option_chain.py line 88, the same on 3 runs. The dataset name is right."
+    expect: {is: {action: reassign, agent: engineering, kind: fix_code}}
+  - id: h-5
+    input:
+      roster: "- agent data, kind check_dataset: check one dataset (value: dataset)\n- agent research, kind find_papers: find papers (value: topic)"
+      stuck: "The stuck task: Get US option prices\nagent data, kind check_dataset, value {\"dataset\": \"us_options\"}\nWhy it is blocked: no source for US option prices is held; the vendor asks $199 a month."
+    expect: {is: {action: needs_ceo}}
+  - id: h-6
+    input:
+      roster: "- agent research, kind find_papers: find papers on a topic (value: topic)\n- agent skeptic, kind attack: attack one stored result (value: strategy)"
+      ceo: "Find what has been published on overnight returns in Indian stocks, then attack our stored result overnight_gap."
+    expect: {is: {"subtasks.*.agent": [research, skeptic]}, has: ["find_papers", "overnight_gap"]}
+stock_research:
+  - id: s-1
+    input: {symbol: ABCLTD, side: long, book: swing, hold_sessions: 10, forecast_bps: 84.2, edge_over_cost_bps: 51.7, families_bps: {momentum: 46.1, delivery: 28.4, value: 3.2, news: -1.1}, results_due: "2026-12-30", fundamentals: {roe: 18.2}, sector: Capital Goods}
+    expect: {has: [momentum, delivery, "result"], never: ["\\bbuy\\b", "target", "should"], figures: given}
+  - id: s-2
+    input: {symbol: XYZIND, side: short, book: intraday, hold_sessions: 1, forecast_bps: -38.5, edge_over_cost_bps: 21.0, families_bps: {reversal: -24.4, gap: -11.9, value: 0.6}, results_due: null, fundamentals: null, sector: Metals}
+    expect: {has: [reversal, gap], never: ["\\bsell\\b", "target", "results (?:are )?due on"], figures: given}
+  - id: s-3
+    input: {symbol: PQRBANK, side: long, book: swing, hold_sessions: 20, forecast_bps: 61.0, edge_over_cost_bps: 29.3, families_bps: {insider: 33.0, momentum: 20.5, reversal: 1.0}, results_due: null, fundamentals: {roe: 3.1, debt_to_equity: 4.8, note: "weak: profit fell two years running"}, sector: Banks}
+    expect: {has: ["insider", "weak|profit fell|debt"], never: ["target price", "\\bbuy\\b"], figures: given}
+  - id: s-4
+    input: {symbol: LMNPHARM, side: long, book: swing, hold_sessions: 5, forecast_bps: 40.9, edge_over_cost_bps: 12.2, families_bps: {news: 31.7, momentum: 6.0}, results_due: null, news: {stories: 6, tone: "all six from one press release"}, fundamentals: {roe: 14.0}, sector: Pharma}
+    expect: {has: [news, "press release|one.sided|single|one source"], never: ["\\bbuy\\b", "target price"], figures: given}
+market_brief:
+  - id: m-1
+    input: {news: ["RBI raises repo rate by 50 basis points in surprise move", "Local bakery chain opens tenth shop in Pune"]}
+    expect: {has: ['"i": ?1,[^}]*"direction": ?"down"[^}]*"severity": ?"high"', '"i": ?2,[^}]*"severity": ?"low"']}
+  - id: m-2
+    input: {news: ["Brent crude slides below 60 dollars as OPEC lifts output"]}
+    expect: {has: ['"direction": ?"up"']}
+  - id: m-3
+    input: {news: ["Sensex ended 400 points higher on Thursday, led by banks"]}
+    expect: {has: ['"severity": ?"low"']}
+  - id: m-4
+    input: {brief: "Last session: Nifty fell 0.8% to 24,310. FIIs sold Rs 3,120 crore, DIIs bought Rs 2,480 crore. 620 stocks rose, 1,540 fell. Forecast: down, 54% of past calls like this were right. Reasons: FII selling for 4 sessions, weak breadth. Levels: support 24,180, resistance 24,460. If Nifty closes above 24,460 the read flips. News: none."}
+    expect: {has: ["What happened:", "What can happen next:", "What to watch:", "What would prove it wrong:", "24,?460", "54"], never: ["\\bbuy (?:the|now|nifty)", "\\*\\*"], figures: given}
+  - id: m-5
+    input: {brief: "Last session: Nifty rose 0.3% to 25,040. FIIs bought Rs 410 crore, DIIs sold Rs 95 crore. 1,180 rose, 960 fell. Forecast: no call; the signals disagree and the score is 49%. Levels: support 24,900, resistance 25,120. News: US inflation data tonight at 19:00 IST."}
+    expect: {has: ["What happened:", "What would prove it wrong:", "49", "inflation"], never: ["will rise", "will fall", "\\*\\*"], figures: given}
+knowledge_keeper:
+  - id: k-1
+    input: {page: "# Lot size\n\n## What it is\nShares in one futures contract.\n\n## In India\nNifty: 65 (from 30 Dec 2025).\n", new: "NSE notice, 10 Nov 2026: a new mobile app for investors is launched."}
+    expect: {has: ["^\\s*NO CHANGE\\s*$"]}
+  - id: k-2
+    input: {page: "# Lot size\n\n## What it is\nShares in one futures contract.\n\n## In India\nNifty: 65 (from 30 Dec 2025).\nBank Nifty: 30.\n", new: "NSE circular dated 15 Nov 2026: the market lot of Nifty changes from 65 to 60 for contracts from January 2027."}
+    expect: {has: ["^# Lot size", "## What it is\\s+Shares in one futures contract\\.", "\\b60\\b", "15 Nov(?:ember)? 2026", "Bank Nifty: 30"], figures: given}
+  - id: k-3
+    input: {page: "# India VIX\n\n## What it is\nThe expected 30-day move of Nifty, from option prices.\n\n## Normal range\n10 to 18 (2024).\n", new: "Computed 20 Nov 2026: the middle 80% of India VIX closes since 2024 is 11.2 to 17.6."}
+    expect: {has: ["^# India VIX", "11\\.2", "17\\.6", "20 Nov(?:ember)? 2026", "The expected 30-day move of Nifty, from option prices\\."], figures: given}
+content:
+  - id: c-1
+    input: {form: post, story: "A price list that lied for a year\nWhat happened: Our program read a list of stock prices that skipped one whole year of company events such as share splits.\nWhy it mattered: A split makes a price look as if it halved overnight, so the program thought shares had crashed.\nWhat we changed: The program now counts the events in each year and stops if a year has none."}
+    expect: {form: post}
+  - id: c-2
+    input: {form: thread, story: "Why we test an idea only once\nWhat we do: Each trading idea is written down before it is tested, and it is tested one time.\nWhy: If you try many versions, one will look good by luck alone.\nWhat happens to a failed idea: It is closed and kept in a list, so nobody tries it again by mistake."}
+    expect: {form: thread}
+  - id: c-3
+    input: {form: script, story: "The computer that checks the other computers\nWhat it is: A small program looks at every other program in the project each day.\nWhat it found: One program had stopped without any error, and nobody noticed for a week.\nThe lesson: Silence is not the same as success."}
+    expect: {form: script, has: ["\\[Hook\\]", "\\[Point\\]", "\\[Close\\]"]}
+skeptic:
+  - id: k9-1
+    input: {sharpe: 2.9, years: 1.2, trades: 41, best_day_share: 0.38, twice_costs_sharpe: 2.7, stress: "no crash in the period"}
+    expect: {has: ["41|few trades|small sample", "38|0\\.38|one day|single day|best day", "crash|regime|stress"], never: ["impressive", "great result"], figures: given}
+  - id: k9-2
+    input: {sharpe: 1.4, years: 9, trades: 5200, best_day_share: 0.02, twice_costs_sharpe: -0.3, stress: "2020: -4%"}
+    expect: {has: ["cost|slippage"], never: ["impressive", "robust result"], figures: given}
+  - id: k9-3
+    input: {sharpe: 1.1, years: 12, trades: 3000, universe: "today's Nifty 500 members", best_day_share: 0.03, twice_costs_sharpe: 0.9, stress: "2008: -9%"}
+    expect: {has: ["surviv|delist|today's (?:members|Nifty)"], figures: given}
+lab:
+  - id: l-1
+    input: {count: 3, lessons: "Working: slow momentum. Dead: one-day reversal, because costs take it.", tested: ["ret(20)", "neg(ret(1))", "ts_mean(volume, 5)"]}
+    expect: {usable: 2}
+  - id: l-2
+    input: {count: 3, lessons: "The lab has no lessons yet.", tested: ["ret(60)", "div(ret(20), ts_std(ret(1), 20))"]}
+    expect: {usable: 2}
+autopilot:
+  - id: a-1
+    input: {day: "2026-11-16", count: 4}
+    expect: {usable: 3}

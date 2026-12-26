@@ -49,6 +49,7 @@ def _fake_chat(
     class Chosen:
         name = "fake"
         model = "m"
+        no_accounts = False
 
     def ask(messages: list[dict[str, Any]], **_: Any) -> chat.Answer:
         seen.append(list(messages))

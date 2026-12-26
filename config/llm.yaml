@@ -63,6 +63,28 @@ agent_backup_reserve_inr: 200
 # tier is sent. Remove the line to turn it off.
 public_reader: gemini-helium
 
+# Asked before their own model by the agents listed next, in this order (operator,
+# 2026-12-26, ADR-283: "NVIDIA for research only"). Free, and much stronger than Groq's:
+# the scores are in research 312. NVIDIA keeps what it is sent for 30 days and may train
+# on it. `chat.may_ask` refuses them to every other agent and to a question you type, and
+# `assistant/private.py` keeps accounts, logins and keys back. Remove the line to stop.
+research_first: [nvidia-nemotron]
+
+# Whose work is research, strategies or code. Never add one that reads your books or
+# orders: head_portfolio, portfolio, operations, data, watchdog, head_platform.
+research_agents:
+  - research
+  - lab
+  - autopilot
+  - engineering
+  - skeptic
+  - stock_research
+  - knowledge
+  - knowledge_keeper
+  - head_research
+  - content
+  - market_brief
+
 # Pruned 2026-10-29 (research 123): `ollama-small` (a 3B model, too weak to
 # draft a card), `openrouter-free` (a fixed llama-3.3 `:free` id with no ZDR
 # lock), `openai` (paid, never used), and Groq's `llama-3.3-70b-versatile`,
@@ -152,6 +174,22 @@ providers:
     timeout_seconds: 60
     requests_per_day: 500
     note: "Hosted, free, about 500 requests a day. Google may use what it is sent; accounts and logins are never sent."
+    temperature: 0.1
+
+  # NVIDIA's free trial service: requests kept 30 days, used to improve its products, and
+  # meant for testing, not for a business (research 312). Never drop `no_accounts`.
+  # ASSUMPTION: A-255, about 40 requests a minute; NVIDIA publishes no daily number.
+  # Kimi K3.1 Pro (43 against 13) and MiniMax timed out on every try on 2026-12-26; if one
+  # starts to answer, add it here and put its name first in `research_first`.
+  - name: nvidia-nemotron
+    base_url: https://integrate.api.nvidia.com/v1
+    model: nvidia/nemotron-3.5-super-vl-120b-a12b
+    api_key_var: NVIDIA_API_SECRET
+    free: true
+    no_accounts: true
+    max_tokens: 16384
+    timeout_seconds: 120
+    note: "Hosted, free, for the agents' research work only. NVIDIA keeps what it is sent for 30 days and may train on it; accounts and logins are never sent."
     temperature: 0.1
 
   # Claude, through Anthropic's own SDK (`api: anthropic`). Paid: create a key
