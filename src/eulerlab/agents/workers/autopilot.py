@@ -122,9 +122,13 @@ def tried(root: Path = HYPOTHESES, limit: int = 60) -> str:
             lines.append(f"{path.stem} [{rule.kind}] {rule.describe()} :: {result}")
         else:
             other.append(f"{path.stem} {raw.get('title', '')} :: {result}")
-    # An idea from a broker's own article carries its name (`zerodha-2026-45-dte-...`). The
-    # privacy check takes a broker's name for your account there and refuses the request.
-    return private.BROKERS.sub("published", "\n".join(lines + other[-limit:]))
+    return _unbranded("\n".join(lines + other[-limit:]))
+
+
+def _unbranded(listed: str) -> str:
+    """An idea from a broker's own article carries its name (`zerodha-2026-45-dte-...`). The
+    privacy check takes a broker's name for your account there and refuses the request."""
+    return private.BROKERS.sub("published", listed)
 
 
 def tried_lately(limit: int = TRIED_CHARS) -> str:
@@ -148,7 +152,7 @@ def papers(day: date, count: int = 12, root: Path = PAPERS) -> str:
         if idea:
             found.append(f"[{raw.get('id', path.stem)}] {raw.get('title', '')}: {idea[:300]}")
     random.Random(day.toordinal()).shuffle(found)
-    return "\n".join(found[:count])
+    return _unbranded("\n".join(found[:count]))
 
 
 def _wanted(count: int, half: int) -> str:
