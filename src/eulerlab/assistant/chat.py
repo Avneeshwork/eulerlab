@@ -809,16 +809,18 @@ _LAST_GOOD: list[client.Provider] = []
 
 def _alternatives(chosen: client.Provider) -> list[client.Provider]:
     """Every other model the locks allow: the last one that answered, the
-    other configured providers, then OpenRouter's current free ZDR list."""
-    out = list(_LAST_GOOD)
+    other configured providers, then OpenRouter's current free ZDR list. Never a
+    `hard_first` one: its few requests a day are for the work that needs it (ADR-284)."""
     try:
         # `offered` is what the pickers list. Read here, it also shut every fallback
         # out, so a used-up Groq had no stand-in at all (HISTORY, 2026-12-24).
         config = client.load_config().model_copy(update={"offered": None})
     except client.LLMUnavailable:
         config = None
+    saved = config.hard_first if config else []
+    out = [p for p in _LAST_GOOD if p.name not in saved]
     for entry in config.providers if config else []:
-        if not entry.free:
+        if not entry.free or entry.name in saved:
             continue  # a paid model is used only when the operator picks it
         try:
             out.append(provider(config, name=entry.name))

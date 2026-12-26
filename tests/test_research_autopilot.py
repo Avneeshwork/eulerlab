@@ -821,3 +821,16 @@ def test_the_research_loop_starts_small_enough_for_groq_and_on_its_own_market() 
     assert estimate_tokens(first) < 5_000
     listed = writer.tried_lately()
     assert "BTC" not in listed and "H-" in listed
+
+
+def test_the_list_of_tried_ideas_passes_the_privacy_check(tmp_path: Path) -> None:
+    from eulerlab.agents.workers import autopilot as writer
+    from eulerlab.assistant import private
+
+    (tmp_path / "H-9001.yaml").write_text(
+        "title: zerodha-2026-45-dte-straddle-nifty\nresult: KILL\n", encoding="utf-8"
+    )
+    listed = writer.tried(tmp_path)
+    assert "H-9001 published-2026-45-dte-straddle-nifty" in listed
+    assert not private.about(listed) and private.about("zerodha-2026")
+    assert private.check({"messages": [{"role": "user", "content": writer.tried()}]}) == ""
