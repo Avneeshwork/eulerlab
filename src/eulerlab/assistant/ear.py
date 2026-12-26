@@ -28,10 +28,9 @@ MOST_BYTES = 5_000_000
 
 TIMEOUT = 30
 USER_AGENT = "voice-client/1.0"
-NAMES = (
-    "Nifty, Bank Nifty, Sensex, midcap, FII, DII, Reliance, HDFC Bank, SBI, paper book, strategy"
-)
-"""Words it should expect. It spells what it hears like these."""
+NAMES = "यहाँ Nifty, Bank Nifty, SBI, paper book और strategy की बात हिंदी और English दोनों में होती है।"
+"""What the talk is like: it spells what it hears the same way. A list of English names alone
+made it drop "कल" and hear "भाई" as "हाई" (research 314)."""
 
 KINDS = {"audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg", "audio/wav": "wav"}
 SILENCE = 0.6
@@ -107,7 +106,9 @@ def _words(heard: dict[str, Any]) -> str:
         for p in parts
         if isinstance(p, dict) and float(p.get("no_speech_prob") or 0) < SILENCE
     ]
-    return " ".join(part for part in said if part)
+    words = " ".join(part for part in said if part)
+    # Over noise it can give back the words it was told to expect.
+    return "" if words.strip(" ।.") in NAMES and len(words.split()) > 3 else words
 
 
 def hear(audio: bytes, kind: str) -> str:
