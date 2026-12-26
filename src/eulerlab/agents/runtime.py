@@ -202,7 +202,8 @@ def resolve_provider(wanted: str = "") -> str:
 
 
 def research_first(agent: str, *, hard: bool = False) -> list[str]:
-    """The stronger models a research agent asks before its own (ADR-283), usable now.
+    """The models an agent asks before its own (ADR-283), usable now. An agent outside
+    `research_agents` gets `agents_first`, which never holds NVIDIA's.
 
     `hard`: one request worth the strongest model, for the agents whose work needs it."""
     from eulerlab.assistant import chat
@@ -212,11 +213,13 @@ def research_first(agent: str, *, hard: bool = False) -> list[str]:
         loaded = client.load_config()
     except client.LLMUnavailable:
         return []
-    if agent not in loaded.research_agents and not agent.startswith("eval-"):
-        return []
+    if agent in loaded.research_agents or agent.startswith("eval-"):
+        strongest = loaded.hard_first if hard and agent in loaded.hard_agents else []
+        wanted = [*strongest, *loaded.research_first]
+    else:
+        wanted = loaded.agents_first
     out = []
-    strongest = loaded.hard_first if hard and agent in loaded.hard_agents else []
-    for name in [*strongest, *loaded.research_first]:
+    for name in wanted:
         with contextlib.suppress(chat.Refused):
             one = chat.provider(loaded, name)
             if chat._DEAD.get((one.base_url, one.model), 0.0) <= time.monotonic():

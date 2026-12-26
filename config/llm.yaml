@@ -70,11 +70,16 @@ public_reader_backup: nvidia-nemotron
 # `assistant/private.py` keeps accounts, logins and keys back. Remove the line to stop.
 research_first: [nvidia-nemotron, gemini-lite]
 
+# Asked first by every other agent (operator, 2026-12-26: "why waiting for groq free limit
+# replace with other model"). 500 requests a day against Groq's 100. A request about your
+# accounts is refused here in code and goes to the agent's own model, Groq.
+agents_first: [gemini-lite]
+
 # The hardest single requests go to Gemini Helium first: a new trading rule or signal, an
 # attack on a result, a code fix (operator, 2026-12-26: "models optimized for level of
 # task"). It scores 50 where Nemotron scores 13 (research 312), but takes 20 to 80 seconds
 # and answers about 20 requests a day, shared with `public_reader`. Then Nemotron, then
-# the agent's own model. Everything outside `research_agents` stays on Groq.
+# the agent's own model.
 hard_first: [gemini-helium]
 hard_agents: [lab, autopilot, skeptic, engineering]
 

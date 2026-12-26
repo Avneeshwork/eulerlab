@@ -152,7 +152,29 @@ def test_the_strongest_model_is_for_single_hard_requests(monkeypatch: pytest.Mon
     assert runtime.research_first("lab", hard=True) == strongest
     assert runtime.research_first("lab") == everyday, "a tool loop"
     assert runtime.research_first("content", hard=True) == everyday
-    assert runtime.research_first("operations", hard=True) == []
+    assert runtime.research_first("operations", hard=True) == ["gemini-lite"]
+
+
+@pytest.mark.parametrize(
+    ("asked", "by"),
+    [("Which feed is late?", "gemini-lite"), ("my Zerodha account balance", "groq")],
+)
+def test_groq_answers_the_other_agents_only_about_accounts(
+    monkeypatch: pytest.MonkeyPatch, asked: str, by: str
+) -> None:
+    for name in ("GEMINI_API_KEY", "GROQ_API_KEY"):
+        monkeypatch.setenv(name, "test-value-for-unit-tests")
+    monkeypatch.setenv(chat.ZDR_ENV, "1")
+
+    def post(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
+        if chosen.no_accounts and (why := private.check(payload)):
+            raise chat.KeptBack(why)
+        return {"choices": [{"message": {"content": chosen.name}, "finish_reason": "stop"}]}
+
+    monkeypatch.setattr(chat, "_post", post)
+    first = runtime.research_first("watchdog")
+    with usage.asking("watchdog", "r1"):
+        assert runtime.model_asker("groq", first=first)("rules", asked, None) == by
 
 
 def test_the_committed_config_keeps_accounts_from_nvidia() -> None:
@@ -164,6 +186,7 @@ def test_the_committed_config_keeps_accounts_from_nvidia() -> None:
     books = {"head_portfolio", "portfolio", "operations", "data", "watchdog", "head_platform"}
     assert not books & set(loaded.research_agents)
     assert set(loaded.hard_agents) <= set(loaded.research_agents)
+    assert loaded.agents_first and not {p.name for p in theirs} & set(loaded.agents_first)
     assert not {p.name for p in theirs} & {*(loaded.offered or []), *loaded.chat_first}
 
 

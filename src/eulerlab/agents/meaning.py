@@ -70,7 +70,7 @@ def _loaded(fetch: bool) -> tuple[Any, Any]:
             raise Unavailable(msg) from exc
         only = {"revision": REVISION, "local_files_only": not fetch}
         try:
-            words = AutoTokenizer.from_pretrained(MODEL, **only)  # type: ignore[no-untyped-call]
+            words = AutoTokenizer.from_pretrained(MODEL, **only)  # type: ignore[no-untyped-call, unused-ignore]
             model = AutoModel.from_pretrained(MODEL, use_safetensors=True, **only)
         except OSError as exc:
             msg = "the search model is not downloaded yet"

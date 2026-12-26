@@ -160,6 +160,10 @@ class LLMConfig(BaseModel):
     """Models those agents ask before their own, in this order. One with no key, or that
     failed in the last few minutes, is passed over."""
 
+    agents_first: list[str] = Field(default_factory=list)
+    """What every other agent asks before its own model (operator, 2026-12-26, ADR-284).
+    `private.check` refuses a request about an account, which then goes to its own."""
+
     hard_agents: list[str] = Field(default_factory=list)
     """Research agents whose single requests need the most thought: a new rule, an attack on a
     result, a code fix (operator, 2026-12-26: models "optimized for level of task")."""
