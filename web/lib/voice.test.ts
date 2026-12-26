@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { hear, PAUSE, pickVoice, pieces, placeOf, sayable } from './voice.ts';
+import { hear, hush, PAUSE, pickVoice, pieces, placeOf, readAloud, sayable } from './voice.ts';
 import type { Recognizer } from './voice.ts';
 
 test('an answer is said, not spelled', () => {
@@ -112,4 +112,62 @@ test('what was heard arrives as it is spoken, and once at the end', () => {
   ear?.onerror({ error: 'no-speech' });
   ear?.onend();
   assert.match(ends[1][1], /Nothing was heard/);
+});
+
+test('every piece of an answer is heard to its end, and the browser reads what the Mac cannot', async () => {
+  const played: string[] = [];
+  const spoken: { text: string; onend?: () => void }[] = [];
+  let mac = 2;
+  let stopAt = '';
+  const kept = { fetch: globalThis.fetch, make: URL.createObjectURL, drop: URL.revokeObjectURL };
+  URL.createObjectURL = () => 'blob:x';
+  URL.revokeObjectURL = () => undefined;
+  const fake = {
+    window: {
+      speechSynthesis: { getVoices: () => [{ name: 'Lekha', lang: 'hi-IN', localService: true }], speak: (w: { text: string }) => spoken.push(w), cancel: () => undefined },
+    },
+    SpeechSynthesisUtterance: class {
+      text: string;
+      constructor(text: string) {
+        this.text = text;
+      }
+    },
+    fetch: async (_: string, { body }: { body: string }) => {
+      mac -= 1;
+      return { status: mac >= 0 ? 200 : 204, blob: async () => (JSON.parse(body) as { text: string }).text };
+    },
+    Audio: class {
+      onended?: () => void;
+      onpause?: () => void;
+      async play() {
+        const now = String(played.length);
+        played.push(now);
+        if (now === stopAt) hush();
+        else setTimeout(() => this.onended?.(), 1);
+      }
+      pause() {
+        this.onpause?.();
+      }
+    },
+  };
+  Object.assign(globalThis, fake);
+  try {
+    assert.equal(await readAloud('निफ्टी गिरा। बैंक भी गिरे। आज छुट्टी है।'), true);
+    assert.equal(played.length, 2, 'the Mac made two sounds');
+    assert.deepEqual(spoken.map((w) => w.text), ['आज छुट्टी है।'], 'and the browser read the third');
+    spoken[0].onend?.();
+
+    [mac, stopAt] = [9, '2'];
+    await readAloud('एक। दो। तीन।');
+    assert.equal(played.length, 3, 'nothing more is heard after a stop');
+    assert.equal(spoken.length, 1);
+
+    fake.window.speechSynthesis.getVoices = () => [];
+    [mac, stopAt] = [0, ''];
+    assert.equal(await readAloud('एक।'), false, 'no voice at all is said, not passed over');
+  } finally {
+    globalThis.fetch = kept.fetch;
+    [URL.createObjectURL, URL.revokeObjectURL] = [kept.make, kept.drop];
+    Reflect.deleteProperty(globalThis, 'window');
+  }
 });

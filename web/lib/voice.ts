@@ -1,8 +1,8 @@
 /**
  * Speaking to the desks, and hearing them (ADR-258).
  *
- * Both halves are the browser's own. Answers are read only by a voice installed on this
- * computer, so what an answer says is not sent anywhere to be spoken. Speech is turned
+ * Answers are read only by a voice installed on this computer: the workbench has the Mac
+ * read them (ADR-286), or the browser does with a voice it holds here. What an answer says is not sent anywhere to be spoken. Speech is turned
  * into words on this computer where the browser can do that (`processLocally`, Chrome 139
  * and later, after one download). Where it cannot, the browser may send the sound to its
  * maker, so the page asks first (`MicButton`).
@@ -105,8 +105,13 @@ export const useAloud = (): boolean => useSyncExternalStore(listen, () => readPr
 export function hush(): void {
   if (typeof window === 'undefined') return;
   now({ text: '', parts: [] });
+  const player = playing;
+  playing = undefined;
+  player?.pause();
   window.speechSynthesis?.cancel();
 }
+/** The piece being heard, when the workbench made the sound. */
+let playing: HTMLAudioElement | undefined;
 
 export function setAloud(on: boolean): void {
   writePref(ALOUD, on ? 'on' : 'off');
@@ -121,33 +126,87 @@ export function spoke(): void {
   if (!readPref(ALOUD)) setAloud(true);
 }
 
-/** Read a text now. False when this computer has no voice of its own. */
-export function readAloud(text: string): boolean {
+/** The sound of one piece, made by this Mac's own voice (`/api/assistant/say`), or nothing. */
+async function soundOf(text: string): Promise<Blob | undefined> {
+  try {
+    const got = await fetch('/api/assistant/say', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    return got.status === 200 ? await got.blob() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Play a sound to its end. False when it could not be played. */
+function play(sound: Blob): Promise<boolean> {
+  const url = URL.createObjectURL(sound);
+  const player = new Audio(url);
+  playing = player;
+  return new Promise<boolean>((done) => {
+    player.onended = () => done(true);
+    player.onerror = () => done(false);
+    // Ours, or the one just before the end. Any other pause (a headset taken off) goes on.
+    player.onpause = () => (playing !== player || player.ended ? done(true) : void player.play().catch(() => done(false)));
+    player.play().catch(() => done(false));
+  }).finally(() => URL.revokeObjectURL(url));
+}
+
+/** The browser's voices. Chrome can list only its web ones at first, and ours a moment later. */
+async function voiceFor(synth: SpeechSynthesis, text: string): Promise<SpeechSynthesisVoice | undefined> {
+  for (let tries = 0; tries < 10; tries += 1) {
+    const voice = pickVoice(synth.getVoices(), text);
+    if (voice) return voice;
+    await new Promise((next) => setTimeout(next, 100));
+  }
+  return undefined;
+}
+
+/** Read a text now, to its end. The workbench makes the sound, one piece ahead of what is
+ *  heard; where it cannot, the browser reads the rest. False when there is no voice. */
+export async function readAloud(text: string): Promise<boolean> {
   hush();
-  const synth = typeof window === 'undefined' ? undefined : window.speechSynthesis;
-  const voice = synth && pickVoice(synth.getVoices(), text);
-  if (!synth || !voice) return false;
-  const parts = pieces(sayable(text)).map((part) => {
+  if (typeof window === 'undefined') return false;
+  const mine = { text, parts: [] as SpeechSynthesisUtterance[] };
+  now(mine);
+  const over = () => reading === mine && now({ text: '', parts: [] });
+  const parts = pieces(sayable(text));
+  let at = 0;
+  let next = parts.length ? soundOf(parts[0]) : undefined;
+  for (; at < parts.length; at += 1) {
+    const sound = await next;
+    if (reading !== mine) return true;
+    if (!sound) break;
+    next = at + 1 < parts.length ? soundOf(parts[at + 1]) : undefined;
+    const played = await play(sound);
+    if (reading !== mine) return true;
+    if (!played) break;
+  }
+  const rest = parts.slice(at);
+  if (!rest.length) {
+    over();
+    return true;
+  }
+  const synth = window.speechSynthesis;
+  const voice = synth && (await voiceFor(synth, text));
+  if (reading !== mine) return true;
+  if (!synth || !voice) {
+    over();
+    return false;
+  }
+  mine.parts = rest.map((part) => {
     const words = new SpeechSynthesisUtterance(part);
     words.voice = voice;
     words.lang = voice.lang;
     return words;
   });
-  const mine = { text, parts };
-  // A reading that was cut short reports its end late: only the current one may clear.
-  const over = () => reading === mine && now({ text: '', parts: [] });
-  parts.forEach((words) => (words.onerror = over));
-  const last = parts[parts.length - 1];
-  if (!last) return true;
-  last.onend = over;
-  now(mine);
-  parts.forEach((words) => synth.speak(words));
+  mine.parts[rest.length - 1].onend = over;
+  mine.parts[rest.length - 1].onerror = over;
+  mine.parts.forEach((words) => synth.speak(words));
   return true;
 }
 
 /** Called with every new answer. */
 export function answered(text: string): void {
-  if (readPref(ALOUD) === 'on') readAloud(text);
+  if (readPref(ALOUD) === 'on') void readAloud(text);
 }
 
 /* ---------------- questions, spoken ---------------- */

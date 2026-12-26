@@ -290,7 +290,7 @@ export function ReadButton({ text }: { text: string }) {
   const reading = useReading() === text;
   const [none, setNone] = useState(false);
   return (
-    <button type="button" className="vo-read" onClick={() => (reading ? hush() : setNone(!readAloud(text)))}>
+    <button type="button" className="vo-read" onClick={() => (reading ? hush() : void readAloud(text).then((read) => setNone(!read)))}>
       {reading ? <Square size={11} fill="currentColor" /> : <Volume2 size={13} />}
       {none ? noVoice(text) : reading ? 'Stop reading' : 'Read aloud'}
     </button>
