@@ -9,6 +9,7 @@ test('an answer is said, not spelled', () => {
   assert.equal(sayable('FII sold ₹2,535 Cr\n- See [the note](https://x.in/a)\n- High-beta names, 9-15'), 'FII sold 2,535 crore rupees. See the note. High-beta names, 9-15');
   assert.equal(sayable('| Name | Move |\n|---|---|\n| TCS | -1.2% |').includes('---'), false);
   assert.equal(sayable('On 2026-12-24 it held.'), 'On 2026-12-24 it held.');
+  assert.equal(sayable('Nifty 25\u202f280.4, \u20110.96\u00a0%'), 'Nifty 25280.4, minus 0.96%', 'as Groq writes them');
 });
 
 test('Hindi is said in Hindi, and read in sentences', () => {
@@ -33,6 +34,7 @@ test('only a voice on this computer reads, Indian English first', () => {
     { name: 'Lekha', lang: 'hi-IN', localService: true },
   ];
   assert.equal(pickVoice(voices)?.name, 'Rishi');
+  assert.equal(pickVoice([...voices, { name: 'Rishi (Enhanced)', lang: 'en-IN', localService: true }])?.name, 'Rishi (Enhanced)', 'the fuller voice of the two');
   assert.equal(pickVoice(voices.slice(0, 2))?.name, 'Alex');
   assert.equal(pickVoice(voices.slice(0, 1)), undefined);
   assert.equal(pickVoice(voices, 'निफ्टी गिरा')?.name, 'Lekha', 'Hindi script needs a Hindi voice');

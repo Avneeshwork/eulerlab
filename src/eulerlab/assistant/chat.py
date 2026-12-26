@@ -1242,6 +1242,16 @@ def first_choices() -> list[client.Provider]:
     return out
 
 
+QUICK_SECONDS = 20
+
+
+def quick_choices() -> list[client.Provider]:
+    """`first_choices` for somebody waiting to hear an answer: the light model with the most
+    requests first, and none for long. A greeting took a minute, waiting on a busy one."""
+    ready = sorted(first_choices(), key=lambda p: -(p.requests_per_day or 0))
+    return [p.model_copy(update={"timeout_seconds": QUICK_SECONDS}) for p in ready]
+
+
 def ask_any(
     messages: Sequence[dict[str, Any]],
     *,
@@ -1252,6 +1262,7 @@ def ask_any(
     first: client.Provider | None = None,
     system: str = "",
     corrected: Callable[[client.Provider], str] | None = None,
+    quick: bool = False,
 ) -> Answer:
     """`ask` with the default model, then the next free one if that cannot answer.
 
@@ -1269,7 +1280,9 @@ def ask_any(
     this question (`corrections.teller`, ADR-283).
 
     "Not held" is not the end: the question is asked once more, to be answered from the
-    public web (operator, 2026-12-25: "collect information and answer better")."""
+    public web (operator, 2026-12-25: "collect information and answer better").
+
+    `quick`: they are waiting to hear it (`quick_choices`)."""
     chosen = first or provider()
 
     def told(candidate: client.Provider, more: str = "") -> str:
@@ -1277,11 +1290,11 @@ def ask_any(
         told = (system or instructions_for(candidate, held, page, facts)) + more
         return f"{told}\n\n{taught}" if taught else told
 
-    answer = _first_that_can(messages, post, chosen, told)
+    answer = _first_that_can(messages, post, chosen, told, quick)
     if not everyday.blank(answer.text):
         return answer
     try:
-        further = _first_that_can(messages, post, chosen, lambda c: told(c, FURTHER))
+        further = _first_that_can(messages, post, chosen, lambda c: told(c, FURTHER), quick)
     except Refused:
         return answer
     further.used[:0], further.evidence[:0] = answer.used, answer.evidence
@@ -1293,10 +1306,11 @@ def _first_that_can(
     post: Post,
     chosen: client.Provider,
     told: Callable[[client.Provider], str],
+    quick: bool = False,
 ) -> Answer:
     """The first model's answer that comes. `told` gives each its instructions."""
     failures: list[str] = []
-    for candidate in first_choices():
+    for candidate in quick_choices() if quick else first_choices():
         try:
             return ask(
                 messages,

@@ -8,8 +8,9 @@
  * maker, so the page asks first (`MicButton`).
  *
  * A browser hears one language at a time, so Hindi spoken to an English ear came out as
- * wrong English words. The button beside the microphone says which one is spoken, and an
- * answer in Hindi script is read by a Hindi voice (ADR-270).
+ * wrong English words. `ear.ts` hears any language and is used first (ADR-285); with the
+ * browser's ear, the button beside the microphone says which one is spoken. An answer in
+ * Hindi script is read by a Hindi voice (ADR-270).
  */
 
 import { useSyncExternalStore } from 'react';
@@ -34,6 +35,9 @@ export function sayable(text: string): string {
   const hindi = isHindi(text);
   const words = hindi ? { rupees: 'रुपये', crore: 'करोड़', lakh: 'लाख', minus: 'माइनस ' } : { rupees: 'rupees', crore: 'crore', lakh: 'lakh', minus: 'minus ' };
   return text
+    // Some models write 25 280.4 with a thin space, and a minus as a hyphen that never breaks.
+    .replace(/(\d)[\u00a0\u2009\u202f]+(?=[\d,.%])/g, '$1')
+    .replace(/[\u2010\u2011]/g, '-')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/https?:\/\/\S+/g, '')
@@ -63,7 +67,9 @@ export function pieces(text: string, most = 220): string[] {
   return out;
 }
 
-type Voice = { lang: string; localService: boolean };
+type Voice = { name?: string; lang: string; localService: boolean };
+/** The fuller voices a Mac can download say so in their name. */
+const RICH = /premium|enhanced|natural|siri/i;
 
 /** A voice on this computer for this text: a Hindi one for Hindi script, else English, Indian
  *  before the others. Never one that is a web service. */
@@ -71,7 +77,8 @@ export function pickVoice<V extends Voice>(voices: V[], text = ''): V | undefine
   const spoken = isHindi(text) ? /^hi/i : /^en/i;
   const here = voices.filter((v) => v.localService && spoken.test(v.lang));
   const rank = (v: V) => ['en-in', 'en-gb', 'en-us'].indexOf(v.lang.toLowerCase().replace('_', '-'));
-  return [...here].sort((a, b) => (rank(a) + 9) % 9 - ((rank(b) + 9) % 9))[0];
+  const rich = (v: V) => (RICH.test(v.name ?? '') ? 0 : 1);
+  return [...here].sort((a, b) => ((rank(a) + 9) % 9) - ((rank(b) + 9) % 9) || rich(a) - rich(b))[0];
 }
 
 const heard = new Set<() => void>();
@@ -105,6 +112,9 @@ export function setAloud(on: boolean): void {
   writePref(ALOUD, on ? 'on' : 'off');
   if (!on) hush();
 }
+
+/** Whether the next answer will be read aloud, so it can be worded as speech. */
+export const isAloud = (): boolean => readPref(ALOUD) === 'on';
 
 /** A question was spoken, so its answer is too, unless they switched that off. */
 export function spoke(): void {
@@ -197,7 +207,7 @@ export async function placeOf(kind: Recognizer | undefined, spoken: Tongue = 'en
 
 export const install = (kind: Recognizer, lang: string): Promise<boolean> => kind.install?.(here(lang)).catch(() => false) ?? Promise.resolve(false);
 
-const WHY: Record<string, string> = {
+export const WHY: Record<string, string> = {
   'not-allowed': 'The browser may not use the microphone. Allow it from the icon beside the address, then try again.',
   'service-not-allowed': 'This browser would not turn speech into words here.',
   'audio-capture': 'No microphone was found.',

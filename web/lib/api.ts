@@ -2431,8 +2431,8 @@ export const assistantStatus = (provider = '', model = '') =>
 export const assistantModels = () =>
   get<{ ok: boolean; models: AssistantLiveModel[]; error?: string }>('/api/assistant/models');
 /** `page` and `facts` are what is on screen, so a question about it needs no lookup (ADR-250). */
-export const assistantChat = (messages: AssistantTurn[], provider = '', model = '', page = '', facts = '', desk = '') =>
-  post<AssistantReply>('/api/assistant/chat', { messages, provider, model, page, facts, desk });
+export const assistantChat = (messages: AssistantTurn[], provider = '', model = '', page = '', facts = '', desk = '', aloud = false) =>
+  post<AssistantReply>('/api/assistant/chat', { messages, provider, model, page, facts, desk, aloud });
 
 /* ---------------- company pages ---------------- */
 
@@ -3361,8 +3361,8 @@ export const agentsApi = {
     get<DeskDetail>(
       `/api/agents/office/desk/${encodeURIComponent(name)}${at ? `?at=${encodeURIComponent(at)}` : ''}`,
     ),
-  talk: (desk: string, text: string) =>
-    post<{ ok: boolean; error?: string; answer?: TalkLine; why?: string }>('/api/agents/office/ask', { desk, text }),
+  talk: (desk: string, text: string, aloud = false) =>
+    post<{ ok: boolean; error?: string; answer?: TalkLine; why?: string }>('/api/agents/office/ask', { desk, text, aloud }),
   control: (what: OfficeControl) =>
     post<{ ok: boolean; error?: string; said?: string }>('/api/agents/office/control', what),
   list: () => get<AgentsResponse>('/api/agents'),
