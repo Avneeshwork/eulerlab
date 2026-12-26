@@ -23,6 +23,7 @@ The pages were read through a summariser.
 
 6. On the operator's Groq account both speech models are switched off (403, `model_permission_blocked_org` for the first). Only the owner can allow them, at https://console.groq.com/settings/limits. The app says so and uses the browser's ear. The operator allowed them the same day.
 7. With them on, three recordings by Mac voices were heard in their own language in half a second. A prompt of English names cost Hindi words ("कल" lost, "भाई" heard as "हाई"). No prompt kept them but misspelled Nifty. A Hindi sentence with the English names kept both, though that test shared words with its prompt.
+8. Three seconds of quiet noise came back as Portuguese ("Obrigado.") with a low chance of silence, so a language other than Hindi, its neighbours or English is taken for noise.
 
 ## Not found
 

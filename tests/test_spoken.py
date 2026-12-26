@@ -121,6 +121,16 @@ def test_silence_is_not_a_question(monkeypatch: pytest.MonkeyPatch, part: Any) -
     assert not caught.value.off
 
 
+@pytest.mark.usefixtures("groq")
+def test_a_noise_heard_as_portuguese_is_not_a_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    heard = {"language": "Portuguese", "segments": [_part("Obrigado.", 0.03)]}
+    monkeypatch.setattr(ear, "_send", lambda *_: heard)
+    with pytest.raises(ear.Unheard, match="Nothing was heard"):
+        ear.hear(b"sound", "audio/webm")
+    heard["language"] = "English"
+    assert ear.hear(b"sound", "audio/webm") == "Obrigado."
+
+
 def test_no_sound_leaves_until_groq_keeps_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GROQ_API_KEY", "test-value-for-unit-tests")
     monkeypatch.delenv(chat.ZDR_ENV, raising=False)

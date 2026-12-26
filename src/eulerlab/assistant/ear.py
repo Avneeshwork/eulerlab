@@ -36,6 +36,26 @@ KINDS = {"audio/webm": "webm", "audio/mp4": "mp4", "audio/ogg": "ogg", "audio/wa
 SILENCE = 0.6
 """Whisper makes up words for silence ("Thank you."), and says how sure it is there were none."""
 
+SPOKEN = frozenset({"english", "hindi", "en", "hi"})
+NEAR_HINDI = frozenset(
+    {
+        "urdu",
+        "nepali",
+        "marathi",
+        "punjabi",
+        "gujarati",
+        "sanskrit",
+        "ur",
+        "ne",
+        "mr",
+        "pa",
+        "gu",
+        "sa",
+    }
+)
+"""Hindi is sometimes taken for one of these. Any other language was a noise: a quiet room was
+heard as Portuguese for "thank you" (2026-12-26)."""
+
 _FOREIGN = re.compile(r"[^\W\d_a-zA-Z\u00c0-\u024f\u0900-\u097f]")
 """Letters neither English nor Hindi. Spoken Hindi is sometimes written down as Urdu."""
 
@@ -131,9 +151,12 @@ def hear(audio: bytes, kind: str) -> str:
             | {"requests_per_day": 100, "tokens_per_minute": None, "tokens_per_day": None}
         )
         try:
-            words = _words(_send(chosen, audio, kind, ""))
-            if _FOREIGN.search(words):
+            heard = _send(chosen, audio, kind, "")
+            tongue, words = str(heard.get("language") or "").lower(), _words(heard)
+            if tongue in NEAR_HINDI or _FOREIGN.search(words):
                 words = _words(_send(chosen, audio, kind, "hi"))
+            elif tongue and tongue not in SPOKEN:
+                words = ""
         except Unheard as exc:
             blocked = blocked or exc
         except limits.Limited as exc:

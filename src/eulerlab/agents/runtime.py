@@ -585,6 +585,27 @@ class Context:
         except (OSError, ValueError, KeyError):
             return ""
 
+    def reading(self, about: str, limit: int = 3) -> str:
+        """The operator's own pages (`docs/METRICS`) on the figures in `about`: what each means
+        and what is normal for it (ADR-285). "" when there is no index yet."""
+        from eulerlab.agents import knowledge_index
+
+        if not knowledge_index.held(self.root):
+            return ""
+        try:
+            pages = [e for e in knowledge_index.load(root=self.root) if e.kind == "metric"]
+            found = knowledge_index.whole(about[:2_000], limit, self.root, entries=pages)
+        except (OSError, ValueError, KeyError) as exc:
+            self.notes.append(f"the metric pages were not read: {type(exc).__name__}")
+            return ""
+        listed = "\n\n".join(f"{e.title}\n{e.text}" for e in found)
+        return (
+            "\n\nHow to read these figures, from our own pages. Use them for what a figure means "
+            f"and what is normal, never as today's figure:\n{untrusted('metric pages', listed)}"
+            if found
+            else ""
+        )
+
     def recall(self, about: str, limit: int = 3) -> str:
         """The platform's own records nearest to `about`, to put in a request (ADR-283).
 

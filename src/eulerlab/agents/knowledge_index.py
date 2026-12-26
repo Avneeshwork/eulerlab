@@ -47,6 +47,9 @@ SOURCES: tuple[tuple[str, str, str], ...] = (
     ("metric", "docs/METRICS", "*/*.md"),
     ("metric", "docs/METRICS", "HOW_TO_ANSWER.md"),
     ("record", "docs", "GLOSSARY.md"),
+    ("record", "docs", "quant_platform_playbook.md"),
+    ("record", "docs/EVENTS", "*.md"),
+    ("record", "docs/READING", "*.md"),
 )
 EXTRA = (data_path("quality/grades.json"),)
 SNIPPET = 1500
