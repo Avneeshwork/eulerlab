@@ -248,6 +248,7 @@ def _look_up(
     system: str,
     turns: list[dict[str, str]],
     told: Callable[[Provider], str],
+    aloud: bool = False,
 ) -> tuple[str, list[str]]:
     """The desk's answer, and what its lookups returned.
 
@@ -262,6 +263,7 @@ def _look_up(
                 first=chat.selected_provider(name=provider),
                 system=system,
                 corrected=told,
+                quick=aloud,
             )
         except chat.Refused as exc:
             backup = runtime.backup_for(provider) if exc.outage else ""
@@ -344,7 +346,7 @@ def ask(
                 def told(chosen: Provider) -> str:
                     return "\n\n".join(p for p in (teller(chosen), how_to_say) if p)
 
-                said, found = _look_up(name, provider, mine["id"], system, turns, told)
+                said, found = _look_up(name, provider, mine["id"], system, turns, told, aloud)
                 said = said.strip()
         except Exception as exc:
             why = f"no model could answer: {str(exc)[:160]}"

@@ -21,6 +21,8 @@ The pages were read through a summariser.
 4. Speech is covered by Zero Data Retention.
 5. Of the 15 answers, five were English to a Hindi or Hinglish question, one read out a column name (`beats_luck_bar 1`), one held about 15 figures, and a greeting got a market report.
 
+6. On the operator's Groq account both speech models are switched off (403, `model_permission_blocked_org` for the first). Only the owner can allow them, at https://console.groq.com/settings/limits. The app says so and uses the browser's ear.
+
 ## Not found
 
 - Whether Whisper writes this operator's Hindi in Hindi or Urdu letters. It is asked again as Hindi when other letters come back.

@@ -83,9 +83,16 @@ def _send(chosen: client.Provider, audio: bytes, kind: str, language: str) -> di
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             heard = json.loads(response.read().decode())
     except urllib.error.HTTPError as exc:
+        detail = exc.read().decode(errors="replace")
         if exc.code == 429:
-            detail = exc.read().decode(errors="replace")
             limits.refused(chosen, detail, exc.headers.get("retry-after"))
+        if "model_permission_blocked" in detail:
+            # Seen 2026-12-26: a Groq account can have its speech models switched off.
+            raise Unheard(
+                f"Your Groq account has {chosen.model} switched off. Allow it at "
+                "console.groq.com/settings/limits, then speak again.",
+                off=True,
+            ) from exc
         raise
     return heard if isinstance(heard, dict) else {}
 
@@ -116,7 +123,7 @@ def hear(audio: bytes, kind: str) -> str:
         raise Unheard(str(exc), off=True) from exc
     if chat.host_of(groq) not in chat.CONFIRM_ZDR:
         raise Unheard("The assistant's own model is not at the host that hears speech.", off=True)
-    why = ""
+    why, blocked = "", None
     for model in MODELS:
         chosen = groq.model_copy(
             update={"name": f"groq-{model}", "model": model, "requests_per_minute": 10}
@@ -126,6 +133,8 @@ def hear(audio: bytes, kind: str) -> str:
             words = _words(_send(chosen, audio, kind, ""))
             if _FOREIGN.search(words):
                 words = _words(_send(chosen, audio, kind, "hi"))
+        except Unheard as exc:
+            blocked = blocked or exc
         except limits.Limited as exc:
             why = str(exc)
         except urllib.error.HTTPError as exc:
@@ -136,4 +145,6 @@ def hear(audio: bytes, kind: str) -> str:
             if words:
                 return words
             raise Unheard("Nothing was heard. Press the microphone and speak.")
+    if blocked:
+        raise blocked
     raise Unheard(f"I could not write that down: {why}", off=True)

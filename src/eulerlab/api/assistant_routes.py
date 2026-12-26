@@ -194,7 +194,12 @@ def answered(request: ChatRequest) -> dict[str, Any]:
             answer = chat.ask(turns, chosen=chosen, system=system, tool_names=chat.PANEL_TOOLS)
         else:
             answer = chat.ask_any(
-                turns, page=request.page, facts=request.facts, held=held, corrected=taught
+                turns,
+                page=request.page,
+                facts=request.facts,
+                held=held,
+                corrected=taught,
+                quick=request.aloud,
             )
     except (chat.Refused, LLMUnavailable) as exc:
         if held:

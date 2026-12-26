@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import urllib.error
+import urllib.request
+from email.message import Message
+from io import BytesIO
 from typing import Any
 
 import pytest
@@ -31,7 +35,7 @@ def says(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         return chat.Answer(said, chosen.name, chosen.model, "")
 
     monkeypatch.setattr(chat, "complete", complete)
-    monkeypatch.setattr(chat, "first_choices", lambda: [CONFIG.get(names[0])])
+    monkeypatch.setattr(chat, "quick_choices", lambda: [CONFIG.get(names[0])])
     monkeypatch.setattr(chat, "provider", lambda *_a, **_k: CONFIG.get(names[1]))
     monkeypatch.setattr(private, "_live_books", list)
     return talk
@@ -129,3 +133,32 @@ def test_the_form_holds_the_sound_and_no_name_of_ours() -> None:
     body, kind = ear._form({"model": "m"}, b"\x00sound", "audio/webm")
     assert b"\x00sound" in body and kind.split("boundary=")[1].encode() in body
     assert "euler" not in (ear.USER_AGENT + ear.NAMES).lower()
+
+
+@pytest.mark.usefixtures("groq")
+def test_a_switched_off_speech_model_says_where_to_allow_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tried: list[str] = []
+
+    def blocked(request: Any, timeout: float) -> Any:
+        tried.append(request.full_url)
+        body = BytesIO(b'{"error": {"code": "model_permission_blocked_org"}}')
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", Message(), body)
+
+    monkeypatch.setattr(urllib.request, "urlopen", blocked)
+    with pytest.raises(
+        ear.Unheard, match=r"whisper-large-v3 switched off.*settings/limits"
+    ) as said:
+        ear.hear(b"sound", "audio/webm")
+    assert said.value.off and len(tried) == 2, "the other model may be allowed"
+
+
+def test_somebody_waiting_to_hear_is_not_kept_by_a_busy_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    both = [CONFIG.get("gemini-flash"), CONFIG.get("gemini-lite")]
+    monkeypatch.setattr(chat, "first_choices", lambda: both)
+    ready = chat.quick_choices()
+    assert [p.name for p in ready] == ["gemini-lite", "gemini-flash"]
+    assert max(p.timeout_seconds for p in ready) == chat.QUICK_SECONDS
