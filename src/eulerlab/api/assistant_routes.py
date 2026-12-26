@@ -17,13 +17,13 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.agents import talk
 from eulerlab.agents.spec import home
-from eulerlab.assistant import chat, corrections, ear, everyday, hindi, spoken
+from eulerlab.assistant import chat, corrections, ear, everyday, hindi, mac_voice, spoken
 from eulerlab.llm import client
 from eulerlab.llm.client import LLMUnavailable
 
@@ -98,6 +98,19 @@ async def assistant_hear(request: Request) -> dict[str, Any]:
     except ear.Unheard as exc:
         return {"ok": False, "error": str(exc), "off": exc.off}
     return {"ok": True, "words": words}
+
+
+class SayRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=mac_voice.MOST)
+
+
+@router.post("/say")
+def assistant_say(request: SayRequest) -> Response:
+    """One piece of an answer as sound. Empty (204) where only the browser can read it."""
+    sound = mac_voice.read(request.text)
+    return Response(sound, media_type="audio/wav") if sound else Response(status_code=204)
 
 
 @router.post("/chat")

@@ -6,11 +6,13 @@ import urllib.error
 import urllib.request
 from email.message import Message
 from io import BytesIO
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from eulerlab.assistant import chat, ear, hindi, private, spoken
+from eulerlab.api import assistant_routes
+from eulerlab.assistant import chat, ear, hindi, mac_voice, private, spoken
 from eulerlab.llm import client
 
 CONFIG = client.load_config()
@@ -173,3 +175,33 @@ def test_somebody_waiting_to_hear_is_not_kept_by_a_busy_model(
     ready = chat.quick_choices()
     assert [p.name for p in ready] == ["gemini-lite", "gemini-flash"]
     assert max(p.timeout_seconds for p in ready) == chat.QUICK_SECONDS
+
+
+# --- reading aloud ----------------------------------------------------------------------------
+
+
+def test_a_voice_never_reads_the_other_language() -> None:
+    listed = (
+        "Aman                en_IN    # Hello\nRishi  en_IN    # Hello\nLekha   hi_IN    # नमस्ते\n"
+    )
+    voices = tuple((m["name"], m["lang"]) for m in mac_voice._LISTED.finditer(listed))
+    assert mac_voice.pick(voices, "24 दिसंबर") == "Lekha"
+    assert mac_voice.pick(voices, "Nifty fell") == "Rishi"
+    assert mac_voice.pick(voices[:2], "24 दिसंबर") == "", "it would read only the 24"
+    assert mac_voice.pick((*voices, ("Tara (Premium)", "en_IN")), "Nifty") == "Tara (Premium)"
+
+
+def test_the_mac_makes_the_whole_sound(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    fake = tmp_path / "say"
+    fake.write_text(
+        '#!/bin/sh\nif [ "$2" = "?" ]; then echo "Lekha   hi_IN    # x"; exit; fi\ncat > "$4"\n'
+    )
+    fake.chmod(0o755)
+    mac_voice._listed.cache_clear()
+    monkeypatch.setattr("shutil.which", lambda _: str(fake))
+    said = assistant_routes.assistant_say(assistant_routes.SayRequest(text="-v आज छुट्टी है।"))
+    assert bytes(said.body).decode() == "-v आज छुट्टी है।" and said.media_type == "audio/wav"
+    monkeypatch.setattr("shutil.which", lambda _: None)
+    none = assistant_routes.assistant_say(assistant_routes.SayRequest(text="आज"))
+    assert none.status_code == 204
+    mac_voice._listed.cache_clear()

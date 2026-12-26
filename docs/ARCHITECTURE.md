@@ -3625,7 +3625,9 @@ On this computer: it listens. After a download: it asks first. Elsewhere: it
 says the sound may go to the browser's maker, and waits for a yes. On a desk
 and in the chat the question is asked when the speaker stops; in the office the
 words fill the box and wait. Answers are read by a voice installed on this
-computer or not at all. Speaking a question turns reading on for later answers,
+computer or not at all. The Mac makes the sound (`assistant/mac_voice.py`, `/api/assistant/say`)
+a piece ahead of what is heard, and the browser's own voice reads only what it cannot
+(ADR-286). Speaking a question turns reading on for later answers,
 until it is switched off. The button beside the microphone picks English or Hindi
 (`setTongue`), and Hindi script is read by a Hindi voice (ADR-270). A question ends
 after a pause of 1.8 seconds (`PAUSE`), not at the first breath.
