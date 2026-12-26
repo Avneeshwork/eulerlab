@@ -65,7 +65,12 @@ def _may_word(chosen: Provider, text: str) -> bool:
 
 
 def human(text: str, question: str, script: str, *, aloud: bool) -> str:
-    """`text`, said again when it is stiff or in the wrong language; as it was when nobody can."""
+    """`text`, said again when it is stiff or in the wrong language; as it was when nobody can.
+    Either way no price move stays on a day the market was closed (`everyday.right_day`)."""
+    return everyday.right_day(_worded(everyday.right_day(text), question, script, aloud=aloud))
+
+
+def _worded(text: str, question: str, script: str, *, aloud: bool) -> str:
     if not text.strip() or not (_wrong_tongue(text, script) or (aloud and stiff(text))):
         return text
     how = AGAIN if aloud else "Translate this answer. Change no figure and leave nothing out."

@@ -28,7 +28,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from eulerlab.assistant import hindi, library
+from eulerlab.assistant import days, hindi, library
 from eulerlab.ingest import holidays
 from eulerlab.last_seen import IST
 
@@ -186,8 +186,32 @@ def _asked_day(text: str, today: date) -> date | None:
 def now_line(now: datetime | None = None) -> str:
     """The date and the market's state, for a model that knows neither."""
     now = (now or datetime.now(IST)).astimezone(IST)
-    state = _today(now, _named())[1]
-    return f"It is {_day(now.date())} {now.year}, {now:%H:%M} in India. NSE and BSE: {state}"
+    off = _named()
+    state = _today(now, off)[1]
+    said = f"It is {_day(now.date())} {now.year}, {now:%H:%M} in India. NSE and BSE: {state}"
+    more = days.told(now, _quiet_newest(), _shut_yesterday(now, off))
+    return f"{said} {more}" if more else said
+
+
+def _quiet_newest() -> date | None:
+    try:
+        return days.newest()
+    except (OSError, ValueError):
+        return None
+
+
+def _shut_yesterday(now: datetime, off: Mapping[date, str]) -> str:
+    """That the market was closed yesterday too, and why; "" when it traded."""
+    before = now.date() - timedelta(days=1)
+    is_open, said = _other(before, now.date(), off)
+    return "" if is_open else said
+
+
+def right_day(text: str, now: datetime | None = None) -> str:
+    """An answer whose price moves are on the day they happened (`days.right`)."""
+    now = (now or datetime.now(IST)).astimezone(IST)
+    opened = holidays.is_session(now.date(), frozenset(_named())) and now.time() >= OPENS
+    return days.right(text, now, _quiet_newest(), opened)
 
 
 def sure(question: str, now: datetime | None = None) -> str:
@@ -293,11 +317,18 @@ def _sectors() -> str:
     return f"Best sectors: {best}. Worst: {worst}."
 
 
-def market(now: datetime | None = None) -> str:
-    """Open or shut, then where the main indices are."""
+def market(now: datetime | None = None, asked: str = "") -> str:
+    """Open or shut, then where the main indices are. Asked about yesterday, whether that day
+    traded comes first."""
     now = (now or datetime.now(IST)).astimezone(IST)
+    off = _named()
+    about = (
+        _other(now.date() - timedelta(days=1), now.date(), off)[1]
+        if "yesterday" in asked
+        else _today(now, off)[1]
+    )
     lines = [_index_line(name, now) for name in ("Nifty 50", "Nifty Bank", "India VIX")]
-    return "\n".join(ln for ln in (_today(now, _named())[1], *lines, _sectors()) if ln)
+    return "\n".join(ln for ln in (about, *lines, _sectors()) if ln)
 
 
 _WHY = (
@@ -792,7 +823,7 @@ _ROUTES: tuple[tuple[str, Callable[[str], str]], ...] = (
         _index,
     ),
     (r"^(?:how|what)(?:'s| is| was| did)?\b(?: the)?(?: indian)?(?: stock)? markets?\b"
-     r"(?: (?:doing|today|now|looking|like|do|close|yesterday))*$", lambda _: market()),
+     r"(?: (?:doing|today|now|looking|like|do|close|yesterday))*$", lambda text: market(asked=text)),
 )  # fmt: skip
 
 

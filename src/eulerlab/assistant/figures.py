@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from eulerlab.assistant import private
+from eulerlab.assistant import market_tables, private
 
 MAX_ROWS = 40
 MAX_CHARS = 3200
@@ -255,7 +255,11 @@ def _stocks() -> Rows:
     from eulerlab import telegram_words
     from eulerlab.features import company
 
-    tiles = {t["symbol"]: t for t in (telegram_words._snapshot().get("map") or {}).get("tiles", [])}
+    page = telegram_words._snapshot()
+    tiles = {t["symbol"]: t for t in (page.get("map") or {}).get("tiles", [])}
+    fresh = page.get("freshness") or {}
+    # Without its day a price was read out as today's, on a holiday (2026-12-26).
+    day = str((fresh.get("taken_at") if fresh.get("live") else "") or page.get("as_of") or "")[:10]
     names, held = telegram_words._names(), company.load_digest()
     out: Rows = []
     for symbol in sorted(tiles.keys() | held.keys()):
@@ -266,6 +270,7 @@ def _stocks() -> Rows:
                 symbol, names.get(symbol, ""), (c.sector if c else None) or t.get("sector"),
                 (c.industry if c else None) or t.get("industry"),
                 _round(t.get("close", c.price if c else None)), _pct(t.get("return")),
+                day if t and day else None,
                 round(cap / 1e7) if cap else None, c.pe if c else t.get("pe"),
                 c.roce if c else None, c.roe if c else None, c.dividend_yield if c else None,
                 round(t["turnover"] / 1e7, 1) if t.get("turnover") else None,
@@ -407,10 +412,10 @@ TABLES: dict[str, Table] = {
     ),
     "stocks": Table(
         (
-            "symbol", "company", "sector", "industry", "price", "day_change_pct", "market_cap_cr",
+            "symbol", "company", "sector", "industry", "price", "day_change_pct", "price_day", "market_cap_cr",
             "pe", "roce", "roe", "dividend_yield", "turnover_cr",
         ),
-        "NSE stocks at the last close; sector is broad ('Financial Services'), industry is narrow "
+        "NSE stocks at the close of price_day; sector is broad ('Financial Services'), industry is narrow "
         "('Banks')",
         _stocks,
     ),
@@ -437,6 +442,15 @@ TABLES: dict[str, Table] = {
         _agents,
     ),
     "holidays": Table(("day", "weekday", "name"), "NSE trading holidays", _holidays),
+    "us_days": Table(("symbol", "sector", "day", "close", "change_pct"), "S&P 500 shares, a year", market_tables.us_days),
+    "world_prices": Table(("name", "kind", "price", "change_pct", "as_of"), "S&P 500, BITCOIN, GOLD, US 10Y", market_tables.world_prices),
+    "crypto_days": Table(("symbol", "day", "close", "change_pct"), "BTCUSDT", market_tables.crypto_days),
+    "fx_days": Table(("pair", "day", "close", "change_pct"), "EURUSD", market_tables.fx_days),
+    "mutual_funds": Table(("name", "nav", "day"), "direct plans", market_tables.mutual_funds),
+    "nifty_fno": Table(("day", "expiry", "strike", "kind", "close", "volume", "open_interest"), "FUT, CE, PE", market_tables.nifty_fno),
+    "index_futures_held": Table(("day", "who", "long_pct"), "FII, DII, Pro, Client", market_tables.index_futures_held),
+    "delivery": Table(("symbol", "day", "delivered_pct"), "5 sessions", market_tables.delivery),
+    "nse_reports": Table(("report", "day", "symbol", "who", "side", "value", "unit"), "the largest deals, insider trades, pledges, shorts, bans, IPOs", market_tables.nse_reports),
 }  # fmt: skip
 
 
