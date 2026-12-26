@@ -59,6 +59,9 @@ agent_backup_reserve_inr: 200
 # (ADR-264). Free, and strong. Google may keep, read and learn from what the free
 # tier is sent. Remove the line to turn it off.
 public_reader: gemini-helium
+# Reads the paper when Helium's day is used up or it does not answer (operator,
+# 2026-12-26). NVIDIA keeps the request for 30 days; it holds only the published paper.
+public_reader_backup: nvidia-nemotron
 
 # Asked before their own model by the agents listed next, in this order (operator,
 # 2026-12-26, ADR-283: "NVIDIA for research only"). Free, and much stronger than Groq's:
@@ -67,11 +70,16 @@ public_reader: gemini-helium
 # `assistant/private.py` keeps accounts, logins and keys back. Remove the line to stop.
 research_first: [nvidia-nemotron, gemini-lite]
 
+# Asked first by every other agent (operator, 2026-12-26: "why waiting for groq free limit
+# replace with other model"). 500 requests a day against Groq's 100. A request about your
+# accounts is refused here in code and goes to the agent's own model, Groq.
+agents_first: [gemini-lite]
+
 # The hardest single requests go to Gemini Helium first: a new trading rule or signal, an
 # attack on a result, a code fix (operator, 2026-12-26: "models optimized for level of
 # task"). It scores 50 where Nemotron scores 13 (research 312), but takes 20 to 80 seconds
 # and answers about 20 requests a day, shared with `public_reader`. Then Nemotron, then
-# the agent's own model. Everything outside `research_agents` stays on Groq.
+# the agent's own model.
 hard_first: [gemini-helium]
 hard_agents: [lab, autopilot, skeptic, engineering]
 
@@ -105,6 +113,7 @@ providers:
     model: openai/gpt-oss-120b
     api_key_var: GROQ_API_KEY
     free: true
+    requests_per_minute: 10
     max_tokens: 4096
     # Groq's own x-ratelimit-limit-tokens header said 8000 on 2026-11-03 (research 143).
     tokens_per_minute: 8000
@@ -123,6 +132,7 @@ providers:
     api_key_var: GROQ_API_KEY
     not_for_research: true
     free: true
+    requests_per_minute: 10
     max_tokens: 4096
     tokens_per_minute: 8000
     # ASSUMPTION: A-230.
@@ -141,6 +151,7 @@ providers:
     model: gemini-3.8-flash
     api_key_var: GEMINI_API_KEY
     free: true
+    requests_per_minute: 5
     no_accounts: true
     max_tokens: 16384
     timeout_seconds: 60
@@ -153,6 +164,8 @@ providers:
     model: gemini-helium
     api_key_var: GEMINI_API_KEY
     free: true
+    # ASSUMPTION: A-257, the same as 3.8 Flash; nobody has published Helium's.
+    requests_per_minute: 5
     no_accounts: true
     max_tokens: 16384
     timeout_seconds: 180
@@ -165,6 +178,7 @@ providers:
     model: gemini-3.5-flash-lite
     api_key_var: GEMINI_API_KEY
     free: true
+    requests_per_minute: 15
     no_accounts: true
     max_tokens: 16384
     timeout_seconds: 60
@@ -182,6 +196,8 @@ providers:
     model: nvidia/nemotron-3.5-super-vl-120b-a12b
     api_key_var: NVIDIA_API_SECRET
     free: true
+    # Under the 40 others report (A-255).
+    requests_per_minute: 30
     no_accounts: true
     max_tokens: 16384
     timeout_seconds: 120

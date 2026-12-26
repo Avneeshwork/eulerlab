@@ -2037,7 +2037,7 @@ Cards stop there; papers go into the library (ADR-126).
       -> drop papers already known by any name, and ones sharing no topic word
       -> read arXiv HTML (first 16,000 chars), else OpenAlex's open-access HTML copy,
          else the abstract, or Crossref's, else OpenAlex's; record which (version_read)
-      -> public_reader (Gemini Helium, free) reads up to 60,000 characters and writes notes;
+      -> public_reader (Gemini Helium, free; Nemotron when Helium cannot answer) reads up to 60,000 characters and writes notes;
          when it cannot, the next model reads the first 16,000 itself (ADR-264)
       -> research_agent model (one retry) -> JSON reply -> library.Paper + Card
       -> research/papers/<id>.yaml for every paper judged, even "not a trading idea"
@@ -4401,6 +4401,11 @@ question ─► a list by words, a list by meaning (and one more for Hindi or Hi
 - **The level of the task.** `hard_first` (Gemini Helium) goes before that for one-off requests
   of `hard_agents`: the idea lab, the rule writer, the skeptic and code fixes. Tool loops skip
   it, since it is slow and answers few a day.
+- **Every other agent** asks Flash-Lite first (`agents_first`, ADR-284). `private.check` refuses
+  a request about an account there, and it goes to Groq.
+- **Limits.** Every program on the machine shares one count of what each free model was sent,
+  in `llm_limits.json` (`llm/limits.py`, ADR-284). A request waits for its place in the minute
+  or goes to the next model, and a model that says its limit is reached is left alone until then.
 
 **Gemini, and what it is never sent (ADR-269).** Google may keep, read and learn from
 what its free tier is sent. The operator allows that for everything but trading accounts.

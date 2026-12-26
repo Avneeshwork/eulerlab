@@ -106,6 +106,10 @@ class Provider(BaseModel):
     """How long one request may take. The stronger Claude models think before they
     answer and were cut off at 60 seconds (ADR-264)."""
 
+    requests_per_minute: int | None = Field(default=None, gt=0)
+    """The host's requests-a-minute limit. Every program on this machine shares one count
+    of it, and waits for its turn (`llm/limits.py`)."""
+
     requests_per_day: int | None = Field(default=None, gt=0)
     tokens_per_day: int | None = Field(default=None, gt=0)
     """The host's requests-a-day limit for this model, if it has one. Agents stop
@@ -145,6 +149,9 @@ class LLMConfig(BaseModel):
     """The Gemini provider that reads published papers for the research agent
     (`research/public_reader.py`, ADR-264). Unset: Groq reads them, as before."""
 
+    public_reader_backup: str | None = None
+    """Reads a paper `public_reader` could not, before the drafting model does (ADR-283)."""
+
     research_agents: list[str] = Field(default_factory=list)
     """Agents whose work is research, strategies or code. Only they may use `research_first`
     (operator, 2026-12-26, ADR-283); `chat._send` refuses anyone else."""
@@ -152,6 +159,10 @@ class LLMConfig(BaseModel):
     research_first: list[str] = Field(default_factory=list)
     """Models those agents ask before their own, in this order. One with no key, or that
     failed in the last few minutes, is passed over."""
+
+    agents_first: list[str] = Field(default_factory=list)
+    """What every other agent asks before its own model (operator, 2026-12-26, ADR-284).
+    `private.check` refuses a request about an account, which then goes to its own."""
 
     hard_agents: list[str] = Field(default_factory=list)
     """Research agents whose single requests need the most thought: a new rule, an attack on a

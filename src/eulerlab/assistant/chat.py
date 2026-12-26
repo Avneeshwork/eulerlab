@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from eulerlab.assistant import anthropic_api, everyday, hindi, private, redact, tools
-from eulerlab.llm import alerts, client, trace, usage
+from eulerlab.llm import alerts, client, limits, trace, usage
 
 ALLOWED_HOSTS = frozenset(
     {
@@ -178,6 +178,14 @@ class KeptBack(ModelUnavailable):
 class KeptForYou(ModelUnavailable):
     """An agent reached the share of the day's allowance kept for the operator. The model
     itself is fine, so it is not skipped: that kept it from the operator's own question too."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, served=False)
+
+
+class RateLimited(ModelUnavailable):
+    """Not sent, because it would have passed the model's free limit (`llm/limits.py`),
+    which also knows when it may be asked again."""
 
     def __init__(self, message: str) -> None:
         super().__init__(message, served=False)
@@ -578,7 +586,7 @@ def _used_up(exc: urllib.error.HTTPError) -> str:
     except ValueError:
         seconds = 0.0
     when = f"about {round(seconds / 60)} minutes" if seconds >= 90 else "a minute"
-    if "per day" in _detail(exc):
+    if limits.PER_DAY.search(_detail(exc)):
         return f"Today's free requests are used up. Try again in {when}."
     return f"The free quota is used up for the moment. Try again in {when}."
 
@@ -673,6 +681,10 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
         for attempt in (1, 2):
             pace(chosen, estimate_tokens(payload))
             try:
+                limits.take(chosen)
+            except limits.Limited as exc:
+                raise RateLimited(str(exc)) from exc
+            try:
                 with urllib.request.urlopen(request, timeout=chosen.timeout_seconds) as response:
                     parsed: dict[str, Any] = json.loads(response.read().decode())
                     sent = getattr(response, "headers", None)
@@ -702,6 +714,9 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
                 served=False,
             ) from exc
         if exc.code == 429:
+            limits.refused(
+                chosen, _detail(exc), exc.headers.get("retry-after") if exc.headers else None
+            )
             raise ModelUnavailable(_used_up(exc)) from exc
         if exc.code == 413:
             raise TooLarge(f"The request is too large for {chosen.name}'s free limit.") from exc
@@ -794,16 +809,18 @@ _LAST_GOOD: list[client.Provider] = []
 
 def _alternatives(chosen: client.Provider) -> list[client.Provider]:
     """Every other model the locks allow: the last one that answered, the
-    other configured providers, then OpenRouter's current free ZDR list."""
-    out = list(_LAST_GOOD)
+    other configured providers, then OpenRouter's current free ZDR list. Never a
+    `hard_first` one: its few requests a day are for the work that needs it (ADR-284)."""
     try:
         # `offered` is what the pickers list. Read here, it also shut every fallback
         # out, so a used-up Groq had no stand-in at all (HISTORY, 2026-12-24).
         config = client.load_config().model_copy(update={"offered": None})
     except client.LLMUnavailable:
         config = None
+    saved = config.hard_first if config else []
+    out = [p for p in _LAST_GOOD if p.name not in saved]
     for entry in config.providers if config else []:
-        if not entry.free:
+        if not entry.free or entry.name in saved:
             continue  # a paid model is used only when the operator picks it
         try:
             out.append(provider(config, name=entry.name))
@@ -955,7 +972,9 @@ def complete_any(
             except ModelUnavailable as exc:
                 answered += exc.served
                 too_large |= isinstance(exc, TooLarge)
-                if not exc.served and not isinstance(exc, TooLarge | KeptForYou | KeptBack):
+                if not exc.served and not isinstance(
+                    exc, TooLarge | KeptForYou | KeptBack | RateLimited
+                ):
                     _DEAD[key] = time.monotonic() + DEAD_SECONDS
                 failures.append(f"{current.model}: {exc}")
             except ValueError as exc:
@@ -1291,7 +1310,7 @@ def _first_that_can(
             break  # the others are the same company
         except ModelUnavailable as exc:
             # Google's strong models are often too busy (503): do not wait on them each time.
-            if not isinstance(exc, TooLarge):
+            if not isinstance(exc, TooLarge | RateLimited):
                 _DEAD[candidate.base_url, candidate.model] = time.monotonic() + BUSY_SECONDS
         except Refused:
             continue

@@ -30,6 +30,7 @@ from pydantic import BaseModel, ValidationError
 
 from eulerlab.agents import lessons
 from eulerlab.agents.runtime import BudgetSpent, Context, Item, WorkerResult, model_asker, untrusted
+from eulerlab.assistant import private
 from eulerlab.intraday import rule_engine as engine
 from eulerlab.llm.spend import MonthBudgetSpent
 from eulerlab.research import knowledge, novelty
@@ -121,7 +122,9 @@ def tried(root: Path = HYPOTHESES, limit: int = 60) -> str:
             lines.append(f"{path.stem} [{rule.kind}] {rule.describe()} :: {result}")
         else:
             other.append(f"{path.stem} {raw.get('title', '')} :: {result}")
-    return "\n".join(lines + other[-limit:])
+    # An idea from a broker's own article carries its name (`zerodha-2026-45-dte-...`). The
+    # privacy check takes a broker's name for your account there and refuses the request.
+    return private.BROKERS.sub("published", "\n".join(lines + other[-limit:]))
 
 
 def tried_lately(limit: int = TRIED_CHARS) -> str:
