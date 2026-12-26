@@ -44,3 +44,16 @@
 .vo-row { display: flex; gap: 6px; }
 .vo-read { all: unset; display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: var(--t-small); cursor: pointer; }
 .vo-read:hover { color: var(--brand); text-decoration: underline; }
+
+/* "Wrong?" under an answer, and what it should have said (ADR-283). */
+.vo-read + .vo-read { margin-left: 12px; }
+.wr { display: grid; gap: 6px; margin-top: 6px; font-size: var(--t-small); }
+.wr label { display: grid; gap: 4px; color: var(--ink-2); }
+.wr textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--rule); border-radius: var(--r-md, 6px); background: var(--ground); color: var(--ink); font: inherit; resize: vertical; }
+.wr p { margin: 0; color: var(--down); }
+.wr span { display: flex; gap: 8px; }
+.wr button { padding: 4px 10px; border: 1px solid var(--rule); border-radius: var(--r-md, 6px); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.wr button:disabled { opacity: 0.5; cursor: default; }
+.wr button:focus-visible, .wr textarea:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.wr-kept { margin-left: 12px; color: var(--ink-3); font-size: var(--t-small); }
+.of-weak { color: var(--down); }

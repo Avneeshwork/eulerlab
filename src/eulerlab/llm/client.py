@@ -98,6 +98,10 @@ class Provider(BaseModel):
     passes `assistant/private.py` first. Google's host is refused without this flag, and
     `complete` below, which has no such check, refuses a provider with it."""
 
+    not_for_research: bool = False
+    """Too weak for the research agents, who have stronger free models. It is kept for what
+    may only go to a host that keeps nothing (ADR-283)."""
+
     timeout_seconds: int = Field(default=60, gt=0)
     """How long one request may take. The stronger Claude models think before they
     answer and were cut off at 60 seconds (ADR-264)."""
@@ -140,6 +144,22 @@ class LLMConfig(BaseModel):
     public_reader: str | None = None
     """The Gemini provider that reads published papers for the research agent
     (`research/public_reader.py`, ADR-264). Unset: Groq reads them, as before."""
+
+    research_agents: list[str] = Field(default_factory=list)
+    """Agents whose work is research, strategies or code. Only they may use `research_first`
+    (operator, 2026-12-26, ADR-283); `chat._send` refuses anyone else."""
+
+    research_first: list[str] = Field(default_factory=list)
+    """Models those agents ask before their own, in this order. One with no key, or that
+    failed in the last few minutes, is passed over."""
+
+    hard_agents: list[str] = Field(default_factory=list)
+    """Research agents whose single requests need the most thought: a new rule, an attack on a
+    result, a code fix (operator, 2026-12-26: models "optimized for level of task")."""
+
+    hard_first: list[str] = Field(default_factory=list)
+    """Models asked before `research_first` for those requests. Strong, slow and few a day, so
+    never for a tool loop, which asks many times."""
 
     offered: list[str] | None = None
     """The providers the assistant panel and Research Library list, in order.

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from eulerlab.agents import calendar as agent_calendar
-from eulerlab.agents import controls, guardian, inbox, org, runtime, tasks
+from eulerlab.agents import controls, guardian, inbox, org, runtime, skills, tasks
 from eulerlab.agents.spec import CEO, Effective, all_effective, home
 from eulerlab.filecache import FileMemo, stamp
 from eulerlab.llm import spend, usage
@@ -363,6 +363,8 @@ class Moment:
     asks: dict[str, int] = field(default_factory=dict)
     spent: dict[str, dict[str, float]] = field(default_factory=dict)
     times: dict[str, list[datetime]] = field(default_factory=dict)
+    skills: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """Each agent's newest skill score (ADR-283)."""
 
     @classmethod
     def read(cls, root: Path | None, at: datetime | None) -> Moment:
@@ -385,6 +387,7 @@ class Moment:
         out.asks = _your_items(base, out.runs, at)
         out.spent = cost(day, at)
         out.times = timetable(day)
+        out.skills = skills.latest()
         return out
 
     def handoffs(self) -> list[Handoff]:
@@ -477,6 +480,7 @@ def _row(name: str, m: Moment) -> dict[str, Any]:
         "today": bool(desk.today),
         "requests": int(spent.get("requests", 0)),
         "inr": round(float(spent.get("inr", 0.0)), 2),
+        "skill": m.skills.get(name),
         "tasks": sum(1 for t in m.known.values() if t.owner == name and t.status in tasks.ACTIVE),
     }
 

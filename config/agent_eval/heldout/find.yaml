@@ -1,0 +1,17 @@
+# Held out: scored, never used to tune the search and never shown to an agent (ADR-183, ADR-283).
+cases:
+- {id: fh-01, ask: "what is the probability of backtest overfitting", path: "ARCHITECTURE|pbo|overfit", says: "overfit"}
+- {id: fh-02, ask: "upload to backblaze stops at a daily limit", path: "b2-transaction-cap|HISTORY|cloud-sync", says: "cap|limit"}
+- {id: fh-03, ask: "the engineering agent's fixes were never saved to git", path: "HISTORY", says: "commit"}
+- {id: fh-04, ask: "does foreign investor selling tell you anything about tomorrow", path: "105-|097-|104-|fii", says: "fii"}
+- {id: fh-05, ask: "how far back do daily NSE files go", path: "194-|STATE|ADR-18\\d", says: "2000|2005|20\\d\\d"}
+- {id: fh-06, ask: "two copies of the idea lab ran at the same time", path: "idea-lab-two-runs", says: "two|run"}
+- {id: fh-07, ask: "training targets missing for most research stocks", path: "HISTORY|229-|ADR-227", says: "target"}
+- {id: fh-08, ask: "how does the write-ahead journal protect orders in a crash", path: "ARCHITECTURE|ADR-", says: "journal"}
+- {id: fh-09, ask: "share jinka volume achanak badh jaye unka agle din kya hota hai", path: "H-0\\d+|236-|papers|volume", says: "volume"}
+- {id: fh-10, ask: "dhan pe order bhejne ke liye IP address kyu chahiye", path: "310-|293-|ADR-28[01]|share-real-money", says: "ip|address"}
+- {id: fh-11, ask: "crash hone par crypto kharidna fayda deta hai kya", path: "239-|H-0383|ADR-232", says: "crash"}
+- {id: fh-12, ask: "rbi ke rate decision ke din nifty kitna hilta hai", path: "21[0-2]-|ADR-22[3-6]", says: "rbi|repo|policy"}
+- {id: fh-13, ask: "सोने की ओपनिंग रेंज स्ट्रैटेजी का नतीजा क्या रहा", path: "241-|H-0390|ADR-234", says: "gold"}
+- {id: fh-14, ask: "बल्क डील के बाद शेयर का क्या होता है", path: "243-|164-|bulk|H-0\\d+", says: "bulk"}
+- {id: fh-15, ask: "किल स्विच क्या करता है", path: "kill-switch|ARCHITECTURE|ADR-", says: "kill"}

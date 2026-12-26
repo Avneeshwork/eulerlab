@@ -482,6 +482,12 @@ export function DeskPanel({
                     {plural(desk.runs_today, 'run')} · {desk.requests} of {desk.daily_requests} model requests ·{' '}
                     {rupees(desk.inr)}
                   </p>
+                  {desk.skill && (
+                    <p className={desk.skill.weak ? 'of-weak' : 'of-dim'}>
+                      Skill test: {Math.round(desk.skill.share * 100)}% of the hidden cases right
+                      {desk.skill.weak && ', under the 80% it should reach'}
+                    </p>
+                  )}
                   {desk.runs.map((r, i) => (
                     <RunCard key={r.run} desk={desk.name} run={r} live={live} first={i === 0} act={act} />
                   ))}

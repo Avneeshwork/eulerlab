@@ -20,6 +20,7 @@ import { hostOf } from '@/lib/rooms';
 import { MODEL_PICK, readPref, writePref } from '@/lib/prefs';
 import { Portrait } from './terminal/OfficePerson';
 import { AloudButton, MicButton, ReadButton } from './terminal/Voice';
+import { WrongButton } from './terminal/WrongButton';
 import './assistant.css';
 
 function modelChoice(value: string): { provider: string; model: string } {
@@ -212,6 +213,9 @@ export default function Assistant() {
                   {entry.role === 'assistant' && <em>{hostOf(entry.page).name}</em>}
                   <p>{entry.content}</p>
                   {entry.role === 'assistant' && <ReadButton text={entry.content} />}
+                  {entry.role === 'assistant' && thread[index - 1]?.role === 'user' && (
+                    <WrongButton question={thread[index - 1].content} answer={entry.content} desk={hostOf(entry.page).agent} />
+                  )}
                   {entry.records && (
                     <small>From your own data.{entry.why ? ` The AI model did not answer: ${entry.why}` : ''}</small>
                   )}

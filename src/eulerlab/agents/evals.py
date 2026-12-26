@@ -85,6 +85,9 @@ class Result:
 
 def cases(role: str, *, held_out: bool = False, root: Path = CASES) -> list[dict[str, Any]]:
     folder = root / "heldout" if held_out else root
+    if role.startswith("skill-"):  # one file for every agent's skill (`agents/skills.py`)
+        skills = yaml.safe_load((folder / "skills.yaml").read_text(encoding="utf-8"))
+        return list(skills[role.removeprefix("skill-")])
     raw = yaml.safe_load((folder / f"{role}.yaml").read_text(encoding="utf-8"))
     return list(raw.get("cases") or [])
 
@@ -213,6 +216,8 @@ class Asker:
     run: str
     models: set[str] = field(default_factory=set)
     requests: int = 0
+    first: tuple[str, ...] = ()
+    """The stronger models the role's agents ask before their own (ADR-283)."""
 
     def __call__(self, system: str, user: str) -> str:
         from eulerlab.assistant import chat
@@ -220,7 +225,8 @@ class Asker:
 
         spend.refuse_if_spent(self.provider)
         with usage.asking(f"eval-{self.role}", self.run):
-            answer = chat.complete_any(system, user, name=self.provider)
+            order = [*self.first, self.provider]
+            answer = chat.complete_any(system, user, name=order[0], then=order[1:])
         self.requests += 1
         self.models.add(f"{answer.provider}/{answer.model}")
         return answer.text
@@ -228,9 +234,10 @@ class Asker:
 
 def model_asker(role: str, run: str) -> Asker:
     from eulerlab.agents import roles
-    from eulerlab.agents.runtime import resolve_provider
+    from eulerlab.agents.runtime import research_first, resolve_provider
 
-    return Asker(role, resolve_provider(roles.provider_for(role)), run)
+    own = resolve_provider(roles.provider_for(role))
+    return Asker(role, own, run, first=tuple(research_first(f"eval-{role}")))
 
 
 def model_solver(role: str, ask: Ask) -> Solver:
@@ -240,6 +247,10 @@ def model_solver(role: str, ask: Ask) -> Solver:
 
 def judge(role: str, case: Mapping[str, Any], answer: Any) -> bool:
     """Whether an answer passes. Numbers and ids are checked by code, never by a model."""
+    if role.startswith("skill-"):
+        from eulerlab.agents import skills
+
+        return not skills.wrong(case, str(answer))
     if role == "engineer":
         given = answer if isinstance(answer, Mapping) else {}
         changed = {str(p) for p in given.get("changed") or []}
@@ -266,6 +277,17 @@ def score(role: str, solver: Solver, *, held_out: bool = False, root: Path = CAS
         else:
             result.failures.append(f"{case['id']}: wanted {case['expect']}, got {answer}"[:200])
     return result
+
+
+def both(role: str, solver: Solver) -> tuple[Result, Result]:
+    """(the shown cases, the hidden ones)."""
+    return score(role, solver), score(role, solver, held_out=True)
+
+
+def hidden_share(role: str, solver: Solver) -> float | None:
+    """The share of the hidden cases passed; None when a request failed."""
+    result = score(role, solver, held_out=True)
+    return None if result.errors else result.share
 
 
 # --- baseline ------------------------------------------------------------------------------
@@ -484,7 +506,7 @@ def _keep(
 def run_model_role(role: str, ask: Ask, specs: Any, *, baseline: bool, model: str) -> bool:
     """Score one model role. Nothing is recorded, and nobody switched off, if a request failed."""
     solver = model_solver(role, ask)
-    public, held = score(role, solver), score(role, solver, held_out=True)
+    public, held = both(role, solver)
     _report(role, public, held)
     if public.errors or held.errors:
         print(f"    {public.errors + held.errors} request(s) failed; this run is not recorded")
@@ -511,7 +533,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     specs = load_specs()
     for role, solver in SOLVERS.items():
-        public, held = score(role, solver), score(role, solver, held_out=True)
+        public, held = both(role, solver)
         _report(role, public, held)
         _keep(role, public, held, "current", "code", specs, baseline=args.baseline)
     status = 0

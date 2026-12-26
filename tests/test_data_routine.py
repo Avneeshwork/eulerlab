@@ -179,6 +179,7 @@ def _ctx(tmp_path: Path, answer: str = "", **options: Any) -> Any:
         step=lambda *_a, **_k: None,
         can_ask=lambda: bool(answer),
         ask=ask,
+        recall=lambda _about: "",
         asked=asked,
         name="data",
         root=tmp_path,

@@ -33,10 +33,11 @@ def test_the_default_provider_exists() -> None:
     assert config.get().name == config.default
 
 
-def test_the_default_needs_no_key() -> None:
-    """The out-of-the-box experience must not require signing up for anything.
-    A default that needs a key makes the feature look broken on first contact."""
-    assert load_config(CONFIG).get().api_key_var is None
+def test_the_default_is_free_and_keeps_nothing() -> None:
+    """It was a model on this machine that nobody had installed (removed 2026-12-26, ADR-283).
+    The translator sends the operator's own ideas, so its host must be one that keeps nothing."""
+    default = load_config(CONFIG).get()
+    assert default.free and not default.no_accounts and "api.groq.com" in default.base_url
 
 
 def test_no_api_key_is_committed() -> None:
@@ -47,10 +48,6 @@ def test_no_api_key_is_committed() -> None:
         if provider.api_key_var:
             assert f"{provider.api_key_var}=" not in text
             assert f"{provider.api_key_var}:" not in text
-
-
-def test_at_least_one_free_provider_needs_nothing() -> None:
-    assert any(p.free and not p.api_key_var for p in load_config(CONFIG).providers)
 
 
 def test_an_unknown_provider_lists_the_real_ones() -> None:

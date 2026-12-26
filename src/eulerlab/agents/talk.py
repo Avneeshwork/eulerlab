@@ -36,8 +36,9 @@ from typing import Any
 
 from eulerlab.agents import controls, grounding, log, office, runtime
 from eulerlab.agents.spec import CEO, all_effective, home
-from eulerlab.assistant import chat, everyday, hindi
+from eulerlab.assistant import chat, corrections, everyday, hindi
 from eulerlab.filecache import FileMemo
+from eulerlab.llm.client import Provider
 
 FILE = "talk.jsonl"
 MAX_QUESTION = 1000
@@ -241,7 +242,12 @@ def own(name: str, question: str, root: Path | None = None) -> str:
 
 
 def _look_up(
-    name: str, provider: str, chat_id: str, system: str, turns: list[dict[str, str]]
+    name: str,
+    provider: str,
+    chat_id: str,
+    system: str,
+    turns: list[dict[str, str]],
+    told: Callable[[Provider], str],
 ) -> tuple[str, list[str]]:
     """The desk's answer, and what its lookups returned.
 
@@ -251,15 +257,21 @@ def _look_up(
 
     with usage.asking(name, chat_id, yours=True):
         try:
-            said = chat.ask_any(turns, first=chat.selected_provider(name=provider), system=system)
+            said = chat.ask_any(
+                turns,
+                first=chat.selected_provider(name=provider),
+                system=system,
+                corrected=told,
+            )
         except chat.Refused as exc:
             backup = runtime.backup_for(provider) if exc.outage else ""
             if not backup:
                 raise
+            stand_in = chat.selected_provider(name=backup)
             said = chat.ask(
                 turns,
-                chosen=chat.selected_provider(name=backup),
-                system=system,
+                chosen=stand_in,
+                system=f"{system}\n\n{told(stand_in)}",
                 rounds=chat.PANEL_ROUNDS,
                 tool_names=chat.PANEL_TOOLS,
             )
@@ -289,7 +301,9 @@ def ask(
     mine = _say(base, name, CEO, question)
     mine_own = own(name, question, base)
     alone = not everyday.follows(turns)
-    known = everyday.direct(question, script) if alone and not mine_own else ""
+    taught = corrections.near(question, base)
+    # An answer you corrected is not given again by the code that gave it (ADR-283).
+    known = everyday.direct(question, script) if alone and not mine_own and not taught else ""
     ours = known or mine_own or (everyday.held(question) if alone else "")
     answer, why, spoken = "", "" if known else _no_model(name, base), ""
     if not known and not why:
@@ -312,15 +326,18 @@ def ask(
         found: list[str] = []
         try:
             if asker is not None:
+                system = f"{system}\n\n{corrections.block(taught)}"
                 said = asker(system, f"{talk}\nCEO: {question}").strip()
             else:
                 provider = runtime.resolve_provider(runtime.routed_provider(spec))
-                said, found = _look_up(name, provider, mine["id"], system, turns)
+                told = corrections.teller(question, base)
+                said, found = _look_up(name, provider, mine["id"], system, turns, told)
                 said = said.strip()
         except Exception as exc:
             why = f"no model could answer: {str(exc)[:160]}"
         else:
-            loose = grounding.check(said, [held, talk, *found], question).unsupported
+            sources = [held, talk, corrections.block(taught), *found]
+            loose = grounding.check(said, sources, question).unsupported
             if everyday.blank(said):
                 why = "I looked and did not find it in our stored results" if said else ""
                 why = why or "the model sent an empty answer"

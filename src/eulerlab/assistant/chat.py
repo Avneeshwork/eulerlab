@@ -49,10 +49,17 @@ from eulerlab.assistant import anthropic_api, everyday, hindi, private, redact, 
 from eulerlab.llm import alerts, client, trace, usage
 
 ALLOWED_HOSTS = frozenset(
-    {"openrouter.ai", "api.groq.com", "api.anthropic.com", "localhost", "127.0.0.1", private.HOST}
+    {
+        "openrouter.ai",
+        "api.groq.com",
+        "api.anthropic.com",
+        "localhost",
+        "127.0.0.1",
+        *private.KEEPERS,
+    }
 )
 """OpenRouter and Groq: research 073. Anthropic: research 129, ADR-095. Google: ADR-269,
-for a provider marked `no_accounts` only. The loopback names are a model on this machine."""
+NVIDIA: ADR-283, for a provider marked `no_accounts` only. The loopback names are a model on this machine."""
 
 RETAINED = frozenset({"api.anthropic.com"})
 """Hosts the operator accepted without zero retention (ADR-095): Anthropic
@@ -203,14 +210,19 @@ def provider(config: client.LLMConfig | None = None, name: str = "") -> client.P
     wanted = name.strip() or loaded.assistant
     if not wanted:
         raise Refused("config/llm.yaml names no `assistant` provider.")
-    if name.strip() and loaded.offered is not None and wanted not in loaded.offered:
+    listed = loaded.offered is None or wanted in [
+        *loaded.offered,
+        *loaded.research_first,
+        *loaded.hard_first,
+    ]
+    if name.strip() and loaded.offered is not None and not listed:
         raise Refused(f"{wanted} is not offered. Offered: {', '.join(loaded.offered)}.")
     try:
         chosen = loaded.get(wanted)
     except client.LLMUnavailable as exc:
         raise Refused(str(exc)) from exc
     host = host_of(chosen)
-    if host == private.HOST and not chosen.no_accounts:
+    if host in private.KEEPERS and not chosen.no_accounts:
         raise Refused(
             f"{chosen.name} may keep and read what it is sent, so config/llm.yaml must mark "
             "it `no_accounts: true`. See docs/DECISIONS/ADR-269."
@@ -298,9 +310,23 @@ def selected_provider(name: str = "", model: str = "") -> client.Provider:
     return chosen.model_copy(update={"model": model})
 
 
+def may_ask(chosen: client.Provider) -> bool:
+    """Whether whoever is asking now may use this model. NVIDIA's are for the research agents'
+    own work and its tests, never for a question you typed or an agent that sees your books
+    (operator, 2026-12-26, ADR-283)."""
+    agent, _ = usage.agent_run()
+    if chosen.not_for_research:
+        return usage.is_yours() or agent not in client.load_config().research_agents
+    if host_of(chosen) != private.NVIDIA:
+        return True
+    if usage.is_yours():
+        return False
+    return agent.startswith("eval-") or agent in client.load_config().research_agents
+
+
 def _policy(host: str) -> str:
-    if host == private.HOST:
-        return "Google may keep it, read it and learn from it; accounts and logins are never sent"
+    if who := private.KEEPERS.get(host):
+        return f"{who} may keep it, read it and learn from it; accounts and logins are never sent"
     if host in ROUTING:
         return "zero retention, enforced on every request"
     if host in LOCAL_HOSTS:
@@ -625,6 +651,8 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
             if exc.retryable:
                 raise ModelUnavailable(str(exc)) from exc
             raise Refused(str(exc)) from exc
+    if not may_ask(chosen):
+        raise KeptBack(f"{chosen.name} is not for this work (`may_ask`, ADR-283).")
     if chosen.no_accounts and (why := private.check(payload)):
         raise KeptBack(f"Not sent to {chosen.name}: {why}.")
     refuse_oversized(chosen, estimate_tokens(payload))
@@ -789,7 +817,7 @@ def _alternatives(chosen: client.Provider) -> list[client.Provider]:
     seen = {(chosen.base_url, chosen.model)}
     unique = []
     for candidate in out:
-        if (candidate.base_url, candidate.model) not in seen:
+        if (candidate.base_url, candidate.model) not in seen and may_ask(candidate):
             seen.add((candidate.base_url, candidate.model))
             unique.append(candidate)
     return unique
@@ -859,6 +887,7 @@ def complete_any(
     model: str = "",
     accept: Callable[[str], object] | None = None,
     backup: str = "",
+    then: Sequence[str] = (),
 ) -> Answer:
     """`complete`, moving on to another model when this one cannot answer.
 
@@ -878,7 +907,8 @@ def complete_any(
     `backup` names a provider to ask second, before the free ones, and may be
     paid. Only the agent runtime passes it, after checking the month's budget
     (`agents.runtime.backup_for`, ADR-242); without it no paid model is ever
-    asked in another's place.
+    asked in another's place. `then` names providers to ask after the first and before
+    the backup: an agent's own, when a stronger one goes first (ADR-283).
     """
     try:
         chosen = selected_provider(name=name, model=model)
@@ -887,9 +917,13 @@ def complete_any(
             raise
         chosen = provider(name=backup)
     candidates = [chosen]
+    for other in then if not model else ():
+        with contextlib.suppress(Refused, client.LLMUnavailable):
+            candidates.append(provider(name=other))
     if backup and not model and backup != chosen.name:
         with contextlib.suppress(Refused, client.LLMUnavailable):
             candidates.append(provider(name=backup))
+    named = list(candidates)
     failures: list[str] = []
     tried = answered = 0
     expanded = bool(model)  # an operator's pick has no alternatives
@@ -933,7 +967,8 @@ def complete_any(
                 failures.append(f"{current.name}: {exc}")
         if not expanded:
             expanded = True
-            candidates += _alternatives(chosen)
+            asked = {(c.base_url, c.model) for c in named}
+            candidates += [c for c in _alternatives(chosen) if (c.base_url, c.model) not in asked]
     if len(failures) == 1:
         raise Refused(failures[0].split(": ", 1)[1])
     raise Refused(
@@ -1197,6 +1232,7 @@ def ask_any(
     post: Post = _post,
     first: client.Provider | None = None,
     system: str = "",
+    corrected: Callable[[client.Provider], str] | None = None,
 ) -> Answer:
     """`ask` with the default model, then the next free one if that cannot answer.
 
@@ -1210,12 +1246,17 @@ def ask_any(
     `first_choices` are asked before either (ADR-269). They get the page's figures only
     if those cannot be an account's, and an account question goes past them.
 
+    `corrected` gives each model what the operator said was wrong with an earlier answer to
+    this question (`corrections.teller`, ADR-283).
+
     "Not held" is not the end: the question is asked once more, to be answered from the
     public web (operator, 2026-12-25: "collect information and answer better")."""
     chosen = first or provider()
 
     def told(candidate: client.Provider, more: str = "") -> str:
-        return (system or instructions_for(candidate, held, page, facts)) + more
+        taught = corrected(candidate) if corrected is not None else ""
+        told = (system or instructions_for(candidate, held, page, facts)) + more
+        return f"{told}\n\n{taught}" if taught else told
 
     answer = _first_that_can(messages, post, chosen, told)
     if not everyday.blank(answer.text):

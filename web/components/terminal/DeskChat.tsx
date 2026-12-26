@@ -13,6 +13,7 @@ import type { DeskDetail, OfficeControl } from '@/lib/api';
 import { clock, conversation } from '@/lib/office';
 import { answered, hush, spoke } from '@/lib/voice';
 import { AloudButton, MicButton, ReadButton } from './Voice';
+import { WrongButton } from './WrongButton';
 
 const QUICK = ['What are you doing now?', 'What did you find last?', 'Is anything stuck?', 'What do you need from me?'];
 
@@ -71,7 +72,7 @@ export function DeskChat({
     <div className="dc">
       <div className="dc-lines" role="log" aria-label={`Talk with ${desk.title}`}>
         {lines.length === 0 && !asked && <p className="tfine">You have not talked with this desk yet.</p>}
-        {lines.map((l) => (
+        {lines.map((l, i) => (
           <div key={l.id} className="dc-line" data-mine={l.mine}>
             <p>{l.text}</p>
             <span>
@@ -79,6 +80,9 @@ export function DeskChat({
               {!l.instruction && clock(l.at)}
               {!l.mine && l.how === 'records' && ' · from its records, no model'}
               {!l.mine && <ReadButton text={l.text} />}
+              {!l.mine && lines[i - 1]?.mine && !lines[i - 1].instruction && (
+                <WrongButton question={lines[i - 1].text} answer={l.text} desk={desk.name} />
+              )}
               {l.instruction && !l.readAt && (
                 <button type="button" className="of-link" onClick={() => void act({ action: 'unsay', desk: desk.name, note: l.id })}>
                   Take it back

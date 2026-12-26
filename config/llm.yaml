@@ -10,15 +10,12 @@
 #
 # # ASSUMPTION: the free tiers below are advertised by their providers and are
 # # NOT verified here. Quotas change without notice. See docs/ASSUMPTIONS.md
-# # (A-019). The only entry with genuinely no quota is `ollama`, because it runs
-# # on your own machine.
+# # (A-019).
 
-default: ollama
+default: groq
 
 # The in-app assistant (ADR-064). It sends your own numbers, so the code only
-# accepts hosts whose data terms were read: openrouter.ai, api.groq.com, or a
-# local model. On OpenRouter the code adds "zero retention, no data collection"
-# to every request. Set to Groq's gpt-oss-120b on 2026-10-29 at the operator's
+# accepts hosts whose data terms were read. Set to Groq's gpt-oss-120b on 2026-10-29 at the operator's
 # request.
 assistant: groq
 
@@ -63,19 +60,46 @@ agent_backup_reserve_inr: 200
 # tier is sent. Remove the line to turn it off.
 public_reader: gemini-helium
 
+# Asked before their own model by the agents listed next, in this order (operator,
+# 2026-12-26, ADR-283: "NVIDIA for research only"). Free, and much stronger than Groq's:
+# the scores are in research 312. NVIDIA keeps what it is sent for 30 days and may train
+# on it. `chat.may_ask` refuses them to every other agent and to a question you type, and
+# `assistant/private.py` keeps accounts, logins and keys back. Remove the line to stop.
+research_first: [nvidia-nemotron, gemini-lite]
+
+# The hardest single requests go to Gemini Helium first: a new trading rule or signal, an
+# attack on a result, a code fix (operator, 2026-12-26: "models optimized for level of
+# task"). It scores 50 where Nemotron scores 13 (research 312), but takes 20 to 80 seconds
+# and answers about 20 requests a day, shared with `public_reader`. Then Nemotron, then
+# the agent's own model. Everything outside `research_agents` stays on Groq.
+hard_first: [gemini-helium]
+hard_agents: [lab, autopilot, skeptic, engineering]
+
+# Whose work is research, strategies or code. Never add one that reads your books or
+# orders: head_portfolio, portfolio, operations, data, watchdog, head_platform.
+research_agents:
+  - research
+  - lab
+  - autopilot
+  - engineering
+  - skeptic
+  - stock_research
+  - knowledge
+  - knowledge_keeper
+  - head_research
+  - content
+  - market_brief
+
+# Removed 2026-12-26 at the operator's request ("remove old bad models", ADR-283):
+# `ollama` (qwen2.5-coder 7B, not installed on the Mac) and `openrouter-private` (apodex
+# mini). Groq's two stay although they are weak: only they are free and keep nothing, so
+# only they may see your accounts.
 # Pruned 2026-10-29 (research 123): `ollama-small` (a 3B model, too weak to
 # draft a card), `openrouter-free` (a fixed llama-3.3 `:free` id with no ZDR
 # lock), `openai` (paid, never used), and Groq's `llama-3.3-70b-versatile`,
 # which Groq shut down on 2026-08-16.
 
 providers:
-  - name: ollama
-    base_url: http://localhost:11434/v1
-    model: qwen2.5-coder:7b
-    free: true
-    note: "Local. No key, no quota, nothing leaves the machine. Install from ollama.com, then `ollama pull qwen2.5-coder:7b`. The default for the strategy translator and the code audit when no provider is picked."
-    temperature: 0.1
-
   - name: groq
     base_url: https://api.groq.com/openai/v1
     model: openai/gpt-oss-120b
@@ -91,11 +115,13 @@ providers:
     temperature: 0.1
 
   # The same key, account setting and data terms as `groq`, with its own 100 requests
-  # a day. Asked when the larger model's are used up (ADR-250); never listed.
+  # a day. Weak, so it is only the stand-in for
+  # questions about your accounts when `groq` is used up; the research agents may not ask it.
   - name: groq-small
     base_url: https://api.groq.com/openai/v1
     model: openai/gpt-oss-20b
     api_key_var: GROQ_API_KEY
+    not_for_research: true
     free: true
     max_tokens: 4096
     tokens_per_minute: 8000
@@ -103,14 +129,6 @@ providers:
     requests_per_day: 100
     tokens_per_day: 200000
     note: "Hosted, free: 100 requests and 200,000 tokens a day of its own (research 295). Stands in for `groq` when that is used up."
-    temperature: 0.1
-
-  - name: openrouter-private
-    base_url: https://openrouter.ai/api/v1
-    model: apodex/apodex-1.1-mini:free
-    api_key_var: OPENROUTER_API_KEY
-    free: true
-    note: "Hosted, free, used by the assistant. The model is picked from OpenRouter's live zero-retention free list (ADR-080). 50 requests a day; 1,000 a day after a one-time $10 credit purchase (research 123)."
     temperature: 0.1
 
   # Google's free tier: "used to improve our products: Yes", and people may read it
@@ -152,6 +170,22 @@ providers:
     timeout_seconds: 60
     requests_per_day: 500
     note: "Hosted, free, about 500 requests a day. Google may use what it is sent; accounts and logins are never sent."
+    temperature: 0.1
+
+  # NVIDIA's free trial service: requests kept 30 days, used to improve its products, and
+  # meant for testing, not for a business (research 312). Never drop `no_accounts`.
+  # ASSUMPTION: A-255, about 40 requests a minute; NVIDIA publishes no daily number.
+  # Kimi K3.1 Pro (43 against 13) and MiniMax timed out on every try on 2026-12-26; if one
+  # starts to answer, add it here and put its name first in `research_first`.
+  - name: nvidia-nemotron
+    base_url: https://integrate.api.nvidia.com/v1
+    model: nvidia/nemotron-3.5-super-vl-120b-a12b
+    api_key_var: NVIDIA_API_SECRET
+    free: true
+    no_accounts: true
+    max_tokens: 16384
+    timeout_seconds: 120
+    note: "Hosted, free, for the agents' research work only. NVIDIA keeps what it is sent for 30 days and may train on it; accounts and logins are never sent."
     temperature: 0.1
 
   # Claude, through Anthropic's own SDK (`api: anthropic`). Paid: create a key

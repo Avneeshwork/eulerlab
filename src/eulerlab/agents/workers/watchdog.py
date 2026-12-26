@@ -394,7 +394,11 @@ def ask_for_help(ctx: Context, problems: list[Problem], agents: dict[str, Effect
         return []
     listed = "\n".join(f"- [{p.agent}] {p.kind}: {p.title}. {p.body[:240]}" for p in problems[:15])
     try:
-        raw = ctx.ask(HELP, untrusted("watchdog-problems", listed, limit=5000), accept=_parse)
+        raw = ctx.ask(
+            HELP,
+            untrusted("watchdog-problems", listed, limit=5000) + ctx.recall(listed),
+            accept=_parse,
+        )
         answers = _parse(raw)["problems"]
     except BudgetSpent:
         return []

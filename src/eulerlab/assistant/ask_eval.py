@@ -3,6 +3,7 @@
     make ask-eval                       # every question in config/agent_eval/any_question.yaml
     make ask-eval ONLY=typo,falling     # some of them
     make ask-eval PROVIDER=claude-haiku # another model
+    make ask-eval CORRECTIONS=1         # each answer you marked wrong, asked again (ADR-283)
     make ask-eval DESKS=1               # through the office's desks, each with its own rules
 
 Each question goes the way a real one does: our own data first, then a model with
@@ -29,7 +30,7 @@ from typing import Any
 import yaml
 
 from eulerlab.agents import grounding
-from eulerlab.assistant import everyday, figures, hindi
+from eulerlab.assistant import corrections, everyday, figures, hindi
 
 CASES = Path("config/agent_eval/any_question.yaml")
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -148,8 +149,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--desks", action="store_true", help="ask the office's desks, not the panel"
     )
+    parser.add_argument(
+        "--corrections", action="store_true", help="ask what you marked wrong, not the file"
+    )
     args = parser.parse_args(argv)
-    cases = yaml.safe_load(CASES.read_text(encoding="utf-8"))
+    cases = (
+        corrections.cases()
+        if args.corrections
+        else yaml.safe_load(CASES.read_text(encoding="utf-8"))
+    )
     if args.only:
         cases = [c for c in cases if c["id"] in args.only.split(",")]
     rows = run(cases, args.provider, desks=args.desks)

@@ -516,6 +516,7 @@ def _ask_for_help(ctx: Context, problems: list[Item], *, already: list[str]) -> 
     user = (
         f"Allowed steps: {', '.join(allowed)}\nAlready re-run this time: {', '.join(already) or 'none'}\n\n"
         + untrusted("data-problems", listed, limit=4000)
+        + ctx.recall(listed)
     )
     try:
         advice = _parse_help(ctx.ask(HELP, user, accept=_parse_help))
