@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import time
 from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
@@ -50,15 +51,34 @@ def us_days() -> Rows:
     ]
 
 
-def crypto_days() -> Rows:
-    from eulerlab.features import alt_panel
+def _coins() -> list[str]:
+    """The crypto universe by Delta's names. Where Delta lists a thousand of a small coin as one
+    contract, that one is asked for too."""
+    from eulerlab.ingest import crypto
 
-    since = datetime.now(UTC).date() - timedelta(days=CRYPTO_DAYS)
-    held = alt_panel.crypto_daily(start=since)
+    listed = crypto.UNIVERSE_FILE.read_text(encoding="utf-8").splitlines()
+    coins = [s.strip().removesuffix("USDT") for s in listed if s.strip() and s[0] != "#"]
+    return [f"{c}USD" for c in coins] + ["1000PEPEUSD"]
+
+
+def _coin_days(symbol: str) -> list[tuple[str, date, float]]:
+    from eulerlab.ingest import delta
+
+    now = int(time.time())
+    bars, _ = delta.candles(symbol, start=now - CRYPTO_DAYS * 86_400, end=now)
     return [
-        (symbol, day.isoformat(), close, move)
-        for symbol, day, close, move in _moves((r.symbol, r.day, r.close) for r in held)
+        (symbol, datetime.fromtimestamp(b["time"], UTC).date(), b["close"])
+        for b in bars
+        if b["close"]
     ]
+
+
+def crypto_days() -> Rows:
+    """Delta's daily bars, asked for as needed: one request a coin, and today is in them. The
+    landed minutes were 7,263 files and 12 minutes for the first question (2026-12-26)."""
+    with ThreadPoolExecutor(8) as pool:
+        held = [bar for bars in pool.map(_coin_days, _coins()) for bar in bars]
+    return [(symbol, day.isoformat(), close, move) for symbol, day, close, move in _moves(held)]
 
 
 def _fx_close(relative: str) -> float | None:
@@ -101,16 +121,26 @@ def fx_days(cache: Path = FX_CACHE) -> Rows:
 
 
 def world_prices() -> Rows:
-    """The Today page's world strip: the last sweep (`make world`), with when it was taken."""
+    """The Today page's world strip: the last sweep (`make world`), with when it was taken.
+    Coins never close, so theirs are Delta's prices now; the sweep's stand in when it is away."""
     from eulerlab import indices
+    from eulerlab.ingest import delta
 
     page = indices.load() or {}
     at = str(page.get("taken_at") or "")[:16]
-    out: Rows = []
+    coins = delta.live().tickers
+    out: Rows = [
+        (c.name, "crypto", c.mark, round(c.change_24h, 2), c.at[:16] + " UTC, live") for c in coins
+    ]
+    named = {str(r[0]) for r in out}
     kinds = {"world": "index", "crypto": "crypto", "fx": "currency", "commodities": "commodity"}
     for part in (*kinds, "macro"):
         listed = page.get(part)
         for row in listed if isinstance(listed, list) else []:
+            # The macro part repeats an index with another source's price.
+            if str(row.get("name")) in named:
+                continue
+            named.add(str(row.get("name")))
             kind = kinds.get(part) or str(row.get("group"))
             out.append((row.get("name"), kind, row.get("last"), row.get("change_pct"), at))
     return out
@@ -187,7 +217,10 @@ def nse_reports() -> Rows:
     ) -> None:
         symbol, who, side, value = keys
         for r in rows:
-            out.append((report, day(r), r.get(symbol), r.get(who), r.get(side), r.get(value), unit))
+            when = market_reports._date(day(r)) or day(r)
+            out.append(
+                (report, str(when), r.get(symbol), r.get(who), r.get(side), r.get(value), unit)
+            )
 
     def part(name: str) -> dict[str, Any]:
         held = page.get(name) or {}
@@ -233,13 +266,19 @@ def elsewhere(symbol: str, days: int, rows: Callable[[str], Rows]) -> str:
     for table, names, what in (
         ("us_days", {symbol}, "US share, dollars"),
         ("fx_days", {plain}, "currency pair"),
-        ("crypto_days", {plain, f"{coin}USDT"}, "coin, dollars, UTC days"),
+        (
+            "crypto_days",
+            {plain, f"{coin}USD", f"1000{coin}USD"},
+            "coin on Delta, dollars, UTC days, the last still running",
+        ),
     ):
         found = [
             (str(r[-3]), float(r[-2]))
             for r in rows(table)
             if r[0] in names and isinstance(r[-2], int | float)
         ]
+        if table == "crypto_days" and not found:  # a coin outside the universe
+            found = [(day.isoformat(), close) for _, day, close in _coin_days(f"{coin}USD")]
         if found:
             last = found[-days:]
             return "\n".join(
