@@ -21,7 +21,8 @@ The pages were read through a summariser.
 4. Speech is covered by Zero Data Retention.
 5. Of the 15 answers, five were English to a Hindi or Hinglish question, one read out a column name (`beats_luck_bar 1`), one held about 15 figures, and a greeting got a market report.
 
-6. On the operator's Groq account both speech models are switched off (403, `model_permission_blocked_org` for the first). Only the owner can allow them, at https://console.groq.com/settings/limits. The app says so and uses the browser's ear.
+6. On the operator's Groq account both speech models are switched off (403, `model_permission_blocked_org` for the first). Only the owner can allow them, at https://console.groq.com/settings/limits. The app says so and uses the browser's ear. The operator allowed them the same day.
+7. With them on, three recordings by Mac voices were heard in their own language in half a second. A prompt of English names cost Hindi words ("कल" lost, "भाई" heard as "हाई"). No prompt kept them but misspelled Nifty. A Hindi sentence with the English names kept both, though that test shared words with its prompt.
 
 ## Not found
 

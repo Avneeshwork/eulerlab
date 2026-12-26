@@ -113,8 +113,9 @@ def test_speech_is_written_in_its_own_language(monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.usefixtures("groq")
-def test_silence_is_not_a_question(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(ear, "_send", lambda *_: {"segments": [_part("Thank you.", 0.9)]})
+@pytest.mark.parametrize("part", [_part("Thank you.", 0.9), _part(ear.NAMES)])
+def test_silence_is_not_a_question(monkeypatch: pytest.MonkeyPatch, part: Any) -> None:
+    monkeypatch.setattr(ear, "_send", lambda *_: {"segments": [part]})
     with pytest.raises(ear.Unheard, match="Nothing was heard") as caught:
         ear.hear(b"sound", "audio/webm")
     assert not caught.value.off
