@@ -3610,6 +3610,12 @@ answer the tools that were sent with their sizes. `GET /api/assistant/status`
 gives the reason when it is off and never calls the provider.
 
 
+**On the right day (ADR-287).** Every price in a lookup carries its day, the instructions say
+which day the newest closes are from, and `assistant/days.py` corrects "today" or "yesterday"
+beside an NSE move on a day the market was closed. `assistant/market_tables.py` gives the
+chat US shares, world prices, crypto, currencies, funds, Nifty futures and options, delivery
+and NSE's evening reports. No account is in any of them.
+
 **Said like a person, in any language (ADR-285).** The microphone records one question
 (`web/lib/ear.ts`, which stops after a pause) and `/api/assistant/hear` has Whisper at Groq
 write it down in the language it was said in (`assistant/ear.py`). Nothing is kept: the same

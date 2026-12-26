@@ -20,11 +20,11 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from eulerlab.assistant import figures, web
+from eulerlab.assistant import figures, market_tables, web
 from eulerlab.paths import data_path
 
 MAX_CHARS = 3500
@@ -509,16 +509,23 @@ def _panel_rows(symbol: str, days: int) -> list[dict[str, Any]] | None:
 def _prices(args: Mapping[str, Any]) -> str:
     symbol = str(args.get("symbol") or "").upper().strip()
     if not symbol or '"' in symbol:
-        return "Give an NSE symbol, for example RELIANCE."
+        return "Give an NSE symbol, US symbol, coin or currency pair, for example RELIANCE."
+    if asked := str(args.get("day") or "").strip():
+        try:
+            return market_tables.minutes(symbol, date.fromisoformat(asked))
+        except ValueError:
+            return "Give the day as 2026-12-24."
     try:
         days = min(max(int(args.get("days") or 20), 1), MAX_PRICE_DAYS)
     except (TypeError, ValueError):
         days = 20
     rows = _panel_rows(symbol, days)
-    if rows is None:
-        return "The price panel has not been built."
     if not rows:
-        return f"No daily prices for {symbol} in the NSE panel."
+        if other := market_tables.elsewhere(symbol, days, figures._rows):
+            return other
+        if rows is None:
+            return "The price panel has not been built."
+        return f"No daily prices for {symbol}: not an NSE or S&P 500 share, coin or currency pair held."
     last = rows[-days:]
     first, final = float(last[0]["c"]), float(last[-1]["c"])
     head = (
@@ -639,10 +646,9 @@ TOOLS: dict[str, Tool] = {
         _search_knowledge,
     ),
     "claim_record": Tool(
-        "What was tried and how it went (ADR-180): ask=tried_near with words for the cards "
-        "closest to an idea; ask=replicated for papers whose own form was re-tested here; "
-        "ask=failed (optionally with words) for what the screen or gate dropped and why. "
-        "Each line names the card, its claim, its paper and its file.",
+        "What was tried and how it went: ask=tried_near with words for the cards closest to an "
+        "idea; ask=replicated for papers re-tested here; ask=failed (words optional) for what "
+        "the screen or gate dropped and why.",
         {
             "type": "object",
             "properties": {
@@ -659,10 +665,9 @@ TOOLS: dict[str, Tool] = {
         _data_quality,
     ),
     "explain_metric": Tool(
-        "What a metric, market term, economic indicator, policy or rule means, from the metrics "
-        "library (docs/METRICS): definition, how this platform computes it, what is normal with "
-        "today's live range, how to read it, traps and example answers. Use it before explaining "
-        "any number or term.",
+        "What a metric, market term, economic indicator, policy or rule means, from docs/METRICS: "
+        "how it is computed here, what is normal now, how to read it and its traps. Use it "
+        "before explaining any number or term.",
         _text(
             "metric",
             "A metric id or words, for example india-vix, put-call ratio, repo rate.",
@@ -671,9 +676,9 @@ TOOLS: dict[str, Tool] = {
         _explain_metric,
     ),
     "market_read": Tool(
-        "The latest Trader's read of the Indian market from the market brief: bottom line, a "
+        "The market brief's latest read of the Indian market: bottom line, a "
         "scorecard of trend, breadth, volatility, FII futures, cash flows, valuation and options "
-        "with what is normal for each, today's Nifty levels, what would change the read, and the "
+        "with what is normal for each, Nifty levels, what would change it, and the "
         "paper books. Use it first for any question about the current market.",
         _NONE,
         _market_read,
@@ -682,11 +687,11 @@ TOOLS: dict[str, Tool] = {
         "The public web: news headlines of the last 30 days with publisher and date, and "
         "Wikipedia. For what our own data does not hold: a company's news, a rule or tax, a "
         "central bank decision, who or what something is. Search in English.",
-        _text("words", "Two to eight plain words, for example: RBI repo rate decision.", True),
+        _text("words", "Two to eight words, such as RBI repo rate decision.", True),
         lambda args: web.search(str(args.get("words") or "")),
     ),
     "agent_outputs": Tool(
-        "The latest run of one agent: when, its status, its summary and its items.",
+        "The latest run of one agent: its time, status, summary and items.",
         _text("agent", "An agent name, for example data or market_brief.", True),
         _agent_outputs,
     ),
@@ -705,11 +710,12 @@ TOOLS: dict[str, Tool] = {
         _stock_ideas,
     ),
     "prices": Tool(
-        "Recent daily prices of one NSE symbol from the price panel.",
+        "Recent daily prices of one NSE or US share, coin or currency; `day`: an NSE share within it.",
         {
             "type": "object",
             "properties": {
-                "symbol": {"type": "string", "description": "NSE symbol, for example RELIANCE."},
+                "symbol": {"type": "string", "description": "RELIANCE, AAPL, BTC"},
+                "day": {"type": "string", "description": "2026-12-24"},
                 "days": {
                     "type": "integer",
                     "description": f"Sessions, 1 to {MAX_PRICE_DAYS}. Default 20.",
