@@ -82,7 +82,7 @@ def test_us_shares_coins_and_currencies_have_prices(monkeypatch: pytest.MonkeyPa
             ("AAPL", "Technology", "2026-12-23", 200.0, None),
             ("AAPL", "Technology", "2026-12-24", 210.0, 5.0),
         ],
-        "crypto_days": [("DOTUSDT", "2026-12-23", 4.0, None)],
+        "crypto_days": [("DOTUSD", "2026-12-23", 4.0, None)],
         "fx_days": [("EURUSD", "2026-12-18", 1.07, 0.3)],
     }
     monkeypatch.setattr(figures, "_rows", lambda name: held[name])
@@ -109,7 +109,7 @@ def test_the_evening_reports_are_one_table(monkeypatch: pytest.MonkeyPatch, tmp_
     out.write_text(json.dumps(page), encoding="utf-8")
     monkeypatch.setattr(market_reports, "OUT", out)
     rows = market_tables.nse_reports()
-    assert ("block deal", "24-DEC-2026", "TCS", "A FUND", "BUY", 12.5, "crore") in rows
+    assert ("block deal", "2026-12-24", "TCS", "A FUND", "BUY", 12.5, "crore") in rows
     assert len(rows) == 3 and rows[1][:3] == ("f&o ban", "2026-12-24", "SAIL")
 
 
@@ -124,3 +124,36 @@ def test_nifty_futures_and_options_are_read_from_the_last_sessions(
     path.write_text(json.dumps(day) + "\n", encoding="utf-8")
     monkeypatch.setattr(nifty_history, "OUT", path)
     assert [r[3] for r in market_tables.nifty_fno()] == ["FUT", "CE"]
+
+
+def test_a_broker_price_on_a_closed_day_is_the_last_sessions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The broker quoted on Saturday, and Thursday's close was dated Saturday."""
+    monkeypatch.setattr(everyday, "_named", lambda: {date(2026, 12, 25): "Christmas"})
+    page = {"as_of": "2026-12-24", "freshness": {"live": True, "taken_at": "2026-12-26T09:10:00Z"}}
+    assert figures._price_day(page) == "2026-12-24"
+    page["freshness"] = {"live": True, "taken_at": "2026-12-28T06:00:00Z"}
+    assert figures._price_day(page) == "2026-12-28"
+
+
+def test_both_closed_days_are_answered(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(everyday, "_named", lambda: {date(2026, 12, 25): "Christmas"})
+    said = everyday.sure("but today the market and yesterday also market was closed", SATURDAY)
+    assert "Saturday 26 December" in said and "Christmas" in said
+
+
+def test_coins_are_live_and_an_index_is_listed_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    from eulerlab import indices
+    from eulerlab.ingest import delta
+
+    coin = delta.Ticker("BTCUSD", "BITCOIN", 49162.0, -1.6, 0, 0, 0, "2026-12-26T09:14:04+00:00")
+    row = {"name": "S&P 500", "last": 7434.5, "change_pct": 0.76}
+    page = {"taken_at": "2026-12-24T17:09", "world": [row], "macro": [{**row, "last": 7430.8, "group": "risk"}],
+            "crypto": [{"name": "BITCOIN", "last": 49760.9}]}  # fmt: skip
+    monkeypatch.setattr(indices, "load", lambda: page)
+    monkeypatch.setattr(delta, "live", lambda: delta.Live(tickers=[coin]))
+    rows = market_tables.world_prices()
+    assert [(r[0], r[2]) for r in rows] == [("BITCOIN", 49162.0), ("S&P 500", 7434.5)]
+    monkeypatch.setattr(delta, "live", lambda: delta.Live(error="away"))
+    assert ("BITCOIN", "crypto", 49760.9, None, "2026-12-24T17:09") in market_tables.world_prices()

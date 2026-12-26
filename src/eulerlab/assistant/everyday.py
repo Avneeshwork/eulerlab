@@ -207,11 +207,15 @@ def _shut_yesterday(now: datetime, off: Mapping[date, str]) -> str:
     return "" if is_open else said
 
 
+def opened(now: datetime) -> bool:
+    """Whether NSE has opened on this day (IST)."""
+    return holidays.is_session(now.date(), frozenset(_named())) and now.time() >= OPENS
+
+
 def right_day(text: str, now: datetime | None = None) -> str:
     """An answer whose price moves are on the day they happened (`days.right`)."""
     now = (now or datetime.now(IST)).astimezone(IST)
-    opened = holidays.is_session(now.date(), frozenset(_named())) and now.time() >= OPENS
-    return days.right(text, now, _quiet_newest(), opened)
+    return days.right(text, now, _quiet_newest(), opened(now))
 
 
 def sure(question: str, now: datetime | None = None) -> str:
@@ -241,6 +245,8 @@ def sure(question: str, now: datetime | None = None) -> str:
     day = _asked_day(text, now.date())
     if day is None:
         return ""
+    if re.search(r"\btoday\b", text) and re.search(r"\byesterday\b", text):
+        return f"{_today(now, off)[1]} {_other(day, now.date(), off)[1]}"
     is_open, said = _today(now, off) if day == now.date() else _other(day, now.date(), off)
     if re.match(r"(?:when|what time|what are)\b|.*\b(?:hours|timings?)\b", text):
         return f"NSE trades from 09:15 to 15:30 India time on trading days. {said}"

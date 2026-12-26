@@ -23,6 +23,7 @@ import statistics
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -251,26 +252,52 @@ def _index_months() -> Rows:
     ]
 
 
+def _last_closes() -> dict[str, tuple[float, float | None, str]]:
+    """symbol -> newest close held, its change on the day before, and its day."""
+    from eulerlab.api.panels import PANEL
+
+    held: dict[str, tuple[float, float | None, str]] = {}
+    for r in PANEL.rows(20):
+        was = held.get(r.symbol)
+        held[r.symbol] = (r.close, r.close / was[0] - 1 if was and was[0] else None, str(r.day))
+    return held
+
+
+def _price_day(page: dict[str, Any]) -> str:
+    """The session a snapshot's prices are from. The broker quotes on a closed day too, so the
+    moment it was asked is a price's day only once that day has opened."""
+    fresh = page.get("freshness") or {}
+    if fresh.get("live") and fresh.get("taken_at"):
+        from eulerlab.assistant import everyday
+        from eulerlab.last_seen import IST
+
+        at = datetime.fromisoformat(str(fresh["taken_at"])).astimezone(IST)
+        if everyday.opened(at):
+            return at.date().isoformat()
+    return str(page.get("as_of") or "")[:10]
+
+
 def _stocks() -> Rows:
     from eulerlab import telegram_words
     from eulerlab.features import company
 
     page = telegram_words._snapshot()
     tiles = {t["symbol"]: t for t in (page.get("map") or {}).get("tiles", [])}
-    fresh = page.get("freshness") or {}
     # Without its day a price was read out as today's, on a holiday (2026-12-26).
-    day = str((fresh.get("taken_at") if fresh.get("live") else "") or page.get("as_of") or "")[:10]
+    day, closes = _price_day(page), _last_closes()
     names, held = telegram_words._names(), company.load_digest()
     out: Rows = []
     for symbol in sorted(tiles.keys() | held.keys()):
         t, c = tiles.get(symbol, {}), held.get(symbol)
+        price, move, when = closes.get(symbol, (None, None, None))
+        if t and day:
+            price, move, when = t.get("close"), t.get("return"), day
         cap = (c.market_cap if c else None) or t.get("market_cap")
         out.append(
             (
                 symbol, names.get(symbol, ""), (c.sector if c else None) or t.get("sector"),
                 (c.industry if c else None) or t.get("industry"),
-                _round(t.get("close", c.price if c else None)), _pct(t.get("return")),
-                day if t and day else None,
+                _round(price), _pct(move), when,
                 round(cap / 1e7) if cap else None, c.pe if c else t.get("pe"),
                 c.roce if c else None, c.roe if c else None, c.dividend_yield if c else None,
                 round(t["turnover"] / 1e7, 1) if t.get("turnover") else None,
@@ -444,7 +471,7 @@ TABLES: dict[str, Table] = {
     "holidays": Table(("day", "weekday", "name"), "NSE trading holidays", _holidays),
     "us_days": Table(("symbol", "sector", "day", "close", "change_pct"), "S&P 500 shares, a year", market_tables.us_days),
     "world_prices": Table(("name", "kind", "price", "change_pct", "as_of"), "S&P 500, BITCOIN, GOLD, US 10Y", market_tables.world_prices),
-    "crypto_days": Table(("symbol", "day", "close", "change_pct"), "BTCUSDT", market_tables.crypto_days),
+    "crypto_days": Table(("symbol", "day", "close", "change_pct"), "BTCUSD", market_tables.crypto_days),
     "fx_days": Table(("pair", "day", "close", "change_pct"), "EURUSD", market_tables.fx_days),
     "mutual_funds": Table(("name", "nav", "day"), "direct plans", market_tables.mutual_funds),
     "nifty_fno": Table(("day", "expiry", "strike", "kind", "close", "volume", "open_interest"), "FUT, CE, PE", market_tables.nifty_fno),
