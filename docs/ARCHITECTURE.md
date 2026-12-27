@@ -3618,7 +3618,7 @@ and NSE's evening reports. No account is in any of them.
 
 `assistant/more_tables.py` holds the rest of the market data (ADR-288). A model with fewer than 30,000 tokens a minute is told only the names of the lesser-used tables; the others get every column. Slow tables are built when the server starts and refreshed in the background. A model id that is new in `config/llm.yaml` is checked once by `assistant/model_check.py`, and one that failed is passed over by every program through `llm/limits.py`.
 
-**Hard questions (ADR-289).** `assistant/deep.py` marks a typed question that asks why, compares or asks what to do. The light model looks up the facts (at most 6 requests). The strongest free model then checks its answer, looks up what is missing (at most 3) and writes the final one. The first answer stays when the second has more figures that no lookup holds. Any other typed answer from a lookup is checked against it once by the light model, and asked again if a fault is found. An account question never goes to the second model.
+**Hard questions (ADR-289).** `assistant/deep.py` marks a typed question that asks why, compares or asks what to do. The light model looks up the facts (at most 6 requests). The strongest free model then checks its answer and writes the final one, in one request. The first answer stays when the second has more figures that no lookup holds. Any other typed answer from a lookup is checked against it once by the light model, and asked again if a fault is found. An account question never goes to the second model.
 
 **Spare keys (ADR-290).** `spare_key_vars` are used only when the host says a key is not valid, never for a used-up limit.
 
