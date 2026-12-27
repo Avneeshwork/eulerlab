@@ -14,7 +14,29 @@ export const SCENES = {
   gears: 'Gears',
   crowd: 'People',
 } as const;
-export type Scene = keyof typeof SCENES;
+export type PlainScene = keyof typeof SCENES;
+/** Scenes only the creator can play: places and things made for him. */
+export const OWN_SCENES = {
+  nametag: 'Hello, with his name',
+  campus: 'College campus',
+  office: 'City office at night',
+  farm: 'Farm in the morning',
+  agents: 'AI robots at work',
+  stairs: 'Steps from low to high',
+  topics: 'Cards, one per subject',
+  live: 'Building at his desk',
+  schedule: 'Every second day',
+  community: 'A hall full of people',
+  subscribe: 'Subscribe button and bell',
+} as const;
+export type OwnScene = keyof typeof OWN_SCENES;
+export type Scene = PlainScene | OwnScene;
+export const ALL_SCENES: Record<Scene, string> = { ...SCENES, ...OWN_SCENES };
+/** What the other styles draw in place of a scene of his. */
+const STAND_IN: Record<OwnScene, PlainScene> = {
+  nametag: 'presenter', campus: 'chart', office: 'board', farm: 'board', agents: 'gears', stairs: 'board', topics: 'board', live: 'search', schedule: 'calendar', community: 'crowd', subscribe: 'presenter',
+};
+export const plainScene = (scene: Scene): PlainScene => (scene in STAND_IN ? STAND_IN[scene as OwnScene] : (scene as PlainScene));
 export const GESTURES = {
   talk: 'Talks',
   point: 'Points up',
@@ -44,9 +66,15 @@ export type ReelShot = Direction & {
   /** The part of a long script this line is in; '' in the opening and the close. */
   chapter: string;
 };
-export const STYLES = { flat: 'Flat drawing', stick: 'Stickman trader', professor: 'Professor storybook', '3d': '3D' };
+export const STYLES = { flat: 'Flat drawing', stick: 'Stickman trader', professor: 'Professor storybook', '3d': '3D', creator: '3D creator in the studio' };
 export type Style = keyof typeof STYLES;
-export type Reel = { fps: number; lead: number; title: string; wide: boolean; style: Style; shots: ReelShot[] };
+export type Reel = { fps: number; lead: number; title: string; wide: boolean; style: Style; /** The spoken words along the bottom. */ captions: boolean; /** Pictures drawn for each frame: 2 makes a film of 60 a second. */ pictures: number; shots: ReelShot[] };
+export type PlainShot = ReelShot & { scene: PlainScene };
+export type PlainReel = Reel & { shots: PlainShot[] };
+/** The same film without the creator's own scenes, for the styles that cannot draw them. */
+export function plainReel(reel: Reel): PlainReel {
+  return { ...reel, shots: reel.shots.map((s) => (s.scene in STAND_IN ? { ...s, scene: plainScene(s.scene) } : s) as PlainShot) };
+}
 
 /** Where each chapter starts, in seconds. YouTube wants the first at 0:00, so the opening is one too. */
 export function chapters(reel: Reel): { name: string; at: number }[] {
@@ -80,6 +108,12 @@ export function smooth(t: number, a = 0, b = 1): number {
 export function pop(t: number, at = 0, long = 0.5): number {
   const x = clamp((t - at) / long) - 1;
   return 1 + 2.2 * x * x * x + 1.2 * x * x;
+}
+
+/** 0 to 1 like something with weight: a slow start, a quick middle, and a small settling at the end. */
+export function settle(t: number, at = 0, long = 0.5): number {
+  const x = Math.max(0, (t - at) / long);
+  return 1 - Math.exp(-6.5 * x) * (Math.cos(4.6 * x) + (6.5 / 4.6) * Math.sin(4.6 * x));
 }
 
 export const total = (reel: Reel) => reel.shots.reduce((n, s) => n + s.frames, 0);

@@ -217,8 +217,13 @@ def test_from_script_to_shots_to_your_change(script: str, tmp_path: Path) -> Non
 
     assert film["reel"]["style"] == "flat"
     assert film_routes.film_style(script, film_routes.StyleEdit(style="3d"))["ok"]
+    assert film_routes.film_style(script, film_routes.StyleEdit(captions=False))["ok"]
+    now = store.load(script)
+    assert now and (now.style, now.captions) == ("3d", False), "one choice leaves the other alone"
+    assert store.reel(now)["captions"] is False
     assert _run(root, args={"film": script}).status == "ok"
     assert film_routes.film(script)["reel"]["style"] == "3d", "planning again keeps your style"
+    assert film_routes.film(script)["reel"]["captions"] is False, "and your choice of subtitles"
 
     desk.save(script, text=f"{SCRIPT} More.")
     assert film_routes.film(script)["stale"]
@@ -312,6 +317,9 @@ def test_the_mac_reads_what_you_have_not_and_such_a_video_is_a_draft(
     assert store.next_video(plan, tmp_path).name == "luck-v5.mp4", "an old style's videos count"
     old = film_plan.Plan.model_validate({**plan.model_dump(), "style": "royal"})
     assert old.style == "professor", "a plan saved before the rename still opens"
+    his = plan.model_copy(update={"style": "creator"})
+    (tmp_path / "luck" / "luck-v5-creator.mp4").touch()
+    assert store.next_video(his, tmp_path).name == "luck-v6-creator.mp4"
     _take(store.take(plan, plan.shots[1], tmp_path), 1.0)
     assert store.guided(plan, tmp_path) == 1, "your take always wins"
 
@@ -321,11 +329,23 @@ def test_the_disclaimer_is_not_read_out_in_a_video() -> None:
     assert plan.script == SCRIPT and all("SEBI" not in shot.say for shot in plan.shots)
 
 
-@pytest.mark.parametrize("scene", list(film_plan.SCENES))
+@pytest.mark.parametrize("scene", [*film_plan.SCENES, *film_plan.OWN_SCENES])
 def test_effects_stay_inside_their_shot(scene: str) -> None:
-    shot = film_plan.Shot.model_validate({"say": "x", "scene": scene, "labels": ["a", "b", "c"]})
+    shot = film_plan.Shot.model_validate(
+        {"say": "x subscribe crore AI theory", "scene": scene, "labels": ["a", "b", "c"]}
+    )
     for long in (2.2, 9.0):
         assert all(0 <= at < long for at, _, _ in sound.cues(shot, long, first=False))
+
+
+def test_only_the_creator_is_offered_his_own_scenes() -> None:
+    assert set(get_args(film_plan.Scene)) == {*film_plan.SCENES, *film_plan.OWN_SCENES}
+    assert "- farm:" in film_plan.prompt(3, False, "creator")
+    assert "- farm:" not in film_plan.prompt(3, False, "stick")
+    page = (Path(__file__).parents[1] / "web/lib/film.ts").read_text()
+    for name, scenes in (("SCENES", film_plan.SCENES), ("OWN_SCENES", film_plan.OWN_SCENES)):
+        listed = re.search(rf"const {name} = \{{(.+?)\}} as const", page, re.DOTALL)
+        assert listed and set(re.findall(r"^  (\w+):", listed[1], re.MULTILINE)) == set(scenes)
 
 
 def test_the_page_offers_every_style_there_is() -> None:

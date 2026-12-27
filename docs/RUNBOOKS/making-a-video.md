@@ -1,7 +1,7 @@
 # Runbook: making a video
 
 How a script becomes a Short or a widescreen video on this Mac. Why it works this way
-is in ADR-257; how it is built is in `docs/ARCHITECTURE.md` ("Four styles").
+is in ADR-257; how it is built is in `docs/ARCHITECTURE.md` ("Five styles").
 
 ## What is on GitHub and what is not
 
@@ -26,12 +26,13 @@ is not committed. The videos have no other copy: back up the Movies folder yours
    (1080 by 1920), a `long` draft a widescreen video (1920 by 1080) with chapters.
 2. Save any edit to the script, then press **Make a video**. The agent picks a scene
    for each line.
-3. Choose the style. You can change it at any time and lose nothing.
+3. Choose the style, and subtitles or none. You can change both at any time and lose
+   nothing. Headings and labels stay without subtitles.
 4. Go through the shots. Change the scene, the words on screen or what the
    host does where you want to.
 5. Press **Record this line** on each shot and read it out. Lines you skip are read
    by the Mac's voice, as a guide.
-6. Press **Save the video**. It takes about as long as the video lasts, and lands in
+6. Press **Save the video**. A Short at 60 fps takes roughly twice as long as the video; a wide film at 30 fps takes about as long. It lands in
    `~/Movies/EulerLab-videos/<title>/`. An older version is never overwritten.
 7. Watch it all the way through with sound, then upload it yourself. Nothing here
    uploads anything.
@@ -40,7 +41,7 @@ is not committed. The videos have no other copy: back up the Movies folder yours
 Apple does not allow that voice to be published (A-236). Record the missing lines and
 save again.
 
-## The four styles
+## The five styles
 
 | Style | Who | Where | How screens change |
 |---|---|---|---|
@@ -48,6 +49,12 @@ save again.
 | Stickman trader | a trader in a shirt, tie, ID card and headset | trading floor, classroom, financial district | rising green and red candles |
 | Professor storybook | a professor in a tweed jacket and glasses | lecture hall, library, office at night | a sliding lecture board |
 | 3D | people and objects in 3D | a simple stage | a cut to a new camera angle |
+| 3D creator in the studio | your character: beard, navy hoodie, white T-shirt | his studio: standing, at the desk, by the whiteboard, leaning | a moving camera, and a cut to and from the desk |
+
+The 3D creator has eleven more scenes to pick from: a name tag, a college campus, a city
+office, a farm, AI robots, steps, topic cards, his desk with code, every second day, a hall
+full of people, and a Subscribe button. In the other styles these turn into the nearest
+plain scene.
 
 ## Change the design
 
@@ -61,6 +68,7 @@ All of it is in `web/components/studio/`:
 | What happens in a scene, the camera, the change between screens | `flat.ts` |
 | The banner, title and captions | `over.ts` |
 | The 3D people and objects | `film.ts`, `actor.ts`, `props.ts` |
+| The 3D creator: face and hair, body and clothes, poses, studio | `creator/head.ts`, `creator/body.ts`, `creator/poses.ts`, `creator/den.ts` |
 | Music and effects | `src/eulerlab/film/sound.py` |
 
 A picture depends only on its frame number, so the preview on the page is exactly

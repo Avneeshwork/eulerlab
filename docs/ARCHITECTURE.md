@@ -4382,7 +4382,7 @@ never overwrites a finished video, and stops before the disk has under 3 GB free
 One film is made at a time. The screens must be running, since Chrome opens
 their `/studio` page.
 
-Four styles, chosen per video and changed at any time without losing a take. Three are
+Five styles, chosen per video and changed at any time without losing a take. Three are
 drawn by `studio/flat.ts`, where one character acts out each scene: `flat` on plain paper,
 `stick` (a trader as a stickman: a trading floor, a classroom, a financial district; the
 camera cuts to close-ups and shots change behind rising candles) and `professor` (a
@@ -4390,8 +4390,29 @@ professor in a lecture hall, a library or an office at night; the camera glides 
 change behind a sliding board). Prices on the painted screens are made up and carry no name.
 `skins.ts` holds what differs: colours, who plays the hero (`hero.ts`) and which place
 (`places.ts`, painted once per film) each scene uses. `3d` (`studio/film.ts`, `props.ts`,
-`actor.ts`) is people and objects in three.js. All take the same shot list, and
+`actor.ts`) is people and objects in three.js. `creator` is the same film with the operator's
+own character as host, in his studio (`studio/creator/`). He is made on this computer from
+distance functions: `sculpt.ts` melts simple shapes together and wraps them in triangles,
+`head.ts` and `body.ts` hold the shapes, `poses.ts` the twelve poses of his picture sheets,
+`den.ts` the room, and `creator.ts` moves him to the lips, face and hands `speech.ts` asks
+for. Arms and legs are solved from where the hand or foot should be. Arms reach along arcs
+with wrist and finger lag, things that appear use spring-based settling, and a gentle
+body drift runs while standing. Building him takes about five seconds, once per film.
+All take the same shot list, and
 `studio/over.ts` writes the banner, title and captions on every one.
+
+The creator also has eleven scenes of his own (`OWN_SCENES`): hello with a name tag, a
+campus, a city office, a farm, AI robots, steps, topic cards, building at his desk, every
+second day, a full hall, and a Subscribe button. `creator/scenery.ts` holds the places and
+`creator/story.ts` what happens in them. Things move when their word is said: `spoken`
+finds the second from the same voice fit that moves the lips. The names and numbers in
+them come from the shot's labels, never from the code. Another style shows the nearest
+plain scene instead (`plainScene`), so changing the style never breaks a film.
+
+Shorts are drawn at 60 pictures a second (two pictures per frame) for smoother motion;
+wide films at 30. The scene behind the character is blurred by three depth layers.
+Trees have about 3,600 individual leaves, walls and grass are textured, and wooden
+props (sign, crate, barrel, oak steps) fill the creator's outdoor scenes.
 
 A `script` draft becomes a Short, 1080 by 1920. A `long` draft becomes a widescreen
 video, 1920 by 1080, up to 160 shots. Its `[names in brackets]` are chapters: shown on
@@ -4399,8 +4420,9 @@ the picture, and listed with their times to paste under the video. To have enoug
 say, a long draft takes the three nearest stories in the project's records as well.
 Making a video takes about as long as the video itself.
 
-`film/sound.py` mixes each shot: the voice, a music loop and small effects timed to
-the object's moves. The voice is your take; where there is none, `render.speak` has
+`film/sound.py` mixes each shot in stereo: the voice (EQ, 3:1 compression, de-essed),
+a warm-pad music loop with room echo, and small effects timed to the object's moves.
+The music ducks under the voice, and a limiter keeps the peak below −1 dBFS. The voice is your take; where there is none, `render.speak` has
 a macOS voice read the line, twice or more until two readings are equally long. A
 video with any macOS voice in it is saved as `-draft.mp4`: Apple does not allow those
 voices to be published (A-236). Another computer than a Mac makes it with music only.

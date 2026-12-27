@@ -109,9 +109,7 @@ class UrllibTransport:
                 status: int = response.status
                 body = response.read()
                 if _is_proxy_block(status, body):
-                    raise ProxyBlocked(
-                        f"proxy refused {_host_of(url)} (not in network allowlist)"
-                    )
+                    raise ProxyBlocked(f"proxy refused {_host_of(url)} (not in network allowlist)")
                 return status, body
         except urllib.error.HTTPError as exc:
             body = exc.read()

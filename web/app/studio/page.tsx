@@ -11,23 +11,34 @@ import type { Reel } from '@/lib/film';
 
 const HERE = /^http:\/\/127\.0\.0\.1:\d+\/[\w-]{20,}$/;
 
+/**
+ * The picture as plain bytes. Not a Blob: Chrome keeps every Blob in a store with a limit until
+ * it next tidies up, and a detailed film ran out after about 1,390 frames (2026-12-27).
+ */
+function jpeg(canvas: HTMLCanvasElement): Uint8Array {
+  const text = atob(canvas.toDataURL('image/jpeg', 0.94).split(',')[1]);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i += 1) bytes[i] = text.charCodeAt(i);
+  return bytes;
+}
+
 async function make(canvas: HTMLCanvasElement, desk: string, say: (text: string) => void): Promise<void> {
   const [{ filmOf }, reel] = await Promise.all([
     import('@/components/studio/flat'),
     fetch(`${desk}/reel`).then((r) => r.json() as Promise<Reel>),
   ]);
   const film = await filmOf(canvas, reel);
+  const pics = reel.pictures || 1;
+  const total = film.frames * pics;
   let sent: Promise<void> = Promise.resolve();
-  for (let i = 0; i < film.frames; i += 1) {
-    film.draw(i);
-    const picture = await new Promise<Blob>((done, fail) => {
-      canvas.toBlob((b) => (b ? done(b) : fail(new Error('no picture'))), 'image/jpeg', 0.94);
-    });
-    await sent; // One frame on its way while the next is drawn, always in order.
+  for (let i = 0; i < total; i += 1) {
+    film.draw(i / pics);
+    const picture = jpeg(canvas);
+    await sent;
     sent = fetch(`${desk}/frame/${i}`, { method: 'POST', body: picture }).then((r) => {
       if (!r.ok) throw new Error(`frame ${i} was refused`);
     });
-    if (i % 30 === 0) say(`${i} of ${film.frames}`);
+    if (i % 60 === 0) say(`${i} of ${total}`);
   }
   await sent;
   say('Done');

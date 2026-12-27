@@ -217,15 +217,21 @@ export function voiceOf(shot: ReelShot, fps: number, lead: number): Voice {
   poses.push({ at: n + Math.round(0.1 * fps), pose: 'rest' });
 
   const near = (f: number) => raw[clamp(f, -1, n)] ?? CLOSED;
+  /** Lips get ready a frame before the sound, and slide from one shape into the next. */
+  const shape = (into: number): Lips => {
+    const f = into - skip + 1;
+    if (f < 0 || f > n) return CLOSED;
+    const [a, b, c] = [near(f - 1), near(f), near(f + 1)];
+    const blend = (k: keyof Lips) => a[k] * 0.25 + b[k] * 0.5 + c[k] * 0.25;
+    const shut = Math.max(blend('shut'), b.shut);
+    return { open: blend('open') * (1 - shut), wide: blend('wide'), teeth: blend('teeth') * (1 - shut), shut };
+  };
   const voice: Voice = {
     lips: (into) => {
-      // Lips get ready a frame before the sound, and slide from one shape into the next.
-      const f = Math.floor(into) - skip + 1;
-      if (f < 0 || f > n) return CLOSED;
-      const [a, b, c] = [near(f - 1), near(f), near(f + 1)];
-      const blend = (k: keyof Lips) => a[k] * 0.25 + b[k] * 0.5 + c[k] * 0.25;
-      const shut = Math.max(blend('shut'), b.shut);
-      return { open: blend('open') * (1 - shut), wide: blend('wide'), teeth: blend('teeth') * (1 - shut), shut };
+      const [now, u] = [shape(Math.floor(into)), into % 1];
+      if (!u) return now;
+      const next = shape(Math.floor(into) + 1);
+      return { open: mix(now.open, next.open, u), wide: mix(now.wide, next.wide, u), teeth: mix(now.teeth, next.teeth, u), shut: mix(now.shut, next.shut, u) };
     },
     part: (into) => (into < skip ? 0 : (said[Math.min(Math.floor(into) - skip, n - 1)] ?? 0)),
     face: (into) => {

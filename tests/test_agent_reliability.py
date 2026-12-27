@@ -132,9 +132,9 @@ def _fetcher(
 
 
 def test_proxy_blocked_returns_failed_without_retrying() -> None:
-    fetcher, transport, _ = _fetcher([
-        ProxyBlocked("proxy refused www.nseindia.com (not in network allowlist)")
-    ])
+    fetcher, transport, _ = _fetcher(
+        [ProxyBlocked("proxy refused www.nseindia.com (not in network allowlist)")]
+    )
     result = fetcher.get("https://www.nseindia.com/api/reports")
     assert result.outcome is Outcome.FAILED
     assert "proxy blocked" in result.detail
@@ -350,7 +350,7 @@ def test_no_repeat_offender_when_some_pass(tmp_path: Path) -> None:
             root=tmp_path,
             now=now + timedelta(minutes=i, seconds=30),
         )
-        status = "accepted" if i == 1 else "sent_back"
+        status: tasks.Event = "accepted" if i == 1 else "sent_back"
         tasks.record(
             t.id,
             status,
