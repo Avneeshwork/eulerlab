@@ -226,4 +226,5 @@ def test_a_fair_value_comes_with_how_rough_it_is(monkeypatch: pytest.MonkeyPatch
     )
     monkeypatch.setattr(figures, "_BUILT", {})
     said = figures.query("SELECT fair_value FROM fair_values WHERE symbol = 'TCS'")
-    assert "costs more than our estimate" in said and "confidence is low" in said
+    assert "Rs 2,496.90 on 2026-10-27, above our estimate of Rs 1,083" in said
+    assert "could be 1,053 to 6,070; confidence low" in said

@@ -790,6 +790,21 @@ OVER_A_YEAR = re.compile(r"\btested_(?:from|to)\b\W{1,6}'?(20\d\d)", re.IGNORECA
 """Asked for the best of 2024, a model took the best of all years among those tested then."""
 
 
+def _fair_in_words(sql: str) -> str:
+    """The fair value of each company the query names, said as a person would."""
+    named = set(re.findall(r"[A-Z0-9&-]+", sql.upper()))
+    said = []
+    for symbol, day, price, fair, low, high, _, confidence in TABLES["fair_values"].build():
+        if symbol in named and price and fair:
+            side = "above" if float(price) > float(fair) else "below"
+            spread = f", which could be {low:,.0f} to {high:,.0f}" if low and high else ""
+            said.append(
+                f" {symbol}: Rs {price:,.2f} on {day}, {side} our estimate of Rs {fair:,.0f}"
+                f"{spread}; confidence {confidence}."
+            )
+    return "".join(said[:5])
+
+
 def query(sql: str) -> str:
     """The rows a SELECT returns, as text, or what was wrong with it."""
     sql = sql.strip().rstrip(";").strip()
@@ -852,9 +867,9 @@ def query(sql: str) -> str:
             notes.append(f"Note: '{words}' matched {len(those)}: {shown}. Say so, or name one.")
     if "fair_values" in names:
         notes.append(
-            "Note: these are rough. Say the price's day (price_day), that confidence is low and the "
-            "range from low to high. upside_pct below 0 means the share costs more than our estimate: say that in words "
-            "and not as a negative upside."
+            "Note: these are rough. Tell all of this: the price and its day, whether it is above or "
+            "below our estimate (never a negative upside), the range from low to high, and the "
+            "confidence." + _fair_in_words(sql)
         )
     if "strategy_months" not in names and (year := OVER_A_YEAR.search(sql)):
         notes.append(
