@@ -15,7 +15,9 @@ export function inline(text: string): Inline[] {
   const out: Inline[] = [];
   let at = 0;
   for (const m of text.matchAll(PIECE)) {
-    if (m.index > at) out.push({ kind: 'text', text: text.slice(at, m.index) });
+    // A source number sits against its word.
+    const before = m[5] === undefined ? text.slice(at, m.index) : text.slice(at, m.index).trimEnd();
+    if (before) out.push({ kind: 'text', text: before });
     if (m[1] !== undefined) out.push({ kind: 'bold', text: m[1] });
     else if (m[2] !== undefined) out.push({ kind: 'italic', text: m[2] });
     else if (m[4] !== undefined) out.push({ kind: 'link', text: m[3], url: m[4] });

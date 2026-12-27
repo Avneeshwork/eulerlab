@@ -151,7 +151,7 @@ def test_the_strongest_model_is_for_single_hard_requests(monkeypatch: pytest.Mon
     strongest = ["gemini-helium", *everyday]
     assert runtime.research_first("lab", hard=True) == strongest
     assert runtime.research_first("lab") == everyday, "a tool loop"
-    assert runtime.research_first("content", hard=True) == everyday
+    assert runtime.research_first("market_brief", hard=True) == everyday
     assert runtime.research_first("operations", hard=True) == ["gemini-lite"]
 
 

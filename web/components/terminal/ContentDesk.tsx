@@ -335,7 +335,7 @@ export function ContentDesk() {
       <header className="ct-head">
         <h2>Marketing and content</h2>
         <p>
-          Drafts come from this project&apos;s own research and mistakes. The agent cannot post: you edit, approve, and
+          Drafts come from this project&apos;s own research and mistakes; articles also use published papers. The agent cannot post: you edit, approve, and
           paste it where you like.
         </p>
       </header>

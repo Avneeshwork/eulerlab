@@ -861,3 +861,7 @@ Believed: with the tab asking every five minutes (ADR-226) and the nightly run f
 ## 2026-12-26 — the agents' search saw less than half of the records
 
 **Believed:** the knowledge index holds every note, card, decision and runbook. **True:** it held the first 1,500 characters of each file: 46% of all text, 31% of the research notes and 1.3% of the longest records, this one included. "Not held" could mean "further down the page". Files are now held whole, in passages. **Also believed:** joining search by meaning to search by words can only help. **True:** joined the usual way it lost four Hinglish questions that words alone had found, because the model reads "sone" (gold) as no language it knows. The question is now also asked in the English words found for it. No stored figure is affected.
+
+## 2026-12-27 — the content agent wrote about something else
+
+**Believed:** a topic typed on the Content page decides what is written (ADR-248). **True:** the topic only searched our notes, and the closest one was told, whatever it was. The model never saw the request, and the page did not say the subject had changed. Asked for the long-term strategy, it wrote about the stock research agent, from about 150 words of notes, padded to 450. The strategy itself could not be found, since only documents were searched. **Also believed:** the film styles are on the page (ADR-257). They were, but only after a script was written and its shots were planned. Both fixed in ADR-289.

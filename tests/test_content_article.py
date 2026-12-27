@@ -178,11 +178,21 @@ def test_thin_or_robotic_text_is_named_to_the_editor() -> None:
 
 
 def test_nothing_goes_out_when_too_little_is_left() -> None:
+    def lazy(system: str, user: str, accept: Callable[[str], object] | None = None) -> str:
+        planned = '"asks"' in system or '"standfirst"' in system
+        return _model("no")(system, user, accept) if planned else "Short."
+
     with pytest.raises(article.Unfit, match="words of it may go out"):
         article.write(
-            ASKED, [NOTE], lambda s, u, a=None: _model("no")(s, u, a) if "{" in s or "editor" in s else "Short.",
-            voice="v", audience="a", closing="", today=date(2026, 12, 27), search=lambda _: (PAPERS, []),
-        )  # fmt: skip
+            ASKED,
+            [NOTE],
+            lazy,
+            voice="v",
+            audience="a",
+            closing="",
+            today=date(2026, 12, 27),
+            search=lambda _: (PAPERS, []),
+        )
 
 
 def test_our_long_term_strategy_is_the_first_thing_found_and_holds_no_result() -> None:

@@ -35,7 +35,7 @@ test('an article is read as its parts, in order', () => {
   );
   const table = blocks(TEXT)[6];
   assert.ok(table.kind === 'table' && table.rows.length === 2, 'the dashes under the head are not a row');
-  assert.deepEqual(inline('a source [1].'), [{ kind: 'text', text: 'a source ' }, { kind: 'mark', text: '1' }, { kind: 'text', text: '.' }]);
+  assert.deepEqual(inline('a source [1].'), [{ kind: 'text', text: 'a source' }, { kind: 'mark', text: '1' }, { kind: 'text', text: '.' }]);
 });
 
 test('the copy keeps headings, tables and links, and lets no markup through', () => {
