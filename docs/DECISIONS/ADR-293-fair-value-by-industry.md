@@ -1,4 +1,4 @@
-# ADR-292: Fair value by industry, checked against similar companies and own history
+# ADR-293: Fair value by industry, checked against similar companies and own history
 
 - **Context:** One book-value model for every company put the typical one 80% below its price. The operator asked for realistic models that differ by industry and make sense beside the real world (2026-12-27).
 - **Options:** (a) tune the one model; (b) one cash-flow style model for each kind of business, alone; (c) (b), blended equally with a price from similar companies and one from the company's own past multiples.

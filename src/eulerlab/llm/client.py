@@ -149,6 +149,13 @@ class LLMConfig(BaseModel):
     """Rupees of the constitution's monthly budget only the backup may spend, so a
     dearer model cannot use up the month and leave the agents with none (ADR-264)."""
 
+    agent_rescue: str | None = None
+    """The paid model for a request the backup was asked and could not do (ADR-292).
+    `llm/paid.py` allows one a run and `agent_rescue_a_month` in all."""
+
+    agent_rescue_a_month: int = Field(default=0, ge=0)
+    """Requests a month all agents together may send to `agent_rescue`."""
+
     public_reader: str | None = None
     """The Gemini provider that reads published papers for the research agent
     (`research/public_reader.py`, ADR-264). Unset: Groq reads them, as before."""

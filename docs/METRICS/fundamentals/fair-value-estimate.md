@@ -31,7 +31,7 @@
 
 **Sources:**
 
-- Research 315 (every source and the full test tables), ADR-292.
+- Research 315 (every source and the full test tables), ADR-293.
 
 ## The model, step by step
 

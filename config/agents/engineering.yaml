@@ -4,11 +4,11 @@ name: engineering
 title: Engineering agent
 reports_to: platform
 role: engineer               # ADR-181
-job: Fixes code problems the doctor and the daily quality check find, and codes the signals research cards name that the library lacks, each on its own branch, proven by lint, types, tests and the engine self-test, for you to merge. Tries free Groq first, then Claude Opus. Reviews branches against the house rules.
+job: Fixes code problems the doctor and the daily quality check find, and codes the signals research cards name that the library lacks, each on its own branch, proven by lint, types, tests and the engine self-test, for you to merge. Tries the free models first, then Claude Haiku, then Claude Sonnet once. Reviews branches against the house rules.
 worker: eulerlab.agents.workers.engineering
 schedule: "daily 16:15 IST quality check and fixes (agents-close), on demand, and Sunday 07:30"
 uses_model: true
-provider: claude-opus
+provider: claude-haiku
 daily_requests: 20
 never:
   - merge into your branch, or push anywhere but its own agent-fix branch
@@ -18,12 +18,11 @@ never:
 needs_approval: true
 options:
   max_fixes: 3
-  # Free first (operator, 2026-11-03): Groq, then Claude Opus when Groq is
-  # unreachable, its request does not fit Groq's free per-minute limit, or its
-  # code failed the checks. A bug fix is past Groq's limit, so it runs on Opus.
-  models: [groq, claude-opus]
+  # Free first (operator, 2026-11-03), then Claude Haiku, then Claude Sonnet when
+  # Haiku's code failed the checks too: one Sonnet request a run (ADR-292).
+  models: [groq, claude-haiku, claude-sonnet]
   # Signals coded for research cards per IST day (ADR-127). Each tries Groq,
-  # then at most 2 Opus requests (about $0.10 each at $4/$20 per million tokens).
+  # then Haiku, then one Sonnet request.
   max_features: 2
 
 # Everyday work and the tasks a head may give it (ADR-124).

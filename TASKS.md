@@ -3,7 +3,7 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
-## Fair value by industry (2026-12-27, ADR-292, research 315)
+## Fair value by industry (2026-12-27, ADR-293, research 315)
 
 Operator, 2026-12-27: "need different model for different industry ... compare it with real world if it is making sense as current model shows mostly all undervalued"; then "Build the blend".
 Verify: `uv run pytest -q tests/test_fair_value.py`; `make fair-value-study` prints the page of results by industry.
@@ -23,7 +23,7 @@ Verify: `uv run pytest -q tests/test_agents_turn_up.py`; then `make agents-tidy`
 | ID | Task | Status |
 |---|---|---|
 | T-4867 | The spend meter counts Claude's tokens; a paid backup model; tasks that wait for a model; one row per problem; `make agents-tidy` | DONE 2026-12-24. Tried on a copy of the Mac's task list: 39 cancelled, 1 put back, a second run changes nothing. No request has gone to the real backup: no credit |
-| T-4868 | About $10 of Anthropic credit, so the backup can answer (also closes T-4699) | TODO. Operator |
+| T-4868 | About $10 of Anthropic credit, so the backup can answer (also closes T-4699) | DONE 2026-12-27. Operator added credit. Haiku and Sonnet 5.6 configured (ADR-292) |
 | T-4869 | Free disk space on the Mac: 2.4 GB of 229 GB left on 24 December | TODO. Operator with the thread |
 | T-4870 | `make agents-tidy APPLY=1`, then the agent jobs back on: `docs/RUNBOOKS/agents-back-on.md` | TODO. Operator with the thread, after T-4868 and T-4869 |
 | T-4871 | Five trading days in a row where every scheduled run finishes or says why it did not | TODO. After T-4870 |

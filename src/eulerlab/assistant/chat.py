@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from eulerlab.assistant import anthropic_api, deep, everyday, hindi, private, redact, tools
-from eulerlab.llm import alerts, client, limits, trace, usage
+from eulerlab.llm import alerts, client, limits, paid, trace, usage
 
 ALLOWED_HOSTS = frozenset(
     {
@@ -181,6 +181,11 @@ class KeptForYou(ModelUnavailable):
 
     def __init__(self, message: str) -> None:
         super().__init__(message, served=False)
+
+
+class NotPaidFor(KeptForYou):
+    """An agent's request that is not worth paying for (`llm/paid.py`, ADR-292). The model
+    itself is fine, and what you ask it yourself is not affected."""
 
 
 class RateLimited(ModelUnavailable):
@@ -657,10 +662,17 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
     apart from Claude, which goes through Anthropic's SDK with the same scrub."""
     if chosen.api == "anthropic":
         try:
+            held = paid.before(chosen, payload)
+        except paid.NotWorthIt as exc:
+            raise NotPaidFor(str(exc)) from exc
+        if held is not None:
+            return held
+        try:
             body = anthropic_api.post(chosen, payload, timeout=chosen.timeout_seconds)
             for model, used in anthropic_api.charges(body.get("usage"), chosen.model):
                 usage.record(chosen.name, model, used)
             alerts.paid_answer()
+            paid.after(chosen, payload, body)
             return body
         except anthropic_api.Refusal as exc:
             if exc.usage:
@@ -816,6 +828,9 @@ on 2026-10-17 a free model trickled for 470 seconds and then broke off."""
 TOTAL_SECONDS = 420
 """The whole walk's limit, inside the web proxy's ten minutes (`web/next.config.mjs`)."""
 
+RESCUE_SECONDS = 570
+"""The same with the rescue model, which is asked last and thinks for minutes."""
+
 BUSY_SECONDS = 300
 """How long a `chat_first` model that failed is passed over."""
 
@@ -934,6 +949,7 @@ def complete_any(
     accept: Callable[[str], object] | None = None,
     backup: str = "",
     then: Sequence[str] = (),
+    rescue: str = "",
 ) -> Answer:
     """`complete`, moving on to another model when this one cannot answer.
 
@@ -955,6 +971,9 @@ def complete_any(
     (`agents.runtime.backup_for`, ADR-242); without it no paid model is ever
     asked in another's place. `then` names providers to ask after the first and before
     the backup: an agent's own, when a stronger one goes first (ADR-283).
+
+    `rescue` names the paid model asked last of all, and only when another paid model was
+    asked here and could not do it: a request no paid model has seen is not stuck (ADR-292).
     """
     try:
         chosen = selected_provider(name=name, model=model)
@@ -976,12 +995,24 @@ def complete_any(
     too_large = False
     closed: set[str] = set()  # hosts whose key or connection failed
     began = time.monotonic()
-    while candidates and tried < FALLBACK_MODELS and answered < FALLBACK_ANSWERS:
+    stuck = False  # a paid model was asked and could not do it
+    limit = TOTAL_SECONDS
+    while tried < FALLBACK_MODELS:
+        if not candidates:
+            if not (rescue and stuck):
+                break
+            with contextlib.suppress(Refused, client.LLMUnavailable):
+                candidates.append(provider(name=rescue))
+            rescue, limit = "", RESCUE_SECONDS
+            continue
         current = candidates.pop(0)
-        left = TOTAL_SECONDS - (time.monotonic() - began)
+        if current.free and answered >= FALLBACK_ANSWERS:
+            continue  # three bad free answers used to end the walk before the paid backup
+        left = limit - (time.monotonic() - began)
         if left < 20:
-            failures.append(f"(stopped: {TOTAL_SECONDS} seconds spent)")
-            break
+            failures.append(f"(stopped: {limit} seconds spent)")
+            candidates.clear()
+            continue
         if current.base_url in closed:
             continue
         if not model and limits.resting(current):
@@ -1004,8 +1035,10 @@ def complete_any(
                     exc, TooLarge | KeptForYou | KeptBack | RateLimited
                 ):
                     limits.rest(current, DEAD_SECONDS)
+                stuck |= not current.free and not isinstance(exc, NotPaidFor)
                 failures.append(f"{current.model}: {exc}")
             except ValueError as exc:
+                stuck |= not current.free
                 failures.append(f"{current.model}: unusable reply ({str(exc)[:200]})")
             except (Refused, client.LLMUnavailable) as exc:
                 # A bad key or unreachable host fails every model it serves,
@@ -1426,13 +1459,16 @@ def _thought_through(
     strongest = [p for p in ready if p.name not in everyday_models]
     for candidate in [*strongest, *quick_choices()[:1]]:
         limit = min(candidate.timeout_seconds, deep.THINKER_SECONDS)
+        spare = candidate not in strongest
         try:
             final = ask(
                 messages,
                 chosen=candidate.model_copy(update={"timeout_seconds": limit}),
-                system=told(candidate, deep.second_look(draft.text, draft.evidence)),
+                system=told(
+                    candidate, deep.second_look(draft.text, draft.evidence, may_look=spare)
+                ),
                 post=post,
-                rounds=1,
+                rounds=PANEL_ROUNDS if spare else 1,
                 tool_names=PANEL_TOOLS,
             )
         except ModelUnavailable as exc:

@@ -1,4 +1,4 @@
-"""Fair value by industry (ADR-292): the equations, the inputs' dates, and what a page is told."""
+"""Fair value by industry (ADR-293): the equations, the inputs' dates, and what a page is told."""
 
 from __future__ import annotations
 

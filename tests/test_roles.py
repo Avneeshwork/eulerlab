@@ -43,7 +43,7 @@ def test_an_agent_without_its_own_provider_follows_its_role() -> None:
         name="xx", title="xxx", job="a job of ten letters", worker="eulerlab.agents.workers.lab",
         role="on_call",
     )  # fmt: skip
-    assert runtime.routed_provider(spec) == "claude-sonnet"
+    assert runtime.routed_provider(spec) == "claude-haiku"  # ADR-292: paid -> Haiku
     assert runtime.routed_provider(spec.model_copy(update={"provider": "groq"})) == "groq"
     assert runtime.routed_provider(spec.model_copy(update={"role": "evaluator"})) == ""
 
@@ -54,8 +54,10 @@ def test_no_committed_agent_was_moved_to_a_dearer_model_by_the_table() -> None:
     routed = {runtime.routed_provider(s) for s in specs.values() if s.uses_model and not s.provider}
     assert routed <= {"groq"}
     odd = roles.exceptions(dict(specs))
-    assert odd["skeptic"] == {"role": "red_team", "own": "groq", "routed": "claude-opus"}
-    assert "autopilot" not in odd and "engineering" not in odd
+    assert odd["skeptic"] == {"role": "red_team", "own": "claude-haiku", "routed": "claude-opus"}
+    # ADR-292: autopilot and engineering deliberately use Haiku, cheaper than their role
+    assert odd["autopilot"] == {"role": "generator", "own": "claude-haiku", "routed": "claude-sonnet"}
+    assert odd["engineering"] == {"role": "engineer", "own": "claude-haiku", "routed": "claude-opus"}
 
 
 def test_spend_is_counted_per_role(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

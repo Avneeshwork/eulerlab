@@ -1,4 +1,4 @@
-"""The valuation equations, one per kind of business (ADR-292, research 315).
+"""The valuation equations, one per kind of business (ADR-293, research 315).
 
 Every function takes and returns amounts per share. `USUAL_GROWTH` and
 `OWN_GROWTH` were first guesses and were replaced by measured rates after one

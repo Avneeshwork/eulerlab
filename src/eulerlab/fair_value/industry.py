@@ -1,4 +1,4 @@
-"""Which industry a company is in, and which valuation model that industry gets (ADR-292).
+"""Which industry a company is in, and which valuation model that industry gets (ADR-293).
 
 Four sources name an industry, each in its own words, and none covers every
 company (research 315): screener's older breadcrumb (two or more levels), its

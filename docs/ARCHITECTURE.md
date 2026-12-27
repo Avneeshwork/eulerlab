@@ -3512,7 +3512,7 @@ estimates, the company description, chief executive, employees and listing date.
 ### Fair-value estimates
 
 Three estimates a share, blended with equal weight (geometric mean), in `src/eulerlab/fair_value/`
-(ADR-292, research 315):
+(ADR-293, research 315):
 
 1. **The industry's model** (`models.py`). `industry.py` puts every company in one of 27 industries
    and each industry in a group. Lenders and regulated utilities: book value plus the discounted
@@ -4388,12 +4388,13 @@ voices to be published (A-236). Another computer than a Mac makes it with music 
 ### When a model does not answer (ADR-242)
 
 ```
-ctx.ask ─► the agent's provider (Groq) ─► agent_backup (config/llm.yaml: claude-haiku)
-             │ outage, quota, bad JSON      only while the month's budget lasts
-             ▼
-           the free models on Groq's host ─► the worker's fixed rules, if it has any
-             ▼
-           failed, data.model_down = true ─► its task waits and runs again by itself
+ctx.ask ─► free models first (Nemotron, Helium, Lite, Groq) ─► Haiku (agent_backup)
+             │ outage, quota, bad JSON                               │ unlimited, within budget
+             ▼                                                       ▼
+           the free models on the same host                        Sonnet once (agent_rescue)
+             ▼                                                       only when Haiku was asked
+           failed, data.model_down = true                            and could not do it; 50
+             ─► its task waits and runs again by itself               a month (ADR-292)
 ```
 
 `converse` and the knowledge agent hold a conversation with tools, so they ask
@@ -4418,6 +4419,8 @@ at the full budget. `llm/alerts.py` sends one Telegram message when Anthropic re
 for lack of credit (again only after a paid answer in between) and one at 80% of the
 month; `make health` stays red while credit is gone. `timeout_seconds` is per provider:
 240 for Opus, Sonnet and Fable, 60 for the rest.
+
+**Paid-request rules (ADR-292).** Agents use only `agent_backup` (Haiku) and `agent_rescue` (Sonnet) as paid models. `routed_provider` and the evals map any other paid provider to Haiku. Sonnet is asked last, once a run, only when Haiku was asked and could not do it. `llm/paid.py` keeps a file-locked ledger in `data/derived/`: 50 Sonnet requests a month (IST calendar month), never the same request twice, never for an agent test. A paid answer is kept for 24 hours and reused for the identical request.
 
 **Records found by words and by meaning, and agents that learn (ADR-283).**
 
@@ -5054,7 +5057,7 @@ A green fix also adds one line to `docs/AGENT_FIXES.md`, because the commit hook
 
 The fixer runs only fixed commands with fixed arguments; the model's text is written to files in the worktree, never to a shell. `agents/boundaries.fixer_users` holds the fixer to `engineering.py`.
 
-**Which model (ADR-127).** `options.models` in `config/agents/engineering.yaml`, in order: free Groq, then Claude Opus. A model is skipped when it is unreachable, or when one request (characters / 4) would use more than 80% of its `tokens_per_minute` (`engineering.FIT`). A bug fix carries CLAUDE.md and the module, far past Groq's free 8,000 a minute, so fixes run on Opus; a signal fits. The next model is tried only when the first one's code failed a check. The checks do not change with the model.
+**Which model (ADR-127, ADR-292).** `options.models` in `config/agents/engineering.yaml`, in order: free Groq, then Claude Haiku, then Claude Sonnet (once, if Haiku's code failed the checks). A model is skipped when it is unreachable, or when one request (characters / 4) would use more than 80% of its `tokens_per_minute` (`engineering.FIT`). A bug fix carries CLAUDE.md and the module, far past Groq's free 8,000 a minute, so fixes run on Haiku; a signal fits. The next model is tried only when the first one's code failed a check. The checks do not change with the model.
 
 ### The data agent's routine, the watchdog and the token log (ADR-132)
 

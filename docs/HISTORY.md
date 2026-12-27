@@ -871,4 +871,18 @@ Believed: a nightly autopilot run marked "ok" wrote about ten new rules with a m
 
 ## 2026-12-27 — the fair value page said nearly everything was overpriced
 
-**Believed:** one residual-income model serves every industry (research 119), and a value far below the price is a finding about the company. **True:** it was a finding about the model. Re-run on 600 companies it put the typical one 80% below its price, and only 4% of them above. It started from book value for software and medicine companies alike, counted India's country risk twice, and had no industry at all for 77 of the 600. Replaced in ADR-292. **Now invalid:** every stored fair value with model version `india-common-residual-income-v4.1` or older, and any chat answer that quoted one. The chat no longer reads them. No strategy, order or gate used them. **Not fixed by the new model:** neither predicted the next year's returns in 2018 to 2025 (research 315).
+**Believed:** one residual-income model serves every industry (research 119), and a value far below the price is a finding about the company. **True:** it was a finding about the model. Re-run on 600 companies it put the typical one 80% below its price, and only 4% of them above. It started from book value for software and medicine companies alike, counted India's country risk twice, and had no industry at all for 77 of the 600. Replaced in ADR-293. **Now invalid:** every stored fair value with model version `india-common-residual-income-v4.1` or older, and any chat answer that quoted one. The chat no longer reads them. No strategy, order or gate used them. **Not fixed by the new model:** neither predicted the next year's returns in 2018 to 2025 (research 315).
+### The free-answer cap stopped Haiku from ever being reached (2026-12-27, ADR-292)
+
+**What was believed:** `FALLBACK_ANSWERS = 3` in `chat.complete_any` limits how many
+models are tried, so the walk ends after three answered models. This was fine when only
+free models came before the backup.
+
+**What is true:** with three or more free models in `agents_first`, the walk ends at
+three free answers and never reaches the paid backup (Haiku). The cap should apply to
+free models only; a named paid model is still tried regardless of how many free ones
+answered. Fixed in `chat.complete_any`: the `while` loop now skips free models past the
+cap instead of stopping.
+
+**What was invalid:** nothing stored. The fix changes runtime behaviour: agents now reach
+Haiku and Sonnet when three free models have answered but their answers are wrong.

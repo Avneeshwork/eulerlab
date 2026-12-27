@@ -1,0 +1,7 @@
+# ADR-292: Haiku as the agents' backup, Sonnet as a one-shot rescue
+
+- **Context:** Agents used Claude Opus for engineering fixes and Claude Sonnet for the idea writer (autopilot). In December 2026, Opus and Sonnet requests failed 59 times on a $0 credit balance. Meanwhile identical requests were repeated within 24 hours: the data agent sent the same Groq request 29 times after it had been answered. The operator chose: "50 sonnet request per month and unlimited haiku but ensure no useless task" (2026-12-27).
+- **Options:** (a) keep Opus/Sonnet as the everyday models; (b) Haiku for all agents, Sonnet when Haiku fails, operator-limited; (c) Haiku only, no Sonnet.
+- **Choice:** (b). `agent_backup` moves from `claude-haiku` to stay as Haiku, but `routed_provider` and the evals' own model map any other paid provider (Opus, Sonnet, Fable) to Haiku. A new `agent_rescue` (Sonnet 5.6) is asked last, once a run, only when Haiku was asked and could not do it. A paid answer is kept for 24 hours and reused for the identical request. Sonnet model bumped from 5.5 to 5.6 (same price).
+- **Why:** Haiku 5.5 scores 34 on Artificial Analysis vs Sonnet's 59, but costs 20× less. 50 Sonnet requests a month (about Rs 750) fits inside the Rs 1,000 budget with Rs 200 reserved for Haiku. No request limit on Haiku.
+- **Cost if wrong:** an agent stuck on a task that Haiku cannot do wastes one Haiku attempt before Sonnet is tried. If 50 a month is too few, the operator raises it in `config/llm.yaml`.

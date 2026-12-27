@@ -189,7 +189,7 @@ def test_the_committed_config_offers_groq_and_every_claude_model() -> None:
     models = {config.get(name).model for name in config.offered}
     assert {
         "claude-opus-5-5",
-        "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
         "claude-haiku-5-5",
         "claude-fable-5-1",
     } <= models

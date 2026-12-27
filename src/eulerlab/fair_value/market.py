@@ -1,4 +1,4 @@
-"""What the market pays for companies like this one: `make fair-value-market` (ADR-292).
+"""What the market pays for companies like this one: `make fair-value-market` (ADR-293).
 
 A regression over the most valuable traded NSE companies: the log of the
 multiple on growth, return on equity, its steadiness, margin, payout, size and

@@ -20,7 +20,7 @@ Snapshots, today's state only (NSE publishes no history):
 - **`ipo_current`**, **`ipo_past`** — open issues and the past-issue list.
 - **`nifty50_list`** — NSE's Nifty 50 constituent file, so membership on each
   date is on record; **`nifty500_list`** is the same file for the Nifty 500,
-  read for each company's industry (ADR-292).
+  read for each company's industry (ADR-293).
 - **`asm`**, **`gsm`** — NSE's additional and graded surveillance lists, and
   **`sec_list`** — every security's series and price band (BE/BZ =
   trade-for-trade). An intraday short must avoid all three (research 174).
