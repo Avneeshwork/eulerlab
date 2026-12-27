@@ -2037,13 +2037,17 @@
 .eqchart svg:first-of-type { height: 190px; }
 .eqchart svg:nth-of-type(2) { height: 78px; margin-top: 2px; }
 
-.eq-line { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.eq-line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
 .eq-line.up { stroke: var(--up); }
 .eq-line.down { stroke: var(--down); }
 
-.eq-fill { stroke: none; opacity: 0.11; }
+.eq-fill { stroke: none; opacity: 0.15; }
 .eq-fill.up { fill: var(--up); }
 .eq-fill.down { fill: var(--down); }
+
+.eq-grad-top.up { stop-color: var(--up); stop-opacity: 0.22; }
+.eq-grad-top.down { stop-color: var(--down); stop-opacity: 0.22; }
+.eq-grad-bot { stop-color: transparent; stop-opacity: 0; }
 
 /* The starting balance. Solid rather than dashed — it is a reference the eye
    should find immediately, not a grid line to look past. */
@@ -2054,8 +2058,8 @@
   vector-effect: non-scaling-stroke;
 }
 
-.dd-line { fill: none; stroke: var(--down); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
-.dd-fill { fill: var(--down); opacity: 0.13; stroke: none; }
+.dd-line { fill: none; stroke: var(--down); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.dd-fill { fill: var(--down); opacity: 0.16; stroke: none; }
 
 .eqchart figcaption {
   display: flex;

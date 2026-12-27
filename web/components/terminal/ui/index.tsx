@@ -162,7 +162,7 @@ export function Empty({ reason }: { reason?: string }) {
 // --- small charts --------------------------------------------------------------------
 
 /** A line in a stretched box with strokes that do not scale; `average` dashed
- *  on the same scale. Tone colours the line and its fill. */
+ *  on the same scale. Gradient area fill and end dot for polish. */
 export function Sparkline({
   values,
   average,
@@ -183,6 +183,9 @@ export function Sparkline({
   const y = (v: number) => 4 + (1 - (v - lo) / span) * 92;
   const line = (series: number[]) =>
     series.map((v, i) => `${i ? 'L' : 'M'}${x(i, series.length).toFixed(2)},${y(v).toFixed(2)}`).join('');
+  const gradId = `ui-sg-${tone}`;
+  const lastX = x(values.length - 1, values.length);
+  const lastY = y(values[values.length - 1]);
   return (
     <svg
       className={`ui-spark ${tone}`}
@@ -191,9 +194,16 @@ export function Sparkline({
       style={{ height }}
       aria-hidden="true"
     >
-      <path className="ui-spark-area" d={`${line(values)}L100,100L0,100Z`} />
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" className="ui-spark-grad-top" />
+          <stop offset="100%" className="ui-spark-grad-bot" />
+        </linearGradient>
+      </defs>
+      <path className="ui-spark-area" d={`${line(values)}L100,100L0,100Z`} fill={`url(#${gradId})`} />
       {average && average.length > 1 && <path className="ui-spark-avg" d={line(average)} />}
       <path className="ui-spark-line" d={line(values)} />
+      <circle className="ui-spark-dot" cx={lastX} cy={lastY} r="2.5" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

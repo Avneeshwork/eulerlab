@@ -90,10 +90,15 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border: 1px solid var(--rule);
   border-radius: var(--r-md);
   background: var(--surface);
+  box-shadow: 0 1px 3px 0 color-mix(in srgb, var(--ink) 4%, transparent);
+  transition: box-shadow 0.15s ease;
+}
+.mc-card:hover {
+  box-shadow: 0 2px 8px 0 color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .mc-card-head { display: flex; align-items: center; justify-content: space-between; }
 .mc-card-title {
@@ -137,15 +142,23 @@
 .mc-spark-line {
   fill: none;
   stroke: var(--ink-2);
-  stroke-width: 1.6;
+  stroke-width: 2;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
+  stroke-linecap: round;
 }
-.mc-spark-area { fill: var(--ink-3); opacity: 0.08; }
+.mc-spark-area { opacity: 1; }
+.mc-spark-grad-top { stop-color: var(--ink-3); stop-opacity: 0.14; }
+.mc-spark-grad-bot { stop-color: var(--ink-3); stop-opacity: 0.01; }
+.mc-spark-dot { fill: var(--ink-2); stroke: var(--surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .mc-spark.up .mc-spark-line { stroke: var(--clear); }
-.mc-spark.up .mc-spark-area { fill: var(--clear); opacity: 0.12; }
+.mc-spark.up .mc-spark-grad-top { stop-color: var(--clear); stop-opacity: 0.22; }
+.mc-spark.up .mc-spark-grad-bot { stop-color: var(--clear); stop-opacity: 0.02; }
+.mc-spark.up .mc-spark-dot { fill: var(--clear); }
 .mc-spark.down .mc-spark-line { stroke: var(--fail); }
-.mc-spark.down .mc-spark-area { fill: var(--fail); opacity: 0.12; }
+.mc-spark.down .mc-spark-grad-top { stop-color: var(--fail); stop-opacity: 0.22; }
+.mc-spark.down .mc-spark-grad-bot { stop-color: var(--fail); stop-opacity: 0.02; }
+.mc-spark.down .mc-spark-dot { fill: var(--fail); }
 .mc-spark-avg {
   fill: none;
   stroke: var(--ink-3);
@@ -157,17 +170,19 @@
 /* Dial */
 .mc-dial { margin: 0; }
 .mc-dial svg { display: block; width: 100%; max-width: 200px; margin: 0 auto; }
-.mc-dial-zone { fill: none; stroke-width: 9; }
-.mc-dial-zone.good { stroke: var(--clear); opacity: 0.75; }
-.mc-dial-zone.mid { stroke: var(--mc-mid); opacity: 0.75; }
-.mc-dial-zone.bad { stroke: var(--fail); opacity: 0.75; }
-.mc-dial-needle { stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+.mc-dial-zone { fill: none; stroke-width: 10; stroke-linecap: round; }
+.mc-dial-zone.good { stroke: var(--clear); opacity: 0.85; }
+.mc-dial-zone.mid { stroke: var(--mc-mid); opacity: 0.85; }
+.mc-dial-zone.bad { stroke: var(--fail); opacity: 0.85; }
+.mc-dial-track { fill: none; stroke: var(--ink-3); stroke-width: 10; opacity: 0.08; stroke-linecap: round; }
+.mc-dial-needle { fill: var(--ink); stroke: none; opacity: 0.9; }
 .mc-dial-hub { fill: var(--ink); }
+.mc-dial-hub-dot { fill: var(--surface); }
 .mc-dial figcaption {
   display: flex;
   justify-content: space-between;
   max-width: 200px;
-  margin: 2px auto 0;
+  margin: 4px auto 0;
   font-size: 10px;
   color: var(--ink-3);
 }
@@ -176,8 +191,8 @@
 .mc-split {
   position: relative;
   display: flex;
-  height: 22px;
-  border-radius: var(--r-xs);
+  height: 24px;
+  border-radius: var(--r-sm);
   overflow: visible;
   font-size: 11px;
   font-weight: 600;
@@ -223,11 +238,12 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border: 1px solid var(--rule);
   border-radius: var(--r-md);
   background: var(--surface);
   min-width: 0;
+  box-shadow: 0 1px 3px 0 color-mix(in srgb, var(--ink) 4%, transparent);
 }
 .mc-tile-head {
   display: flex;

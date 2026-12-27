@@ -21,7 +21,7 @@
 .tc-tick[data-line='other'] { fill: var(--tc-other); }
 .tc-band { fill: var(--tc-target); }
 .tc-band-word { fill: var(--up); font-size: 12px; }
-.tc-area { fill: var(--tc-main); opacity: 0.07; }
+.tc-area { fill: var(--tc-main); opacity: 0.10; }
 .tc-line { fill: none; stroke: var(--tc-main); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
 .tc-line[data-line='other'] { stroke: var(--tc-other); stroke-width: 1.8; }
 .tc-drag { fill: var(--tc-main); opacity: 0.14; }

@@ -78,9 +78,13 @@ export function EquityChart({ values, days, startingCash, money }: Props) {
         role="img"
         aria-label={`Equity from ${money(startingCash)} to ${money(values[values.length - 1])}`}
       >
-        <path d={area} className={up ? 'eq-fill up' : 'eq-fill down'} />
-        {/* The starting balance. Without it the reader cannot tell a run that
-            doubled from one that halved — the y-axis scales to fit either. */}
+        <defs>
+          <linearGradient id="eq-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" className={up ? 'eq-grad-top up' : 'eq-grad-top down'} />
+            <stop offset="100%" className="eq-grad-bot" />
+          </linearGradient>
+        </defs>
+        <path d={area} fill="url(#eq-grad)" />
         <line x1="0" y1={base} x2={WIDTH} y2={base} className="eq-base" />
         <path d={line} className={up ? 'eq-line up' : 'eq-line down'} />
       </svg>
@@ -91,7 +95,13 @@ export function EquityChart({ values, days, startingCash, money }: Props) {
         role="img"
         aria-label={`Worst drawdown ${(worst * 100).toFixed(1)} percent`}
       >
-        <path d={underArea} className="dd-fill" />
+        <defs>
+          <linearGradient id="dd-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--down)" stopOpacity="0.02" />
+            <stop offset="100%" stopColor="var(--down)" stopOpacity="0.2" />
+          </linearGradient>
+        </defs>
+        <path d={underArea} fill="url(#dd-grad)" />
         <path d={under} className="dd-line" />
       </svg>
 
