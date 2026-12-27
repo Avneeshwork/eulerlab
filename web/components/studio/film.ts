@@ -62,6 +62,9 @@ function free(material: THREE.Material): void {
   material.dispose();
 }
 
+/** The 3D picture is drawn this many times larger each way and shrunk, so hairs and edges come out smooth. */
+const FINER = 2;
+
 const CORNERS: Corner[] = ['open', 'desk', 'board', 'lean'];
 
 export class Film implements Picture {
@@ -103,7 +106,7 @@ export class Film implements Picture {
     this.words = new Words(this.g, reel, this.at, LOOK);
     this.gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.gl.setPixelRatio(1);
-    this.gl.setSize(canvas.width, canvas.height, false);
+    this.gl.setSize(canvas.width * FINER, canvas.height * FINER, false);
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.toneMapping = THREE.NeutralToneMapping;
@@ -268,7 +271,8 @@ export class Film implements Picture {
     g.setTransform(scale, 0, 0, scale, 0, 0);
     if (!this.den) this.sky(was, is, cut, time, !stands);
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(this.gl.domElement, 0, 0);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(this.gl.domElement, 0, 0, this.canvas.width, this.canvas.height);
     const { w, h, shade: dim } = this.at;
     g.setTransform(scale, 0, 0, scale, 0, 0);
     const shade = g.createLinearGradient(0, dim, 0, h);
