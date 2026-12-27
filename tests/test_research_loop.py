@@ -266,6 +266,44 @@ def test_a_failed_loop_falls_back_to_the_one_shot_prompt(
     assert "exploration" not in card
 
 
+def test_a_loop_that_sends_no_cards_leaves_requests_to_write_them(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """26 December 2026: two models researched for 17 requests, and nobody wrote a rule."""
+    sent: list[str] = []
+
+    def post(chosen: Provider, payload: dict[str, Any]) -> dict[str, Any]:
+        sent.append("research" if "agenda" in str(payload["messages"][0]) else "write")
+        if sent[-1] == "write":
+            return _say(_final())
+        if payload.get("tools"):
+            if len(sent) == 6:
+                raise chat.ModelUnavailable("no answer in 120 seconds")
+            return _call("agenda", {}, len(sent))
+        return _say('{"status": "success", "research_output": {}}')
+
+    other = GROQ.model_copy(update={"name": "second", "model": "second-1"})
+    monkeypatch.setattr(chat, "_send", post)
+    monkeypatch.setattr(
+        runtime, "research_first", lambda name, hard=False: [] if hard else ["second", "groq"]
+    )
+    monkeypatch.setattr(
+        chat, "selected_provider", lambda name="", model="": other if name == "second" else GROQ
+    )
+    out = runtime.run("autopilot", root=folder / "agents", agents=_autopilot(), now=NOW)
+    assert sent.count("research") <= 13 and "write" in sent
+    assert len(out.data["cards"]) == 2 and out.data["by_model"] == 2
+    assert any("sent no cards" in n for n in out.notes)
+
+
+def test_a_night_only_fixed_rules_wrote_is_a_warning() -> None:
+    from eulerlab.research import autopilot
+
+    [item] = autopilot._unwritten({"by_model": 0}, ["groq did not answer"])
+    assert item.severity == "warn" and "groq did not answer" in item.body
+    assert autopilot._unwritten({"by_model": 3}, []) == []
+
+
 def test_the_loop_is_off_unless_asked(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     sent: list[dict[str, Any]] = []
 

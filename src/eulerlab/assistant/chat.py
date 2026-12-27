@@ -1413,15 +1413,18 @@ def _thought_through(
     draft: Answer,
     told: Callable[[client.Provider, str], str],
 ) -> Answer:
-    """The strongest free model's answer from the draft's lookups and its own, or the draft.
+    """The strongest free model's answer from the draft's lookups, or the draft.
 
     Only what was already looked up for a `no_accounts` model goes to another one, so an
     answer about an account stays with the model that gave it."""
     ready = first_choices(hard=True)
     if not any(p.name == draft.provider and p.no_accounts for p in ready):
         return draft
-    light = {p.name for p in quick_choices()[:1]}
-    for candidate in (p for p in ready if p.name not in light and p.model != draft.model):
+    # The strongest first. The light one reads it a second time only when that one is out; the
+    # models between them were busy whenever they were tried.
+    everyday_models = {p.name for p in first_choices()}
+    strongest = [p for p in ready if p.name not in everyday_models]
+    for candidate in [*strongest, *quick_choices()[:1]]:
         limit = min(candidate.timeout_seconds, deep.THINKER_SECONDS)
         try:
             final = ask(
@@ -1429,11 +1432,9 @@ def _thought_through(
                 chosen=candidate.model_copy(update={"timeout_seconds": limit}),
                 system=told(candidate, deep.second_look(draft.text, draft.evidence)),
                 post=post,
-                rounds=deep.THINKER_ROUNDS,
+                rounds=1,
                 tool_names=PANEL_TOOLS,
             )
-        except KeptBack:
-            break
         except ModelUnavailable as exc:
             rest_if_down(candidate, exc)
             continue
