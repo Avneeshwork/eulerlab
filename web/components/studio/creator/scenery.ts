@@ -7,7 +7,7 @@ import { mix } from '@/lib/film';
 
 import { box as brick, mesh, solid } from '../props';
 import { picture, put, timber } from './den';
-import { rods } from './sculpt';
+import { WIND, rods } from './sculpt';
 import type { Vec } from './sculpt';
 
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
@@ -89,8 +89,8 @@ function many(to: THREE.Object3D, geometry: THREE.BufferGeometry, count: number,
   return m;
 }
 
-/** The time of the picture, for everything the wind moves. */
-export const WIND = { value: 0 };
+/** Re-export for existing imports. */
+export { WIND };
 
 /** Floating motes of light that drift through a scene, catching the sun. */
 export function motes(to: THREE.Object3D, count: number, spread: [x: number, y: number, z: number], color = '#fff8e0', size = 0.025): void {

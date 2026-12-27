@@ -8,6 +8,8 @@ import * as THREE from 'three';
 
 import { clamp, mix, smooth } from '@/lib/film';
 
+export const WIND = { value: 0 };
+
 /** How far a point is from a surface, in metres: below zero is inside. */
 export type Shape = (x: number, y: number, z: number) => number;
 export type Vec = [x: number, y: number, z: number];

@@ -5,9 +5,7 @@ import * as THREE from 'three';
 import { dice } from '@/lib/dice';
 import { clamp, mix, smooth } from '@/lib/film';
 
-import { WIND } from './scenery';
-
-import { along, ball, carve, egg, front, melt, mesh, rods, slope, stick } from './sculpt';
+import { WIND, along, ball, carve, egg, front, melt, mesh, rods, slope, stick } from './sculpt';
 import type { Shape, Vec } from './sculpt';
 
 /** The middle of the head is between the eyes and a little behind them. */
