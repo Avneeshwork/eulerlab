@@ -1,7 +1,7 @@
 # Runbook: making a video
 
 How a script becomes a Short or a widescreen video on this Mac. Why it works this way
-is in ADR-257; how it is built is in `docs/ARCHITECTURE.md` ("Four styles").
+is in ADR-257; how it is built is in `docs/ARCHITECTURE.md` ("Five styles").
 
 ## What is on GitHub and what is not
 
@@ -40,7 +40,7 @@ is not committed. The videos have no other copy: back up the Movies folder yours
 Apple does not allow that voice to be published (A-236). Record the missing lines and
 save again.
 
-## The four styles
+## The five styles
 
 | Style | Who | Where | How screens change |
 |---|---|---|---|
@@ -48,6 +48,7 @@ save again.
 | Stickman trader | a trader in a shirt, tie, ID card and headset | trading floor, classroom, financial district | rising green and red candles |
 | Professor storybook | a professor in a tweed jacket and glasses | lecture hall, library, office at night | a sliding lecture board |
 | 3D | people and objects in 3D | a simple stage | a cut to a new camera angle |
+| 3D creator in the studio | your character: beard, navy hoodie, white T-shirt | his studio: standing, at the desk, by the whiteboard, leaning | a moving camera, and a cut to and from the desk |
 
 ## Change the design
 
@@ -61,6 +62,7 @@ All of it is in `web/components/studio/`:
 | What happens in a scene, the camera, the change between screens | `flat.ts` |
 | The banner, title and captions | `over.ts` |
 | The 3D people and objects | `film.ts`, `actor.ts`, `props.ts` |
+| The 3D creator: face and hair, body and clothes, poses, studio | `creator/head.ts`, `creator/body.ts`, `creator/poses.ts`, `creator/den.ts` |
 | Music and effects | `src/eulerlab/film/sound.py` |
 
 A picture depends only on its frame number, so the preview on the page is exactly

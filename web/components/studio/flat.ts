@@ -6,7 +6,7 @@
 
 import { dice as seeded } from '@/lib/dice';
 import { candles, clamp, mix, pop, shotAt, smooth, total } from '@/lib/film';
-import type { Reel, ReelShot, Scene } from '@/lib/film';
+import type { Reel, ReelShot, Scene, Style } from '@/lib/film';
 import { chatter, voiceOf } from '@/lib/speech';
 
 import { bones, handOf, headOf, hero, stand } from './hero';
@@ -16,6 +16,8 @@ import type { Picture } from './over';
 import { Backdrop } from './places';
 import { C, SKINS, wear } from './skins';
 import type { Skin } from './skins';
+
+const solid = (style: Style): style is '3d' | 'creator' => style === '3d' || style === 'creator';
 
 /** The ground every scene stands on. The middle of the stage is 0, 0 and y goes down. */
 const G = 300;
@@ -750,7 +752,7 @@ export class DrawnFilm implements Picture {
     size = 1,
   ) {
     this.at = sheetOf(reel);
-    this.skin = SKINS[reel.style === '3d' ? 'flat' : reel.style];
+    this.skin = SKINS[solid(reel.style) ? 'flat' : reel.style];
     this.backdrop = new Backdrop(this.at.w, this.at.h, reel.wide ? 535 : 930, size);
     canvas.width = Math.round(this.at.w * size);
     canvas.height = Math.round(this.at.h * size);
@@ -866,9 +868,9 @@ export class DrawnFilm implements Picture {
   }
 }
 
-/** The film in the style its reel asks for. The 3D library is fetched only for the 3D one. */
+/** The film in the style its reel asks for. The 3D library is fetched only for the 3D ones. */
 export async function filmOf(canvas: HTMLCanvasElement, reel: Reel, size = 1): Promise<Picture> {
-  if (reel.style !== '3d') return new DrawnFilm(canvas, reel, size);
+  if (!solid(reel.style)) return new DrawnFilm(canvas, reel, size);
   const { Film } = await import('./film');
   return new Film(canvas, reel, size);
 }

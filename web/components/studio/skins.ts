@@ -43,7 +43,7 @@ export type Skin = {
   /** Where each scene plays, by turns when there is more than one. None means plain paper with a tint, and a dot that leads from shot to shot. */
   places: Record<Scene, Place[]> | null;
 };
-export const SKINS: Record<Exclude<Style, '3d'>, Skin> = {
+export const SKINS: Record<Exclude<Style, '3d' | 'creator'>, Skin> = {
   flat: { paint: FLAT, look: { ink: FLAT.ink, shadow: '', edge: '', tile: FLAT.blue, tileInk: FLAT.white, small: FLAT.mute }, places: null },
   stick: {
     paint: STICK,
