@@ -1,0 +1,58 @@
+id: H-0402
+title: Long intraday at a 20-session low on delivery at least 2x normal
+status: draft
+family: autopilot_event_rules
+source_kind: agent
+parent: ''
+claim: When a stock closes at its lowest close of the previous 20 sessions and that session's delivery
+  was at least 2x its norm, the open-to-close return the next session beats the all-stock average, net
+  of 12.24 bps.
+rationale: A new short-term low on heavy delivery is a sign of accumulation into weakness. This combines
+  at_low with delivery_ratio, a pairing not in the tried list (at_low was tried with gap, day_return and
+  value_ratio). It is a different mechanism from the swing version below because it is intraday and has
+  a shorter window.
+source:
+  research: autopilot
+  paper: ''
+  claim: agent:H-0402
+  replicates: false
+  written_by: the research autopilot (claude-haiku), ADR-150
+  day: '2026-12-27'
+configurations:
+- shape: engine_rule
+  rule: 'intraday: when at_low(20)[lag 1] and delivery_ratio[lag 1] >= 2; long; open to close; rank by
+    delivery_ratio[lag 1] desc'
+  universe: the 500 most traded NSE stocks by 20-session traded value each day; stocks in series BE/BZ
+    the previous session skipped (research 173, 174)
+  costs: cash intraday charges plus 2 bps a side, Rs 1 lakh a position, at most ten a day, official open
+    to close
+  window: 2005-01-01 to the day before 2026-09-27
+engine:
+  kind: intraday
+  side: long
+  when:
+  - signal: at_low
+    lag: 1
+    n: 20
+  - signal: delivery_ratio
+    lag: 1
+    op: '>='
+    value: 2.0
+  rank_by:
+    signal: delivery_ratio
+    lag: 1
+red_flags:
+- A 20-session low is common, so the event may fire on many stocks and days with weak selection.
+- Delivery surges can be caused by index rebalances or block-trade settlement rather than accumulation.
+- The rule may only reflect the short-term reversal already seen in the stock's own prices, which fails
+  at retail costs.
+- Ranking by delivery could pick the same few names on most days.
+- 'Daily bars: the official open and close stand in for real fills.'
+- Written by the autopilot after 351 cards were tried; the simple gate does not correct for that search.
+- 'Screen as research 176: gated only if net positive in both halves, at twice the costs, and clean on
+  the engine''s bias checks.'
+holdout:
+  starts: '2026-09-27'
+  status: unread
+  first_tested: '2026-12-27'
+result: ''

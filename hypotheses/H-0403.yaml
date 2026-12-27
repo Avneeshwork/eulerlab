@@ -1,0 +1,60 @@
+id: H-0403
+title: Intraday long on results mornings after a quiet prior session (value_ratio <= 0.5)
+status: draft
+family: autopilot_event_rules
+source_kind: agent
+parent: ''
+claim: On NSE, stocks whose results are disclosed overnight and whose previous session traded at or below
+  half their normal value earn a positive open-to-close return that is larger than on results mornings
+  after busy sessions.
+rationale: Under-attended news should be absorbed slowly. A quiet prior session means fewer traders are
+  watching the stock, so the results shock may be under-reacted to at the open. This uses results_morning
+  with a value_ratio condition, a combination not in the tried list, which pairs results with day_return
+  or gap only. It does not build on any earlier card's numbers. The paper field is empty because no paper
+  in the library covers this.
+source:
+  research: autopilot
+  paper: ''
+  claim: agent:H-0403
+  replicates: false
+  written_by: the research autopilot (claude-haiku), ADR-150
+  day: '2026-12-27'
+configurations:
+- shape: engine_rule
+  rule: 'intraday: when results_morning and value_ratio[lag 1] <= 0.5; long; open to close; rank by value_ratio[lag
+    1] asc'
+  universe: the 500 most traded NSE stocks by 20-session traded value each day; stocks in series BE/BZ
+    the previous session skipped (research 173, 174)
+  costs: cash intraday charges plus 2 bps a side, Rs 1 lakh a position, at most ten a day, official open
+    to close
+  window: 2021-07-01 to the day before 2026-09-27
+engine:
+  kind: intraday
+  side: long
+  when:
+  - signal: results_morning
+  - signal: value_ratio
+    lag: 1
+    op: <=
+    value: 0.5
+  rank_by:
+    signal: value_ratio
+    lag: 1
+    order: asc
+red_flags:
+- Results timing must be checked against the 15:30 to 09:15 window; a disclosure at 09:14 may not be tradable
+  at the open.
+- Few results mornings per year may leave a small sample, so the halves check matters more than the headline.
+- value_ratio is a 20-session mean ratio; the quiet-session threshold may just select illiquid small caps
+  with wide spreads.
+- Any positive open-to-close result should be checked against the 12.24 bps round-trip cost before it
+  is trusted.
+- 'Daily bars: the official open and close stand in for real fills.'
+- Written by the autopilot after 351 cards were tried; the simple gate does not correct for that search.
+- 'Screen as research 176: gated only if net positive in both halves, at twice the costs, and clean on
+  the engine''s bias checks.'
+holdout:
+  starts: '2026-09-27'
+  status: unread
+  first_tested: '2026-12-27'
+result: ''

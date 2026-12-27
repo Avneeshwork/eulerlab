@@ -1,0 +1,54 @@
+id: H-0401
+title: Swing long on a promoter acquisition with a delivery-led session
+status: draft
+family: autopilot_event_rules
+source_kind: agent
+parent: ''
+claim: Stocks where a promoter bought shares before the session and yesterday's delivery was at least
+  1.5x normal have a positive mean return over the next 30 sessions.
+rationale: A promoter buying its own shares discloses insider confidence, and high delivery means the
+  stock is being held. Long-only, 30 sessions tests whether the promoter signal persists beyond the entry
+  day.
+source:
+  research: autopilot
+  paper: ''
+  claim: agent:H-0401
+  replicates: false
+  written_by: the research autopilot (claude-haiku), ADR-150
+  day: '2026-12-27'
+configurations:
+- shape: engine_rule
+  rule: 'swing: when promoter_buy > 0 and delivery_ratio[lag 1] >= 1.5; long; hold 30 sessions; rank by
+    promoter_buy desc'
+  universe: the 500 most traded NSE stocks by 20-session traded value each day; stocks in series BE/BZ
+    the previous session skipped (research 173, 174)
+  costs: delivery charges plus 2 bps a side, Rs 1 lakh a position, at most ten open
+  window: 2021-07-01 to the day before 2026-09-27
+engine:
+  kind: swing
+  hold: 30
+  side: long
+  when:
+  - signal: promoter_buy
+    op: '>'
+    value: 0.0
+  - signal: delivery_ratio
+    lag: 1
+    op: '>='
+    value: 1.5
+  rank_by:
+    signal: promoter_buy
+red_flags:
+- Promoter_buy data starts 2021-07; the sample is short, with few events
+- SAST disclosures can be part of pledge reversal or restructuring, not a signal of confidence
+- The rank on promoter_buy may favour the largest share-count events, which are rare
+- Thin event count may give a non-significant t-stat even if the mean is positive
+- 'Daily bars: the official open and close stand in for real fills.'
+- Written by the autopilot after 351 cards were tried; the simple gate does not correct for that search.
+- 'Screen as research 176: gated only if net positive in both halves, at twice the costs, and clean on
+  the engine''s bias checks.'
+holdout:
+  starts: '2026-09-27'
+  status: unread
+  first_tested: '2026-12-27'
+result: ''

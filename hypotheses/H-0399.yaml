@@ -1,0 +1,53 @@
+id: H-0399
+title: Swing long a month after a 15% fall, held up to 60 sessions
+status: draft
+family: autopilot_event_rules
+source_kind: paper
+parent: ''
+claim: Stocks whose 21-session return is at most -15% have a positive mean return over the next 60 sessions
+  from the entry open.
+rationale: Parthasarathy (2022) finds large monthly falls in big Indian companies are overreactions that
+  recover over six months. This tests the paper's signal on the engine's delivery-based swing horizon.
+source:
+  research: autopilot
+  paper: parthasarathy-2022-large-price-moves-india
+  claim: claim:parthasarathy-2022-large-price-moves-india
+  replicates: false
+  written_by: the research autopilot (claude-haiku), ADR-150
+  day: '2026-12-27'
+configurations:
+- shape: engine_rule
+  rule: 'swing: when ret(21)[lag 1] <= -0.15; long; hold 60 sessions; rank by ret(21)[lag 1] asc'
+  universe: the 500 most traded NSE stocks by 20-session traded value each day; stocks in series BE/BZ
+    the previous session skipped (research 173, 174)
+  costs: delivery charges plus 2 bps a side, Rs 1 lakh a position, at most ten open
+  window: 2005-01-01 to the day before 2026-09-27
+engine:
+  kind: swing
+  hold: 60
+  side: long
+  when:
+  - signal: ret
+    lag: 1
+    n: 21
+    op: <=
+    value: -0.15
+  rank_by:
+    signal: ret
+    lag: 1
+    n: 21
+    order: asc
+red_flags:
+- The paper focuses on big companies; the engine has no size filter, so small caps may dominate
+- Hold of 60 sessions is shorter than the paper's six months
+- Market-wide crashes cluster these signals in a few months
+- Delisting, rights issues and corporate actions in the price series can fake large falls
+- 'Daily bars: the official open and close stand in for real fills.'
+- Written by the autopilot after 351 cards were tried; the simple gate does not correct for that search.
+- 'Screen as research 176: gated only if net positive in both halves, at twice the costs, and clean on
+  the engine''s bias checks.'
+holdout:
+  starts: '2026-09-27'
+  status: unread
+  first_tested: '2026-12-27'
+result: ''

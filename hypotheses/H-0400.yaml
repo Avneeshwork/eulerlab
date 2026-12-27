@@ -1,0 +1,50 @@
+id: H-0400
+title: Swing long after a results gap of at least 3%, held 20 sessions
+status: draft
+family: autopilot_event_rules
+source_kind: agent
+parent: ''
+claim: Stocks that gap up at least 3% on a results morning have a positive mean return over the next 20
+  sessions from the entry open.
+rationale: Post-earnings announcement drift says the initial results reaction under-states the full information,
+  so the drift should continue for weeks. This is the swing counterpart of the intraday results-gap cards,
+  which only examined the first session.
+source:
+  research: autopilot
+  paper: ''
+  claim: agent:H-0400
+  replicates: false
+  written_by: the research autopilot (claude-haiku), ADR-150
+  day: '2026-12-27'
+configurations:
+- shape: engine_rule
+  rule: 'swing: when results_morning and gap >= 0.03; long; hold 20 sessions; rank by gap desc'
+  universe: the 500 most traded NSE stocks by 20-session traded value each day; stocks in series BE/BZ
+    the previous session skipped (research 173, 174)
+  costs: delivery charges plus 2 bps a side, Rs 1 lakh a position, at most ten open
+  window: 2021-07-01 to the day before 2026-09-27
+engine:
+  kind: swing
+  hold: 20
+  side: long
+  when:
+  - signal: results_morning
+  - signal: gap
+    op: '>='
+    value: 0.03
+  rank_by:
+    signal: gap
+red_flags:
+- Results_morning only from 2021-07; drift may be unobservable in a short sample
+- Gap at lag 0 is known only at the open, so the entry must be the same open; confirm no lookahead
+- Gap-up on results may partly reverse, and the hold may pick up the reversal
+- Results disclosure timing may vary, so some events may be misdated
+- 'Daily bars: the official open and close stand in for real fills.'
+- Written by the autopilot after 351 cards were tried; the simple gate does not correct for that search.
+- 'Screen as research 176: gated only if net positive in both halves, at twice the costs, and clean on
+  the engine''s bias checks.'
+holdout:
+  starts: '2026-09-27'
+  status: unread
+  first_tested: '2026-12-27'
+result: ''

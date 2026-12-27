@@ -1,0 +1,53 @@
+id: H-0397
+title: Intraday long on a results morning when yesterday's delivery was 1.5x normal
+status: draft
+family: autopilot_event_rules
+source_kind: agent
+parent: ''
+claim: Stocks that disclosed results overnight and had yesterday's delivery at least 1.5x their 20-session
+  mean have a positive open-to-close return on the results session.
+rationale: Results with high pre-announcement delivery suggest informed positioning being confirmed on
+  the day. Long open-to-close tests whether the news reaction continues through the day.
+source:
+  research: autopilot
+  paper: ''
+  claim: agent:H-0397
+  replicates: false
+  written_by: the research autopilot (claude-haiku), ADR-150
+  day: '2026-12-27'
+configurations:
+- shape: engine_rule
+  rule: 'intraday: when results_morning and delivery_ratio[lag 1] >= 1.5; long; open to close; rank by
+    delivery_ratio[lag 1] desc'
+  universe: the 500 most traded NSE stocks by 20-session traded value each day; stocks in series BE/BZ
+    the previous session skipped (research 173, 174)
+  costs: cash intraday charges plus 2 bps a side, Rs 1 lakh a position, at most ten a day, official open
+    to close
+  window: 2021-07-01 to the day before 2026-09-27
+engine:
+  kind: intraday
+  side: long
+  when:
+  - signal: results_morning
+  - signal: delivery_ratio
+    lag: 1
+    op: '>='
+    value: 1.5
+  rank_by:
+    signal: delivery_ratio
+    lag: 1
+    n: 20
+red_flags:
+- Results_morning covers only from 2021-07; the sample is short and may reflect one market regime
+- 'Results timing: confirm the disclosure was before 09:15 and not posted during market hours'
+- Delivery and results may be correlated with market-wide days
+- Long-only intraday in a sample with mostly rising results-day prices may overstate the edge
+- 'Daily bars: the official open and close stand in for real fills.'
+- Written by the autopilot after 351 cards were tried; the simple gate does not correct for that search.
+- 'Screen as research 176: gated only if net positive in both halves, at twice the costs, and clean on
+  the engine''s bias checks.'
+holdout:
+  starts: '2026-09-27'
+  status: unread
+  first_tested: '2026-12-27'
+result: ''

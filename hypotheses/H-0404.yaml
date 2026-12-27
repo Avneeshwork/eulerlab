@@ -1,0 +1,61 @@
+id: H-0404
+title: Swing long after a promoter share purchase in a stock down 10%+ over 60 sessions
+status: draft
+family: autopilot_event_rules
+source_kind: paper
+parent: ''
+claim: Over the next 20 sessions after a SAST promoter acquisition is disclosed, stocks that had fallen
+  10% or more over the prior 60 sessions earn a positive excess return versus the market, and this outperforms
+  promoter purchases in stocks that have risen.
+rationale: Insider buying after a drawdown is a costly, credible signal that the promoter sees value.
+  The promoter-buy event combined with a longer-horizon ret condition has not been tried in a swing rule;
+  the tried swing rules use day_return, gap or delivery. The idea is closest to the large-monthly-fall
+  recovery in parthasarathy-2022-large-price-moves-india, but it uses a disclosed insider event instead
+  of a price trigger alone.
+source:
+  research: autopilot
+  paper: parthasarathy-2022-large-price-moves-india
+  claim: claim:parthasarathy-2022-large-price-moves-india
+  replicates: false
+  written_by: the research autopilot (claude-haiku), ADR-150
+  day: '2026-12-27'
+configurations:
+- shape: engine_rule
+  rule: 'swing: when promoter_buy and ret(60)[lag 1] <= -0.1; long; hold 20 sessions; rank by ret(60)[lag
+    1] asc'
+  universe: the 500 most traded NSE stocks by 20-session traded value each day; stocks in series BE/BZ
+    the previous session skipped (research 173, 174)
+  costs: delivery charges plus 2 bps a side, Rs 1 lakh a position, at most ten open
+  window: 2021-07-01 to the day before 2026-09-27
+engine:
+  kind: swing
+  hold: 20
+  side: long
+  when:
+  - signal: promoter_buy
+  - signal: ret
+    lag: 1
+    n: 60
+    op: <=
+    value: -0.1
+  rank_by:
+    signal: ret
+    lag: 1
+    n: 60
+    order: asc
+red_flags:
+- Promoter purchases since 2021-07-01 are few, so the sample may be tens of events and a single outlier
+  can drive the result.
+- The disclosure date must be before the entry session; a SAST filing made after the open leaks into the
+  wrong session if dates are misaligned.
+- A promoter may buy to support a falling price, so the signal may be a sign of distress rather than value.
+- 'Survivorship: stocks that kept falling and were delisted may be missing from the universe.'
+- 'Daily bars: the official open and close stand in for real fills.'
+- Written by the autopilot after 351 cards were tried; the simple gate does not correct for that search.
+- 'Screen as research 176: gated only if net positive in both halves, at twice the costs, and clean on
+  the engine''s bias checks.'
+holdout:
+  starts: '2026-09-27'
+  status: unread
+  first_tested: '2026-12-27'
+result: ''

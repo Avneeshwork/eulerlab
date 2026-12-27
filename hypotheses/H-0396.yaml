@@ -1,0 +1,58 @@
+id: H-0396
+title: Intraday with-gap continuation when yesterday's delivery was double its average
+status: draft
+family: autopilot_event_rules
+source_kind: agent
+parent: ''
+claim: When yesterday's delivery percentage was at least 2x its 20-session mean and today's gap is at
+  least 1.5% in absolute terms, the stock continues in the gap direction from open to close.
+rationale: High delivery means shares were taken to hold, not traded. A large gap backed by delivery is
+  less likely to be a pure liquidity move, so it should carry through the session.
+source:
+  research: autopilot
+  paper: ''
+  claim: agent:H-0396
+  replicates: false
+  written_by: the research autopilot (claude-haiku), ADR-150
+  day: '2026-12-27'
+configurations:
+- shape: engine_rule
+  rule: 'intraday: when delivery_ratio[lag 1] >= 2 and |gap| >= 0.015; with gap; open to close; rank by
+    delivery_ratio[lag 1] desc'
+  universe: the 500 most traded NSE stocks by 20-session traded value each day; stocks in series BE/BZ
+    the previous session skipped (research 173, 174)
+  costs: cash intraday charges plus 2 bps a side, Rs 1 lakh a position, at most ten a day, official open
+    to close
+  window: 2005-01-01 to the day before 2026-09-27
+engine:
+  kind: intraday
+  side: with
+  direction_of:
+    signal: gap
+  when:
+  - signal: delivery_ratio
+    lag: 1
+    op: '>='
+    value: 2.0
+  - signal: gap
+    absolute: true
+    op: '>='
+    value: 0.015
+  rank_by:
+    signal: delivery_ratio
+    lag: 1
+    n: 20
+red_flags:
+- Delivery_ratio uses the previous session; check that the lag-1 value was published before the open
+- With-side trades in the gap direction may be short on the down-gap side, which is hard to borrow
+- Gap-with-delivery may be a few large-cap events, so the sample may be small
+- Rank by delivery and the 'with' sign both depend on the gap; verify they are not the same signal
+- 'Daily bars: the official open and close stand in for real fills.'
+- Written by the autopilot after 351 cards were tried; the simple gate does not correct for that search.
+- 'Screen as research 176: gated only if net positive in both halves, at twice the costs, and clean on
+  the engine''s bias checks.'
+holdout:
+  starts: '2026-09-27'
+  status: unread
+  first_tested: '2026-12-27'
+result: ''

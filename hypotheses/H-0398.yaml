@@ -1,0 +1,57 @@
+id: H-0398
+title: Intraday long after a bulk-sale day with a gap-down open and near 1-year low
+status: draft
+family: autopilot_event_rules
+source_kind: agent
+parent: ''
+claim: Stocks at or near their 260-session low that got a Rs 10 crore bulk sale the evening before and
+  open at least 2% lower rise from open to close on average.
+rationale: Block selling near a multi-year low can mean a forced seller has finished, leaving the stock
+  to rebound intraday. This combines a corporate-flow field with a level condition that no tried card
+  used.
+source:
+  research: autopilot
+  paper: ''
+  claim: agent:H-0398
+  replicates: false
+  written_by: the research autopilot (claude-haiku), ADR-150
+  day: '2026-12-27'
+configurations:
+- shape: engine_rule
+  rule: 'intraday: when at_low(260)[lag 1] and bulk_sell >= 1e+08 and gap <= -0.02; long; open to close;
+    rank by |bulk_sell| desc'
+  universe: the 500 most traded NSE stocks by 20-session traded value each day; stocks in series BE/BZ
+    the previous session skipped (research 173, 174)
+  costs: cash intraday charges plus 2 bps a side, Rs 1 lakh a position, at most ten a day, official open
+    to close
+  window: 2021-07-01 to the day before 2026-09-27
+engine:
+  kind: intraday
+  side: long
+  when:
+  - signal: at_low
+    lag: 1
+    n: 260
+  - signal: bulk_sell
+    op: '>='
+    value: 100000000.0
+  - signal: gap
+    op: <=
+    value: -0.02
+  rank_by:
+    signal: bulk_sell
+    absolute: true
+red_flags:
+- Four conditions may leave too few trades for a t-test
+- At_low(260) requires a full year of history; check listing dates for new stocks
+- Bulk selling may be the start of a longer fall rather than a flush
+- Overlap with the bulk-sale gap-down card is high; check they are not the same trades
+- 'Daily bars: the official open and close stand in for real fills.'
+- Written by the autopilot after 351 cards were tried; the simple gate does not correct for that search.
+- 'Screen as research 176: gated only if net positive in both halves, at twice the costs, and clean on
+  the engine''s bias checks.'
+holdout:
+  starts: '2026-09-27'
+  status: unread
+  first_tested: '2026-12-27'
+result: ''
