@@ -16,7 +16,7 @@ import type { AutoscaleInfo, ISeriesApi, UTCTimestamp } from 'lightweight-charts
 import { api } from '@/lib/api';
 import type { IndiaHeadlines, MarketContext } from '@/lib/api';
 import { ask } from '@/lib/desk';
-import { RANGES, ageOf, drawn, liveKeyOf, minutesOf, pointOf, pointsOf, quoteOf, sessionLabel } from '@/lib/indexChart';
+import { RANGES, ageOf, drawn, liveKeyOf, minutesOf, pointOf, pointsOf, quoteOf, sessionLabel, todayLabel } from '@/lib/indexChart';
 import type { Point, Range } from '@/lib/indexChart';
 import type { FeedStatus, LiveTick } from '@/lib/live';
 import { follow } from '@/lib/liveStream';
@@ -343,7 +343,7 @@ export function MarketBoard({ ctx }: { ctx: MarketContext }) {
                 <div className="mkttoggle" role="group" aria-label="Range">
                   {(Object.keys(RANGES) as Range[]).map((r) => (
                     <button key={r} type="button" className={range === r ? 'on' : ''} aria-pressed={range === r} onClick={() => setRange(r)}>
-                      {RANGES[r].label}
+                      {r === 'today' ? todayLabel(now) : RANGES[r].label}
                     </button>
                   ))}
                 </div>
