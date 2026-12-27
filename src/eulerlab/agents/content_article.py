@@ -122,9 +122,10 @@ What it may say:
 - Give the period or date of every past fact, as the material states it.
 - Mark each fact from a source with its number in square brackets, such as [2], at the end of the sentence. You have read only the summary shown, so claim no more than it says, and keep what a study asks apart from what it found. Our own notes take no number.
 - Credit an idea to whoever had it. Never write that we built or invented a rule the material says came from someone else.
+- Never invent an experience, a memory, a mistake or a feeling of mine. "I" may only do what the material says was done.
 - Never say what to buy, sell or hold. Never name a listed company or a stock.
 - Never give a return, profit, Sharpe ratio, win rate, fall or any other result as a figure, ours or a paper's. If the request asks for results, say so once, in one sentence of the article and nowhere else: the return figures are left out because I am not registered with SEBI. Then tell in full how the test was done, over which years, with which costs, and where it is weak.
-- Never say a strategy works, was approved or passed. Do not mention file names, ids, internal tools, code, private money, or the notes and material you were given. No hashtags.
+- Never say a strategy works, was approved or passed. Do not mention file names, ids, internal tools, screens, tabs or report pages, code, private money, or the notes and material you were given. No hashtags.
 - A worked example uses invented numbers. Put it in a quote block whose first line is "> **An example with made-up numbers.**"."""
 
 READ = """A reader's request for an article is below, with a numbered list of notes the project holds.
@@ -152,6 +153,7 @@ Keep this order: "# " title, one line in *italics* under it, "## {short}" with 3
 It must keep a small Markdown table and the quote block with the made-up example; if either is missing, add it from what the draft already says.
 Keep it between {least} and {most} words. Keep the source numbers on the facts they belong to. Add no facts.
 Read it as the reader would: cut repetition, padding and stiff lines, fix the joins between sections, and make sure every part of the request is answered.
+Check the ending against the sections: it may not call unknown what they say is known, or the reverse. If a paragraph only lists studies, make it argue one point with two or three of them.
 {faults}"""
 
 BOT = re.compile(
@@ -164,10 +166,13 @@ BOT = re.compile(
 )
 """Words and turns that mark text as a chatbot's (research 316)."""
 LEAK = re.compile(
-    r"\b(?:not held|the (?:material|notes) (?:i|we|you)?|internal|in-house|validation screen|our (?:own )?(?:software|codebase|engine))\b",
+    r"\b(?:not held|the (?:material|notes) (?:i|we|you)?|internal|in-house|validation screen|our (?:own )?(?:software|codebase|engine)"
+    r"|(?:attribution|new) tab|report page|i (?:have|had|'ve) been (?:wrong|burned|fooled))\b",
     re.IGNORECASE,
 )
-"""Words from inside the project that mean nothing to a reader."""
+"""Words from inside the project that mean nothing to a reader, and memories nobody has."""
+OPENING = re.compile(r"(?mi)^#{1,3} *(?:the )?(?:opening|introduction|intro)\s*$\n*")
+"""A heading over the opening, which has none."""
 DEFINES = re.compile(r"(?:An? |The )?[\w' -]{2,40}? (?:means|refers to|is defined as|is a term)\b")
 MARK = re.compile(r"\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()")
 EXAMPLE = re.compile(r"(?m)(?:^>.*(?:\n|\Z))+")
@@ -193,6 +198,14 @@ def _asked[M: BaseModel](ask: Ask, kind: type[M], system: str, user: str) -> M:
 # --- the material ----------------------------------------------------------------------
 
 
+def _of_its_day(summary: str, year: int) -> str:
+    """The summary without sentences on later years. Ours sometimes add what newer studies
+    found, and an article then credited a 1996 paper with results for 2002 to 2017."""
+    said = re.split(r"(?<=[.!?])\s+", summary)
+    late = re.compile(r"\b(?:19|20)\d\d\b")
+    return " ".join(s for s in said if not year or all(int(y) <= year for y in late.findall(s)))
+
+
 def _held(paper: library.Paper) -> paper_search.Candidate:
     return paper_search.Candidate(
         source="library",
@@ -200,7 +213,7 @@ def _held(paper: library.Paper) -> paper_search.Candidate:
         title=paper.title,
         authors=[a.strip() for a in paper.authors.split(";") if a.strip()],
         year=paper.year,
-        abstract=paper.summary,
+        abstract=_of_its_day(paper.summary, paper.year or 0),
         url=paper.source_url,
         fetched_at=paper.added,
     )
@@ -362,7 +375,7 @@ def _undressed(text: str) -> str:
     text = text.replace(" — ", ", ").replace("—", ", ")
     if (start := text.find("# ")) > 0 and not text[:start].strip().startswith("#"):
         text = text[start:]
-    text = shareable(text)
+    text = OPENING.sub("", shareable(text))
     return re.split(r"(?mi)^#{1,3} *(?:references|sources|further reading)\b.*$", text)[0].strip()
 
 
@@ -393,7 +406,13 @@ def cleaned(text: str, facts: Sequence[str], stocks: frozenset[str]) -> tuple[st
         gone += len(parts) - len(kept)
         if kept or not parts:
             out.append(head + " ".join(kept))
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip(), gone
+    whole = "\n".join(out)
+    # An example that lost a line no longer adds up, so all of it goes.
+    before = {m[0].strip() for m in EXAMPLE.finditer(text)}
+    whole = EXAMPLE.sub(
+        lambda m: m[0] if not _is_example(m[0]) or m[0].strip() in before else "\n", whole
+    )
+    return re.sub(r"\n{3,}", "\n\n", whole).strip(), gone
 
 
 def numbered(

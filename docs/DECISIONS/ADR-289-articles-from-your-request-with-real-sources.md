@@ -12,3 +12,9 @@
 says "live book", so the lock refused the whole request to the strong models. The lock is
 unchanged. The writer now leaves out any note, paper or sentence that the lock's own check
 (`private.about`) reads as being about an account. Cost if wrong: an article misses a harmless note.
+
+**Addendum, 2026-12-27: after the third run.** It credited a 1996 paper with results for 2002 to
+2017, because our library's summary mixed in newer studies. The summary is corrected, and a sentence
+on years after a paper's own is no longer shown to the writer. An example that loses a line to a rule
+now goes whole. Invented memories ("I have been wrong before") and talk of our screens are faults.
+The strategy's facts now say that the test trades at the next close and counts no slippage.

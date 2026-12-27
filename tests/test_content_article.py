@@ -292,3 +292,16 @@ def test_an_article_run_keeps_the_request_and_becomes_a_script_in_the_style_you_
 def test_no_model_means_no_article_not_a_poor_one(tmp_path: Path) -> None:
     out = _run(tmp_path, lambda *_: "no json here", form="article", topic=ASKED)
     assert out.status == "failed" and not out.items and "could not be read" in out.summary
+
+
+def test_a_library_summary_says_only_what_its_own_paper_could_know() -> None:
+    """A 1996 paper was credited with Indian results for 2002 to 2017 (2026-12-27)."""
+    assert article._of_its_day("Drift lasts. India: 2002-2017.", 1996) == "Drift lasts."
+
+
+def test_an_example_that_lost_a_line_goes_whole_and_the_opening_has_no_heading() -> None:
+    text = "One.\n\n> **An example with made-up numbers.**\n> You should buy it now. It adds up to 90.\n\nTwo."
+    kept, gone = article.cleaned(text, ["x"], frozenset())
+    assert gone and kept == "One.\n\nTwo."
+    assert article._undressed("# A title\n\n## Opening\n\nIt starts.") == "# A title\n\nIt starts."
+    assert article.LEAK.search("I have been wrong before about an edge.")

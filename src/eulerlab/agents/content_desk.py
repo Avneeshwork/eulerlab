@@ -259,6 +259,13 @@ def _worded(text: str) -> str:
     )
 
 
+FILLS = [
+    "The backtest decides at one day's close and trades at the next day's close.",
+    "The backtest does not count slippage: the gap between that price and the one a real order gets.",
+]
+"""How every portfolio backtest here trades (`backtest.vector.APPROXIMATIONS`)."""
+
+
 def _tested(books: list[str]) -> list[str]:
     """The period, the stocks and the charges of the test, from the strategy's own card."""
     for book in books:
@@ -275,6 +282,8 @@ def _tested(books: list[str]) -> list[str]:
         lines = [
             f"{start} {_worded(str(test[key]))}." for key, start in named.items() if test.get(key)
         ]
+        if test.get("shape") == "portfolio_strategy":
+            lines += FILLS
         if lines:
             return lines
     return []
