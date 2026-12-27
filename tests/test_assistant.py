@@ -393,7 +393,7 @@ def test_fallback_stops_after_three_answers_and_says_what_each_model_did(
     asked = _catalogue(
         monkeypatch, {m: chat.ModelUnavailable("timed out") for m in models}, models[1:]
     )
-    first = OPENROUTER.model_copy(update={"model": "m0:free"})
+    first = OPENROUTER.model_copy(update={"model": "m0:free", "free": True})
     monkeypatch.setattr(chat, "selected_provider", lambda name="", model="": first)
     monkeypatch.setattr(client_mod, "load_config", lambda: _config(first))
     with pytest.raises(chat.Refused, match=r"3 tried.*m0:free: timed out"):

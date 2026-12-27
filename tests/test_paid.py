@@ -2,19 +2,33 @@
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
 from eulerlab.llm import paid
 from eulerlab.llm.client import LLMConfig, Provider
 
-HAIKU = Provider(name="claude-haiku", base_url="https://api.anthropic.com", api="anthropic", model="claude-haiku-5-5")
-SONNET = Provider(name="claude-sonnet", base_url="https://api.anthropic.com", api="anthropic", model="claude-sonnet-5-6")
-GROQ = Provider(name="groq", base_url="https://api.groq.com/openai/v1", model="llama-3.3-70b-versatile", api_key_var="GROQ_API_KEY", free=True)
+HAIKU = Provider(
+    name="claude-haiku",
+    base_url="https://api.anthropic.com",
+    api="anthropic",
+    model="claude-haiku-5-5",
+)
+SONNET = Provider(
+    name="claude-sonnet",
+    base_url="https://api.anthropic.com",
+    api="anthropic",
+    model="claude-sonnet-5-6",
+)
+GROQ = Provider(
+    name="groq",
+    base_url="https://api.groq.com/openai/v1",
+    model="llama-3.3-70b-versatile",
+    api_key_var="GROQ_API_KEY",
+    free=True,
+)
 CONFIG = LLMConfig(
     default="groq",
     providers=[GROQ, HAIKU, SONNET],
@@ -109,7 +123,10 @@ def test_month_resets(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         paid.before(SONNET, {"messages": [{"role": "user", "content": f"q{i}"}]}, now=NOW)
     next_month = datetime(2027, 1, 2, 10, tzinfo=UTC)
     monkeypatch.setattr(usage, "agent_run", lambda: ("agent-9", "run-9"))
-    assert paid.before(SONNET, {"messages": [{"role": "user", "content": "q9"}]}, now=next_month) is None
+    assert (
+        paid.before(SONNET, {"messages": [{"role": "user", "content": "q9"}]}, now=next_month)
+        is None
+    )
 
 
 def test_your_own_question_bypasses(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -120,7 +137,12 @@ def test_your_own_question_bypasses(env: Path, monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_unknown_paid_model_refused(env: Path) -> None:
-    opus = Provider(name="claude-opus", base_url="https://api.anthropic.com", api="anthropic", model="claude-opus-5-5")
+    opus = Provider(
+        name="claude-opus",
+        base_url="https://api.anthropic.com",
+        api="anthropic",
+        model="claude-opus-5-5",
+    )
     with pytest.raises(paid.NotWorthIt, match="agents do not use claude-opus"):
         paid.before(opus, PAYLOAD, now=NOW)
 
