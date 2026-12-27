@@ -272,11 +272,12 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
   const target = fairValue?.fair_value_per_share ?? null;
   const overlay = Boolean(modelRange && target != null);
   const chartRight = W - PAD.right;
+  const dataRight = overlay ? PAD.left + (chartRight - PAD.left) * 0.78 : chartRight;
   const allValues = overlay ? [...values, modelRange!.low, modelRange!.high, target!] : values;
   const low = Math.min(...allValues);
   const high = Math.max(...allValues);
   const span = high - low || 1;
-  const x = (i: number) => PAD.left + (i / (shown.length - 1)) * (chartRight - PAD.left);
+  const x = (i: number) => PAD.left + (i / (shown.length - 1)) * (dataRight - PAD.left);
   const y = (v: number) => PAD.top + (1 - (v - low) / span) * (H - PAD.top - PAD.bottom);
   const line = shown.map(([, v], i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`);
   const area = `${line.join(' ')} L${x(shown.length - 1)},${H - PAD.bottom} L${x(0)},${H - PAD.bottom} Z`;
@@ -293,10 +294,8 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
     setHover(Math.max(0, Math.min(shown.length - 1, index)));
   }
 
-  const forecastDays = Math.round(shown.length * 0.25);
   const forecastX1 = x(shown.length - 1);
-  const forecastX2 = x(shown.length - 1 + forecastDays);
-  const forecastXMid = (forecastX1 + Math.min(forecastX2, chartRight)) / 2;
+  const forecastXEnd = chartRight;
 
   return (
     <div className="co-chart">
@@ -389,28 +388,28 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
           <g className="co-forecast">
             <path
               className="co-forecast-band"
-              d={`M${forecastX1},${y(lastPrice)} L${forecastXMid},${y(modelRange.high)} L${forecastXMid},${y(modelRange.low)} Z`}
+              d={`M${forecastX1},${y(lastPrice)} L${forecastXEnd},${y(modelRange.high)} L${forecastXEnd},${y(modelRange.low)} Z`}
               fill={`url(#${gradId}-fan)`}
             />
-            <line className="co-forecast-line is-high" x1={forecastX1} y1={y(lastPrice)} x2={forecastXMid} y2={y(modelRange.high)} />
-            <line className="co-forecast-line is-mid" x1={forecastX1} y1={y(lastPrice)} x2={forecastXMid} y2={y(target)} />
-            <line className="co-forecast-line is-low" x1={forecastX1} y1={y(lastPrice)} x2={forecastXMid} y2={y(modelRange.low)} />
-            <text className="co-forecast-label is-high" x={forecastXMid + 4} y={y(modelRange.high) + 4}>
+            <line className="co-forecast-line is-high" x1={forecastX1} y1={y(lastPrice)} x2={forecastXEnd} y2={y(modelRange.high)} />
+            <line className="co-forecast-line is-mid" x1={forecastX1} y1={y(lastPrice)} x2={forecastXEnd} y2={y(target)} />
+            <line className="co-forecast-line is-low" x1={forecastX1} y1={y(lastPrice)} x2={forecastXEnd} y2={y(modelRange.low)} />
+            <text className="co-forecast-label is-high" x={forecastXEnd + 4} y={y(modelRange.high) + 4}>
               {price(modelRange.high)}
             </text>
-            <text className="co-forecast-label is-mid" x={forecastXMid + 4} y={y(target) + 4}>
+            <text className="co-forecast-label is-mid" x={forecastXEnd + 4} y={y(target) + 4}>
               {price(target)}
             </text>
-            <text className="co-forecast-label is-low" x={forecastXMid + 4} y={y(modelRange.low) + 4}>
+            <text className="co-forecast-label is-low" x={forecastXEnd + 4} y={y(modelRange.low) + 4}>
               {price(modelRange.low)}
             </text>
             {modelRange.high > lastPrice && (
-              <text className="co-forecast-pct is-high" x={forecastXMid + 4} y={y(modelRange.high) - 6}>
+              <text className="co-forecast-pct is-high" x={forecastXEnd + 4} y={y(modelRange.high) - 6}>
                 +{fixed((modelRange.high / lastPrice - 1) * 100, 0)}%
               </text>
             )}
             {modelRange.low < lastPrice && (
-              <text className="co-forecast-pct is-low" x={forecastXMid + 4} y={y(modelRange.low) + 16}>
+              <text className="co-forecast-pct is-low" x={forecastXEnd + 4} y={y(modelRange.low) + 16}>
                 {fixed((modelRange.low / lastPrice - 1) * 100, 0)}%
               </text>
             )}
