@@ -720,6 +720,7 @@ TERMINAL_ONLY: dict[str, str] = {
     "fundamentals-annual": "rebuilt after each weekly fundamentals fetch, not by a refresh button",
     "eulerlab.agents.runtime": "the after-close note is an agent's run, not a data refresh; the AI tab runs agents",
     "agents-backup": "sends orders, books and commits to the bucket at the end of the night; not a data refresh (ADR-255)",
+    "fair-value-market": "rebuilds the market comparison every two weeks; too slow and infrequent for a refresh button",
 }
 """What `make daily` runs that the button deliberately does not, and why."""
 
