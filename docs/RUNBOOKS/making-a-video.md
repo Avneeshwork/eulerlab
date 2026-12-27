@@ -50,6 +50,11 @@ save again.
 | 3D | people and objects in 3D | a simple stage | a cut to a new camera angle |
 | 3D creator in the studio | your character: beard, navy hoodie, white T-shirt | his studio: standing, at the desk, by the whiteboard, leaning | a moving camera, and a cut to and from the desk |
 
+The 3D creator has eleven more scenes to pick from: a name tag, a college campus, a city
+office, a farm, AI robots, steps, topic cards, his desk with code, every second day, a hall
+full of people, and a Subscribe button. In the other styles these turn into the nearest
+plain scene.
+
 ## Change the design
 
 All of it is in `web/components/studio/`:

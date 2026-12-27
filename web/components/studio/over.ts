@@ -77,7 +77,7 @@ export class Words {
 
     const opens = reel.wide && shot.chapter && shot.chapter !== reel.shots[index - 1]?.chapter;
     // A chapter's first shot carries its name, whatever the shot is called.
-    const title = (opens && shot.chapter) || shot.title || (index === 0 ? reel.title : '');
+    const title = (opens && shot.chapter) || shot.title || (index === 0 && shot.scene !== 'nametag' ? reel.title : '');
     if (title) this.title(title, t, 1 - smooth(t, long - 0.2, long));
 
     const said = voiceOf(shot, reel.fps, reel.lead).part(into);

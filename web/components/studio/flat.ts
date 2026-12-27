@@ -5,8 +5,8 @@
  */
 
 import { dice as seeded } from '@/lib/dice';
-import { candles, clamp, mix, pop, shotAt, smooth, total } from '@/lib/film';
-import type { Reel, ReelShot, Scene, Style } from '@/lib/film';
+import { candles, clamp, mix, plainReel, pop, shotAt, smooth, total } from '@/lib/film';
+import type { PlainReel, PlainScene, PlainShot, Reel, Style } from '@/lib/film';
 import { chatter, voiceOf } from '@/lib/speech';
 
 import { bones, handOf, headOf, hero, stand } from './hero';
@@ -21,12 +21,12 @@ const solid = (style: Style): style is '3d' | 'creator' => style === '3d' || sty
 
 /** The ground every scene stands on. The middle of the stage is 0, 0 and y goes down. */
 const G = 300;
-const TINT: Record<Scene, string> = {
+const TINT: Record<PlainScene, string> = {
   presenter: '#e3ecff', chart: '#e3ecff', bars: '#fff1d2', coins: '#fff1d2', dice: '#ddf5ea', scales: '#e3ecff', board: '#ddf5ea', calendar: '#ffe5e3', search: '#e3ecff', warning: '#ffe5e3', gears: '#fff1d2', crowd: '#ddf5ea',
 };
 
 /** One moment of a shot. `k` spreads things out sideways where the picture is wide. */
-type Now = { g: CanvasRenderingContext2D; shot: ReelShot; t: number; long: number; time: number; life: Life; k: number };
+type Now = { g: CanvasRenderingContext2D; shot: PlainShot; t: number; long: number; time: number; life: Life; k: number };
 /** `who` is the hero at that moment; `back` is drawn behind them and `front` before them. */
 type Act = { who: (n: Now) => Hero; back: (n: Now, h: Hero) => void; front?: (n: Now, h: Hero) => void };
 
@@ -669,7 +669,7 @@ const crowd: Act = {
   },
 };
 
-const ACTS: Record<Scene, Act> = { presenter, chart, bars, coins, dice, scales, board, calendar, search, warning, gears, crowd };
+const ACTS: Record<PlainScene, Act> = { presenter, chart, bars, coins, dice, scales, board, calendar, search, warning, gears, crowd };
 
 /** How far a close view of the hero may be, and what it looks at. */
 type Camera = { at: Spot; zoom: number };
@@ -744,13 +744,16 @@ export class DrawnFilm implements Picture {
   private readonly at: ReturnType<typeof sheetOf>;
   private readonly skin: Skin;
   private readonly backdrop: Backdrop;
+  private readonly reel: PlainReel;
   readonly frames: number;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly reel: Reel,
+    asked: Reel,
     size = 1,
   ) {
+    const reel = plainReel(asked);
+    this.reel = reel;
     this.at = sheetOf(reel);
     this.skin = SKINS[solid(reel.style) ? 'flat' : reel.style];
     this.backdrop = new Backdrop(this.at.w, this.at.h, reel.wide ? 535 : 930, size);

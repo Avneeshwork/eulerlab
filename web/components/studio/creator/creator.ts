@@ -45,7 +45,7 @@ const slide = (a: Arm, b: Arm, t: number): Arm => ({
 /** 0 to 1, a little past the end and back, as an arm lands. */
 const land = (t: number) => (t <= 0 ? 0 : 1 - Math.exp(-t * 8.5) * (Math.cos(t * 6.5) + 1.3 * Math.sin(t * 6.5)));
 
-export type Doing = { walk?: number; object?: boolean; corner?: Corner; /** Says hello, or thumbs up at the end. */ greet?: 'hello' | 'bye' | ''; glasses?: boolean; left?: number };
+export type Doing = { walk?: number; object?: boolean; corner?: Corner; /** Seconds since he began to wave. */ wave?: number; /** 0 to 1: his thumb up. */ thumb?: number; glasses?: boolean };
 
 export class Creator {
   readonly root = new THREE.Group();
@@ -67,7 +67,7 @@ export class Creator {
   }
 
   /** The same picture for the same time, whatever came before: nothing here is remembered. */
-  act(time: number, t0: number, { lips, face, beat, hands: { from, to, since } }: Moment, { walk = 0, object = false, corner = 'open', greet = '', glasses = false, left = 9 }: Doing = {}): void {
+  act(time: number, t0: number, { lips, face, beat, hands: { from, to, since } }: Moment, { walk = 0, object = false, corner = 'open', wave: waving = -1, thumb: up = 0, glasses = false }: Doing = {}): void {
     const t = time;
     const seated = corner === 'desk';
     const base = { open: stand, desk: POSES.sit, board: stand, lean: think }[corner];
@@ -75,12 +75,12 @@ export class Creator {
     const move = (side: 'right' | 'left', late: number): Arm => slide(was[side], is[side], land(since - late));
     let [right, own] = [move('right', 0.05), move('left', 0)];
     const nod = between(was.head ?? [0, 0, 0], is.head ?? [0, 0, 0], smooth(since, 0, 0.45));
-    if (greet === 'hello' && t0 < 2.1) {
-      const k = smooth(t0, 0.05, 0.4) * (1 - smooth(t0, 1.6, 2.1));
-      const swing = Math.sin(t0 * 11) * 0.34;
+    if (waving >= 0 && waving < 2.1) {
+      const k = smooth(waving, 0.05, 0.4) * (1 - smooth(waving, 1.6, 2.1));
+      const swing = Math.sin(waving * 11) * 0.34;
       own = slide(own, { ...hello.right, at: [0.262 + swing * 0.05, 1.29, 0.14], fingers: [0.1 + swing, 1, 0] }, k);
     }
-    if (greet === 'bye') own = slide(own, thumb.left, smooth(left, 2, 1.5));
+    if (up > 0) own = slide(own, thumb.left, up);
 
     const sway = (Math.sin(t * 0.85) + Math.sin(t * 0.52 + 1) * 0.4) * (seated ? 0.3 : 1);
     const cheers = to === 'cheer' && since < 1.3 && !seated;

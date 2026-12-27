@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { candles, captionAt, captions, chapters, pasted, shotAt, total } from './film.ts';
+import { OWN_SCENES, SCENES, candles, captionAt, captions, chapters, pasted, plainReel, shotAt, total } from './film.ts';
 import type { Reel, ReelShot, Shape } from './film.ts';
 
 const shot = (frames: number, more: Partial<ReelShot> = {}): ReelShot => ({
@@ -15,6 +15,14 @@ test('every frame belongs to one shot, and the last one holds at the end', () =>
   assert.deepEqual(shotAt(reel, 30), { index: 1, into: 0 });
   assert.deepEqual(shotAt(reel, 89), { index: 1, into: 59 });
   assert.deepEqual(shotAt(reel, 500), { index: 2, into: 9 });
+});
+
+test('a style that cannot draw one of the creator’s scenes gets a plain one, with the same words and length', () => {
+  const his = { ...reel, shots: (Object.keys(OWN_SCENES) as ReelShot['scene'][]).map((scene, i) => shot(30 + i, { scene, say: `Line ${i}.` })) };
+  const plain = plainReel(his);
+  assert.ok(plain.shots.every((s) => s.scene in SCENES));
+  assert.deepEqual(plain.shots.map((s) => [s.say, s.frames]), his.shots.map((s) => [s.say, s.frames]));
+  assert.equal(plainReel(reel).shots[0], reel.shots[0]);
 });
 
 test('chapters start where their first line does, with the opening at nought', () => {

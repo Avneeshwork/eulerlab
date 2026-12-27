@@ -14,7 +14,29 @@ export const SCENES = {
   gears: 'Gears',
   crowd: 'People',
 } as const;
-export type Scene = keyof typeof SCENES;
+export type PlainScene = keyof typeof SCENES;
+/** Scenes only the creator can play: places and things made for him. */
+export const OWN_SCENES = {
+  nametag: 'Hello, with his name',
+  campus: 'College campus',
+  office: 'City office at night',
+  farm: 'Farm in the morning',
+  agents: 'AI robots at work',
+  stairs: 'Steps from low to high',
+  topics: 'Cards, one per subject',
+  live: 'Building at his desk',
+  schedule: 'Every second day',
+  community: 'A hall full of people',
+  subscribe: 'Subscribe button and bell',
+} as const;
+export type OwnScene = keyof typeof OWN_SCENES;
+export type Scene = PlainScene | OwnScene;
+export const ALL_SCENES: Record<Scene, string> = { ...SCENES, ...OWN_SCENES };
+/** What the other styles draw in place of a scene of his. */
+const STAND_IN: Record<OwnScene, PlainScene> = {
+  nametag: 'presenter', campus: 'chart', office: 'board', farm: 'board', agents: 'gears', stairs: 'board', topics: 'board', live: 'search', schedule: 'calendar', community: 'crowd', subscribe: 'presenter',
+};
+export const plainScene = (scene: Scene): PlainScene => (scene in STAND_IN ? STAND_IN[scene as OwnScene] : (scene as PlainScene));
 export const GESTURES = {
   talk: 'Talks',
   point: 'Points up',
@@ -47,6 +69,12 @@ export type ReelShot = Direction & {
 export const STYLES = { flat: 'Flat drawing', stick: 'Stickman trader', professor: 'Professor storybook', '3d': '3D', creator: '3D creator in the studio' };
 export type Style = keyof typeof STYLES;
 export type Reel = { fps: number; lead: number; title: string; wide: boolean; style: Style; shots: ReelShot[] };
+export type PlainShot = ReelShot & { scene: PlainScene };
+export type PlainReel = Reel & { shots: PlainShot[] };
+/** The same film without the creator's own scenes, for the styles that cannot draw them. */
+export function plainReel(reel: Reel): PlainReel {
+  return { ...reel, shots: reel.shots.map((s) => (s.scene in STAND_IN ? { ...s, scene: plainScene(s.scene) } : s) as PlainShot) };
+}
 
 /** Where each chapter starts, in seconds. YouTube wants the first at 0:00, so the opening is one too. */
 export function chapters(reel: Reel): { name: string; at: number }[] {
