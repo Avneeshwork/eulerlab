@@ -139,7 +139,7 @@ def test_the_request_reaches_every_step_and_the_article_is_dated_with_real_refer
     assert "\n\n27 December 2026 · " in head and head.startswith("# A long-term rule")
     assert "found much the same [1]" in head, "numbered in the order they are read"
     assert (
-        "1. Rao, A. (2011). [Momentum study number 1](https://example.org/1). "
+        "1. Rao, A. (2014). [Momentum study number 4](https://example.org/4). "
         "Accessed 27 December 2026." in listed
     )
     assert made.text.endswith("*For education only.*")
@@ -180,6 +180,19 @@ def test_thin_or_robotic_text_is_named_to_the_editor() -> None:
         assert part in said, part
 
 
+def test_our_own_notes_are_never_a_published_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.undo()
+    assert article.held_papers()
+    assert not [p for p in article.held_papers() if "eulerlab" in " ".join(p.authors).lower()]
+
+
+def test_hashtags_and_words_from_inside_the_project_are_caught() -> None:
+    assert article._undressed("# A title\n\nText.\n\n#Markets #Trends") == "# A title\n\nText."
+    text = "# T\n\nI am not registered with SEBI. That is not held here. Once more: SEBI."
+    said = " ".join(article.faults(text, 0))
+    assert "our insides: not held" in said and "more than once" in said
+
+
 def test_nothing_goes_out_when_too_little_is_left() -> None:
     def lazy(system: str, user: str, accept: Callable[[str], object] | None = None) -> str:
         planned = '"asks"' in system or '"standfirst"' in system
@@ -204,6 +217,9 @@ def test_our_long_term_strategy_is_the_first_thing_found_and_holds_no_result() -
     assert content._found(ASKED, held, 12)[0].title == "Stocks on the Move, our long-term strategy"
     facts = models[0].facts()
     assert "1 January 2005 to 29 November 2024" in facts and "half its value" not in facts
+    assert "We did not invent the rule" in facts and "Clenow" in facts
+    credit = article.sources_for([], None, lambda _: None, credit=models[0].papers)
+    assert credit[0].url == "https://github.com/skyte/momentum"
     assert not {s.kind for s in content._all_stories()} & {"strategy"}, "never told unasked"
     for story in models:
         assert content_rules.problems(story.facts(), "article") == []

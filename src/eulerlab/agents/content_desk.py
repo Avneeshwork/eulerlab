@@ -25,6 +25,7 @@ import yaml
 
 from eulerlab.agents import content_rules, inbox
 from eulerlab.agents.spec import home
+from eulerlab.research import library
 
 AGENT = "content"
 EDITS = "drafts.jsonl"
@@ -74,6 +75,8 @@ class Story:
     points: tuple[tuple[str, str], ...]
     """(what this part is, one or more plain sentences)"""
     day: str = ""
+    papers: tuple[str, ...] = ()
+    """Ids in the paper library that this must credit: where a rule comes from."""
 
     def facts(self) -> str:
         return "\n".join([self.title, *(f"{label}: {text}" for label, text in self.points)])
@@ -204,8 +207,19 @@ def strategies(stocks: frozenset[str] = frozenset()) -> list[Story]:
     out: list[Story] = []
     for model in idea_models.models():
         name = HELD_FOR[model.kind]
+        origin = _origin(model.books)
         said = [
             ("What it is", f"{model.title} is {name}, the way it selects stocks. {model.what}"),
+            *(
+                [
+                    (
+                        "Where it comes from",
+                        f"We did not invent the rule; we coded a published one for Indian stocks: {origin.authors}.",
+                    )
+                ]
+                if origin
+                else []
+            ),
             *(("How it selects stocks", line) for line in model.how),
             *(("How the backtest was done", line) for line in _tested(model.books)),
             *(("Where it is weak", line) for line in model.weak),
@@ -217,9 +231,21 @@ def strategies(stocks: frozenset[str] = frozenset()) -> list[Story]:
                 "strategy",
                 f"{model.title}, {name}",
                 tuple(points),
+                papers=(origin.id,) if origin else (),
             )
         )
     return out
+
+
+def _origin(books: list[str]) -> library.Paper | None:
+    """The published work a strategy's card was written from, when the library holds it."""
+    for book in books:
+        path = CARDS / f"{book}.yaml"
+        if path.exists():
+            card = yaml.safe_load(path.read_text(encoding="utf-8"))
+            if found := library.load(str((card.get("source") or {}).get("paper") or "")):
+                return found
+    return None
 
 
 def _worded(text: str) -> str:

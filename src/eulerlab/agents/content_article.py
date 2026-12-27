@@ -26,7 +26,7 @@ import json
 import re
 import statistics
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -47,7 +47,9 @@ SOURCES = 8
 SOURCE_CHARS = 900
 MIN_SCORE = 0.5
 """The share of a search's words a paper must use to be offered to the writer."""
-WORDS = (1100, 2100)
+OURS_FIRST = 0.2
+"""Added to a library paper's score. Someone chose it; a search returns weak journals too."""
+WORDS = (1100, 2300)
 LEAST_WORDS = 800
 """Under this, what is left after the rules is not an article."""
 LEAST_SOURCES = 3
@@ -118,10 +120,11 @@ How it should read:
 What it may say:
 - Use only facts in the notes and sources. No other number, name, date, study or event.
 - Give the period or date of every past fact, as the material states it.
-- Mark each fact from a source with its number in square brackets, such as [2], at the end of the sentence. You have read only the summary shown, so claim no more than it says. Our own notes take no number.
+- Mark each fact from a source with its number in square brackets, such as [2], at the end of the sentence. You have read only the summary shown, so claim no more than it says, and keep what a study asks apart from what it found. Our own notes take no number.
+- Credit an idea to whoever had it. Never write that we built or invented a rule the material says came from someone else.
 - Never say what to buy, sell or hold. Never name a listed company or a stock.
-- Never give a return, profit, Sharpe ratio, win rate, fall or any other result as a figure, ours or a paper's. If the request asks for results, say plainly in one or two sentences that the return figures are left out because I am not registered with SEBI, then tell in full how the test was done, over which years, with which costs, and where it is weak.
-- Never say a strategy works, was approved or passed. Do not mention file names, ids, internal tools, code or private money.
+- Never give a return, profit, Sharpe ratio, win rate, fall or any other result as a figure, ours or a paper's. If the request asks for results, say so once, in one sentence of the article and nowhere else: the return figures are left out because I am not registered with SEBI. Then tell in full how the test was done, over which years, with which costs, and where it is weak.
+- Never say a strategy works, was approved or passed. Do not mention file names, ids, internal tools, code, private money, or the notes and material you were given. No hashtags.
 - A worked example uses invented numbers. Put it in a quote block whose first line is "> **An example with made-up numbers.**"."""
 
 READ = """A reader's request for an article is below, with a numbered list of notes the project holds.
@@ -129,8 +132,8 @@ Reply with one JSON object and nothing else:
 {"angle": "what this article will argue or explain, and why a reader would care, in one or two sentences",
  "asks": ["each separate thing the request asks for, in its own words"],
  "notes": [numbers of up to 4 notes that really help answer it, best first],
- "searches": ["3 short searches, 3 to 6 words each, for published research on the subject"]}
-Stay on the subject of the request. If a note is only loosely near it, leave it out."""
+ "searches": ["3 short searches, 3 to 5 words each, in the words academic papers use for the market effect behind the subject, such as momentum returns or trend following"]}
+Stay on the subject of the request. Leave out a note that is only loosely near it, and any note about how our software or orders work."""
 
 PLAN = """Plan the article. Reply with one JSON object and nothing else:
 {"title": "a specific headline under 90 characters that a person would write; no colon if you can avoid it",
@@ -138,7 +141,7 @@ PLAN = """Plan the article. Reply with one JSON object and nothing else:
  "takeaways": ["3 or 4 plain sentences, each worth knowing alone"],
  "sections": [{"heading": "a specific heading, sentence case", "job": "what this section must tell the reader, with the facts to use", "sources": [source numbers]}],
  "missing": ["any part of the request the material cannot answer"]}
-Use 4 to 6 sections. Together they must answer every part of the request, in an order where each needs the one before. Include one worked example, one small table that compares or sums up something, what published research says, and a section on what could be wrong or who disagrees. The ending is written separately, so do not plan it."""
+Use 4 to 6 sections. Together they must answer every part of the request, in an order where each needs the one before. Include one worked example, one small table that compares or sums up something, what published research says (one argument that uses 2 to 4 studies, not a list of papers), and a section on what could be wrong or who disagrees. The ending is written separately, so do not plan it."""
 
 FIRST = """Write the opening and sections 1 to {upto} of the plan in Markdown. The opening has no heading: two or three short paragraphs that start with something concrete, and by the third paragraph say what the article is about and why it matters. Then each section under its "## " heading, 200 to 350 words each. Do not write the title, the takeaways or an ending."""
 
@@ -146,6 +149,7 @@ SECOND = """Here is the first part as written. Write the remaining sections, {af
 
 EDIT = """You are the editor. Below is the full draft. Return the whole article again in Markdown, better, and nothing else.
 Keep this order: "# " title, one line in *italics* under it, "## {short}" with 3 or 4 bullets, the opening, the sections, "## {ending}".
+It must keep a small Markdown table and the quote block with the made-up example; if either is missing, add it from what the draft already says.
 Keep it between {least} and {most} words. Keep the source numbers on the facts they belong to. Add no facts.
 Read it as the reader would: cut repetition, padding and stiff lines, fix the joins between sections, and make sure every part of the request is answered.
 {faults}"""
@@ -159,6 +163,11 @@ BOT = re.compile(
     re.IGNORECASE,
 )
 """Words and turns that mark text as a chatbot's (research 316)."""
+LEAK = re.compile(
+    r"\b(?:not held|the (?:material|notes) (?:i|we|you)?|internal|in-house|validation screen|our (?:own )?(?:software|codebase|engine))\b",
+    re.IGNORECASE,
+)
+"""Words from inside the project that mean nothing to a reader."""
 DEFINES = re.compile(r"(?:An? |The )?[\w' -]{2,40}? (?:means|refers to|is defined as|is a term)\b")
 MARK = re.compile(r"\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()")
 EXAMPLE = re.compile(r"(?m)(?:^>.*(?:\n|\Z))+")
@@ -184,21 +193,26 @@ def _asked[M: BaseModel](ask: Ask, kind: type[M], system: str, user: str) -> M:
 # --- the material ----------------------------------------------------------------------
 
 
+def _held(paper: library.Paper) -> paper_search.Candidate:
+    return paper_search.Candidate(
+        source="library",
+        source_id=paper.id,
+        title=paper.title,
+        authors=[a.strip() for a in paper.authors.split(";") if a.strip()],
+        year=paper.year,
+        abstract=paper.summary,
+        url=paper.source_url,
+        fetched_at=paper.added,
+    )
+
+
 def held_papers() -> list[paper_search.Candidate]:
-    """The paper library, as a search service would have described each one."""
+    """The published work in the paper library, as a search service would have described it.
+    Its notes are left out: some are our own, filed under the link they are about."""
     return [
-        paper_search.Candidate(
-            source="library",
-            source_id=p.id,
-            title=p.title,
-            authors=[a.strip() for a in p.authors.split(";") if a.strip()],
-            year=p.year,
-            abstract=p.summary,
-            url=p.source_url,
-            fetched_at=p.added,
-        )
+        _held(p)
         for p in library.all_papers()
-        if p.source_url
+        if p.source_url and p.kind != "note" and "eulerlab" not in p.authors.lower()
     ]
 
 
@@ -224,8 +238,11 @@ def sources_for(
     search: Search | None,
     say: Callable[[str], None],
     stocks: frozenset[str] = frozenset(),
+    credit: Iterable[str] = (),
 ) -> list[paper_search.Candidate]:
-    """The papers nearest to these searches, the library's and the public services'."""
+    """The papers nearest to these searches, the library's and the public services'. Those
+    in `credit` come first: the work a rule was taken from."""
+    due = [_held(p) for name in credit if (p := library.load(name)) and p.source_url]
     best: dict[str, tuple[float, paper_search.Candidate]] = {}
     known = held_papers()
     for asked in list(searches)[:3]:
@@ -242,11 +259,14 @@ def sources_for(
                 continue
             if content_rules.problems(reference(paper), "article", stocks=stocks):
                 continue
+            score += OURS_FIRST if paper.source == "library" else 0
+            score += paper_search.topic_score(replace(paper, abstract=""), terms) / 2
             key = paper_search.normalise_title(paper.title)
             if key not in best or score > best[key][0]:
                 best[key] = (score, paper)
-    ranked = sorted(best.values(), key=lambda b: (-b[0], -(b[1].year or 0), b[1].title))
-    return [paper for _, paper in ranked[:SOURCES]]
+    ranked = sorted(best.values(), key=lambda b: (-b[0], b[1].year or 9999, b[1].title))
+    others = [paper for _, paper in ranked if paper.title not in {d.title for d in due}]
+    return [*due, *others][:SOURCES]
 
 
 def material(notes: Sequence[Story], papers: Sequence[paper_search.Candidate]) -> str:
@@ -309,6 +329,10 @@ def faults(text: str, sources: int) -> list[str]:
         out.append(f"it cites {len(cited)} of the {sources} sources; use at least {LEAST_SOURCES}")
     if said := sorted({m[0].lower() for m in BOT.finditer(prose)}):
         out.append(f"it sounds like a chatbot: {', '.join(said[:8])}")
+    if inside := sorted({m[0].lower() for m in LEAK.finditer(prose)}):
+        out.append(f"it talks about our insides: {', '.join(inside)}")
+    if prose.count("SEBI") > 1 and "registered" in prose:
+        out.append("it says more than once that we are not registered with SEBI; say it once")
     if (count := sum(1 for s in sentences if DEFINES.match(s))) > 2:
         out.append(f"{count} sentences only define a word; explain it where it is used")
     seen: list[frozenset[str]] = []
@@ -332,6 +356,7 @@ def faults(text: str, sources: int) -> list[str]:
 def _undressed(text: str) -> str:
     """The article alone: no code fence, no reference list or note the model added after it."""
     text = re.sub(r"(?m)^```.*$", "", text).strip()
+    text = re.sub(r"(?m)^\s*(?:#\w+\s*)+$", "", text)  # hashtags
     text = text.replace(" — ", ", ").replace("—", ", ")
     if (start := text.find("# ")) > 0 and not text[:start].strip().startswith("#"):
         text = text[start:]
@@ -438,7 +463,9 @@ def write(
     )
     picked = [held[n - 1] for n in dict.fromkeys(first.notes) if 1 <= n <= len(held)][:NOTES]
     say(f"Looking for published research: {'; '.join(first.searches[:3])}")
-    papers = sources_for(first.searches, search, say, stocks)
+    papers = sources_for(
+        first.searches, search, say, stocks, credit=[p for n in picked for p in n.papers]
+    )
     if not picked and not papers:
         raise Unfit("neither our notes nor the paper searches hold anything on this")
     given = material(picked, papers)
@@ -486,7 +513,7 @@ def write(
         say(attempt + (f": {'; '.join(left)[:240]}" if left else ""))
         listed = "Fix these first:\n" + "\n".join(f"- {f}" for f in left) if left else ""
         system = EDIT.format(
-            short=SHORT, ending=ENDING, least=WORDS[0], most=WORDS[1] - 200, faults=listed
+            short=SHORT, ending=ENDING, least=WORDS[0], most=WORDS[1] - 400, faults=listed
         )
         again = _undressed(
             ask(

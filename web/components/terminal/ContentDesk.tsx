@@ -76,7 +76,7 @@ function Ask({ running, onStarted }: { running: boolean; onStarted: () => void }
       <button type="submit" className="tbtn go" disabled={running}>
         {running ? 'Writing…' : make === 'video' ? 'Write the script' : 'Write a draft'}
       </button>
-      {make === 'article' && <p className="tfine">An article takes a few minutes: it finds sources, plans, writes and edits.</p>}
+      {make === 'article' && <p className="tfine">An article takes about 10 minutes: it finds sources, plans, writes and edits.</p>}
       {error && <p className="tnote bad">{error}</p>}
     </form>
   );
