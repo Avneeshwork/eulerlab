@@ -38,7 +38,8 @@ class ShotsEdit(BaseModel):
 class StyleEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    style: film_plan.Style
+    style: film_plan.Style | None = None
+    captions: bool | None = None
 
 
 def _held(draft: str) -> film_plan.Plan:
@@ -104,8 +105,8 @@ def film_shots(draft: str, request: ShotsEdit) -> dict[str, Any]:
 
 @router.post("/api/agents/content/film/{draft}/style")
 def film_style(draft: str, request: StyleEdit) -> dict[str, Any]:
-    """Flat or 3D. The shots, the words and your takes stay as they are."""
-    store.save(_held(draft).model_copy(update={"style": request.style}))
+    """The style, and subtitles or none. The shots, the words and your takes stay as they are."""
+    store.save(_held(draft).model_copy(update=request.model_dump(exclude_none=True)))
     return {"ok": True}
 
 

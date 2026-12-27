@@ -100,7 +100,7 @@ function Preview({ draft, reel, shot, onShot }: { draft: string; reel: Reel; sho
 
   return (
     <div className="fm-preview">
-      <canvas key={reel.style} data-wide={reel.wide} ref={canvas} aria-label="Preview of the video" />
+      <canvas key={`${reel.style}-${reel.captions}`} data-wide={reel.wide} ref={canvas} aria-label="Preview of the video" />
       {error && <p className="tnote bad">{error}</p>}
       <div className="fm-bar">
         <button type="button" className="tbtn sm" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(!playing)}>
@@ -366,7 +366,16 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
             value={ready ? reel.style : style}
             among={STYLES}
             disabled={running || planning}
-            onPick={(id) => (ready ? void act(() => filmApi.style(draft.id, id)) : setStyle(id))}
+            onPick={(id) => (ready ? void act(() => filmApi.style(draft.id, { style: id })) : setStyle(id))}
+          />
+        )}
+        {ready && !film.refused && !unsaved && (
+          <Choice<'on' | 'off'>
+            label="Subtitles"
+            value={reel.captions ? 'on' : 'off'}
+            among={{ on: 'Subtitles', off: 'No subtitles' }}
+            disabled={running || planning}
+            onPick={(id) => void act(() => filmApi.style(draft.id, { captions: id === 'on' }))}
           />
         )}
       </header>

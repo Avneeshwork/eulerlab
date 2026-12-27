@@ -217,8 +217,13 @@ def test_from_script_to_shots_to_your_change(script: str, tmp_path: Path) -> Non
 
     assert film["reel"]["style"] == "flat"
     assert film_routes.film_style(script, film_routes.StyleEdit(style="3d"))["ok"]
+    assert film_routes.film_style(script, film_routes.StyleEdit(captions=False))["ok"]
+    now = store.load(script)
+    assert now and (now.style, now.captions) == ("3d", False), "one choice leaves the other alone"
+    assert store.reel(now)["captions"] is False
     assert _run(root, args={"film": script}).status == "ok"
     assert film_routes.film(script)["reel"]["style"] == "3d", "planning again keeps your style"
+    assert film_routes.film(script)["reel"]["captions"] is False, "and your choice of subtitles"
 
     desk.save(script, text=f"{SCRIPT} More.")
     assert film_routes.film(script)["stale"]

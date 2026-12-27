@@ -163,6 +163,7 @@ def reel(plan: Plan, root: Path | None = None) -> dict[str, Any]:
         "title": plan.title,
         "wide": plan.wide,
         "style": plan.style,
+        "captions": plan.captions,
         "shots": shots,
     }
 

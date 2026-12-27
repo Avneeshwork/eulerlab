@@ -68,7 +68,7 @@ export type ReelShot = Direction & {
 };
 export const STYLES = { flat: 'Flat drawing', stick: 'Stickman trader', professor: 'Professor storybook', '3d': '3D', creator: '3D creator in the studio' };
 export type Style = keyof typeof STYLES;
-export type Reel = { fps: number; lead: number; title: string; wide: boolean; style: Style; shots: ReelShot[] };
+export type Reel = { fps: number; lead: number; title: string; wide: boolean; style: Style; /** The spoken words along the bottom. */ captions: boolean; shots: ReelShot[] };
 export type PlainShot = ReelShot & { scene: PlainScene };
 export type PlainReel = Reel & { shots: PlainShot[] };
 /** The same film without the creator's own scenes, for the styles that cannot draw them. */

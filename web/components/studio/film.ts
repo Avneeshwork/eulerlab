@@ -327,8 +327,10 @@ export class Film implements Picture {
     g.setTransform(scale, 0, 0, scale, 0, 0);
     const shade = g.createLinearGradient(0, dim, 0, h);
     shade.addColorStop(0, 'rgba(6,10,24,0)');
-    shade.addColorStop(0.55, 'rgba(6,10,24,0.42)');
-    shade.addColorStop(1, 'rgba(6,10,24,0.78)');
+    // Dark enough to read captions on; with none, only a soft edge.
+    const dark = reel.captions ? 1 : 0.35;
+    shade.addColorStop(0.55, `rgba(6,10,24,${0.42 * dark})`);
+    shade.addColorStop(1, `rgba(6,10,24,${0.78 * dark})`);
     g.fillStyle = shade;
     g.fillRect(0, dim, w, h - dim);
     this.words.draw(index, into, long, (frame + 1) / this.frames, is.ring);

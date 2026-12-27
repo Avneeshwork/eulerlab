@@ -137,6 +137,8 @@ class Plan(BaseModel):
     style: Style = "flat"
     wide: bool = False
     """A long video, 1920 by 1080 with chapters. Otherwise a Short, 1080 by 1920."""
+    captions: bool = True
+    """Whether the spoken words are written along the bottom. Titles and labels stay either way."""
     shots: list[Shot] = Field(min_length=1, max_length=MAX_SHOTS)
 
     @field_validator("style", mode="before")

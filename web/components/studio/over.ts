@@ -82,7 +82,7 @@ export class Words {
 
     const said = voiceOf(shot, reel.fps, reel.lead).part(into);
     const now = captionAt(this.lines[index], said);
-    if (now) this.caption(now.caption.words, now.word, (said - now.caption.from) * long);
+    if (now && reel.captions) this.caption(now.caption.words, now.word, (said - now.caption.from) * long);
 
     const part = this.starts.findIndex((c) => c.name === shot.chapter);
     if (part >= 0) {

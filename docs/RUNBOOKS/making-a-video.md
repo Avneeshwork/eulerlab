@@ -26,7 +26,8 @@ is not committed. The videos have no other copy: back up the Movies folder yours
    (1080 by 1920), a `long` draft a widescreen video (1920 by 1080) with chapters.
 2. Save any edit to the script, then press **Make a video**. The agent picks a scene
    for each line.
-3. Choose the style. You can change it at any time and lose nothing.
+3. Choose the style, and subtitles or none. You can change both at any time and lose
+   nothing. Headings and labels stay without subtitles.
 4. Go through the shots. Change the scene, the words on screen or what the
    host does where you want to.
 5. Press **Record this line** on each shot and read it out. Lines you skip are read
