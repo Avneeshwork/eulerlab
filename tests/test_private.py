@@ -284,11 +284,11 @@ def _panel(question: str, refuse: set[str]) -> tuple[chat.Answer, list[str]]:
 
 @pytest.mark.usefixtures("keys")
 def test_gemini_is_asked_first_then_its_sisters_then_groq() -> None:
-    assert _panel("nifty PE?", set())[1] == ["gemini-flash"]
+    assert _panel("nifty PE?", set())[1] == ["gemini-lite"]
     gemini = {"gemini-flash", "gemini-lite"}
     answer, asked = _panel("nifty PE?", gemini)
     assert answer.provider == "groq"
-    assert asked == ["gemini-flash", "gemini-lite", "groq"]
+    assert asked == ["gemini-lite", "gemini-flash", "groq"]
     assert _panel("nifty PE?", gemini)[1] == ["groq"], "not waited on again at once"
 
 

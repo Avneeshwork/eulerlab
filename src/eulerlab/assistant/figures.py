@@ -468,7 +468,7 @@ TABLES: dict[str, Table] = {
             "name", "state", "doing", "runs_today", "tasks", "asks_you", "paused",
             "model_requests_today", "cost_inr_today",
         ),
-        "the office's desks",
+        "our desks",
         _agents,
     ),
     "holidays": Table(("day", "weekday", "name"), "NSE trading holidays", _holidays),
@@ -850,6 +850,11 @@ def query(sql: str) -> str:
         if len(those) > 1:
             shown = "; ".join(f"'{v[:80]}'" for v in sorted(those)[:5])
             notes.append(f"Note: '{words}' matched {len(those)}: {shown}. Say so, or name one.")
+    if "fair_values" in names:
+        notes.append(
+            "Note: these are rough. Say the price's day (price_day), that confidence is low and the "
+            "range from low to high. upside_pct below 0 means the share costs more than our estimate."
+        )
     if "strategy_months" not in names and (year := OVER_A_YEAR.search(sql)):
         notes.append(
             "Note: the strategies table is about the whole test, not one year. For one year ask: "

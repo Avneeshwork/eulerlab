@@ -45,7 +45,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from eulerlab.assistant import anthropic_api, everyday, hindi, private, redact, tools
+from eulerlab.assistant import anthropic_api, deep, everyday, hindi, private, redact, tools
 from eulerlab.llm import alerts, client, limits, trace, usage
 
 ALLOWED_HOSTS = frozenset(
@@ -685,7 +685,7 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
         headers["Authorization"] = f"Bearer {key}"
     routed = ROUTING.get(host_of(chosen), {})
     try:
-        for attempt in (1, 2):
+        for attempt in range(1, 3 + len(chosen.spare_key_vars)):
             request = urllib.request.Request(
                 f"{chosen.base_url.rstrip('/')}/chat/completions",
                 data=redact.scrub(json.dumps({**payload, **routed})).encode(),
@@ -707,7 +707,10 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
                     usage.record(chosen.name, chosen.model, parsed.get("usage"))
                     return parsed
             except urllib.error.HTTPError as first:
-                if attempt == 2:
+                if client.key_rejected(chosen, first.code, _detail(first)):
+                    headers["Authorization"] = f"Bearer {client._api_key(chosen)}"
+                    continue
+                if attempt >= 2:
                     raise
                 wait = _retry_after(first)
                 if wait is not None:
@@ -1150,7 +1153,7 @@ def ask(
                 silent = True
                 continue
             return Answer(
-                text or "The model returned nothing. Ask again.",
+                text or NOTHING,
                 chosen.name,
                 chosen.model,
                 host_of(chosen),
@@ -1175,7 +1178,7 @@ def ask(
             else:
                 with private.withheld(chosen.no_accounts):
                     result = redact.scrub(box.call(name, arguments))
-            used.append({"tool": name, "arguments": arguments[:200], "characters": len(result)})
+            used.append({"tool": name, "arguments": arguments[:600], "characters": len(result)})
             evidence.append(result)
             thread.append(
                 {
@@ -1187,6 +1190,8 @@ def ask(
             )
     raise Unanswered("The model kept asking for data and never answered. Ask a narrower question.")
 
+
+NOTHING = "The model returned nothing. Ask again."
 
 PAGE_FACTS = """
 
@@ -1248,8 +1253,8 @@ def instructions_for(chosen: client.Provider, held: str, page: str, facts: str) 
     return instructions(held, page, facts)
 
 
-def first_choices() -> list[client.Provider]:
-    """The `chat_first` models that may be asked now: a key is set, the day's free requests
+def first_choices(*, hard: bool = False) -> list[client.Provider]:
+    """The `chat_first` models (for a `hard` question the `hard_first` ones before them) that may be asked now: a key is set, the day's free requests
     are not used up and it did not fail in the last few minutes. In the order of `config/llm.yaml` (ADR-269)."""
     try:
         loaded = client.load_config()
@@ -1258,7 +1263,7 @@ def first_choices() -> list[client.Provider]:
     from eulerlab.assistant import model_check
 
     out = []
-    for name in loaded.chat_first:
+    for name in dict.fromkeys([*(loaded.hard_first if hard else []), *loaded.chat_first]):
         try:
             one = provider(loaded, name)
         except Refused:
@@ -1311,15 +1316,29 @@ def ask_any(
     "Not held" is not the end: the question is asked once more, to be answered from the
     public web (operator, 2026-12-25: "collect information and answer better").
 
-    `quick`: they are waiting to hear it (`quick_choices`)."""
+    `quick`: they are waiting to hear it (`quick_choices`).
+
+    A typed question that needs thought (`deep.hard`) is looked up by the light model and
+    then thought through by the strongest one that is free (`_thought_through`, ADR-289).
+    Any other typed answer from a lookup is checked once by the light model (`_checked`)."""
     chosen = first or provider()
+    asked = next((str(m["content"]) for m in reversed(messages) if m["role"] == "user"), "")
+    think = not quick and deep.hard(asked)
 
     def told(candidate: client.Provider, more: str = "") -> str:
         taught = corrected(candidate) if corrected is not None else ""
         told = (system or instructions_for(candidate, held, page, facts)) + more
         return f"{told}\n\n{taught}" if taught else told
 
-    answer = _first_that_can(messages, post, chosen, told, quick)
+    if think:
+        draft = _first_that_can(
+            messages, post, chosen, lambda c: told(c, deep.COLLECT), rounds=deep.ROUNDS
+        )
+        answer = _thought_through(messages, post, asked, draft, told)
+    else:
+        answer = _first_that_can(messages, post, chosen, told, quick)
+        if not quick:
+            answer = _checked(messages, post, asked, answer, told)
     if not everyday.blank(answer.text):
         return answer
     try:
@@ -1330,16 +1349,112 @@ def ask_any(
     return further
 
 
+CHECK_SECONDS = 12
+
+
+def _checked(
+    messages: Sequence[dict[str, Any]],
+    post: Post,
+    asked: str,
+    draft: Answer,
+    told: Callable[[client.Provider, str], str],
+) -> Answer:
+    """`draft`, or a second answer when a check of it against its lookups finds a fault.
+
+    It spends the light model's unused requests (350 of 500 a day, ADR-289), so only an
+    answer that model may see is checked, and only one that looked something up."""
+    ready = quick_choices()[:1]
+    wrote = any(p.name == draft.provider and p.no_accounts for p in first_choices())
+    if not draft.used or not wrote or not ready or everyday.blank(draft.text):
+        return draft
+    light = ready[0]
+    looked_up = [f"{u['tool']} {u['arguments']}" for u in draft.used]
+    try:
+        verdict = ask(
+            [{"role": "user", "content": "Check the answer."}],
+            chosen=light.model_copy(update={"timeout_seconds": CHECK_SECONDS}),
+            system=f"{deep.CHECK}\n\n"
+            + deep.to_check(asked, draft.text, looked_up, draft.evidence),
+            post=post,
+            rounds=1,
+            tool_names=(),
+        )
+        why = deep.fault(verdict.text)
+        if not why:
+            return draft
+        final = ask(
+            messages,
+            chosen=light,
+            system=told(light, deep.AGAIN.format(why=why)),
+            post=post,
+            rounds=PANEL_ROUNDS,
+            tool_names=PANEL_TOOLS,
+        )
+    except Refused:
+        return draft
+    return _better(final, draft, asked, told(light, ""))
+
+
+def _better(final: Answer, draft: Answer, asked: str, given: str) -> Answer:
+    """`final`, unless it is empty or has more figures that nobody looked up than `draft`."""
+    from eulerlab.agents import grounding
+
+    final.used[:0], final.evidence[:0] = draft.used, draft.evidence
+    held = [*final.evidence, given]
+    loose = [len(grounding.check(a.text, held, asked).unsupported) for a in (final, draft)]
+    worse = everyday.blank(final.text) or final.text == NOTHING or loose[0] > loose[1]
+    return draft if worse and not everyday.blank(draft.text) else final
+
+
+def _thought_through(
+    messages: Sequence[dict[str, Any]],
+    post: Post,
+    asked: str,
+    draft: Answer,
+    told: Callable[[client.Provider, str], str],
+) -> Answer:
+    """The strongest free model's answer from the draft's lookups and its own, or the draft.
+
+    Only what was already looked up for a `no_accounts` model goes to another one, so an
+    answer about an account stays with the model that gave it."""
+    ready = first_choices(hard=True)
+    if not any(p.name == draft.provider and p.no_accounts for p in ready):
+        return draft
+    light = {p.name for p in quick_choices()[:1]}
+    for candidate in (p for p in ready if p.name not in light and p.model != draft.model):
+        limit = min(candidate.timeout_seconds, deep.THINKER_SECONDS)
+        try:
+            final = ask(
+                messages,
+                chosen=candidate.model_copy(update={"timeout_seconds": limit}),
+                system=told(candidate, deep.second_look(draft.text, draft.evidence)),
+                post=post,
+                rounds=deep.THINKER_ROUNDS,
+                tool_names=PANEL_TOOLS,
+            )
+        except KeptBack:
+            break
+        except ModelUnavailable as exc:
+            rest_if_down(candidate, exc)
+            continue
+        except Refused:
+            continue
+        return _better(final, draft, asked, told(candidate, ""))
+    return draft
+
+
 def _first_that_can(
     messages: Sequence[dict[str, Any]],
     post: Post,
     chosen: client.Provider,
     told: Callable[[client.Provider], str],
     quick: bool = False,
+    rounds: int = 0,
 ) -> Answer:
-    """The first model's answer that comes. `told` gives each its instructions."""
+    """The first model's answer that comes. `told` gives each its instructions. `rounds`:
+    collecting for a hard question, which is the light model's work."""
     failures: list[str] = []
-    ready = quick_choices() if quick else first_choices()
+    ready = quick_choices() if quick or rounds else first_choices()
     for place, candidate in enumerate(ready, 1):
         if not quick and place < len(ready):
             limit = min(candidate.timeout_seconds, TYPED_SECONDS)
@@ -1350,7 +1465,7 @@ def _first_that_can(
                 chosen=candidate,
                 system=told(candidate),
                 post=post,
-                rounds=PANEL_ROUNDS,
+                rounds=rounds or PANEL_ROUNDS,
                 tool_names=PANEL_TOOLS,
             )
         except KeptBack:
