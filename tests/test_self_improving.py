@@ -147,17 +147,15 @@ def test_the_lock_is_where_the_request_leaves(monkeypatch: pytest.MonkeyPatch) -
 
 def test_the_strongest_model_is_for_single_hard_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(chat, "provider", lambda _loaded, name: MODELS[name])
-    everyday = ["nvidia-nemotron", "gemini-lite"]
-    strongest = ["gemini-helium", *everyday]
-    assert runtime.research_first("lab", hard=True) == strongest
-    assert runtime.research_first("lab") == everyday, "a tool loop"
-    assert runtime.research_first("market_brief", hard=True) == everyday
-    assert runtime.research_first("operations", hard=True) == ["gemini-lite"]
+    # The operator's order of 27 December 2026 (ADR-292): Helium, then Haiku, for research.
+    assert runtime.research_first("lab", hard=True) == ["gemini-helium"], "asked once, not twice"
+    assert runtime.research_first("lab") == ["gemini-helium"], "a tool loop"
+    assert runtime.research_first("operations", hard=True) == []
 
 
 @pytest.mark.parametrize(
     ("asked", "by"),
-    [("Which feed is late?", "gemini-lite"), ("my Zerodha account balance", "groq")],
+    [("Which feed is late?", "groq"), ("my Zerodha account balance", "groq")],
 )
 def test_groq_answers_the_other_agents_only_about_accounts(
     monkeypatch: pytest.MonkeyPatch, asked: str, by: str
@@ -181,12 +179,15 @@ def test_the_committed_config_keeps_accounts_from_nvidia() -> None:
     loaded = client.load_config()
     theirs = [p for p in loaded.providers if chat.host_of(p) == private.NVIDIA]
     assert theirs and all(p.no_accounts and p.free for p in theirs)
-    assert {p.name for p in theirs} <= set(loaded.research_first)
+    # An agent whose own model is NVIDIA's must be one that may ask it.
+    names = {p.name for p in theirs}
+    asks = {n for n, a in load_specs().items() if a.provider in names}
+    assert asks and asks <= set(loaded.research_agents)
     assert set(loaded.research_agents) <= set(load_specs())
     books = {"head_portfolio", "portfolio", "operations", "data", "watchdog", "head_platform"}
     assert not books & set(loaded.research_agents)
     assert set(loaded.hard_agents) <= set(loaded.research_agents)
-    assert loaded.agents_first and not {p.name for p in theirs} & set(loaded.agents_first)
+    assert not names & set(loaded.agents_first)
     assert not {p.name for p in theirs} & {*(loaded.offered or []), *loaded.chat_first}
 
 

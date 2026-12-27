@@ -370,7 +370,7 @@ def test_the_committed_data_agent_runs_the_routine() -> None:
     from eulerlab.agents.spec import all_effective
 
     spec = all_effective()["data"].spec
-    assert spec.uses_model and spec.provider == "groq"
+    assert spec.uses_model and spec.provider == "claude-haiku"  # ADR-292: never NVIDIA
     assert all(spec.options.get(k) for k in ("auto_rerun", "upkeep", "ai_help"))
 
 

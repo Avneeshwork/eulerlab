@@ -56,8 +56,16 @@ def test_no_committed_agent_was_moved_to_a_dearer_model_by_the_table() -> None:
     odd = roles.exceptions(dict(specs))
     assert odd["skeptic"] == {"role": "red_team", "own": "claude-haiku", "routed": "claude-opus"}
     # ADR-292: autopilot and engineering deliberately use Haiku, cheaper than their role
-    assert odd["autopilot"] == {"role": "generator", "own": "claude-haiku", "routed": "claude-sonnet"}
-    assert odd["engineering"] == {"role": "engineer", "own": "claude-haiku", "routed": "claude-opus"}
+    assert odd["autopilot"] == {
+        "role": "generator",
+        "own": "claude-haiku",
+        "routed": "claude-sonnet",
+    }
+    assert odd["engineering"] == {
+        "role": "engineer",
+        "own": "claude-haiku",
+        "routed": "claude-opus",
+    }
 
 
 def test_spend_is_counted_per_role(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
