@@ -69,7 +69,7 @@ class AskRequest(BaseModel):
 class DraftEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str | None = Field(default=None, min_length=1, max_length=12_000)
+    text: str | None = Field(default=None, min_length=1, max_length=content_desk.MAX_CHARS)
     posted: bool | None = None
 
 

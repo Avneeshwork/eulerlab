@@ -203,6 +203,19 @@ function Recorder({ draft, number, shot, onKept }: { draft: string; number: numb
   );
 }
 
+/** One of a few, all of them on show. */
+export function Choice<T extends string>({ label, value, among, disabled, onPick }: { label: string; value: T; among: Record<T, string>; disabled?: boolean; onPick: (v: T) => void }) {
+  return (
+    <div className="fm-style" role="group" aria-label={label}>
+      {(Object.entries(among) as [T, string][]).map(([id, name]) => (
+        <button key={id} type="button" className="tbtn sm" aria-pressed={value === id} disabled={disabled} onClick={() => value !== id && onPick(id)}>
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Pick<T extends string>({ label, value, among, onPick }: { label: string; value: T; among: Record<T, string>; onPick: (v: T) => void }) {
   return (
     <label>
@@ -260,6 +273,7 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
   const [error, setError] = useState('');
   const [planning, setPlanning] = useState(false);
   const [shot, setShot] = useState(0);
+  const [style, setStyle] = useState<Style>(draft.style || 'flat');
 
   const read = useCallback(
     () =>
@@ -302,7 +316,7 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
   const plan = async () => {
     setPlanning(true);
     await act(async () => {
-      const started = await agentsApi.run('content', { film: draft.id });
+      const started = await agentsApi.run('content', { film: draft.id, ...(film?.reel ? {} : { style }) });
       if (!started.ok) return started;
       for (let i = 0; i < 240; i += 1) {
         await new Promise((r) => setTimeout(r, 1000));
@@ -336,7 +350,7 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
             : unsaved
               ? 'Save your edit first, then plan the shots.'
               : !reel
-                ? 'The agent picks a scene for each line. You can change any of them, and say the lines yourself.'
+                ? 'Pick a style. The agent picks a scene for each line; you can change any of them, and say the lines yourself.'
                 : film.stale
                   ? 'The script has changed since these shots were planned. Takes of lines you did not change are kept.'
                   : `${reel.shots.length} shots, ${voiced} in your voice. Only the written words are checked, not what you say.`}
@@ -346,21 +360,14 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
             {planning ? 'Planning the shots…' : reel ? 'Plan the shots again' : 'Make a video'}
           </button>
         )}
-        {ready && (
-          <div className="fm-style" role="group" aria-label="Style of the video">
-            {(Object.entries(STYLES) as [Style, string][]).map(([id, name]) => (
-              <button
-                key={id}
-                type="button"
-                className="tbtn sm"
-                aria-pressed={reel.style === id}
-                disabled={running || planning}
-                onClick={() => reel.style !== id && void act(() => filmApi.style(draft.id, id))}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
+        {!film.refused && !unsaved && (
+          <Choice<Style>
+            label="Style of the video"
+            value={ready ? reel.style : style}
+            among={STYLES}
+            disabled={running || planning}
+            onPick={(id) => (ready ? void act(() => filmApi.style(draft.id, id)) : setStyle(id))}
+          />
         )}
       </header>
       {ready && now && (
