@@ -219,7 +219,7 @@ def research_first(agent: str, *, hard: bool = False) -> list[str]:
     else:
         wanted = loaded.agents_first
     out = []
-    for name in wanted:
+    for name in dict.fromkeys(wanted):  # the hard list may hold the research one's too
         with contextlib.suppress(chat.Refused):
             one = chat.provider(loaded, name)
             if not limits.resting(one):

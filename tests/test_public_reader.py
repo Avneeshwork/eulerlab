@@ -105,11 +105,11 @@ def test_nemotron_reads_the_paper_when_heliums_day_is_used_up(
     assert sent == [public_reader.request_for(NEMOTRON, _paper(), "text")]
 
 
-def test_nemotron_is_next_after_helium_for_every_hard_agent() -> None:
+def test_helium_is_first_for_every_hard_agent() -> None:
     from eulerlab.agents.runtime import research_first
 
     for agent in CONFIG.hard_agents:
-        assert research_first(agent, hard=True)[:2] == [HELIUM.name, NEMOTRON.name]
+        assert research_first(agent, hard=True) == [HELIUM.name]  # then Haiku (ADR-292)
 
 
 def test_the_days_free_requests_are_not_passed(monkeypatch: pytest.MonkeyPatch) -> None:
