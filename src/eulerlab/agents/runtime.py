@@ -518,8 +518,9 @@ class Context:
         ids: list[str] = []
 
         def research(chosen: Any) -> chat.Answer:
-            # The backup's try fits in what the first left of today's requests.
-            allowed = max(min(rounds, self.budget_left - self.requests), 1)
+            # All models together get `rounds`: a second one that began again from the
+            # start left the autopilot no request to write its rules with (26 December).
+            allowed = max(min(rounds - len(ids), self.budget_left - self.requests), 1)
             self.model = chosen.name
             self.step(
                 f"Researching with {chosen.name}: up to {allowed} requests with tools", "model"

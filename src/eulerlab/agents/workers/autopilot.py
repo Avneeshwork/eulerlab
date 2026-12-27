@@ -209,6 +209,15 @@ def parse(answer: str) -> list[dict[str, Any]]:
     return [c for c in cards if isinstance(c, dict)] if isinstance(cards, list) else []
 
 
+def _must_hold_cards(answer: str) -> list[dict[str, Any]]:
+    """`parse`, refusing an answer without a card, so that the next model is asked."""
+    cards = parse(answer)
+    if not cards:
+        msg = 'the answer has no {"cards": [...]} list with a card in it'
+        raise ValueError(msg)
+    return cards
+
+
 def spec_of(card: dict[str, Any]) -> engine.Rule:
     """A card's rule: its `engine_v2:` block (agent features expanded, ADR-191) or `engine:`."""
     if isinstance(card.get("engine_v2"), dict):
@@ -487,7 +496,7 @@ def explore(
 def _ask(ctx: Context, user: str) -> tuple[str, str]:
     """(answer, provider): the agent's own provider first, then Groq."""
     try:
-        return ctx.ask(SYSTEM, user), ctx.model
+        return ctx.ask(SYSTEM, user, _must_hold_cards), ctx.model
     except MonthBudgetSpent as exc:  # the month's rupees are gone: the free model writes
         ctx.notes.append(str(exc))
     except BudgetSpent:
@@ -515,7 +524,10 @@ def write_cards(ctx: Context, root: Path = HYPOTHESES) -> dict[str, Any]:
         try:
             answer, explored = explore(ctx, count, day, ideas)
             model = ctx.model
-            new, lost = accept(parse(answer), dict(known), ideas)
+            found = parse(answer)
+            if not found:
+                ctx.notes.append(f"{model} researched but sent no cards; asked again without tools")
+            new, lost = accept(found, dict(known), ideas)
             dropped += lost
             for card in new:
                 card["exploration"] = explored
@@ -553,6 +565,7 @@ def write_cards(ctx: Context, root: Path = HYPOTHESES) -> dict[str, Any]:
         dropped += lost
         kept = _balance(kept + new, count)
         ctx.step(f"Request {asks}: the model wrote {len(raw)} card(s), {len(kept)} of {count} kept")
+    by_model = len(kept)
     if len(kept) < count:
         taken = {**known, **{c["spec"].fingerprint(): c["title"] for c in kept}}
         extra = fallback(count - len(kept), day.toordinal(), taken, _with(ideas, kept))
@@ -567,12 +580,13 @@ def write_cards(ctx: Context, root: Path = HYPOTHESES) -> dict[str, Any]:
     ids = next_ids(len(kept), root)
     tried_count = len(list(root.glob("H-*.yaml")))
     written = []
-    for h, card in zip(ids, kept, strict=True):
+    for n, (h, card) in enumerate(zip(ids, kept, strict=True)):
+        author = model if n < by_model else ""
         path = root / f"{h}.yaml"
         if path.exists():  # another session took the number meanwhile
             continue
         path.write_text(
-            card_yaml(h, card, day=day, model=model, tried_count=tried_count), encoding="utf-8"
+            card_yaml(h, card, day=day, model=author, tried_count=tried_count), encoding="utf-8"
         )
         spec: engine.Rule = card["spec"]
         written.append(
@@ -582,13 +596,14 @@ def write_cards(ctx: Context, root: Path = HYPOTHESES) -> dict[str, Any]:
                 "kind": spec.kind,
                 "rule": spec.describe(),
                 "title": card["title"],
-                "model": model or "fixed rules",
+                "model": author or "fixed rules",
             }
         )
     return {
         "cards": written,
         "dropped": dropped,
-        "model": model,
+        "model": model if by_model else "",
+        "by_model": by_model,
         "explored": {k: v for k, v in explored.items() if k != "traces"} if explored else {},
     }
 

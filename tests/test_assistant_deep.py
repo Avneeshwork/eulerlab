@@ -58,7 +58,7 @@ def _asked(
             if isinstance(final, Exception):
                 raise final
             return {"choices": [{"message": {"content": final}}]}
-        if payload["messages"][-1]["role"] != "tool":
+        if payload.get("tools") and payload["messages"][-1]["role"] != "tool":
             call = {"id": "1", "function": {"name": "figures", "arguments": "{}"}}
             return {"choices": [{"message": {"tool_calls": [call]}}]}
         return {"choices": [{"message": {"content": f"{chosen.name}: 101.5"}}]}
@@ -84,7 +84,8 @@ def test_a_figure_nobody_looked_up_does_not_replace_the_first_answer(
 
 def test_a_strong_model_that_is_down_is_passed_over(monkeypatch: pytest.MonkeyPatch) -> None:
     said, seen = _asked(monkeypatch, chat.ModelUnavailable("busy"))
-    assert said == "flash: 101.5" and [n for n, _ in seen][2] == "strong"
+    assert said == "light: 101.5"
+    assert [n for n, _ in seen] == ["light", "light", "strong", "light"]
 
 
 def test_a_plain_question_is_only_checked_and_a_spoken_one_not_even_that(

@@ -521,9 +521,12 @@ def pipeline(
         job.do("register", lambda: ids)
         ctx.step(f"Pre-registered {len(ids)} card(s) in one commit")
     queue = waiting(ctx.root)
+    unwritten = _unwritten(found, ctx.notes)
     if not ids and not queue:
         job.finish("no new cards and no survivors waiting")
-        return WorkerResult("no new cards and no survivors waiting", data={"cards": []})
+        return WorkerResult(
+            "no new cards and no survivors waiting", items=unwritten, data={"cards": []}
+        )
 
     loaded: list[rule_engine.Data] = []
     engines: dict[str, rule_engine.Engine] = {}
@@ -708,9 +711,10 @@ def pipeline(
     if job.replayed:
         ctx.notes.append(f"resumed {job.id}: {len(job.replayed)} finished step(s) not repeated")
 
-    items = _items(cards, screens, gates, kept, note_path)
+    items = [*unwritten, *_items(cards, screens, gates, kept, note_path)]
     summary = (
-        f"{len(ids)} card(s) written and screened ({sum(s['passes_screen'] for s in screens.values())} "
+        ("No AI model wrote a rule. " if unwritten else "")
+        + f"{len(ids)} card(s) written and screened ({sum(s['passes_screen'] for s in screens.values())} "
         f"passed the screen, {len(survivors)} clean); gated {len(gates)}: "
         + (", ".join(f"{h} {g['verdict']}" for h, g in gates.items()) or "none")
         + f"; research {note_path.name[:3]}"
@@ -730,6 +734,25 @@ def pipeline(
             "net_sharpe": {h: s["net"]["sharpe"] for h, s in screens.items()},
         },
     )
+
+
+def _unwritten(found: dict[str, Any], notes: Sequence[str]) -> list[Item]:
+    """A warning for a night on which no model wrote a rule. From 25 November to 26 December
+    2026 each such night was one fixed rule and read "ok"."""
+    if found.get("by_model", 1):
+        return []
+    body = "Only fixed rules were left to write tonight's cards."
+    if notes:
+        body += " What happened:\n" + "\n".join(f"- {n}" for n in notes[-6:])
+    return [
+        Item(
+            kind="alert",
+            title="Autopilot: no AI model wrote a rule tonight",
+            body=body,
+            severity="warn",
+            key="autopilot-unwritten",
+        )
+    ]
 
 
 def _items(
