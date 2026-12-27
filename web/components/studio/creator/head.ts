@@ -17,7 +17,7 @@ const WIDE = 0.041;
 /** How far each lip is from the middle of the mouth as it is sculpted, across the mouth. */
 const parted = (x: number) => 0.0075 * Math.sqrt(Math.max(0, 1 - (x / WIDE) ** 2));
 
-export const SKIN = new THREE.Color('#ba8667');
+export const SKIN = new THREE.Color('#bd8a6d');
 const DARK = new THREE.Color('#14100f');
 const tone = (a: THREE.Color, b: string, t: number) => a.clone().lerp(new THREE.Color(b), t);
 
@@ -47,14 +47,14 @@ const face: Shape = (x, y, z) => {
   d = carve(d, ball(a, y, z, [0.047, 0.012, 0.124], 0.03), 0.03);
   d = melt(d, ball(a, y, z, EYE, R + 0.0042), 0.012);
   const [u, v] = [a - EYE[0], y - EYE[1] - (a - EYE[0]) * 0.07];
-  const bow = 1 - Math.abs(u / 0.0258) ** 2.5;
-  d = carve(d, Math.max(v - 0.0165 * bow, -v - 0.0118 * bow, 0.075 - z) * 0.85, 0.003);
+  const bow = 1 - Math.abs(u / 0.0248) ** 2.5;
+  d = carve(d, Math.max(v - 0.0152 * bow, -v - 0.0108 * bow, 0.075 - z) * 0.85, 0.003);
   d = carve(d, ball(a, y, z, EYE, R + 0.0006), 0.001);
   // Nose.
   d = melt(d, stick(x, y, z, [0, 0.022, 0.091], [0, -0.03, 0.112], 0.006, 0.011), 0.02);
-  d = melt(d, egg(x, y, z, [0, -0.0405, 0.114], [0.0215, 0.0172, 0.0195]), 0.014);
-  d = melt(d, egg(a, y, z, [0.0205, -0.0455, 0.104], [0.0112, 0.0108, 0.0145]), 0.0075);
-  d = carve(d, egg(a, y, z, [0.0135, -0.0572, 0.111], [0.0078, 0.0048, 0.007]), 0.003);
+  d = melt(d, egg(x, y, z, [0, -0.038, 0.115], [0.0205, 0.0162, 0.0195]), 0.014);
+  d = melt(d, egg(a, y, z, [0.0212, -0.043, 0.104], [0.0115, 0.0108, 0.0145]), 0.0075);
+  d = carve(d, egg(a, y, z, [0.0145, -0.053, 0.114], [0.0076, 0.0046, 0.0085]), 0.003);
   // Lips: two soft rolls that meet at the corners, and the mouth between them.
   const open = parted(x);
   const back = 0.0985 - a * a * 9;
@@ -67,8 +67,8 @@ const face: Shape = (x, y, z) => {
   d = carve(d, egg(x, y, z, [0, MOUTH, 0.062], [0.038, 0.02, 0.028]), 0.002);
   // Ears.
   const [out, up, on] = auricle(a, y, z);
-  let ear = egg(out, up, on, [0, -0.012, -0.008], [0.0125, 0.046, 0.029]);
-  ear = carve(ear, egg(out, up, on, [0.0122, -0.008, -0.001], [0.0135, 0.035, 0.019]), 0.007);
+  let ear = egg(out, up, on, [0, -0.016, -0.008], [0.0125, 0.047, 0.029]);
+  ear = carve(ear, egg(out, up, on, [0.0122, -0.012, -0.001], [0.0135, 0.035, 0.019]), 0.007);
   return melt(d, ear, 0.012);
 };
 
@@ -135,16 +135,16 @@ function moving(made: THREE.BufferGeometry, root?: (i: number) => Vec, bend = fa
 }
 
 /** The top edge of the beard, from under the lip out to the sideburn. */
-const EDGE: [a: number, y: number][] = [[0, -0.119], [0.012, -0.121], [0.03, -0.126], [0.041, -0.12], [0.049, -0.106], [0.056, -0.098], [0.067, -0.092], [0.079, -0.078], [0.09, -0.056], [0.097, -0.02], [0.102, 0.03]];
+const EDGE: [a: number, y: number][] = [[0, -0.129], [0.012, -0.129], [0.028, -0.127], [0.039, -0.115], [0.048, -0.104], [0.056, -0.098], [0.067, -0.095], [0.079, -0.082], [0.09, -0.06], [0.097, -0.024], [0.102, 0.03]];
 /** 0 to 1: how much beard grows here. */
 function beard([x, y, z]: Vec): number {
   const a = Math.abs(x);
   const up = y - MOUTH - Math.sign(y - MOUTH) * parted(x);
   const jaw = smooth(along(a, EDGE) - y, -0.003, 0.024);
-  // Under the lip a tuft, wide at the top, that runs down into the chin.
-  const tuft = smooth(along(y, [[-0.125, 0.007], [-0.112, 0.0105], [-0.106, 0.019], [-0.1035, 0.017]]) - a, 0, 0.005) * smooth(-0.1045 - y, 0, 0.003);
+  // Under the lip a small tuft of its own, that fades before the chin.
+  const tuft = smooth(along(y, [[-0.12, 0.002], [-0.113, 0.009], [-0.107, 0.0175], [-0.1045, 0.016]]) - a, 0, 0.005) * smooth(y, -0.124, -0.112) * smooth(-0.1045 - y, 0, 0.003);
   const middle = along(a, [[0, 0.0158], [0.012, 0.0166], [0.03, 0.0145], [0.044, 0.0105], [0.056, 0.001]]);
-  const tash = smooth(along(a, [[0, 0.0052], [0.01, 0.0066], [0.035, 0.0064], [0.05, 0.0056], [0.058, 0.0055]]) - Math.abs(up - middle), 0, 0.0035) * smooth(0.0585 - a, 0, 0.005);
+  const tash = smooth(along(a, [[0, 0.0036], [0.006, 0.0058], [0.02, 0.0072], [0.035, 0.0068], [0.05, 0.0056], [0.058, 0.0055]]) - Math.abs(up - middle), 0, 0.0035) * smooth(0.0585 - a, 0, 0.005);
   const join = smooth(0.0048 - Math.abs(a - 0.0545), 0, 0.004) * smooth(0.002 - up, 0, 0.006) * smooth(up + 0.035, 0, 0.01);
   const under = 1 - smooth(-y - 0.152 - clamp(0.06 - z) * 0.05, 0, 0.02);
   const side = smooth(z, -0.012 - y * 0.12, 0.004 - y * 0.12);
@@ -158,9 +158,11 @@ function skinTone(p: Vec, n: Vec): THREE.Color {
   let c = SKIN.clone();
   const blush = Math.exp(-(((a - 0.058) / 0.03) ** 2) - (((y + 0.04) / 0.028) ** 2)) * 0.17 + Math.exp(-((a / 0.02) ** 2) - (((y + 0.045) / 0.017) ** 2)) * 0.2 * smooth(z, 0.09, 0.115) + smooth(a, 0.102, 0.12) * 0.32;
   c = tone(c, '#c25538', blush);
-  c = tone(c, '#3d1d14', smooth(0.0016 - egg(a, y, z, [0.0135, -0.0572, 0.111], [0.0078, 0.0048, 0.007]), 0, 0.0022) * 0.85);
+  c = tone(c, '#3d1d14', smooth(0.0016 - egg(a, y, z, [0.0145, -0.053, 0.114], [0.0076, 0.0046, 0.0085]), 0, 0.0022) * 0.85);
   c = tone(c, '#8a5236', Math.exp(-(((a - 0.047) / 0.032) ** 2) - (((y - 0.006) / 0.024) ** 2)) * 0.13);
-  if (a > 0.098) c = tone(c, '#7d4029', clamp(1.25 - egg(...auricle(a, y, z), [0.006, -0.01, -0.002], [0.012, 0.03, 0.0165]) / 0.004) * 0.55 * Number(z > -0.04));
+  if (a > 0.098) c = tone(c, '#7d4029', clamp(1.25 - egg(...auricle(a, y, z), [0.006, -0.014, -0.002], [0.012, 0.03, 0.0165]) / 0.004) * 0.55 * Number(z > -0.04));
+  // Two small moles on his right cheek.
+  for (const [mx, my, r] of [[-0.0646, -0.03, 0.0017], [-0.034, -0.0265, 0.0014]]) c = tone(c, '#5e3626', smooth(r * 1.5 - Math.hypot(x - mx, y - my), 0, r * 1.4) * 0.6 * Number(z > 0));
   if (z > 0.06) {
     const open = parted(x);
     const wide = clamp(1 - (a / (WIDE + 0.004)) ** 2);
@@ -211,9 +213,11 @@ function hairs(): THREE.BufferGeometry {
   for (const s of [-1, 1]) {
     for (let i = 0; i < 1900; i += 1) {
       const u = roll();
-      const thick = 0.0056 * Math.min(1, (1 - u) * 1.75 + 0.08) * (0.86 + 0.14 * smooth(u, 0, 0.1));
-      const x = mix(0.0125, 0.0825, u);
-      const y = along(u, [[0, 0.0425], [0.3, 0.0455], [0.55, 0.0455], [0.8, 0.0402], [1, 0.033]]) + (roll() * 2 - 1) * thick;
+      const thick = 0.0056 * Math.min(1, (1 - u) * 1.75 + 0.08) * (0.72 + 0.28 * smooth(u, 0, 0.16));
+      const x = mix(0.0175, 0.084, u);
+      const y = along(u, [[0, 0.037], [0.3, 0.0402], [0.6, 0.042], [0.82, 0.0382], [1, 0.0295]]) + (roll() * 2 - 1) * thick;
+      // The inner end is thin and soft.
+      if (roll() > 0.3 + smooth(u, 0, 0.16)) continue;
       const p = onto(s * x, y, 0.09);
       grow(p, [s * 1, u < 0.08 ? 0.35 : 0.16 - u * 0.62 + (roll() - 0.5) * 0.12, 0], 0.0085 * (0.75 + roll() * 0.5), 0.0008, 0.22);
     }
@@ -255,7 +259,9 @@ function locks(): [locks: THREE.BufferGeometry, strands: THREE.BufferGeometry] {
       d.y -= fall * u;
       d.addScaledVector(n, -d.dot(n)).normalize();
       p.addScaledVector(d, long / steps);
-      hold(p, u < 0.45 ? mix(high[0], high[1], smooth(u, 0, 0.45)) : mix(high[1], high[2], smooth(u, 0.45, 1)));
+      // Fuller at the corners than in the middle, so the top is flat and not a dome.
+      const full = 0.017 * smooth(Math.abs(p.x), 0.015, 0.07) * smooth(p.y, 0.085, 0.13) * smooth(u, 0, 0.35);
+      hold(p, full + (u < 0.45 ? mix(high[0], high[1], smooth(u, 0, 0.45)) : mix(high[1], high[2], smooth(u, 0.45, 1))));
     }
     const wide = (u: number) => thick * Math.min(1, 0.45 + u * 3) * Math.sqrt(Math.max(0.004, 1 - u ** 2.6));
     lines.push({ path, flat: first, r: (u) => wide(u) * 0.86, color: DARK });
@@ -283,7 +289,7 @@ function locks(): [locks: THREE.BufferGeometry, strands: THREE.BufferGeometry] {
         return [q.x + frames[i].side.x * across + frames[i].up.x * high, q.y + frames[i].side.y * across + frames[i].up.y * high, q.z + frames[i].side.z * across + frames[i].up.z * high] as Vec;
       });
       const size = 0.0009 + roll() * 0.0005;
-      fine.push({ path: strand, r: (u) => size * (1 - u * 0.7), color: tone(new THREE.Color('#14100e'), '#463932', clamp(light + (roll() - 0.5) * 0.35) * Math.sqrt(1 - a * a * 0.8)), face: lit });
+      fine.push({ path: strand, r: (u) => size * (1 - u * 0.7), color: tone(new THREE.Color('#080707'), '#2a2423', clamp(light + (roll() - 0.5) * 0.35) * Math.sqrt(1 - a * a * 0.8)), face: lit });
     }
   };
   // Short sides and back, lying close.
@@ -296,7 +302,7 @@ function locks(): [locks: THREE.BufferGeometry, strands: THREE.BufferGeometry] {
     const near = smooth(up, 0, 0.8);
     lock({
       from: [Math.sin(turn) * Math.cos(up) * 0.12, 0.04 + Math.sin(up) * 0.13, -0.02 + Math.cos(turn) * Math.cos(up) * 0.13],
-      way: [0, -1, -0.75], long: 0.036 + near * 0.016, thick: 0.0058 + near * 0.002, high: [0.002, 0.006 + near * 0.009, 0.0025 + near * 0.004], wave: 0.07,
+      way: [0, -1, -0.75], long: 0.036 + near * 0.016, thick: 0.0058 + near * 0.002, high: [0.002, 0.006 + near * 0.015, 0.0025 + near * 0.007], wave: 0.07,
     });
   }
   // Sideburns, down to the beard.
@@ -315,7 +321,7 @@ function locks(): [locks: THREE.BufferGeometry, strands: THREE.BufferGeometry] {
     const x = mix(0.082, -0.078, roll());
     const z = mix(-0.1, 0.07, roll());
     const ahead = smooth(z, -0.06, 0.06);
-    const rise = 0.01 + layer * 0.02 + ahead * 0.007;
+    const rise = 0.004 + layer * 0.011 + ahead * 0.003;
     lock({
       from: [x, 0.16, z], way: [-0.8, 0, mix(-0.55, 0.4, ahead) + (roll() - 0.5) * 0.3], long: 0.085 + roll() * 0.04, thick: 0.0105 + roll() * 0.006,
       high: [rise * 0.6, rise * (0.85 + roll() * 0.35), rise * 0.5], wave: 0.13, bend: 5, fall: 0.05,
@@ -325,9 +331,9 @@ function locks(): [locks: THREE.BufferGeometry, strands: THREE.BufferGeometry] {
   for (let i = 0; i < 120; i += 1) {
     const u = (i % 60) / 60 + roll() * 0.016;
     const x = mix(0.084, -0.07, u);
-    const rise = 0.016 + roll() * 0.012;
+    const rise = 0.012 + roll() * 0.009;
     lock({
-      from: [x, 0.142 - x * x * 5 + roll() * 0.012, 0.07 - x * x * 6], way: [-1, 0.3 - u * 0.75, 0.16 + roll() * 0.12], long: 0.1 + roll() * 0.034, thick: 0.01 + roll() * 0.005,
+      from: [x, 0.13 - x * x * 4 + roll() * 0.012, 0.074 - x * x * 6], way: [-1, 0.3 - u * 0.75, 0.16 + roll() * 0.12], long: 0.1 + roll() * 0.034, thick: 0.01 + roll() * 0.005,
       high: [0.006, rise, 0.006 + roll() * 0.006], wave: 0.07, bend: 5, fall: mix(0.07, 0.2, u),
     });
   }
@@ -335,8 +341,15 @@ function locks(): [locks: THREE.BufferGeometry, strands: THREE.BufferGeometry] {
   for (let i = 0; i < 46; i += 1) {
     const u = (i + roll()) / 46;
     lock({
-      from: [mix(0.034, -0.062, u), mix(0.12, 0.1, u) + roll() * 0.01, 0.07], way: [-1, mix(-0.32, -0.8, u) - roll() * 0.15, 0.2], long: mix(0.064, 0.08, u) + roll() * 0.024, thick: 0.0078 + roll() * 0.004,
+      from: [mix(0.05, -0.058, u), mix(0.114, 0.083, smooth(u, 0.15, 0.85)) + roll() * 0.01, 0.074], way: [-1, mix(-0.1, -0.6, smooth(u, 0.2, 0.7)) - roll() * 0.12, 0.2], long: mix(0.05, 0.07, u) + roll() * 0.024, thick: 0.0078 + roll() * 0.004,
       high: [0.014, 0.015 + roll() * 0.006, 0.004 + roll() * 0.004], wave: 0.06, bend: 5, fall: 0.05,
+    });
+  }
+  // A few loose wisps on the parting's side, curling down towards the temple.
+  for (let i = 0; i < 20; i += 1) {
+    lock({
+      from: [mix(0.026, 0.074, roll()), 0.112 + roll() * 0.01, 0.07], way: [0.1 + roll() * 0.6, -1, 0.1], long: 0.022 + roll() * 0.045, thick: 0.0009 + roll() * 0.0009,
+      high: [0.008, 0.007 + roll() * 0.004, 0.002], wave: 0.13, bend: 4, fall: 0.02,
     });
   }
   return [rods(lines, 12, 0.12), rods(fine, 3)];
@@ -345,7 +358,7 @@ function locks(): [locks: THREE.BufferGeometry, strands: THREE.BufferGeometry] {
 /** The scalp under the locks, so no skin shows between them. */
 const cap: Shape = (x, y, z) => {
   const a = Math.abs(x);
-  const line = mix(mix(0.122 - 0.07 * smooth(a, 0.06, 0.092), 0.0, smooth(0.03 - z, 0, 0.02)), -0.055, smooth(-z, 0.0, 0.06));
+  const line = mix(mix(0.112 - 0.06 * smooth(a, 0.06, 0.092), 0.0, smooth(0.03 - z, 0, 0.02)), -0.055, smooth(-z, 0.0, 0.06));
   return carve(skull(x, y, z) - 0.0035, (y - line) * 0.8, 0.012);
 };
 
@@ -365,9 +378,9 @@ function iris(): THREE.Texture {
   g.fillStyle = white;
   g.fillRect(0, 0, 512, 512);
   const brown = g.createRadialGradient(x, y, 20, x, y, r);
-  brown.addColorStop(0, '#24100a');
-  brown.addColorStop(0.45, '#4f2414');
-  brown.addColorStop(0.82, '#43200f');
+  brown.addColorStop(0, '#120907');
+  brown.addColorStop(0.45, '#331a10');
+  brown.addColorStop(0.82, '#29140c');
   brown.addColorStop(1, '#100604');
   g.beginPath();
   g.arc(x, y, r, 0, Math.PI * 2);
@@ -375,7 +388,7 @@ function iris(): THREE.Texture {
   g.fill();
   for (let i = 0; i < 260; i += 1) {
     const a = roll() * Math.PI * 2;
-    g.strokeStyle = roll() > 0.5 ? 'rgba(150,72,36,0.3)' : 'rgba(35,12,4,0.34)';
+    g.strokeStyle = roll() > 0.5 ? 'rgba(120,66,40,0.26)' : 'rgba(35,12,4,0.34)';
     g.lineWidth = 1.4;
     g.beginPath();
     g.moveTo(x + Math.cos(a) * 32, y + Math.sin(a) * 32);
@@ -506,7 +519,7 @@ export class Head {
         const u = (q / 28) * 2 - 1;
         const az = u * 1.18 + 0.02;
         const bow = Math.max(0, 1 - u * u * 0.96) ** 0.75;
-        const top = mix(-0.36, 0.45 + gaze[1] * 0.1, clamp(eyes - squint * 0.35, 0, 1.45)) * bow + u * 0.05;
+        const top = mix(-0.36, 0.39 + gaze[1] * 0.1, clamp(eyes - squint * 0.35, 0, 1.45)) * bow + u * 0.05;
         for (let v = 0; v <= 8; v += 1) place(at, v * 29 + q, az, mix(1.15, top, v / 8), R + 0.0011);
         // Lashes: a dark edge, thicker towards the outer corner.
         const [thick, out] = [0.115 + 0.045 * smooth(u, -0.6, 0.9), 0.0018 + 0.0022 * smooth(u, -0.2, 1)];
