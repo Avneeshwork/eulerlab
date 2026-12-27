@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { dice } from '@/lib/dice';
 import { clamp, mix, smooth } from '@/lib/film';
 
+import { WIND } from './scenery';
+
 import { along, ball, carve, egg, front, melt, mesh, rods, slope, stick } from './sculpt';
 import type { Shape, Vec } from './sculpt';
 
@@ -433,19 +435,34 @@ export class Head {
       to.add(m);
       return m;
     };
-    const skin = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.58, sheen: 0.1, sheenColor: new THREE.Color('#a8452e'), sheenRoughness: 0.6 });
+    const skin = new THREE.MeshPhysicalMaterial({
+      vertexColors: true, roughness: 0.52,
+      sheen: 0.15, sheenColor: new THREE.Color('#a8452e'), sheenRoughness: 0.55,
+      thickness: 0.6, transmission: 0.02, ior: 1.3,
+      specularIntensity: 0.35, specularColor: new THREE.Color('#ffd6c0'),
+    });
     this.moved.push(add(moving(mesh(face, [-0.14, -0.27, -0.16], [0.14, 0.18, 0.145], 0.0021, skinTone, 0.022), undefined, true), skin));
-    const hair = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.46, specularIntensity: 0.6 });
+    const hair = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, specularIntensity: 0.7, sheen: 0.3, sheenColor: new THREE.Color('#2a1f1a'), sheenRoughness: 0.4 });
     // The locks and the face throw the shadow; the thousands of fine hairs need none of their own.
     const [thick, fine] = locks();
-    const [grown, over] = [add(hairs(), hair), add(fine, hair)];
+    const swaying = hair.clone();
+    swaying.onBeforeCompile = (shader) => {
+      shader.uniforms.wind = WIND;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float wind;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+float sway = sin(wind * 2.1 + position.x * 18.0 + position.z * 12.0) * 0.0008 * max(0.0, position.y - 0.06);
+transformed.x += sway;
+transformed.z += sway * 0.5;`);
+    };
+    const [grown, over] = [add(hairs(), hair), add(fine, swaying)];
     grown.castShadow = false;
     over.castShadow = false;
     this.moved.push(grown);
     add(thick, hair);
     add(mesh(cap, [-0.14, -0.09, -0.17], [0.14, 0.2, 0.13], 0.005, () => new THREE.Color('#120e0d'), 0.01), hair);
 
-    const glass = new THREE.MeshPhysicalMaterial({ map: iris(), roughness: 0.16, clearcoat: 0.6, clearcoatRoughness: 0.03, envMapIntensity: 0.4 });
+    const glass = new THREE.MeshPhysicalMaterial({ map: iris(), roughness: 0.12, clearcoat: 0.8, clearcoatRoughness: 0.02, envMapIntensity: 0.65, reflectivity: 0.6, ior: 1.45 });
     const round = new THREE.SphereGeometry(R, 48, 32);
     const shine = new THREE.MeshBasicMaterial({ color: '#fff6ea' });
     this.balls = [-1, 1].map((s) => {

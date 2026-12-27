@@ -78,6 +78,30 @@ def _room(seconds: float) -> Sound:
     return np.asarray(out / np.sqrt((out**2).sum(axis=0)), dtype=np.float32)
 
 
+ROOM_TONE = 0.008
+"""A quiet hum under everything, so cuts between shots never go silent."""
+
+
+@lru_cache(maxsize=1)
+def _room_tone() -> Sound:
+    """Four seconds of gentle room ambience, looped: air conditioning hum and a faint hiss."""
+    roll = np.random.default_rng(77)
+    n = 4 * RATE
+    t = np.arange(n) / RATE
+    hum = np.sin(2 * np.pi * 100 * t) * 0.15 + np.sin(2 * np.pi * 200 * t) * 0.06
+    hiss = _shaped(
+        roll.normal(size=n).astype(np.float32),
+        lambda hz: np.asarray(
+            np.exp(-((np.log2(np.maximum(hz, 1) / 2000) / 1.5) ** 2)), np.float32
+        ),
+    )
+    mono = (hum + hiss * 0.3).astype(np.float32)
+    fade = np.minimum(t / 0.1, 1) * np.minimum((4 - t) / 0.1, 1)
+    mono = mono * fade.astype(np.float32)
+    out = np.stack([mono, mono * 0.95], axis=1)
+    return np.asarray(out / np.abs(out).max(), dtype=np.float32)
+
+
 @lru_cache(maxsize=1)
 def music() -> Sound:
     """Eight bars, left and right, that join end to start without a seam: tails wrap round."""
@@ -159,6 +183,19 @@ def _dry(name: str, roll: np.random.Generator) -> Sound:
         return _tone(2093, 0.7, 0.16) + _tone(2093 * 1.51, 0.7, 0.1) * 0.4
     if name == "tick":
         return _tone(784, 0.5, 0.12, (1, 0, 0, 0.18)) + _tone(1175, 0.5, 0.1) * 0.3
+    if name == "cloth":
+        hiss = roll.normal(size=int(0.25 * RATE)).astype(np.float32)
+        env = np.linspace(0, 1, len(hiss)) ** 0.5 * np.exp(-np.linspace(0, 1, len(hiss)) * 4)
+        return np.asarray(
+            _shaped(
+                hiss,
+                lambda hz: np.asarray(
+                    np.exp(-((np.log2(np.maximum(hz, 1) / 1200) / 1.2) ** 2)), np.float32
+                ),
+            )
+            * env.astype(np.float32),
+            dtype=np.float32,
+        )
     return _tone(110, 0.9, 0.32, (1, 0.7, 0.5, 0.3))  # "low", for a warning
 
 
@@ -277,7 +314,9 @@ def _own(shot: Shot, long: float) -> list[tuple[float, str, float]]:
 
 def cues(shot: Shot, long: float, first: bool) -> list[tuple[float, str, float]]:
     """(second, effect, loudness) in a shot. The seconds follow the moves in studio/props.ts."""
-    out: list[tuple[float, str, float]] = [] if first else [(0.0, "whoosh", 0.55)]
+    out: list[tuple[float, str, float]] = (
+        [] if first else [(0.0, "whoosh", 0.55), (0.08, "cloth", 0.25)]
+    )
     if shot.scene != "presenter":
         out.append((0.12, "pop", 0.7))
     several = len(shot.labels)
@@ -320,6 +359,8 @@ def mixed(shot: Shot, voice: Sound, begin: int, whole: int, first: bool, tail: S
     out[: len(tail)] += tail
     out[:n] += voice[:, None]
     out[:n] += loop[at % len(loop)] * (fade * under).astype(np.float32)[:, None] * MUSIC * 2
+    tone_loop = _room_tone()
+    out[:n] += tone_loop[at % len(tone_loop)] * ROOM_TONE
     for when, name, loud in cues(shot, n / RATE, first):
         start = int(when * RATE)
         sound = _effect(name)

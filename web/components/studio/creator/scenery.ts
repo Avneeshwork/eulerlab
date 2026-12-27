@@ -91,6 +91,36 @@ function many(to: THREE.Object3D, geometry: THREE.BufferGeometry, count: number,
 
 /** The time of the picture, for everything the wind moves. */
 export const WIND = { value: 0 };
+
+/** Floating motes of light that drift through a scene, catching the sun. */
+export function motes(to: THREE.Object3D, count: number, spread: [x: number, y: number, z: number], color = '#fff8e0', size = 0.025): void {
+  const roll = dice(44);
+  const geometry = new THREE.SphereGeometry(1, 6, 4);
+  const material = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2, transparent: true, opacity: 0.5 });
+  const dots = new THREE.InstancedMesh(geometry, material, count);
+  const place = new THREE.Object3D();
+  for (let i = 0; i < count; i += 1) {
+    place.position.set((roll() - 0.5) * spread[0], roll() * spread[1], (roll() - 0.5) * spread[2]);
+    place.scale.setScalar(size * (0.4 + roll() * 0.6));
+    place.updateMatrix();
+    dots.setMatrixAt(i, place.matrix);
+  }
+  dots.castShadow = false;
+  dots.receiveShadow = false;
+  dots.onBeforeRender = () => {
+    const t = WIND.value;
+    for (let i = 0; i < count; i += 1) {
+      dots.getMatrixAt(i, place.matrix);
+      place.matrix.decompose(place.position, place.quaternion, place.scale);
+      place.position.y = ((place.position.y + t * 0.08 * (0.5 + (i % 5) * 0.1)) % spread[1]);
+      place.position.x += Math.sin(t * 0.4 + i * 1.7) * 0.001;
+      place.updateMatrix();
+      dots.setMatrixAt(i, place.matrix);
+    }
+    dots.instanceMatrix.needsUpdate = true;
+  };
+  to.add(dots);
+}
 /** Leaves and grass that both sides show, that light shines through a little, and that the wind bends by up to `far` metres. */
 function living(m: THREE.InstancedMesh, far: number): THREE.InstancedMesh {
   const paint = m.material as THREE.MeshStandardMaterial;
@@ -228,6 +258,7 @@ export function campus(): THREE.Group {
     put(g, new THREE.CylinderGeometry(0.018, 0.026, 1.7, 12), dark, [x, 0.85, z]);
     put(g, new THREE.SphereGeometry(0.075, 20, 14), shine('#ffd99a', 3), [x, 1.74, z]).castShadow = false;
   }
+  motes(g, 24, [6, 4, 8], '#ffe8b0', 0.018);
   return g;
 }
 
@@ -336,6 +367,7 @@ export function farm(): THREE.Group {
   for (const [x, z] of [[-0.24, 0.2], [0.24, 0.2], [-0.24, -0.2], [0.24, -0.2]]) put(g, box(0.05, 1.35, 0.05), solid('#6c737c', 0.5, 0.5), [-2.0 + x, 0.67, -9 + z]);
   const greens = ['#3b7a2c', '#4e9636', '#69b044', '#86c457'];
   ([[-1.1, -9.8, 2.2], [0.5, -10.4, 2.0], [2.95, -9.4, 2.6], [-2.9, -8.8, 2.6]] as const).forEach(([x, z, high], i) => tree(g, [x, 0, z], high, 50 + i, greens));
+  motes(g, 20, [5, 3, 6], '#fffde0', 0.015);
   return g;
 }
 

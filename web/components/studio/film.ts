@@ -77,6 +77,9 @@ const STUDIO: [number, number] = [-1.05, -1.6];
 const BLUR = [2.2, 5.5];
 /** How long one place takes to slide away and the next to come in, in seconds. */
 const TURN = 0.42;
+/** Film grain: a fresh noise tile drawn once and stamped over the picture each frame. */
+const GRAIN_SIZE = 256;
+const GRAIN_STRENGTH = 0.045;
 
 const CORNERS: Corner[] = ['open', 'desk', 'board', 'lean'];
 
@@ -106,6 +109,7 @@ export class Film implements Picture {
   private readonly env: THREE.Texture;
   /** The last picture of the shot before this one, to slide away from. */
   private readonly left: { index: number; canvas: HTMLCanvasElement } = { index: -1, canvas: document.createElement('canvas') };
+  private readonly grain: ImageData;
   readonly frames: number;
 
   constructor(
@@ -130,8 +134,8 @@ export class Film implements Picture {
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.shadowMap.autoUpdate = false;
-    this.gl.toneMapping = THREE.NeutralToneMapping;
-    this.gl.toneMappingExposure = 1;
+    this.gl.toneMapping = THREE.ACESFilmicToneMapping;
+    this.gl.toneMappingExposure = 1.05;
     const maker = new THREE.PMREMGenerator(this.gl);
     this.env = maker.fromScene(new RoomEnvironment(), 0.04).texture;
     maker.dispose();
@@ -156,6 +160,12 @@ export class Film implements Picture {
 
     this.host = this.den ? new Creator() : new Actor('Euler', this.palette, this.paint);
     this.scene.add(this.host.root);
+
+    const grainCanvas = document.createElement('canvas');
+    grainCanvas.width = GRAIN_SIZE;
+    grainCanvas.height = GRAIN_SIZE;
+    const gg = grainCanvas.getContext('2d')!;
+    this.grain = gg.createImageData(GRAIN_SIZE, GRAIN_SIZE);
   }
 
   private stage(): void {
@@ -170,7 +180,7 @@ export class Film implements Picture {
     disc(1.62, 0.12, -0.06);
     disc(1.69, 0.045, -0.085, 1.1);
     disc(3.4, 0.05, -0.16);
-    const key = new THREE.DirectionalLight('#fff1de', 3);
+    const key = new THREE.DirectionalLight('#fff1de', 2.8);
     key.position.set(2.6, 6, 5);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -179,8 +189,12 @@ export class Film implements Picture {
     key.shadow.radius = 5;
     Object.assign(key.shadow.camera, { left: -3, right: 3, top: 4, bottom: -2, near: 1, far: 16 });
     this.rim.position.set(-3.5, 4, -4);
-    const fill = new THREE.HemisphereLight('#bfd2ff', '#4a3a80', 0.9);
-    this.scene.add(key, this.rim, fill);
+    const fill = new THREE.DirectionalLight('#7fa8ff', 0.6);
+    fill.position.set(-2.4, 2.5, 3.5);
+    const hemi = new THREE.HemisphereLight('#bfd2ff', '#4a3a80', 0.7);
+    const bounce = new THREE.PointLight('#ffcba4', 0.5, 6, 2);
+    bounce.position.set(0, -0.08, 0.5);
+    this.scene.add(key, this.rim, fill, hemi, bounce);
   }
 
   /** Where the camera stands and looks for a shot: close on the host alone, wider with an object. */
@@ -229,11 +243,12 @@ export class Film implements Picture {
     (this.host as Creator).act(time, t, { ...said, hands }, { walk, object: looks, corner: corner === 'desk' ? 'desk' : 'open', wave, thumb, glasses: corner === 'desk' });
     const along = t / Math.max(long, 1) - 0.5;
     const side = index % 2 ? -1 : 1;
-    // A small rush in as the shot opens, then slowly nearer.
     const [x, y, z, ...look] = view;
-    this.camera.position.set(x + along * side * 0.34 + Math.sin(time * 0.5) * 0.03, y + Math.sin(time * 0.37) * 0.03, z + 0.3 * Math.exp(-t * 3) - along * 0.26);
+    const breath = Math.sin(time * 1.9) * 0.004 + Math.sin(time * 0.7) * 0.008;
+    const handheld = Math.sin(time * 3.1 + 1.7) * 0.002 + Math.sin(time * 5.3 + 0.3) * 0.001;
+    this.camera.position.set(x + along * side * 0.34 + Math.sin(time * 0.5) * 0.03 + handheld, y + Math.sin(time * 0.37) * 0.03 + breath, z + 0.3 * Math.exp(-t * 3) - along * 0.26);
     this.camera.lookAt(look[0], look[1], look[2]);
-    this.camera.rotateZ(Math.sin(time * 0.31) * 0.006);
+    this.camera.rotateZ(Math.sin(time * 0.31) * 0.006 + Math.sin(time * 2.3) * 0.0012);
   }
 
   private object(index: number): Prop | null {
@@ -345,9 +360,11 @@ export class Film implements Picture {
     // In on one shot, out on the next, always drifting round a little.
     const along = t / Math.max(long, 1) - 0.5;
     const push = (index % 2 ? -1 : 1) * along * 0.42;
-    this.camera.position.set(x + along * (index % 2 ? -0.7 : 0.7) + Math.sin(time * 0.5) * 0.05, y + Math.sin(time * 0.37) * 0.04, z - push);
+    const breathNd = Math.sin(time * 1.9) * 0.005 + Math.sin(time * 0.7) * 0.01;
+    const handheldNd = Math.sin(time * 3.1 + 1.7) * 0.003 + Math.sin(time * 5.3 + 0.3) * 0.0015;
+    this.camera.position.set(x + along * (index % 2 ? -0.7 : 0.7) + Math.sin(time * 0.5) * 0.05 + handheldNd, y + Math.sin(time * 0.37) * 0.04 + breathNd, z - push);
     this.camera.lookAt(lx, ly, lz);
-    this.camera.rotateZ(Math.sin(time * 0.31) * 0.008 + Math.sin(Math.PI * cut) * (index % 2 ? 0.035 : -0.035));
+    this.camera.rotateZ(Math.sin(time * 0.31) * 0.008 + Math.sin(Math.PI * cut) * (index % 2 ? 0.035 : -0.035) + Math.sin(time * 2.3) * 0.0015);
     }
 
     const [was, is] = [THEMES[plainScene(before.scene)], THEMES[plainScene(shot.scene)]];
@@ -392,11 +409,42 @@ export class Film implements Picture {
     g.fillRect(0, dim, w, h - dim);
     if (!this.den) return;
     // A lens lets a little less light into its corners.
-    const corners = g.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.55, w / 2, h * 0.45, Math.hypot(w, h) * 0.6);
+    const corners = g.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.42, w / 2, h * 0.45, Math.hypot(w, h) * 0.58);
     corners.addColorStop(0, 'rgba(4,6,16,0)');
-    corners.addColorStop(1, 'rgba(4,6,16,0.34)');
+    corners.addColorStop(0.65, 'rgba(4,6,16,0.12)');
+    corners.addColorStop(1, 'rgba(4,6,16,0.42)');
     g.fillStyle = corners;
     g.fillRect(0, 0, w, h);
+    this.filmGrain(frame);
+  }
+
+  private filmGrain(frame: number): void {
+    const { g, canvas, grain } = this;
+    const data = grain.data;
+    const seed = frame * 1327 + 97;
+    let s = seed | 0;
+    for (let i = 0; i < data.length; i += 4) {
+      s = (s * 1103515245 + 12345) & 0x7fffffff;
+      const v = ((s >> 16) & 0xff);
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = Math.round(GRAIN_STRENGTH * 255);
+    }
+    const tile = document.createElement('canvas');
+    tile.width = GRAIN_SIZE;
+    tile.height = GRAIN_SIZE;
+    tile.getContext('2d')!.putImageData(grain, 0, 0);
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'overlay';
+    const pattern = g.createPattern(tile, 'repeat');
+    if (pattern) {
+      g.fillStyle = pattern;
+      g.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    g.globalCompositeOperation = 'source-over';
+    g.restore();
   }
 
   /** The place in three layers, from the back: far out of focus, a little out of focus, sharp. */

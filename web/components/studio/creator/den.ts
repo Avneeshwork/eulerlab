@@ -371,7 +371,7 @@ export class Den {
   }
 }
 
-/** The lights of the studio: a soft key from the front, the cool window side, and a warm edge. */
+/** The lights of the studio: a soft key from the front, the cool window side, a warm edge, and a face fill. */
 export function lights(): THREE.Group {
   const g = new THREE.Group();
   const key = new THREE.DirectionalLight('#fff0df', 2.6);
@@ -387,6 +387,10 @@ export function lights(): THREE.Group {
   cool.position.set(-3, 2.2, -1.2);
   const warm = new THREE.DirectionalLight('#ffb98a', 0.85);
   warm.position.set(2.6, 1.6, -1.4);
-  g.add(key, key.target, cool, warm);
+  const faceFill = new THREE.PointLight('#ffe8d4', 0.4, 4, 2);
+  faceFill.position.set(0, 1.6, 4.5);
+  const hairRim = new THREE.DirectionalLight('#ffd6a0', 0.3);
+  hairRim.position.set(0, 3.5, -2);
+  g.add(key, key.target, cool, warm, faceFill, hairRim);
   return g;
 }

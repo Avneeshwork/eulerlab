@@ -42,14 +42,16 @@ const between = (a: Vec, b: Vec, t: number) => a.map((v, i) => mix(v, b[i], t)) 
 const slide = (a: Arm, b: Arm, t: number): Arm => ({
   at: between(a.at, b.at, t), fingers: between(a.fingers, b.fingers, t), palm: between(a.palm, b.palm, t), elbow: between(a.elbow, b.elbow, t), grip: blend(a.grip, b.grip, clamp(t)),
 });
-/** A hand on its way: it swings out round the body, the wrist trails the arm, and the fingers open last. */
+/** A hand on its way: anticipation pulls back, then it swings out, the wrist trails the arm, and the fingers open last. */
 function reach(a: Arm, b: Arm, since: number): Arm {
+  const antic = clamp(-since / 0.06) * 0.08;
   const [arm, wrist, fingers] = [settle(since, 0, 0.8), settle(since, 0.07, 0.8), settle(since, 0.12, 0.7)];
   const far = Math.hypot(...a.at.map((v, i) => v - b.at[i]));
   const out = Math.sin(Math.PI * clamp(arm)) * far;
+  const overshoot = Math.max(0, 1 - arm) < 0.15 ? Math.sin((1 - arm) / 0.15 * Math.PI) * 0.025 : 0;
   const at = between(a.at, b.at, arm);
   return {
-    at: [at[0] + out * 0.16, at[1] - out * 0.03, at[2] + out * 0.14],
+    at: [at[0] + out * 0.16 - antic * (b.at[0] - a.at[0]), at[1] - out * 0.03 - antic * 0.02 + overshoot, at[2] + out * 0.14 - antic * (b.at[2] - a.at[2])],
     fingers: between(a.fingers, b.fingers, wrist), palm: between(a.palm, b.palm, wrist), elbow: between(a.elbow, b.elbow, arm), grip: blend(a.grip, b.grip, clamp(fingers)),
   };
 }
@@ -120,18 +122,22 @@ export class Creator {
     const { hip } = base;
     const talks = clamp(lips.open * 3 + lips.teeth * 0.6 + lips.shut);
     const glance = object ? smooth(t0, 0.25, 0.5) * (1 - smooth(t0, 1.3, 1.6)) + (t0 > 3 ? Math.max(0, Math.sin((t0 - 3) * 1.3)) ** 3 : 0) : 0;
-    // Eyes never rest on one spot: small quick jumps, held between them.
     const spot = Math.floor(t * 0.9);
     const jump = smooth(t * 0.9 - spot, 0, 0.05);
     const dart = (n: number) => mix(Math.sin((spot - 1) * 12.9 + n * 7.7), Math.sin(spot * 12.9 + n * 7.7), jump) * 0.09;
+    const squint = beat * 0.08 + clamp(Math.sin(t * 0.4) * 0.04);
+    const microBrow = Math.sin(t * 1.1 + 2.3) * 0.04;
     // The chest turns with the higher hand and the weight goes over to that side.
     const [lifted, other] = [clamp((own.at[1] - 0.85) / 0.4, 0, 1.2), clamp((right.at[1] - 0.85) / 0.4, 0, 1.2)];
     const pull = (lifted - other) * (seated ? 0.5 : 1);
 
     this.root.rotation.y += seated ? AT_DESK : 0;
+    const breathCycle = Math.sin(t * 1.9);
+    const breathY = breathCycle * 0.002;
+    const breathLean = breathCycle * 0.004;
     this.put({
-      hip: [hip[0] + sway * 0.016 + pull * 0.014, hip[1] - 0.006 + hop * 0.1 - Math.abs(Math.sin(time * 8)) * 0.02 * walk + Math.sin(t * 1.6) * 0.0015, hip[2]],
-      lean: [(seated ? 0.09 : 0.015) + beat * 0.035, drift(t, 4) * 0.045 + pull * 0.075 + (object ? 0.05 : 0), -sway * 0.014 - pull * 0.022],
+      hip: [hip[0] + sway * 0.016 + pull * 0.014, hip[1] - 0.006 + hop * 0.1 - Math.abs(Math.sin(time * 8)) * 0.02 * walk + Math.sin(t * 1.6) * 0.0015 + breathY, hip[2]],
+      lean: [(seated ? 0.09 : 0.015) + beat * 0.035 + breathLean, drift(t, 4) * 0.045 + pull * 0.075 + (object ? 0.05 : 0), -sway * 0.014 - pull * 0.022],
       right: alive(right, -1), left: alive(own, 1), feet: { right: step(-1), left: step(1) },
       head: [
         nod[0] + beat * 0.075 - glance * 0.1 + drift(t, 11) * 0.02,
@@ -143,9 +149,9 @@ export class Creator {
         shut: lips.shut > 0.3 ? 1 : clamp(1 - lips.open * 2.6 - lips.teeth * 0.5, 0, 1),
         smile: 0.3 + mix(face.smile * 0.8, face.smile * 0.45 + Math.max(0, lips.wide) * 0.5, talks),
         round: Math.max(0, -lips.wide) * talks,
-        brows: [face.raise * 0.75 - face.skew * 0.35 + beat * 0.12 + 0.05, face.raise * 0.75 + face.skew * 0.6 + beat * 0.12 + 0.05],
-        frown: clamp(-face.worry * 1.6 + Math.max(0, face.worry) * 0.55),
-        eyes: mix(1, face.eyes, 0.6) * 0.97 * blink(t),
+        brows: [face.raise * 0.75 - face.skew * 0.35 + beat * 0.12 + 0.05 + microBrow, face.raise * 0.75 + face.skew * 0.6 + beat * 0.12 + 0.05 - microBrow * 0.5],
+        frown: clamp(-face.worry * 1.6 + Math.max(0, face.worry) * 0.55 + squint),
+        eyes: mix(1, face.eyes, 0.6) * (0.97 - squint * 0.3) * blink(t),
         gaze: [glance * 0.6 + dart(1) - (seated ? AT_DESK * 0.35 : 0), glance * 0.35 + dart(2) * 0.6], glasses: Number(glasses),
       },
     }, Math.sin(t * 1.9));
