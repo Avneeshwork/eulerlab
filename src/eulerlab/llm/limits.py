@@ -133,13 +133,66 @@ def refused(
         _write(held)
 
 
+REST_BACKOFF_CAP = 1800.0
+"""Escalating rest stops at DEAD_SECONDS (30 minutes)."""
+
+
 def rest(chosen: client.Provider, seconds: float, *, now: Callable[[], float] = time.time) -> None:
-    """Remember that this model failed, for every program and over a restart (ADR-288)."""
+    """Remember that this model failed, for every program and over a restart (ADR-288).
+
+    Consecutive failures within a rest window double the rest duration each time,
+    capped at REST_BACKOFF_CAP. A model that recovers (its rest expires without
+    another failure) resets to the base duration on the next failure.
+    """
+    t = now()
     with filelock.exclusive("llm_limits"):
         held = _read()
-        held.setdefault(_key(chosen), {})["rest_until"] = now() + seconds
+        entry = held.setdefault(_key(chosen), {})
+        prev_until = float(entry.get("rest_until", 0))
+        prev_base = float(entry.get("rest_base", 0))
+        if prev_until > t and prev_base > 0:
+            escalated = min(prev_base * 2, REST_BACKOFF_CAP)
+        else:
+            escalated = seconds
+        entry["rest_until"] = t + escalated
+        entry["rest_base"] = escalated
+        entry["rest_reason"] = entry.get("rest_reason", "")
         _write(held)
+
+
+def rest_with_reason(
+    chosen: client.Provider, seconds: float, reason: str, *, now: Callable[[], float] = time.time
+) -> float:
+    """Like `rest`, but records why and returns the actual rest duration used."""
+    t = now()
+    with filelock.exclusive("llm_limits"):
+        held = _read()
+        entry = held.setdefault(_key(chosen), {})
+        prev_until = float(entry.get("rest_until", 0))
+        prev_base = float(entry.get("rest_base", 0))
+        if prev_until > t and prev_base > 0:
+            escalated = min(prev_base * 2, REST_BACKOFF_CAP)
+        else:
+            escalated = seconds
+        entry["rest_until"] = t + escalated
+        entry["rest_base"] = escalated
+        entry["rest_reason"] = reason[:200]
+        _write(held)
+    return escalated
 
 
 def resting(chosen: client.Provider, *, now: Callable[[], float] = time.time) -> bool:
     return float(_read().get(_key(chosen), {}).get("rest_until", 0)) > now()
+
+
+def rest_info(chosen: client.Provider, *, now: Callable[[], float] = time.time) -> dict[str, Any]:
+    """The current rest state of a model: remaining seconds, base, and reason."""
+    entry = _read().get(_key(chosen), {})
+    until = float(entry.get("rest_until", 0))
+    t = now()
+    return {
+        "resting": until > t,
+        "remaining_s": max(0.0, until - t),
+        "base_s": float(entry.get("rest_base", 0)),
+        "reason": str(entry.get("rest_reason", "")),
+    }

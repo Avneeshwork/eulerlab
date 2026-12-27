@@ -298,8 +298,10 @@ def runnable(
 ) -> list[tasks.Task]:
     """Assigned tasks the runner may start by itself, due first."""
     from eulerlab.agents import controls
+    from eulerlab.agents.workers.manager import _is_repeat_offender
 
     out: list[tasks.Task] = []
+    held_agents: set[str] = set()
     for t in sorted(known.values(), key=lambda t: (t.due, t.created)):
         if t.status != "assigned" or t.due > day or t.owner.startswith("head_"):
             continue
@@ -310,6 +312,21 @@ def runnable(
         if skill is None or agent is None or not skill.auto or not agent.enabled:
             continue
         if agent.spec.options.get("cli_only") or controls.barred(t.owner, root):
+            continue
+        if t.owner not in held_agents:
+            offender = _is_repeat_offender(t.owner, root or home())
+            if offender:
+                held_agents.add(t.owner)
+                tasks.record(
+                    t.id,
+                    "blocked",
+                    RUNNER,
+                    {"note": f"held for review: {offender}. Unblock it to let it run."},
+                    root=root or home(),
+                    now=now,
+                )
+                continue
+        elif t.owner in held_agents:
             continue
         out.append(t)
     return out

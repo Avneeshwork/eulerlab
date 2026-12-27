@@ -53,6 +53,7 @@ CHECKLIST = (
     "the run says what it did (a summary is written)",
     "the doctor found no problem in that run",
     "the run delivered what the task asked for",
+    "the summary references what the task asked for (output coherence)",
 )
 """What a head checks before it passes a task up. Shown on the page as written."""
 
@@ -64,6 +65,17 @@ DELIVERS: dict[str, re.Pattern[str]] = {
 On 2026-11-03 a head passed up a research task that drafted 0 ideas (ADR-132).
 Sent back, research reads papers it has not judged yet; after two returns the
 task is blocked and the head's AI help can reword it."""
+
+COHERENCE_ARGS: dict[str, str] = {
+    "fix_code": "file",
+    "code_feature": "feature",
+    "research_topic": "topic",
+    "test_card": "card",
+}
+"""For these kinds, the summary must mention the target arg's value."""
+
+REPEAT_OFFENDER_THRESHOLD = 3
+"""An agent whose last N consecutive tasks were sent back or blocked is held for review."""
 
 MAX_SUBTASKS = 4
 _WORD = re.compile(r"[a-z0-9]+")
@@ -89,6 +101,49 @@ def roster(members: dict[str, Effective]) -> list[tuple[str, Skill]]:
 
 
 # ---------------------------------------------------------------- 1. check
+
+
+def _summary_mentions_target(task: tasks.Task) -> bool:
+    """True when the summary references the specific target the task was about."""
+    arg_key = COHERENCE_ARGS.get(task.kind)
+    if arg_key is None:
+        return True
+    target = task.args.get(arg_key, "").strip()
+    if not target:
+        return True
+    summary_lower = task.summary.lower()
+    target_lower = target.lower()
+    if target_lower in summary_lower:
+        return True
+    words = set(_WORD.findall(target_lower))
+    return len(words) >= 2 and words <= set(_WORD.findall(summary_lower))
+
+
+def _is_repeat_offender(agent: str, root: Path) -> str:
+    """If the agent's last N completed tasks all had quality failures, return a warning.
+
+    Looks at the history events, not current status, because sent_back resets to assigned.
+    """
+    verdicts: list[str] = []
+    for t in sorted(tasks.load(root).values(), key=lambda t: t.updated, reverse=True):
+        if t.owner != agent:
+            continue
+        for event in reversed(t.history):
+            ev = event.get("event", "")
+            if ev in ("sent_back", "blocked"):
+                verdicts.append(ev)
+                break
+            if ev in ("accepted", "passed_up", "closed"):
+                verdicts.append("ok")
+                break
+        if len(verdicts) >= REPEAT_OFFENDER_THRESHOLD:
+            break
+    if len(verdicts) < REPEAT_OFFENDER_THRESHOLD:
+        return ""
+    checked = verdicts[:REPEAT_OFFENDER_THRESHOLD]
+    if all(v in ("sent_back", "blocked") for v in checked):
+        return f"{agent}'s last {REPEAT_OFFENDER_THRESHOLD} tasks were {', '.join(checked)}"
+    return ""
 
 
 def _doctor_flagged(run_id: str, root: Path) -> str:
@@ -164,18 +219,32 @@ def check(task: tasks.Task, head: str, root: Path, now: datetime) -> tasks.Task:
     empty = DELIVERS.get(task.kind)
     if status == "ok" and empty is not None and empty.search(task.summary):
         failed.append(f"{CHECKLIST[3]} ({task.summary[:120].rstrip('.')})")
+    if status == "ok" and task.summary.strip() and not _summary_mentions_target(task):
+        target_key = COHERENCE_ARGS.get(task.kind, "")
+        target_val = task.args.get(target_key, "") if target_key else ""
+        failed.append(f"{CHECKLIST[4]} (expected '{target_val}' in summary)")
+    quality_score = len(CHECKLIST) - len(failed)
     if not failed:
+        offender_note = _is_repeat_offender(task.owner, root)
+        note = f"passed the checklist (quality {quality_score}/{len(CHECKLIST)})"
+        if offender_note:
+            note += f". NOTE: {offender_note} — review recommended"
         return tasks.record(
-            task.id, "accepted", head, {"note": "passed the checklist"}, root=root, now=now
+            task.id, "accepted", head, {"note": note, "quality_score": quality_score}, root=root, now=now
         )
-    note = "failed: " + "; ".join(failed)
+    note = f"failed (quality {quality_score}/{len(CHECKLIST)}): " + "; ".join(failed)
+    offender_note = _is_repeat_offender(task.owner, root)
+    if offender_note:
+        note += f". WARNING: {offender_note}"
     if task.returns < tasks.MAX_RETURNS:
-        return tasks.record(task.id, "sent_back", head, {"note": note}, root=root, now=now)
+        return tasks.record(
+            task.id, "sent_back", head, {"note": note, "quality_score": quality_score}, root=root, now=now
+        )
     return tasks.record(
         task.id,
         "blocked",
         head,
-        {"note": f"{note}. Sent back {tasks.MAX_RETURNS} times already; it needs you."},
+        {"note": f"{note}. Sent back {tasks.MAX_RETURNS} times already; it needs you.", "quality_score": quality_score},
         root=root,
         now=now,
     )
@@ -414,22 +483,36 @@ def split(ctx: Context, task: tasks.Task, members: dict[str, Effective], limit: 
             root=root,
             now=now,
         )
+    created: list[Assignment] = []
     for i, a in enumerate(chosen):
-        tasks.create(
-            title=a.title,
-            detail=f"From {task.created_by}'s task {task.id}: {task.title}",
-            owner=a.agent,
-            department=task.department,
-            created_by=head,
-            due=task.due,
-            kind=a.skill.kind,
-            args={a.skill.arg: a.value} if a.skill.arg else {},
-            parent=task.id,
-            key=f"{task.id}|{task.returns}|{len(task.history)}|{i}|{a.agent}|{a.skill.kind}",
+        try:
+            tasks.create(
+                title=a.title,
+                detail=f"From {task.created_by}'s task {task.id}: {task.title}",
+                owner=a.agent,
+                department=task.department,
+                created_by=head,
+                due=task.due,
+                kind=a.skill.kind,
+                args={a.skill.arg: a.value} if a.skill.arg else {},
+                parent=task.id,
+                key=f"{task.id}|{task.returns}|{len(task.history)}|{i}|{a.agent}|{a.skill.kind}",
+                root=root,
+                now=now,
+            )
+            created.append(a)
+        except tasks.Refused as exc:
+            ctx.notes.append(f"{task.id}: subtask {a.agent}/{a.skill.kind} rejected: {exc}")
+    if not created:
+        return tasks.record(
+            task.id,
+            "blocked",
+            head,
+            {"note": f"every subtask was rejected (missing required args). {ctx.notes[-1] if ctx.notes else ''}"},
             root=root,
             now=now,
         )
-    who = ", ".join(f"{a.agent} ({a.skill.kind})" for a in chosen)
+    who = ", ".join(f"{a.agent} ({a.skill.kind})" for a in created)
     return tasks.record(
         task.id,
         "assigned",
