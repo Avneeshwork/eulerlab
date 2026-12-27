@@ -844,11 +844,17 @@ ready. One wait of 60 seconds on a busy model was the slowest switch seen (2026-
 _LAST_GOOD: list[client.Provider] = []
 
 
-def rest_if_down(chosen: client.Provider, exc: Refused) -> None:
-    """Pass a model over for a few minutes when it failed, and not the request."""
+def rest_if_down(chosen: client.Provider, exc: Refused) -> str:
+    """Pass a model over for a few minutes when it failed, and not the request.
+
+    Returns a human-readable reason string for logging by callers.
+    """
     kind = TooLarge | KeptForYou | KeptBack | RateLimited
     if isinstance(exc, ModelUnavailable) and not isinstance(exc, kind):
-        limits.rest(chosen, BUSY_SECONDS)
+        reason = f"{type(exc).__name__}: {str(exc)[:160]}"
+        actual = limits.rest_with_reason(chosen, BUSY_SECONDS, reason)
+        return f"{chosen.name} resting {round(actual)}s — {reason}"
+    return ""
 
 
 def _alternatives(chosen: client.Provider) -> list[client.Provider]:

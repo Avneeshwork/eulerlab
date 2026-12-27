@@ -42,6 +42,10 @@ class TransportError(Exception):
     """The request did not complete: DNS, connection, timeout, TLS."""
 
 
+class ProxyBlocked(TransportError):
+    """The environment's network proxy refused the host (not in allowlist)."""
+
+
 class Transport(Protocol):
     """Minimal HTTP surface, so the fetcher can be tested without a network."""
 
@@ -103,13 +107,41 @@ class UrllibTransport:
         try:
             with self._opener.open(request, timeout=timeout) as response:
                 status: int = response.status
-                return status, response.read()
+                body = response.read()
+                if _is_proxy_block(status, body):
+                    raise ProxyBlocked(
+                        f"proxy refused {_host_of(url)} (not in network allowlist)"
+                    )
+                return status, body
         except urllib.error.HTTPError as exc:
-            return exc.code, exc.read()
+            body = exc.read()
+            if _is_proxy_block(exc.code, body):
+                raise ProxyBlocked(
+                    f"proxy refused {_host_of(url)} (not in network allowlist)"
+                ) from exc
+            return exc.code, body
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
-            # HTTPException covers a body cut short (IncompleteRead), which once
-            # crashed a whole backfill instead of being retried (RUNBOOKS/nse-backfill-cut-short).
-            raise TransportError(str(exc)) from exc
+            detail = str(exc)
+            if "not in allowlist" in detail.lower() or "[agent-proxy]" in detail:
+                raise ProxyBlocked(
+                    f"proxy refused {_host_of(url)} (not in network allowlist)"
+                ) from exc
+            raise TransportError(detail) from exc
+
+
+def _host_of(url: str) -> str:
+    from urllib.parse import urlparse
+
+    return urlparse(url).hostname or url
+
+
+def _is_proxy_block(status: int, body: bytes) -> bool:
+    """True when the response came from the environment's network proxy, not the origin."""
+    if status in (403, 407):
+        text = body.decode("utf-8", errors="replace").lower()
+        if "not in allowlist" in text or "[agent-proxy]" in text or "host not allowed" in text:
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -166,11 +198,24 @@ class Fetcher:
             self._wait_for_slot()
             try:
                 status, payload = self.transport.get(url, timeout=self.policy.timeout_s)
+            except ProxyBlocked as exc:
+                return FetchResult(
+                    Outcome.FAILED,
+                    url,
+                    detail=f"proxy blocked: {exc}. Run from a local machine instead.",
+                )
             except TransportError as exc:
                 self._last_request_at = self._clock()
                 last_detail = f"transport error: {exc}"
             else:
                 self._last_request_at = self._clock()
+                if _is_proxy_block(status, payload):
+                    return FetchResult(
+                        Outcome.FAILED,
+                        url,
+                        status=status,
+                        detail=f"proxy blocked: {_host_of(url)} not in network allowlist. Run from a local machine instead.",
+                    )
                 if status == 404:
                     return FetchResult(Outcome.ABSENT, url, status=404)
                 if 200 <= status < 300:

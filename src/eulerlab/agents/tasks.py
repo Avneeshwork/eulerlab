@@ -262,6 +262,22 @@ def task_id(key: str) -> str:
     return "T-" + hashlib.sha256(key.encode()).hexdigest()[:10]
 
 
+REQUIRED_ARGS: dict[str, tuple[str, str]] = {
+    "fix_code": ("file", "fix_code tasks must name the file to fix"),
+    "code_feature": ("feature", "code_feature tasks must name the feature to code"),
+}
+"""Kinds whose tasks must carry a specific arg, or the agent will refuse them."""
+
+
+def _validate_args(kind: str, args: dict[str, str]) -> None:
+    spec = REQUIRED_ARGS.get(kind)
+    if spec is None:
+        return
+    key, message = spec
+    if not args.get(key, "").strip():
+        raise Refused(f"{message} (got args={args!r})")
+
+
 def create(
     *,
     title: str,
@@ -288,6 +304,7 @@ def create(
     if not title:
         msg = "a task needs a title"
         raise Refused(msg)
+    _validate_args(kind, args or {})
     tid = task_id(key or f"{created_by}|{parent}|{owner}|{title}|{now.isoformat()}")
     with _locked(root):
         existing = load(root)

@@ -345,9 +345,9 @@ def with_backup[T](
         except chat.Refused as exc:
             if not exc.outage:
                 raise
-            chat.rest_if_down(stronger, exc)
+            rest_note = chat.rest_if_down(stronger, exc)
             if say is not None:
-                say(f"{name} did not answer ({str(exc)[:120]})")
+                say(rest_note or f"{name} did not answer ({str(exc)[:120]})")
     chosen = chat.selected_provider(name=provider)
     try:
         return attempt(chosen)
@@ -355,6 +355,9 @@ def with_backup[T](
         if not exc.outage:
             raise
         refused = failed = exc
+        rest_note = chat.rest_if_down(chosen, exc)
+        if say is not None and rest_note:
+            say(rest_note)
     name = backup_for(provider)
     others = [chat.selected_provider(name=name)] if name else []
     others += [p for p in chat._alternatives(chosen) if p.name not in (name, *first)]
@@ -367,6 +370,9 @@ def with_backup[T](
         except chat.Refused as exc:
             if not exc.outage:
                 raise
+            rest_note = chat.rest_if_down(other, exc)
+            if say is not None and rest_note:
+                say(rest_note)
             last, failed = other.name, exc
     raise refused
 
