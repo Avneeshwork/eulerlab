@@ -46,6 +46,7 @@ PERFORMANCE = re.compile(
 )
 FIGURE = re.compile(
     r"[-+\u2212]?\d[\d,.]*\s?(?:%|per ?cent|percent|bps|basis points|x\b)|(?:₹|rs\.? ?)\s?\d|"
+    r"\b(?:half|a third|a quarter|two[- ]thirds) (?:of )?(?:its|their|the) (?:value|money|capital)\b|"
     r"\b(?:sharpe|t|auc)\b(?: ratio)?(?: \w+){0,2} [-\u2212]?\d",
     re.IGNORECASE,
 )
@@ -68,7 +69,7 @@ NOT_STOCKS = frozenset(
 
 MASTER = data_path("master/instruments.jsonl")
 
-LIMITS = {"post": 2800, "thread": 280, "article": 9000, "script": 1500, "long": 12_000}
+LIMITS = {"post": 2800, "thread": 280, "article": 22_000, "script": 1500, "long": 12_000}
 """Characters: a LinkedIn post, one post of an X thread, an article, a 60 to 90 second
 script, a script of up to about 13 minutes."""
 

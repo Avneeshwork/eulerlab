@@ -4306,6 +4306,25 @@ place. The same check (less the source check) runs on your edit and only warns: 
 last word is yours. Your edits and posted marks are lines in
 `data/agents/content/drafts.jsonl`; the approval is the inbox's.
 
+**An article is written differently (ADR-291, `agents/content_article.py`).**
+
+```
+your request, word for word ─► read: what it asks, which of 12 near notes help, 3 searches
+        │                              │
+        │        our paper library + arXiv, OpenAlex, SSRN, India ─► up to 8 papers
+        ▼                              ▼
+  every later request ─► plan ─► write part 1 ─► write part 2 ─► edit ─► edit again if `faults` remain
+                                                                              │
+     code: drop each sentence a rule refuses ─► number the sources ─► add date, reading time,
+     references, closing line ─► under 800 words? no article, and the run says why
+```
+
+The model writes only the mark `[2]`; the reference comes from the search service. Figures
+inside a quote block headed "made-up numbers" are not checked against the material; every
+other rule holds there. The Ideas page's two models are told only when a topic is typed, as
+method, test and weak points, never a result. `draft=<id>` with `form=script|long` and
+`style=` turns any draft into a video script.
+
 ### Videos of a script (ADR-257)
 
 ```

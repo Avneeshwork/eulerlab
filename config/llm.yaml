@@ -77,14 +77,14 @@ research_first: [nvidia-nemotron, gemini-lite]
 agents_first: [gemini-lite]
 
 # The hardest single requests go to Gemini Helium first: a new trading rule or signal, an
-# attack on a result, a code fix (operator, 2026-12-26: "models optimized for level of
+# attack on a result, a code fix, an article for the public (ADR-291; the rest: operator, 2026-12-26: "models optimized for level of
 # task"). It scores 50 where Nemotron scores 13 (research 312), but takes 20 to 80 seconds
 # and answers about 20 requests a day, shared with `public_reader`. Then Nemotron, then
 # the agent's own model.
 hard_first: [gemini-helium]
 # The research desks joined on 2026-12-27 (operator: "use helium model as much"): on
 # 25 December only 11 of its 20 requests were sent. 30% stay kept for your own questions.
-hard_agents: [lab, autopilot, skeptic, engineering, research, head_research, stock_research]
+hard_agents: [lab, autopilot, skeptic, engineering, research, head_research, stock_research, content]
 
 # Whose work is research, strategies or code. Never add one that reads your books or
 # orders: head_portfolio, portfolio, operations, data, watchdog, head_platform.

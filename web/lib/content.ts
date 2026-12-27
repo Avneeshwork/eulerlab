@@ -41,3 +41,10 @@ export function size(text: string, form: Form): string {
 export function first<T extends { id: string; state: DraftState }>(drafts: T[]): string {
   return (drafts.find((d) => d.state === 'waiting') ?? drafts[0])?.id ?? '';
 }
+
+/** What you choose first. A video is a script, short or long, in one of the film's styles. */
+export const KINDS_TO_MAKE = { article: 'Article', post: 'LinkedIn post', thread: 'X thread', video: 'Video' };
+export type Make = keyof typeof KINDS_TO_MAKE;
+export const LENGTHS = { script: 'Short, about a minute', long: 'Long, 6 to 9 minutes' };
+export type Length = keyof typeof LENGTHS;
+export const isScript = (form: Form): form is Length => form === 'script' || form === 'long';
