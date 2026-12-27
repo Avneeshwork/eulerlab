@@ -57,7 +57,6 @@ from eulerlab.features.panel import (
     trading_days,
 )
 from eulerlab.master.sessions import regular_days, short_sessions
-from eulerlab.paths import data_path
 
 IST = ZoneInfo("Asia/Kolkata")
 FAR_FUTURE = datetime(2999, 1, 1, tzinfo=IST)
@@ -136,22 +135,6 @@ def build_adjusted_index(
     """
     store = factor_store if factor_store is not None else load_price_factor_store()
     return _build_factor_adjusted_index(rows, store)
-
-
-def build_total_return_index(
-    rows: Sequence[PanelRow], *, factor_store: BitemporalStore | None = None
-) -> tuple[dict[str, dict[date, float]], str]:
-    """Dividend-reinvested closes and the latest event date in their factor file."""
-    store = (
-        factor_store
-        if factor_store is not None
-        else load_price_factor_store(data_path("derived/total_return_factors.jsonl"))
-    )
-    through = max(
-        (record.event_time.date() for record in store.query(as_of=FAR_FUTURE)),
-        default=None,
-    )
-    return _build_factor_adjusted_index(rows, store), through.isoformat() if through else ""
 
 
 def _build_factor_adjusted_index(

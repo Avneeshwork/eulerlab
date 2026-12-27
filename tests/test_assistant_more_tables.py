@@ -219,11 +219,21 @@ def test_a_slow_table_does_not_hang_a_question(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_a_fair_value_comes_with_how_rough_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
-    row = ("TCS", "2026-10-27", 2496.9, 1083.1, 1053.0, 6070.0, -56.6, "low")
+    row: tuple[str | float | None, ...] = (
+        "TCS",
+        "2026-10-27",
+        2496.9,
+        1083.1,
+        1053.0,
+        6070.0,
+        -56.6,
+        "low",
+    )
     table = figures.TABLES["fair_values"]
+    row += (None,) * (len(table.columns) - len(row))
     monkeypatch.setitem(
         figures.TABLES, "fair_values", figures.Table(table.columns, "", lambda: [row])
     )
     monkeypatch.setattr(figures, "_BUILT", {})
     said = figures.query("SELECT fair_value FROM fair_values WHERE symbol = 'TCS'")
-    assert "costs more than our estimate" in said and "confidence is low" in said
+    assert "costs more than our estimate" in said and "the confidence and the range" in said

@@ -19,7 +19,8 @@ Snapshots, today's state only (NSE publishes no history):
 - **`pledges`** — promoter pledge data for every listed company.
 - **`ipo_current`**, **`ipo_past`** — open issues and the past-issue list.
 - **`nifty50_list`** — NSE's Nifty 50 constituent file, so membership on each
-  date is on record.
+  date is on record; **`nifty500_list`** is the same file for the Nifty 500,
+  read for each company's industry (ADR-292).
 - **`asm`**, **`gsm`** — NSE's additional and graded surveillance lists, and
   **`sec_list`** — every security's series and price band (BE/BZ =
   trade-for-trade). An intraday short must avoid all three (research 174).
@@ -235,8 +236,25 @@ REPORTS: dict[str, Report] = {
             _csv_rows("Company Name"),
             snapshot=True,
         ),
+        Report(
+            "nifty500_list",
+            lambda d: f"{ARCHIVE}/content/indices/ind_nifty500list.csv",
+            "csv",
+            _csv_rows("Company Name"),
+            snapshot=True,
+        ),
     )
 }
+
+
+def industries(payload: bytes) -> dict[str, str]:
+    """Symbol -> NSE's industry name, from a constituent file."""
+    rows = csv.DictReader(io.StringIO(payload.decode("utf-8-sig", errors="replace")))
+    return {
+        str(r["Symbol"]).strip(): str(r["Industry"]).strip()
+        for r in rows
+        if r.get("Symbol") and r.get("Industry")
+    }
 
 
 def last_complete_day(report: Report, now: datetime) -> date:

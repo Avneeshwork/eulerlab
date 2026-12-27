@@ -852,9 +852,9 @@ def query(sql: str) -> str:
             notes.append(f"Note: '{words}' matched {len(those)}: {shown}. Say so, or name one.")
     if "fair_values" in names:
         notes.append(
-            "Note: these are rough. Say the price's day (price_day), that confidence is low and the "
+            "Note: these are rough. Say the price's day (price_day), the confidence and the "
             "range from low to high. upside_pct below 0 means the share costs more than our estimate: say that in words "
-            "and not as a negative upside."
+            "and not as a negative upside. In past years it did not predict which shares rose."
         )
     if "strategy_months" not in names and (year := OVER_A_YEAR.search(sql)):
         notes.append(

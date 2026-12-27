@@ -3,6 +3,18 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## Fair value by industry (2026-12-27, ADR-292, research 315)
+
+Operator, 2026-12-27: "need different model for different industry ... compare it with real world if it is making sense as current model shows mostly all undervalued"; then "Build the blend".
+Verify: `uv run pytest -q tests/test_fair_value.py`; `make fair-value-study` prints the page of results by industry.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4956 | A model for each kind of company, two market checks, the blend, the study | DONE 2026-12-27. Run on the Mac's data in a copy; the page looked at in light, dark and phone |
+| T-4957 | On the Mac: `make nse-reports` (NSE's industry list), `make fair-value-market`, then open a few companies | TODO. After the merge |
+| T-4958 | The newest results of large companies (TCS, INFY) carry no industry rows. `parse_profile` may read too little of the page; not checked. Until then the next digest build can lose industries, and NSE's list fills in | TODO |
+| T-4959 | Large software companies come out 40% to 70% above analysts' targets, because the past five years hold much higher prices for them. Decide whether the usual gap should count today's prices too | TODO. Operator decision |
+
 ## Agents that turn up every day (2026-12-24, ADR-242)
 
 Operator, 2026-12-24: "strengthen our ai agent framework ... like every agent work each day like a real hedge fund"; then "Make the agents reliable first". This is step 1 of five. Then "develop ai agent framework properly and design ui like office and all actions i can take": steps 2 and 3.

@@ -123,7 +123,7 @@ percentile a payload carries (for example `percentile_1y`) is always the live an
 | [ROCE and ROE](fundamentals/returns-on-capital.md) | Profit earned on the capital the business uses, and on shareholders' equity. |
 | [Margins and growth](fundamentals/margins-and-growth.md) | Profit as a share of sales, and how fast sales and profit grow. |
 | [Debt to equity](fundamentals/debt-to-equity.md) | Borrowings against shareholders' funds. |
-| [Fair-value estimate (residual income)](fundamentals/fair-value-estimate.md) | An internal estimate of value from book value, earnings, peers and the cost of equity. |
+| [Fair-value estimate](fundamentals/fair-value-estimate.md) | What a share may be worth, from a model for its industry, similar companies and its own past prices. |
 
 ## Indian economy
 

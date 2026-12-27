@@ -50,7 +50,6 @@ SKIP_ROWS = frozenset({"Raw PDF"})
 NOT_HELD = (
     "Analyst ratings and price targets",
     "Forward estimates (revenue, EBITDA, EPS)",
-    "Discounted cash flow valuation",
     "Company description, chief executive, employees, listing date",
 )
 MAX_PEERS = 8
@@ -172,21 +171,10 @@ def peers(
             "industry": "",
             "count": 0,
             "median_pe": None,
-            "valuation_median_pe": None,
-            "valuation_median_pb": None,
-            "median_roe": None,
             "rows": [],
         }
     same = [c for c in companies.values() if c.industry == me.industry]
     earning = [c.pe for c in same if c.pe is not None and c.pe > 0]
-    other = [c for c in same if c.symbol != symbol]
-    peer_pe = [c.pe for c in other if c.pe is not None and c.pe > 0]
-    peer_pb = [
-        c.price / c.book_value
-        for c in other
-        if c.price is not None and c.price > 0 and c.book_value is not None and c.book_value > 0
-    ]
-    peer_roe = [c.roe for c in other if c.roe is not None]
     same.sort(key=lambda c: -(c.market_cap or 0))
     rows = [c for c in same if c.symbol != symbol][:MAX_PEERS]
     return {
@@ -194,17 +182,6 @@ def peers(
         "count": len(same),
         "median_pe": statistics.median(earning) if len(earning) >= MIN_PEERS_FOR_MEDIAN else None,
         "pe_count": len(earning),
-        # Excluding the subject avoids letting its current multiple set its
-        # own peer-multiple cross-check.
-        "valuation_median_pe": statistics.median(peer_pe)
-        if len(peer_pe) >= MIN_PEERS_FOR_MEDIAN
-        else None,
-        "valuation_median_pb": statistics.median(peer_pb)
-        if len(peer_pb) >= MIN_PEERS_FOR_MEDIAN
-        else None,
-        "median_roe": statistics.median(peer_roe)
-        if len(peer_roe) >= MIN_PEERS_FOR_MEDIAN
-        else None,
         "rows": [
             {
                 "symbol": c.symbol,
