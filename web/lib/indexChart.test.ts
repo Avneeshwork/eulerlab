@@ -29,7 +29,7 @@ test('a week is five sessions, whatever fell between', () => {
 
 test('a holiday shows the last session and says which', () => {
   assert.equal(sessionLabel('2026-12-24', Date.parse('2026-12-25T10:20:00+05:30')), 'Last session, 24 Dec');
-  assert.equal(sessionLabel('2026-12-24', Date.parse('2026-12-24T10:20:00+05:30')), 'Today');
+  assert.equal(sessionLabel('2026-12-24', Date.parse('2026-12-24T10:20:00+05:30')), '24 Dec');
   assert.equal(sessionLabel('2026-12-24', Date.parse('2026-12-25T00:10:00+05:30')), 'Last session, 24 Dec');
 });
 

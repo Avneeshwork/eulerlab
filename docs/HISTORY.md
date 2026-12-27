@@ -890,3 +890,7 @@ Haiku and Sonnet when three free models have answered but their answers are wron
 ## 2026-12-27 — the trial ledger forked, and nothing could reach the gate for three days
 
 **Believed:** a break in the ledger's hash chain means a row was edited or removed (section 5.7), and the append is safe because only one run logs at a time. **True:** option tests run in parallel on 24 December at 05:52 UTC wrote three rows that each name a row no longer last. Nothing was lost or changed. From then every `make validate` refused to run, for every strategy, and nothing said so until six approved strategies stopped on 27 December. Fixed in ADR-294: one writer at a time, and those three forks accepted by their exact hashes. **Now invalid:** nothing. No strategy was validated or gated between 24 and 27 December, and the count of trials was right.
+
+## 2026-12-27 — main did not pass its own checks after two merges
+
+**Believed:** PR 255 and PR 256 left main passing. **True:** PR 256 merged with three unformatted files and a type error in a test, so the lint step failed, and PR 255 changed the market chart's label to the date while its test still expected "Today". Corrected in the pull request that added the 3D creator. **Now invalid:** nothing; no behaviour changed.

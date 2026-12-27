@@ -230,7 +230,12 @@ def check(task: tasks.Task, head: str, root: Path, now: datetime) -> tasks.Task:
         if offender_note:
             note += f". NOTE: {offender_note} — review recommended"
         return tasks.record(
-            task.id, "accepted", head, {"note": note, "quality_score": quality_score}, root=root, now=now
+            task.id,
+            "accepted",
+            head,
+            {"note": note, "quality_score": quality_score},
+            root=root,
+            now=now,
         )
     note = f"failed (quality {quality_score}/{len(CHECKLIST)}): " + "; ".join(failed)
     offender_note = _is_repeat_offender(task.owner, root)
@@ -238,13 +243,21 @@ def check(task: tasks.Task, head: str, root: Path, now: datetime) -> tasks.Task:
         note += f". WARNING: {offender_note}"
     if task.returns < tasks.MAX_RETURNS:
         return tasks.record(
-            task.id, "sent_back", head, {"note": note, "quality_score": quality_score}, root=root, now=now
+            task.id,
+            "sent_back",
+            head,
+            {"note": note, "quality_score": quality_score},
+            root=root,
+            now=now,
         )
     return tasks.record(
         task.id,
         "blocked",
         head,
-        {"note": f"{note}. Sent back {tasks.MAX_RETURNS} times already; it needs you.", "quality_score": quality_score},
+        {
+            "note": f"{note}. Sent back {tasks.MAX_RETURNS} times already; it needs you.",
+            "quality_score": quality_score,
+        },
         root=root,
         now=now,
     )
@@ -508,7 +521,9 @@ def split(ctx: Context, task: tasks.Task, members: dict[str, Effective], limit: 
             task.id,
             "blocked",
             head,
-            {"note": f"every subtask was rejected (missing required args). {ctx.notes[-1] if ctx.notes else ''}"},
+            {
+                "note": f"every subtask was rejected (missing required args). {ctx.notes[-1] if ctx.notes else ''}"
+            },
             root=root,
             now=now,
         )
