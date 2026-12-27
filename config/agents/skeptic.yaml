@@ -7,7 +7,7 @@ job: Attacks a stored result before the gate sees it - one lucky year, a few luc
 worker: eulerlab.agents.workers.skeptic
 schedule: "on demand, for a result you name"
 uses_model: true
-provider: groq          # kept on free Groq for cost; its role routes elsewhere (ADR-181)
+provider: claude-haiku  # Helium first (research_first), then Haiku, then Sonnet rescue (ADR-292)
 daily_requests: 20
 never:
   - change a number in the evidence

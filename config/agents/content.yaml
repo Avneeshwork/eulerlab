@@ -7,7 +7,7 @@ job: Writes one public draft each weekday (a post, a thread, an article or a vid
 worker: eulerlab.agents.workers.content
 schedule: "16:15 on weekdays, after the close"
 uses_model: true
-provider: groq          # free models; a draft falls back to a fixed template, an article waits
+provider: claude-haiku  # Helium first (research_first), then Haiku, then Sonnet rescue (ADR-292)
 daily_requests: 24     # an article takes up to 6 (ADR-291)
 never:
   - post, send or publish anything; it only writes drafts here

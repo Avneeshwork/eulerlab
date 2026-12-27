@@ -75,12 +75,12 @@ public_reader_backup: nvidia-nemotron
 # the scores are in research 312. NVIDIA keeps what it is sent for 30 days and may train
 # on it. `chat.may_ask` refuses them to every other agent and to a question you type, and
 # `assistant/private.py` keeps accounts, logins and keys back. Remove the line to stop.
-research_first: [nvidia-nemotron, gemini-lite]
+research_first: [gemini-helium]  # research/engineering/important: Helium first (operator, 2026-12-27)
 
 # Asked first by every other agent (operator, 2026-12-26: "why waiting for groq free limit
 # replace with other model"). 500 requests a day against Groq's 100. A request about your
 # accounts is refused here in code and goes to the agent's own model, Groq.
-agents_first: [nvidia-nemotron, gemini-helium, gemini-lite]  # Nemotron first, Helium for hard, Groq last (operator, 2026-12-27)
+agents_first: []  # general agents use Nemotron (their own provider) directly (operator, 2026-12-27)
 
 # The hardest single requests go to Gemini Helium first: a new trading rule or signal, an
 # attack on a result, a code fix, an article for the public (ADR-291; the rest: operator, 2026-12-26: "models optimized for level of

@@ -7,7 +7,7 @@ job: Each evening ranks India's liquid stocks for the next session (intraday, lo
 worker: eulerlab.agents.workers.stock_research
 schedule: "By hand (make stock-research), after the day's NSE files"
 uses_model: true
-provider: groq          # free Groq for the notes (operator, 2026-11-28)
+provider: claude-haiku  # Helium first (research_first), then Haiku, then Sonnet rescue (ADR-292)
 daily_requests: 6
 never:
   - place, size or approve an order
