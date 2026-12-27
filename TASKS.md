@@ -3,6 +3,16 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## Requests you can read (2026-12-27, ADR-295)
+
+Operator, 2026-12-27: "whatever agents response i get to approve i should able to read it there in doc form/pdf", and "add option to add my views while approving and next step guideline".
+Verify: `uv run pytest -q tests/test_request_doc.py`; press Read on any request on Today or Office.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4963 | A document for every kind of request, Save as PDF, your views and next step passed to the agent | DONE 2026-12-27. Pressed on copies of the Mac's real requests, light, dark and phone |
+| T-4964 | See an agent act on your words: leave a view on a real request and read its next run | TODO. After the merge, needs a real model |
+
 ## The gate works again (2026-12-27, ADR-294)
 
 Operator, 2026-12-27: "Yes, do both" (repair the gate check; documents for approvals).

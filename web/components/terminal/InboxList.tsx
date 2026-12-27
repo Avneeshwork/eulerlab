@@ -1,11 +1,13 @@
 'use client';
 
 /** What the agents ask you to decide, with the buttons that decide it. One list for the AI
- *  page, Today and each page's agent card (ADR-258), so all of them record the same thing. */
+ *  page, Today and each page's agent card (ADR-258), so all of them record the same thing.
+ *  Press one to read it as a document and answer in your own words (ADR-295). */
 
 import { useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, FileText } from 'lucide-react';
 
+import { RequestDialog } from '@/components/terminal/RequestDialog';
 import { agentsApi } from '@/lib/api';
 import type { AgentItem } from '@/lib/api';
 import './inbox.css';
@@ -22,15 +24,16 @@ function when(at: string): string {
 export function InboxList({ items, onDone }: { items: AgentItem[]; onDone: () => void }) {
   const [error, setError] = useState('');
   const [gate, setGate] = useState('');
-  const [open, setOpen] = useState('');
+  const [reading, setReading] = useState<AgentItem | null>(null);
   const [sending, setSending] = useState('');
-  const decide = (id: string, decision: 'approved' | 'dismissed') => {
+  const decide = (id: string, decision: 'approved' | 'dismissed', views = '', next = '') => {
     setSending(id);
     agentsApi
-      .decide(id, decision)
+      .decide(id, decision, views, next)
       .then((r) => {
         setError(r.ok ? '' : r.error ?? 'not recorded');
         setGate(r.gate ?? '');
+        if (r.ok) setReading(null);
         onDone();
       })
       .catch((e: unknown) => setError(String(e)))
@@ -59,18 +62,12 @@ export function InboxList({ items, onDone }: { items: AgentItem[]; onDone: () =>
                   </span>
                 </span>
                 <b>{item.title}</b>
-                {item.body && (
-                  <>
-                    <p className={open === item.id ? 'ai2-body open' : 'ai2-body'}>{item.body}</p>
-                    {item.body.length > 220 && (
-                      <button type="button" className="ai2-more" onClick={() => setOpen(open === item.id ? '' : item.id)}>
-                        {open === item.id ? 'Less' : 'Read all'}
-                      </button>
-                    )}
-                  </>
-                )}
+                {item.body && <p className="ai2-body">{item.body}</p>}
               </div>
               <span className="ai2-needs-acts">
+                <button type="button" className="tbtn sm" aria-label={`Read: ${item.title}`} onClick={() => (setError(''), setReading(item))}>
+                  <FileText size={13} aria-hidden="true" /> Read
+                </button>
                 <button type="button" className="tbtn sm ok" disabled={sending === item.id} onClick={() => decide(item.id, 'approved')}>
                   Approve
                 </button>
@@ -81,6 +78,16 @@ export function InboxList({ items, onDone }: { items: AgentItem[]; onDone: () =>
             </li>
           ))}
         </ul>
+      )}
+      {reading && (
+        <RequestDialog
+          key={reading.id}
+          item={reading}
+          sending={sending === reading.id}
+          error={error}
+          onAnswer={(decision, views, next) => decide(reading.id, decision, views, next)}
+          onClose={() => setReading(null)}
+        />
       )}
     </>
   );

@@ -46,3 +46,12 @@ test('the copy keeps headings, tables and links, and lets no markup through', ()
   const bad = html('<img src=x onerror=1> [x](javascript:alert(1)) [y](https://a.b/"onclick=1)');
   assert.ok(!bad.includes('<img') && !bad.includes('href="javascript') && !bad.includes('"onclick'), bad);
 });
+
+test('formulas and changed lines are kept to the letter', () => {
+  const text = 'Rank by `mul(close, *x*)`.\n\n```\n- old | line\n+ **new** <b>\n```\n\nAfter.';
+  const made = blocks(text);
+  assert.deepEqual(made.map((b) => b.kind), ['text', 'code', 'text']);
+  assert.deepEqual(made[1], { kind: 'code', lines: ['- old | line', '+ **new** <b>'] });
+  assert.match(html(text), /<code>mul\(close, \*x\*\)<\/code>/);
+  assert.match(html(text), /<pre>- old \| line\n\+ \*\*new\*\* &lt;b&gt;<\/pre>/);
+});

@@ -1,0 +1,51 @@
+/* An agent's request, opened to read and answer (ADR-295). */
+.rq {
+  width: min(1120px, 96vw);
+  max-width: none;
+  height: 92dvh;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  overflow: hidden;
+}
+.rq[open] { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 320px; }
+.rq::backdrop { background: rgb(0 0 0 / 0.4); }
+.rq-head { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-bottom: 1px solid var(--rule); }
+.rq-head .tbtn { display: inline-flex; align-items: center; gap: 6px; }
+.rq-page { overflow-y: auto; overscroll-behavior: contain; padding: var(--s3) var(--s5) var(--s5); }
+.rq-page:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.rq-page .ct-page { font-size: 16px; line-height: 1.65; }
+.rq-page .ct-page h1 { font-size: 28px; }
+.rq-answer { display: grid; align-content: start; gap: var(--s3); padding: var(--s4); border-left: 1px solid var(--rule); overflow-y: auto; }
+.rq-answer label { display: grid; grid-template-columns: 1fr auto; gap: 6px; font-size: var(--t-small); font-weight: 600; }
+.rq-answer label span { font-weight: 400; color: var(--ink-3); }
+.rq-answer textarea {
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.45;
+  resize: vertical;
+}
+.rq-answer p { margin: 0; overflow-wrap: anywhere; }
+.rq-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.rq-acts .tbtn { justify-content: center; }
+@media (max-width: 860px) {
+  .rq { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+  .rq[open] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .rq-page { padding: var(--s2) var(--s4) var(--s4); }
+  .rq-answer { gap: var(--s2); padding: var(--s3) var(--s4); border-left: 0; border-top: 1px solid var(--rule); }
+  .rq-answer textarea { height: 42px; font-size: 16px; }
+  .rq-answer .tfine { display: none; }
+}

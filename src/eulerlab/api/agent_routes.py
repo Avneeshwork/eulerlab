@@ -19,9 +19,19 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 
 from eulerlab.accounts import carry
-from eulerlab.agents import briefs, content_desk, controls, inbox, log, office, org, runtime
+from eulerlab.agents import (
+    briefs,
+    content_desk,
+    controls,
+    inbox,
+    log,
+    office,
+    org,
+    runtime,
+)
 from eulerlab.agents import calendar as agent_calendar
 from eulerlab.agents.spec import all_effective, load_specs, write_setting
+from eulerlab.api import request_doc
 
 router = APIRouter()
 
@@ -56,7 +66,8 @@ class DecideRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     decision: Literal["approved", "dismissed"]
-    note: str = Field(default="", max_length=500)
+    note: str = Field(default="", max_length=inbox.MAX_VIEWS)
+    next_step: str = Field(default="", max_length=inbox.MAX_NEXT)
 
 
 class AskRequest(BaseModel):
@@ -504,10 +515,21 @@ def agents_inbox() -> dict[str, Any]:
     return {"ok": True, "items": inbox.pending()}
 
 
+@router.get("/api/agents/inbox/{item_id}/document")
+def agents_document(item_id: str) -> dict[str, Any]:
+    """One request as a document to read, print and answer (ADR-295)."""
+    try:
+        return {"ok": True, "document": request_doc.build(item_id).as_dict()}
+    except KeyError as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 @router.post("/api/agents/inbox/{item_id}")
 def agents_decide(item_id: str, request: DecideRequest) -> dict[str, Any]:
     try:
-        recorded = inbox.decide(item_id, request.decision, note=request.note)
+        recorded = inbox.decide(
+            item_id, request.decision, note=request.note, next_step=request.next_step
+        )
     except (KeyError, ValueError) as exc:
         return {"ok": False, "error": str(exc)}
     gate = _gate_on_approve(item_id) if recorded.decision == "approved" else ""
