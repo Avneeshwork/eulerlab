@@ -140,7 +140,7 @@ const EDGE: [a: number, y: number][] = [[0, -0.129], [0.012, -0.129], [0.028, -0
 function beard([x, y, z]: Vec): number {
   const a = Math.abs(x);
   const up = y - MOUTH - Math.sign(y - MOUTH) * parted(x);
-  const jaw = smooth(along(a, EDGE) - y, -0.003, 0.024);
+  const jaw = smooth(along(a, EDGE) - y, -0.006, 0.026);
   // Under the lip a small tuft of its own, that fades before the chin.
   const tuft = smooth(along(y, [[-0.12, 0.002], [-0.113, 0.009], [-0.107, 0.0175], [-0.1045, 0.016]]) - a, 0, 0.005) * smooth(y, -0.124, -0.112) * smooth(-0.1045 - y, 0, 0.003);
   const middle = along(a, [[0, 0.0158], [0.012, 0.0166], [0.03, 0.0145], [0.044, 0.0105], [0.056, 0.001]]);
@@ -179,13 +179,14 @@ function hairs(): THREE.BufferGeometry {
   const roll = dice(31);
   const lines: Parameters<typeof rods>[0] = [];
   const roots: Vec[] = [];
-  const grow = (p: Vec, way: Vec, long: number, thick: number, lift: number) => {
+  /** `full` 0 to 1: hairs at an edge are finer and lighter, so the beard and brows fade into the skin. */
+  const grow = (p: Vec, way: Vec, long: number, thick: number, lift: number, full: number) => {
     const n = slope(face, ...p);
     const flat = way[0] * n[0] + way[1] * n[1] + way[2] * n[2];
     const d = way.map((v, i) => v - n[i] * flat) as Vec;
     const size = Math.hypot(...d) || 1;
     const path = [0, 0.4, 0.75, 1].map((u) => p.map((v, i) => v + (d[i] / size) * long * u + n[i] * (long * lift * u * (1.5 - u) - 0.0002)) as Vec);
-    lines.push({ path, r: (u) => thick * (1 - u * 0.85), color: tone(DARK, '#4a3a31', roll() * 0.6) });
+    lines.push({ path, r: (u) => thick * mix(0.5, 1, full) * (1 - u * 0.85), color: tone(tone(DARK, '#4a3a31', roll() * 0.6), '#80583f', (1 - full) * 0.6) });
     roots.push(p);
   };
   const onto = (x: number, y: number, z: number): Vec => {
@@ -208,18 +209,19 @@ function hairs(): THREE.BufferGeometry {
     if (roll() > much * 0.95 || Math.abs(p[1] - y) > 0.03) continue;
     const s = Math.sign(p[0]);
     const tash = p[1] > MOUTH + 0.004 && Math.abs(p[0]) < 0.05;
-    grow(p, tash ? [s * 1, -0.5 - smooth(Math.abs(p[0]), 0.03, 0.055) * 1.6 + roll() * 0.3, 0] : [(roll() - 0.5) * 0.4 - s * 0.12, -1, 0.1], (tash ? 0.005 : mix(0.0062, 0.003, smooth(-p[1], 0.135, 0.155))) * (0.7 + roll() * 0.6), 0.00044, tash ? 0.2 : 0.26);
+    grow(p, tash ? [s * 1, -0.5 - smooth(Math.abs(p[0]), 0.03, 0.055) * 1.6 + roll() * 0.3, 0] : [(roll() - 0.5) * 0.4 - s * 0.12, -1, 0.1], (tash ? 0.005 : mix(0.0062, 0.003, smooth(-p[1], 0.135, 0.155))) * (0.7 + roll() * 0.6), 0.00044, tash ? 0.2 : 0.26, smooth(much, 0.1, 0.8));
   }
   for (const s of [-1, 1]) {
     for (let i = 0; i < 1900; i += 1) {
       const u = roll();
       const thick = 0.0056 * Math.min(1, (1 - u) * 1.75 + 0.08) * (0.72 + 0.28 * smooth(u, 0, 0.16));
       const x = mix(0.0175, 0.084, u);
-      const y = along(u, [[0, 0.037], [0.3, 0.0402], [0.6, 0.042], [0.82, 0.0382], [1, 0.0295]]) + (roll() * 2 - 1) * thick;
+      const off = roll() * 2 - 1;
+      const y = along(u, [[0, 0.037], [0.3, 0.0402], [0.6, 0.042], [0.82, 0.0382], [1, 0.0295]]) + off * thick;
       // The inner end is thin and soft.
       if (roll() > 0.3 + smooth(u, 0, 0.16)) continue;
       const p = onto(s * x, y, 0.09);
-      grow(p, [s * 1, u < 0.08 ? 0.35 : 0.16 - u * 0.62 + (roll() - 0.5) * 0.12, 0], 0.0085 * (0.75 + roll() * 0.5), 0.0008, 0.22);
+      grow(p, [s * 1, u < 0.08 ? 0.35 : 0.16 - u * 0.62 + (roll() - 0.5) * 0.12, 0], 0.0085 * (0.75 + roll() * 0.5), 0.0008, 0.22, 1 - smooth(Math.abs(off), 0.6, 1.05));
     }
   }
   const made = rods(lines, 3);
