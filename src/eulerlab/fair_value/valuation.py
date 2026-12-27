@@ -24,6 +24,8 @@ from eulerlab.fundamentals import annual
 from eulerlab.paths import data_path
 
 MODEL_VERSION = "india-industry-blend-v5"
+STALE_DAYS = 21
+"""Half a period past the two-weekly rebuild: it has failed for a week."""
 SNAPSHOTS = data_path("derived/fair_value")
 WIDE = 2.5
 SPLIT_LIKE = (0.77, 1.3)
@@ -213,6 +215,12 @@ def build(
         notes.append("Only the company's own results are held, without its subsidiaries.")
     if got.span[1] / got.span[0] > WIDE:
         notes.append("The estimates disagree widely. Read the range, not the single figure.")
+    made = date.fromisoformat(built.as_of)
+    if (company.closes[-1][0] - made).days > STALE_DAYS:
+        notes.append(
+            f"The market comparison was last rebuilt on prices of {made.day} {made:%B %Y}. "
+            "It should be rebuilt every two weeks."
+        )
     up, down = (
         models.by_industry(company, got.rate + step) if got.textbook is not None else None
         for step in (0.01, -0.01)

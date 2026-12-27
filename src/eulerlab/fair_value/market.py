@@ -47,6 +47,7 @@ NORM_TOP = 250
 """The largest companies: mid-sized ones trade far above any model and would lift every norm."""
 NORM_PULL = 10
 """An industry of ten companies counts half its own norm and half the market's."""
+REBUILD_DAYS = 14
 FIRST_NORM = 2016
 """Prices start in 2015; a year of them is needed for turnover and betas."""
 
@@ -517,6 +518,20 @@ def load(path: Path = OUT) -> Market | None:
         return None
 
 
+def due(held: Market | None, today: date) -> bool:
+    """Whether the last build is missing or two weeks old."""
+    if held is None or not held.built:
+        return True
+    return (today - datetime.fromisoformat(held.built).date()).days >= REBUILD_DAYS
+
+
+def thinner(new: Market, held: Market | None) -> bool:
+    """Whether a build lost so much that its inputs must be broken, so the last one is better."""
+    if "profit" not in new.fits or not new.values:
+        return True
+    return held is not None and len(new.values) < len(held.values) / 2
+
+
 def newest_day(listed: Sequence[Listed]) -> date:
     return max(one.closes[-1][0] for one in listed)
 
@@ -524,10 +539,18 @@ def newest_day(listed: Sequence[Listed]) -> date:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fair-value-market")
     parser.add_argument("--study", action="store_true", help="also test it, by industry and year")
+    parser.add_argument("--due", action="store_true", help="only when the last is two weeks old")
     args = parser.parse_args(argv)
+    last = load()
+    if args.due and last is not None and not due(last, datetime.now(UTC).date()):
+        print(f"fair value market: built {last.built[:10]}, not due yet")
+        return 0
     listed = load_listed()
     rate, _ = bond_yield()
     market = build(listed, newest_day(listed), rate)
+    if thinner(market, last):
+        print(f"fair value market: only {len(market.values)} companies valued, so the last is kept")
+        return 1
     print(
         f"fair value market: {market.as_of}, {len(market.industries)} companies -> {save(market)}"
     )

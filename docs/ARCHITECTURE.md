@@ -3530,7 +3530,7 @@ Three estimates a share, blended with equal weight (geometric mean), in `src/eul
 Return asked = 10-year yield - 1.87% default spread + beta x 6.92%. Beta is 35% the company's own
 over 60 months and 65% its industry's, held within 0.7 to 1.5.
 
-`make fair-value-market` (after the weekly fundamentals too) writes the fit, industries, betas and
+`make fair-value-market` (every two weeks from `make daily`, with `DUE=1`) writes the fit, industries, betas and
 the 600 largest companies' values to `data/derived/fair_value_market.json`. The page values one
 company from it; the chat reads the 600, and is handed
 a plain sentence for each company asked about. Confidence is medium when three estimates lie within a

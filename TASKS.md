@@ -11,7 +11,7 @@ Verify: `uv run pytest -q tests/test_fair_value.py`; `make fair-value-study` pri
 | ID | Task | Status |
 |---|---|---|
 | T-4957 | A model for each kind of company, two market checks, the blend, the study | DONE 2026-12-27. Run on the Mac's data in a copy; the page looked at in light, dark and phone |
-| T-4958 | On the Mac: `make nse-reports` (NSE's industry list), `make fair-value-market`, then open a few companies | TODO. After the merge |
+| T-4958 | On the Mac: `make nse-reports` (NSE's industry list), `make fair-value-market`, then open a few companies | TODO. After the merge. From then the nightly run rebuilds it every two weeks |
 | T-4959 | The newest results of large companies (TCS, INFY) carry no industry rows. `parse_profile` may read too little of the page; not checked. Until then the next digest build can lose industries, and NSE's list fills in | TODO |
 | T-4960 | Large software companies come out 40% to 70% above analysts' targets, because the past five years hold much higher prices for them. Decide whether the usual gap should count today's prices too | TODO. Operator decision |
 

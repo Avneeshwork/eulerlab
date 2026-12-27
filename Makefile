@@ -283,12 +283,12 @@ fundamentals-run:
 	-uv run python -m eulerlab.fundamentals.backfill $(if $(LIMIT),--limit $(LIMIT),)
 	@$(MAKE) --no-print-directory upload-tree TREES="fundamentals" DELETE=1
 	-@$(MAKE) --no-print-directory fundamentals-annual
-	-@$(MAKE) --no-print-directory fair-value-market
 
 # What the market pays for a company's figures, by industry: the company page's
-# fair value reads it (ADR-292). Also rebuilt after the weekly fundamentals.
+# fair value reads it (ADR-292). The nightly run asks with DUE=1, which rebuilds
+# only when the last build is two weeks old, and tries again the next evening if it failed.
 fair-value-market:
-	@uv run python -m eulerlab.fair_value.market
+	@uv run python -m eulerlab.fair_value.market $(if $(DUE),--due,)
 
 # The same, then tested by industry, on past years and beside analysts' targets.
 fair-value-study:
@@ -684,7 +684,7 @@ web-check:
 # 9 MB of script a page; the built one sends 0.2 MB (measured 2026-12-24).
 # Built again only when a file under web/ changed. Its own folder, so `make ui`
 # beside it cannot overwrite it.
-WEB_SOURCES := $(shell find web/app web/components web/lib -type f 2>/dev/null) web/next.config.mjs web/tsconfig.json $(wildcard docs/METRICS/*.md)
+WEB_SOURCES := $(shell find web/app web/components web/lib -type f 2>/dev/null) web/next.config.mjs web/tsconfig.json $(wildcard docs/METRICS/*.md docs/METRICS/*/*.md)
 $(STAMP)/web-built: $(STAMP)/web $(WEB_SOURCES) $(if $(wildcard web/.next-app/BUILD_ID),,_always)
 	@echo "building the screens, about a minute; only after they change"
 	-@uv run python tools/render_metrics_handbook.py
@@ -1421,6 +1421,8 @@ daily-run:
 	@# them a day behind (2026-10-08, RUNBOOKS/paper-books-behind.md).
 	@echo "== price panel =="
 	-$(MAKE) --no-print-directory build-panel
+	@echo "== fair value by industry (every two weeks) =="
+	-$(MAKE) --no-print-directory fair-value-market DUE=1
 	@echo "== Nifty options (last 30 days, only days not stored) =="
 	-$(MAKE) --no-print-directory nifty-options FROM=$$(date -v-30d +%Y-%m-%d)
 	@# Before the paper books: H-0052 trades the session before a holiday.

@@ -97,6 +97,7 @@ function FairValuePanel({ value, series }: { value: FairValue; series: [string, 
               would rise, so read it as a check on the price and not as a reason to buy.
             </span>
             <span className="co-info-line">{value.confidence_reason}</span>
+            <Guide />
           </>
         }
       >
@@ -143,6 +144,15 @@ function FairValuePanel({ value, series }: { value: FairValue; series: [string, 
   );
 }
 
+/** The model explained in full, from docs/METRICS, in its own tab. */
+function Guide() {
+  return (
+    <a className="co-info-line" href="/handbook.html#fair-value-estimate" target="_blank" rel="noopener">
+      Read how the model works
+    </a>
+  );
+}
+
 /** The figures behind the estimates: the explanation, so it opens from an
  *  info button (ADR-102). Spans, because the button can sit in a heading. */
 function Working({ value }: { value: FairValue }) {
@@ -182,6 +192,7 @@ function Working({ value }: { value: FairValue }) {
         Results {value.fundamentals_as_of || DASH} · price {value.price_as_of || DASH} · market{' '}
         {value.market_as_of || DASH} · {value.model_version}
       </span>
+      <Guide />
     </span>
   );
 }

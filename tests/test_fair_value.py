@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -182,6 +183,31 @@ def test_the_fit_is_the_same_every_time_and_survives_the_file(
     assert market.load(market.save(built, tmp_path / "m.json")) == built
     assert market.load(tmp_path / "none.json") is None
     assert set(built.fits) == {"profit", "book", "sales"} and len(built.values) == 200
+
+
+def test_it_is_rebuilt_every_two_weeks_and_a_broken_build_is_not_kept(
+    built: market.Market,
+) -> None:
+    held = built.model_copy(update={"built": "2026-12-01T14:00:00+00:00"})
+    assert market.due(None, date(2026, 12, 1))
+    assert not market.due(held, date(2026, 12, 14)) and market.due(held, date(2026, 12, 15))
+    few = built.model_copy(update={"values": dict(list(built.values.items())[:50])})
+    assert market.thinner(few, built) and not market.thinner(built, built)
+    assert market.thinner(market.Market(as_of=""), None)
+    nightly = Path("Makefile").read_text(encoding="utf-8").split("\ndaily-run:\n", 1)[1]
+    assert "fair-value-market DUE=1" in nightly.split("\n\n", 1)[0]
+
+
+def test_a_page_says_when_the_comparison_is_old(built: market.Market) -> None:
+    old = built.model_copy(update={"as_of": "2026-11-01"})
+    assert any("1 November 2026" in note for note in _page(old)["warnings"])
+    assert not any("last rebuilt" in note for note in _page(built)["warnings"])
+
+
+def test_the_i_button_opens_the_guide_that_exists() -> None:
+    page = Path("web/app/terminal/company/[symbol]/page.tsx").read_text(encoding="utf-8")
+    assert "/handbook.html#fair-value-estimate" in page
+    assert Path("docs/METRICS/fundamentals/fair-value-estimate.md").exists()
 
 
 def _page(built: market.Market | None, eps: float = 5.0, **over: Any) -> dict[str, Any]:
