@@ -55,7 +55,10 @@ PLAN = {
 def _prose(seed: int, count: int) -> str:
     """Nonsense in sentences that differ in words and length, so only what a test plants is a fault."""
     chance = random.Random(seed)
-    word = lambda: "".join(chance.choice("bdfglmnprst") + chance.choice("aeiou") for _ in range(3))  # noqa: E731
+
+    def word() -> str:
+        return "".join(chance.choice("bdfglmnprst") + chance.choice("aeiou") for _ in range(3))
+
     lengths = [4 if i % 2 else 24 + i % 9 for i in range(count * 2)]
     return " ".join(" ".join(word() for _ in range(n)).capitalize() + "." for n in lengths)
 
