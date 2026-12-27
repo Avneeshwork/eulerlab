@@ -20,6 +20,7 @@ import { Actor } from './actor';
 import { Creator } from './creator/creator';
 import { Den, lights } from './creator/den';
 import type { Corner } from './creator/poses';
+import { WIND } from './creator/scenery';
 import { isOwn, storyFor } from './creator/story';
 import type { Story } from './creator/story';
 import { Words, sheetOf } from './over';
@@ -70,6 +71,13 @@ const FINER = 2;
 /** The studio's main light, as `den.ts` sets it. */
 const KEY = 2.6;
 
+/** In the studio the back wall is a little out of focus. */
+const STUDIO: [number, number] = [-1.05, -1.6];
+/** How far out of focus the two layers behind him are, in points of a picture 1080 wide. */
+const BLUR = [2.2, 5.5];
+/** How long one place takes to slide away and the next to come in, in seconds. */
+const TURN = 0.42;
+
 const CORNERS: Corner[] = ['open', 'desk', 'board', 'lean'];
 
 export class Film implements Picture {
@@ -96,6 +104,8 @@ export class Film implements Picture {
   private readonly specks: number[][];
   private readonly g: CanvasRenderingContext2D;
   private readonly env: THREE.Texture;
+  /** The last picture of the shot before this one, to slide away from. */
+  private readonly left: { index: number; canvas: HTMLCanvasElement } = { index: -1, canvas: document.createElement('canvas') };
   readonly frames: number;
 
   constructor(
@@ -119,6 +129,7 @@ export class Film implements Picture {
     this.gl.setSize(canvas.width * FINER, canvas.height * FINER, false);
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.gl.shadowMap.autoUpdate = false;
     this.gl.toneMapping = THREE.NeutralToneMapping;
     this.gl.toneMappingExposure = 1;
     const maker = new THREE.PMREMGenerator(this.gl);
@@ -220,7 +231,7 @@ export class Film implements Picture {
     const side = index % 2 ? -1 : 1;
     // A small rush in as the shot opens, then slowly nearer.
     const [x, y, z, ...look] = view;
-    this.camera.position.set(x + along * side * 0.34 + Math.sin(time * 0.5) * 0.03, y + Math.sin(time * 0.37) * 0.03, z + 0.55 * Math.exp(-t * 5.5) - along * 0.26);
+    this.camera.position.set(x + along * side * 0.34 + Math.sin(time * 0.5) * 0.03, y + Math.sin(time * 0.37) * 0.03, z + 0.3 * Math.exp(-t * 3) - along * 0.26);
     this.camera.lookAt(look[0], look[1], look[2]);
     this.camera.rotateZ(Math.sin(time * 0.31) * 0.006);
   }
@@ -238,7 +249,51 @@ export class Film implements Picture {
     return this.prop.made;
   }
 
+  /** The picture at a frame; half frames are drawn too, for a film of 60 pictures a second. */
   draw(frame: number): void {
+    const { reel, g, canvas } = this;
+    const { index, into } = shotAt(reel, frame);
+    const t = into / reel.fps;
+    const turns = this.den && index > 0 && t < TURN && this.cuts(index);
+    if (turns && this.left.index !== index) {
+      this.picture(Math.floor(frame - into) - 1);
+      Object.assign(this.left.canvas, { width: canvas.width, height: canvas.height });
+      this.left.canvas.getContext('2d')!.drawImage(canvas, 0, 0);
+      this.left.index = index;
+    }
+    this.picture(frame);
+    if (turns) {
+      // One quick turn of the head: the old place leaves to the left as the new one comes in.
+      const u = smooth(t, 0, TURN);
+      const w = canvas.width;
+      const fresh = document.createElement('canvas');
+      Object.assign(fresh, { width: w, height: canvas.height });
+      fresh.getContext('2d')!.drawImage(canvas, 0, 0);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      // Smeared along the way it moves, as a shutter would.
+      const smear = 4 * u * (1 - u) * w * 0.05;
+      const many = smear > 1 ? 9 : 1;
+      for (let i = 0; i < many; i += 1) {
+        const off = many > 1 ? (i / (many - 1) - 0.5) * smear : 0;
+        g.globalAlpha = 1 / (i + 1);
+        g.drawImage(this.left.canvas, -u * w + off, 0);
+        g.drawImage(fresh, (1 - u) * w + off, 0);
+      }
+      g.globalAlpha = 1;
+    }
+    const scale = canvas.width / this.at.w;
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    this.words.draw(index, into, reel.shots[index].frames / reel.fps, (frame + 1) / this.frames, THEMES[plainScene(reel.shots[index].scene)].ring);
+  }
+
+  /** Whether a shot opens in another place than the one before it ended in. */
+  private cuts(index: number): boolean {
+    const [before, now] = [this.reel.shots[index - 1], this.reel.shots[index]];
+    return isOwn(before.scene) || isOwn(now.scene) || this.corner(index) !== this.corner(index - 1);
+  }
+
+  /** Everything but the words. */
+  private picture(frame: number): void {
     const { reel } = this;
     const { index, into } = shotAt(reel, frame);
     const shot = reel.shots[index];
@@ -247,6 +302,7 @@ export class Film implements Picture {
     const t = into / reel.fps;
     const long = shot.frames / reel.fps;
 
+    WIND.value = time;
     const story = this.own(index);
     const prop = this.object(index);
     if (prop) {
@@ -315,14 +371,15 @@ export class Film implements Picture {
     });
     this.dust.instanceMatrix.needsUpdate = true;
 
-    this.gl.render(this.scene, this.camera);
     const { g } = this;
     const scale = this.canvas.width / this.at.w;
     g.setTransform(scale, 0, 0, scale, 0, 0);
     if (!this.den) this.sky(was, is, cut, time, !stands);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.imageSmoothingQuality = 'high';
-    g.drawImage(this.gl.domElement, 0, 0, this.canvas.width, this.canvas.height);
+    this.gl.shadowMap.needsUpdate = true;
+    if (this.den) this.lens(story ? (story.soft ?? STUDIO) : STUDIO);
+    else this.shoot(0.1, 60, 0);
     const { w, h, shade: dim } = this.at;
     g.setTransform(scale, 0, 0, scale, 0, 0);
     const shade = g.createLinearGradient(0, dim, 0, h);
@@ -333,7 +390,40 @@ export class Film implements Picture {
     shade.addColorStop(1, `rgba(6,10,24,${0.78 * dark})`);
     g.fillStyle = shade;
     g.fillRect(0, dim, w, h - dim);
-    this.words.draw(index, into, long, (frame + 1) / this.frames, is.ring);
+    if (!this.den) return;
+    // A lens lets a little less light into its corners.
+    const corners = g.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.55, w / 2, h * 0.45, Math.hypot(w, h) * 0.6);
+    corners.addColorStop(0, 'rgba(4,6,16,0)');
+    corners.addColorStop(1, 'rgba(4,6,16,0.34)');
+    g.fillStyle = corners;
+    g.fillRect(0, 0, w, h);
+  }
+
+  /** The place in three layers, from the back: far out of focus, a little out of focus, sharp. */
+  private lens([near, far]: [number, number]): void {
+    const from = this.camera.position.z;
+    const [one, two] = [from - near, from - far];
+    this.g.fillStyle = '#000';
+    this.g.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    // Each layer starts a little before the last one ends, so no gap shows between them.
+    this.shoot(two - 0.2, 60, BLUR[1]);
+    this.shoot(one - 0.15, two, BLUR[0]);
+    this.shoot(0.1, one, 0);
+  }
+
+  /** What stands between two distances from the camera, laid over the picture so far. */
+  private shoot(from: number, to: number, blur: number): void {
+    const { g, canvas, camera } = this;
+    camera.near = from;
+    camera.far = to;
+    camera.updateProjectionMatrix();
+    this.gl.render(this.scene, camera);
+    const soft = (blur * canvas.width) / (this.at.w > this.at.h ? 1920 : 1080);
+    g.filter = soft > 0.05 ? `blur(${soft}px)` : 'none';
+    // A blurred edge fades out, so it is kept outside the picture.
+    const over = soft * 3;
+    g.drawImage(this.gl.domElement, -over, -over, canvas.width + over * 2, canvas.height + over * 2);
+    g.filter = 'none';
   }
 
   /** Behind the 3D picture: a sky that takes the shot's colours, turning rays and drifting lights. */

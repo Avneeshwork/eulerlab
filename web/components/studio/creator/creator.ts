@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 
-import { clamp, mix, smooth } from '@/lib/film';
+import { clamp, mix, settle, smooth } from '@/lib/film';
 import { blink } from '@/lib/speech';
 import type { Moment, Pose as Gesture } from '@/lib/speech';
 
@@ -42,8 +42,19 @@ const between = (a: Vec, b: Vec, t: number) => a.map((v, i) => mix(v, b[i], t)) 
 const slide = (a: Arm, b: Arm, t: number): Arm => ({
   at: between(a.at, b.at, t), fingers: between(a.fingers, b.fingers, t), palm: between(a.palm, b.palm, t), elbow: between(a.elbow, b.elbow, t), grip: blend(a.grip, b.grip, clamp(t)),
 });
-/** 0 to 1, a little past the end and back, as an arm lands. */
-const land = (t: number) => (t <= 0 ? 0 : 1 - Math.exp(-t * 8.5) * (Math.cos(t * 6.5) + 1.3 * Math.sin(t * 6.5)));
+/** A hand on its way: it swings out round the body, the wrist trails the arm, and the fingers open last. */
+function reach(a: Arm, b: Arm, since: number): Arm {
+  const [arm, wrist, fingers] = [settle(since, 0, 0.8), settle(since, 0.07, 0.8), settle(since, 0.12, 0.7)];
+  const far = Math.hypot(...a.at.map((v, i) => v - b.at[i]));
+  const out = Math.sin(Math.PI * clamp(arm)) * far;
+  const at = between(a.at, b.at, arm);
+  return {
+    at: [at[0] + out * 0.16, at[1] - out * 0.03, at[2] + out * 0.14],
+    fingers: between(a.fingers, b.fingers, wrist), palm: between(a.palm, b.palm, wrist), elbow: between(a.elbow, b.elbow, arm), grip: blend(a.grip, b.grip, clamp(fingers)),
+  };
+}
+/** Between -1 and 1, never the same twice: how a living body drifts when it is not doing anything. */
+const drift = (t: number, who: number) => Math.sin(t * 0.73 + who) * 0.45 + Math.sin(t * 1.27 + who * 2.3) * 0.33 + Math.sin(t * 2.11 + who * 4.1) * 0.22;
 
 export type Doing = { walk?: number; object?: boolean; corner?: Corner; /** Seconds since he began to wave. */ wave?: number; /** 0 to 1: his thumb up. */ thumb?: number; glasses?: boolean };
 
@@ -72,12 +83,12 @@ export class Creator {
     const seated = corner === 'desk';
     const base = { open: stand, desk: POSES.sit, board: stand, lean: think }[corner];
     const [was, is] = [DOES[from], DOES[to]];
-    const move = (side: 'right' | 'left', late: number): Arm => slide(was[side], is[side], land(since - late));
-    let [right, own] = [move('right', 0.05), move('left', 0)];
-    const nod = between(was.head ?? [0, 0, 0], is.head ?? [0, 0, 0], smooth(since, 0, 0.45));
+    const move = (side: 'right' | 'left', late: number): Arm => reach(was[side], is[side], since - late);
+    let [right, own] = [move('right', 0.08), move('left', 0)];
+    const nod = between(was.head ?? [0, 0, 0], is.head ?? [0, 0, 0], settle(since, 0.05, 0.9));
     if (waving >= 0 && waving < 2.1) {
-      const k = smooth(waving, 0.05, 0.4) * (1 - smooth(waving, 1.6, 2.1));
-      const swing = Math.sin(waving * 11) * 0.34;
+      const k = smooth(waving, 0.05, 0.55) * (1 - smooth(waving, 1.5, 2.1));
+      const swing = Math.sin(waving * 9.5) * 0.3 * smooth(waving, 0.15, 0.6);
       own = slide(own, { ...hello.right, at: [0.262 + swing * 0.05, 1.29, 0.14], fingers: [0.1 + swing, 1, 0] }, k);
     }
     if (up > 0) own = slide(own, thumb.left, up);
@@ -89,13 +100,15 @@ export class Creator {
       const up = smooth(arm.at[1], 0.85, 1.05);
       const swing = Math.sin(time * 8 + (s > 0 ? 0 : Math.PI)) * walk;
       const at: Vec = [
-        arm.at[0] + Math.sin(t * 1.1 + s) * 0.006 * up,
-        arm.at[1] + Math.sin(t * 1.5 + s * 2) * 0.007 * up - beat * 0.034 * up * (s > 0 ? 1 : 0.7) + (seated ? 0.055 : 0),
-        arm.at[2] + beat * 0.02 * up + swing * 0.13 * (1 - up),
+        arm.at[0] + drift(t, s * 3) * 0.013 * up + beat * 0.008 * up,
+        arm.at[1] + drift(t, s * 5 + 1) * 0.013 * up - beat * 0.042 * up * (s > 0 ? 1 : 0.6) + (seated ? 0.055 : 0),
+        arm.at[2] + drift(t, s * 7 + 2) * 0.01 * up + beat * 0.024 * up + swing * 0.13 * (1 - up),
       ];
       const { fingers: f, thumb: h, spread } = arm.grip;
       const loose = up * 0.05;
-      return { ...arm, at, grip: { fingers: f.map((v, i) => v + Math.sin(t * 1.7 + i * 0.7 + s) * loose) as typeof f, thumb: h, spread } };
+      // The wrist gives a little on each beat.
+      const wrist: Vec = [arm.fingers[0], arm.fingers[1] - beat * 0.16 * up, arm.fingers[2] + drift(t, s * 9) * 0.05 * up];
+      return { ...arm, at, fingers: wrist, grip: { fingers: f.map((v, i) => v + Math.sin(t * 1.7 + i * 0.7 + s) * loose) as typeof f, thumb: h, spread } };
     };
 
     const step = (s: number): Foot => {
@@ -109,17 +122,21 @@ export class Creator {
     const glance = object ? smooth(t0, 0.25, 0.5) * (1 - smooth(t0, 1.3, 1.6)) + (t0 > 3 ? Math.max(0, Math.sin((t0 - 3) * 1.3)) ** 3 : 0) : 0;
     // Eyes never rest on one spot: small quick jumps, held between them.
     const spot = Math.floor(t * 0.9);
-    const dart = (n: number) => Math.sin(spot * 12.9 + n * 7.7) * 0.09;
+    const jump = smooth(t * 0.9 - spot, 0, 0.05);
+    const dart = (n: number) => mix(Math.sin((spot - 1) * 12.9 + n * 7.7), Math.sin(spot * 12.9 + n * 7.7), jump) * 0.09;
+    // The chest turns with the higher hand and the weight goes over to that side.
+    const [lifted, other] = [clamp((own.at[1] - 0.85) / 0.4, 0, 1.2), clamp((right.at[1] - 0.85) / 0.4, 0, 1.2)];
+    const pull = (lifted - other) * (seated ? 0.5 : 1);
 
     this.root.rotation.y += seated ? AT_DESK : 0;
     this.put({
-      hip: [hip[0] + sway * 0.018, hip[1] - 0.006 + hop * 0.1 - Math.abs(Math.sin(time * 8)) * 0.02 * walk + Math.sin(t * 1.6) * 0.0015, hip[2]],
-      lean: [(seated ? 0.09 : 0.015) + beat * 0.035, Math.sin(t * 0.7) * 0.05 + (object ? 0.06 : 0), -sway * 0.014],
+      hip: [hip[0] + sway * 0.016 + pull * 0.014, hip[1] - 0.006 + hop * 0.1 - Math.abs(Math.sin(time * 8)) * 0.02 * walk + Math.sin(t * 1.6) * 0.0015, hip[2]],
+      lean: [(seated ? 0.09 : 0.015) + beat * 0.035, drift(t, 4) * 0.045 + pull * 0.075 + (object ? 0.05 : 0), -sway * 0.014 - pull * 0.022],
       right: alive(right, -1), left: alive(own, 1), feet: { right: step(-1), left: step(1) },
       head: [
-        nod[0] + beat * 0.09 - glance * 0.1 + Math.sin(t * 1.3) * 0.012,
-        nod[1] + Math.sin(t * 0.8) * 0.055 + glance * 0.38 - (seated ? AT_DESK * 0.72 : 0),
-        nod[2] + Math.sin(t * 1.1) * 0.03 + face.skew * 0.07,
+        nod[0] + beat * 0.075 - glance * 0.1 + drift(t, 11) * 0.02,
+        nod[1] + drift(t, 12) * 0.06 - pull * 0.05 + glance * 0.38 - (seated ? AT_DESK * 0.72 : 0),
+        nod[2] + drift(t, 13) * 0.032 + pull * 0.02 + face.skew * 0.07,
       ],
       look: {
         jaw: clamp(lips.open * 0.72 + lips.teeth * 0.05),

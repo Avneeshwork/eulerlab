@@ -32,7 +32,7 @@ is not committed. The videos have no other copy: back up the Movies folder yours
    host does where you want to.
 5. Press **Record this line** on each shot and read it out. Lines you skip are read
    by the Mac's voice, as a guide.
-6. Press **Save the video**. It takes about as long as the video lasts, and lands in
+6. Press **Save the video**. A Short at 60 fps takes roughly twice as long as the video; a wide film at 30 fps takes about as long. It lands in
    `~/Movies/EulerLab-videos/<title>/`. An older version is never overwritten.
 7. Watch it all the way through with sound, then upload it yourself. Nothing here
    uploads anything.

@@ -6,7 +6,7 @@ import { dice } from '@/lib/dice';
 import { mix } from '@/lib/film';
 
 import { box as brick, mesh, solid } from '../props';
-import { picture, put } from './den';
+import { picture, put, timber } from './den';
 import { rods } from './sculpt';
 import type { Vec } from './sculpt';
 
@@ -89,20 +89,92 @@ function many(to: THREE.Object3D, geometry: THREE.BufferGeometry, count: number,
   return m;
 }
 
+/** The time of the picture, for everything the wind moves. */
+export const WIND = { value: 0 };
+/** Leaves and grass that both sides show, that light shines through a little, and that the wind bends by up to `far` metres. */
+function living(m: THREE.InstancedMesh, far: number): THREE.InstancedMesh {
+  const paint = m.material as THREE.MeshStandardMaterial;
+  paint.side = THREE.DoubleSide;
+  paint.onBeforeCompile = (shader) => {
+    shader.uniforms.wind = WIND;
+    shader.vertexShader = `uniform float wind;\n${shader.vertexShader}`.replace(
+      '#include <project_vertex>',
+      `#ifdef USE_INSTANCING
+      vec3 stands = instanceMatrix[3].xyz;
+      float gust = sin(wind * 1.6 + stands.x * 1.3 + stands.z * 0.8) * 0.6 + sin(wind * 3.7 + stands.x * 9.0 + stands.y * 7.0) * 0.4;
+      transformed.x += gust * ${far.toFixed(4)} * clamp(length(position) * 40.0, 0.0, 1.0);
+      #endif
+      #include <project_vertex>`,
+    );
+  };
+  return m;
+}
+/** One leaf, folded along its middle and bent at the tip, lying along z from its stalk. */
+function leaf(wide: number, long: number, bend: number): THREE.BufferGeometry {
+  const [n, at, faces] = [5, [] as number[], [] as number[]];
+  for (let i = 0; i <= n; i += 1) {
+    const u = i / n;
+    const w = wide * Math.sin(Math.PI * Math.min(1, u * 0.93 + 0.07)) ** 0.8;
+    const y = -bend * u * u * long;
+    at.push(-w, y + w * 0.35, u * long, 0, y, u * long, w, y + w * 0.35, u * long);
+    if (i < n) for (const k of [0, 1]) faces.push(i * 3 + k, i * 3 + k + 3, i * 3 + k + 1, i * 3 + k + 1, i * 3 + k + 3, i * 3 + k + 4);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setIndex(faces);
+  g.computeVertexNormals();
+  return g;
+}
+/** Grass on both sides of a path. */
+function lawn(to: THREE.Object3D, path: number, greens: string[]): void {
+  const roll = dice(303);
+  living(many(to, leaf(0.006, 0.1, 0.35), 16000, (o) => {
+    const z = 1.6 - roll() ** 1.4 * 9;
+    const x = (roll() < 0.5 ? -1 : 1) * (path + roll() * (1.4 + (1.6 - z) * 0.18));
+    o.position.set(x, 0, z);
+    o.rotation.set(-1.25 + (roll() - 0.5) * 0.8, roll() * 6.3, 0, 'YXZ');
+    o.scale.setScalar(0.5 + roll() * 0.65);
+    return greens[Math.floor(roll() * greens.length)];
+  }), 0.006).castShadow = false;
+}
+/** Stone, plaster or paint that weather has been at, so no wall is one flat colour. */
+function worn(color: string, roughness = 0.88): THREE.MeshStandardMaterial {
+  const map = picture(512, 512, (g) => {
+    const roll = dice(color.length * 31 + 5);
+    g.fillStyle = color;
+    g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 90; i += 1) {
+      const [x, y, r] = [roll() * 512, roll() * 512, 30 + roll() * 90];
+      const blot = g.createRadialGradient(x, y, 0, x, y, r);
+      const tone = roll() > 0.5 ? '255,246,226' : '60,40,30';
+      blot.addColorStop(0, `rgba(${tone},0.07)`);
+      blot.addColorStop(1, `rgba(${tone},0)`);
+      g.fillStyle = blot;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 6000; i += 1) {
+      g.fillStyle = roll() > 0.5 ? 'rgba(255,250,235,0.08)' : 'rgba(50,34,24,0.09)';
+      g.fillRect(roll() * 512, roll() * 512, 1 + roll() * 2, 1 + roll() * 2);
+    }
+  });
+  return new THREE.MeshStandardMaterial({ map, roughness });
+}
+
 /** A tree: a forked trunk and a crown of small leaves, light on top and dark below. */
 function tree(to: THREE.Object3D, [x, y, z]: Vec, high: number, seed: number, greens: string[]): void {
   const roll = dice(seed);
   const crown: Vec[] = Array.from({ length: 6 }, (_, i) => [x + (roll() - 0.5) * high * 0.42, y + high * (0.6 + i * 0.065), z + (roll() - 0.5) * high * 0.3]);
   const bark = new THREE.Color('#ffffff');
   put(to, rods(crown.map((c) => ({ path: [[x, y, z], [x + (c[0] - x) * 0.12, y + high * 0.34, z], c] as Vec[], r: (u: number) => high * mix(0.028, 0.006, u), color: bark })), 7), new THREE.MeshStandardMaterial({ color: '#5b4030', roughness: 0.95 }), [0, 0, 0]);
-  many(to, new THREE.IcosahedronGeometry(high * 0.045, 0), 520, (o, i) => {
+  living(many(to, leaf(high * 0.0125, high * 0.052, 0.5), 3600, (o, i) => {
     const c = crown[i % crown.length];
-    const [a, b, r] = [roll() * Math.PI * 2, Math.acos(roll() * 2 - 1), high * 0.215 * Math.cbrt(0.35 + roll() * 0.65)];
+    const [a, b, r] = [roll() * Math.PI * 2, Math.acos(roll() * 2 - 1), high * 0.225 * Math.cbrt(0.25 + roll() * 0.75)];
     o.position.set(c[0] + Math.cos(a) * Math.sin(b) * r, c[1] + Math.cos(b) * r * 0.78, c[2] + Math.sin(a) * Math.sin(b) * r);
-    o.rotation.set(roll() * 3, roll() * 3, roll() * 3);
-    o.scale.set(1, 0.45, 0.8);
+    // They point out from the middle and hang a little.
+    o.rotation.set(0.5 + (roll() - 0.5) * 1.3, Math.PI / 2 - a + (roll() - 0.5) * 1.6, (roll() - 0.5) * 1.4, 'YXZ');
+    o.scale.setScalar(0.75 + roll() * 0.55);
     return greens[Math.min(greens.length - 1, Math.floor((0.5 + Math.cos(b) * 0.35 + (roll() - 0.5) * 0.5) * greens.length))] ?? greens[0];
-  });
+  }, 0.62), high * 0.006);
 }
 
 function hills(to: THREE.Object3D, rows: [z: number, high: number, color: string][]): void {
@@ -126,8 +198,8 @@ export function campus(): THREE.Group {
   sky(g, [[0, '#2c3f86'], [0.3, '#7c62a8'], [0.45, '#ee8d72'], [0.53, '#ffc98a'], [1, '#ffd9a4']], { x: 0.55, y: 0.485, color: '#fff2c8', size: 20 }, 12);
   hills(g, [[-22, 2.6, '#c9786f'], [-20, 2.1, '#9a5f6d']]);
   ground(g, '#5c7a3a', ['#6b8c44', '#4e6b31', '#7d9a50', '#55733a'], 14);
-  const stone = solid('#e2c8a4', 0.85);
-  const trim = solid('#b98f66', 0.85);
+  const stone = worn('#e2c8a4');
+  const trim = worn('#b98f66');
   const lit = shine('#ffc978', 1.5);
   const dark = solid('#4a4652', 0.35, 0.2);
   const hall = new THREE.Group();
@@ -148,7 +220,8 @@ export function campus(): THREE.Group {
     put(hall, box(0.24, 0.52, 0.04), (i + y * 4) % 3 < 2 ? lit : dark, [x, y, 0.81]).castShadow = false;
     put(hall, box(0.32, 0.05, 0.1), trim, [x, y - 0.3, 0.83]);
   }
-  put(g, box(1.3, 0.02, 10), solid('#c7ab8a', 0.95), [0, 0.012, -3.6]);
+  put(g, box(1.3, 0.02, 10), worn('#b99f80', 0.95), [0, 0.012, -3.6]);
+  lawn(g, 0.66, ['#4f7434', '#64893f', '#7c9c4b', '#8f9f4c']);
   const greens = ['#3b5a2a', '#4f7434', '#6d8f3f', '#a59a45'];
   ([[-1.65, -4.4, 2.5], [1.75, -4.2, 2.7], [-1.35, -6.4, 2.6], [1.5, -6.6, 2.4], [-1.45, -2.2, 1.9], [1.62, -2.1, 1.8]] as const).forEach(([x, z, high], i) => tree(g, [x, 0, z], high, 20 + i, greens));
   for (const [x, z] of [[-0.85, -3.1], [0.9, -3.3]]) {
@@ -195,7 +268,7 @@ export function office(): THREE.Group {
   put(g, box(6, 0.42, 0.1), solid('#262a38', 0.6), [0, 0.2, -2.42]);
   put(g, box(6, 0.12, 0.2), frame, [0, 3.7, -2.4]);
   put(g, new THREE.PlaneGeometry(8, 8), new THREE.MeshPhysicalMaterial({ color: '#2b2f40', roughness: 0.22, metalness: 0.25, clearcoat: 0.6 }), [0, 0, 0.6], [-Math.PI / 2, 0, 0]);
-  const wood = solid('#7b5135', 0.45);
+  const wood = timber('#7b5135', false, 0.42);
   put(g, brick(2.3, 0.05, 0.72, 0.02), wood, [0.15, 0.78, -1.05]);
   for (const x of [-0.9, 1.2]) put(g, box(0.05, 0.76, 0.6), frame, [x, 0.38, -1.05]);
   put(g, brick(0.46, 0.3, 0.018, 0.01), solid('#6d7486', 0.35, 0.6), [0.72, 0.97, -1.0], [-0.25, -0.2, 0]);
@@ -214,7 +287,7 @@ export function office(): THREE.Group {
 /** Rows of a crop that come up one after the other, from the back to the front. */
 export function field(): { root: THREE.Group; grow: (u: number) => void } {
   const root = new THREE.Group();
-  const leaf = new THREE.SphereGeometry(1, 8, 5).translate(0, 0, 1).scale(0.028, 0.008, 0.085);
+  const blade = leaf(0.026, 0.19, 0.55);
   const greens = ['#4c9a34', '#62b23f', '#7cc552', '#3f8a30'];
   const rows = Array.from({ length: 11 }, (_, k) => {
     const row = new THREE.Group();
@@ -222,7 +295,7 @@ export function field(): { root: THREE.Group; grow: (u: number) => void } {
     row.position.z = z;
     put(row, new THREE.CapsuleGeometry(0.13, 5.4, 4, 14), solid('#6a4426', 1), [0, -0.05, 0], [0, 0, Math.PI / 2]);
     const roll = dice(100 + k);
-    const plants = many(new THREE.Group(), leaf, 24 * 11, (o, i) => {
+    const plants = living(many(new THREE.Group(), blade, 24 * 11, (o, i) => {
       const n = Math.floor(i / 11);
       const a = i * 2.4;
       const u = (i % 11) / 11;
@@ -230,7 +303,7 @@ export function field(): { root: THREE.Group; grow: (u: number) => void } {
       o.rotation.set(-0.25 - u * 0.85, a, 0, 'YXZ');
       o.scale.setScalar(1.15 - u * 0.45 + roll() * 0.2);
       return greens[Math.floor(roll() * 4)];
-    }, 0.6);
+    }, 0.55), 0.007);
     row.add(plants);
     root.add(row);
     return plants;
@@ -254,10 +327,10 @@ export function farm(): THREE.Group {
   const shed = new THREE.Group();
   shed.position.set(1.75, 0, -8.6);
   g.add(shed);
-  put(shed, box(1.7, 1.25, 1.4), solid('#c2442f', 0.8), [0, 0.62, 0]);
+  put(shed, box(1.7, 1.25, 1.4), worn('#b04a38'), [0, 0.62, 0]);
   for (let i = 0; i < 8; i += 1) put(shed, box(0.02, 1.25, 0.02), solid('#a33523', 0.8), [-0.8 + i * 0.23, 0.62, 0.71]);
   for (const s of [-1, 1]) put(shed, box(1.12, 0.06, 1.7), solid('#8d9299', 0.5, 0.4), [s * 0.46, 1.5, 0], [0, 0, -s * 0.52]);
-  put(shed, box(0.6, 0.85, 0.05), solid('#f7efe0', 0.7), [0, 0.43, 0.71]);
+  put(shed, box(0.6, 0.85, 0.05), worn('#efe5d2'), [0, 0.43, 0.71]);
   put(g, new THREE.CylinderGeometry(0.34, 0.34, 0.75, 32), solid('#5d87ad', 0.4, 0.4), [-2.0, 1.7, -9]);
   put(g, new THREE.ConeGeometry(0.38, 0.22, 32), solid('#486f92', 0.4, 0.4), [-2.0, 2.18, -9]);
   for (const [x, z] of [[-0.24, 0.2], [0.24, 0.2], [-0.24, -0.2], [0.24, -0.2]]) put(g, box(0.05, 1.35, 0.05), solid('#6c737c', 0.5, 0.5), [-2.0 + x, 0.67, -9 + z]);

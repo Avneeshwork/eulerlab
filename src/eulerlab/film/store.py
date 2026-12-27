@@ -164,6 +164,7 @@ def reel(plan: Plan, root: Path | None = None) -> dict[str, Any]:
         "wide": plan.wide,
         "style": plan.style,
         "captions": plan.captions,
+        "pictures": 2 if not plan.wide else 1,
         "shots": shots,
     }
 

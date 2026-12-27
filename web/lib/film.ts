@@ -68,7 +68,7 @@ export type ReelShot = Direction & {
 };
 export const STYLES = { flat: 'Flat drawing', stick: 'Stickman trader', professor: 'Professor storybook', '3d': '3D', creator: '3D creator in the studio' };
 export type Style = keyof typeof STYLES;
-export type Reel = { fps: number; lead: number; title: string; wide: boolean; style: Style; /** The spoken words along the bottom. */ captions: boolean; shots: ReelShot[] };
+export type Reel = { fps: number; lead: number; title: string; wide: boolean; style: Style; /** The spoken words along the bottom. */ captions: boolean; /** Pictures drawn for each frame: 2 makes a film of 60 a second. */ pictures: number; shots: ReelShot[] };
 export type PlainShot = ReelShot & { scene: PlainScene };
 export type PlainReel = Reel & { shots: PlainShot[] };
 /** The same film without the creator's own scenes, for the styles that cannot draw them. */
@@ -108,6 +108,12 @@ export function smooth(t: number, a = 0, b = 1): number {
 export function pop(t: number, at = 0, long = 0.5): number {
   const x = clamp((t - at) / long) - 1;
   return 1 + 2.2 * x * x * x + 1.2 * x * x;
+}
+
+/** 0 to 1 like something with weight: a slow start, a quick middle, and a small settling at the end. */
+export function settle(t: number, at = 0, long = 0.5): number {
+  const x = Math.max(0, (t - at) / long);
+  return 1 - Math.exp(-6.5 * x) * (Math.cos(4.6 * x) + (6.5 / 4.6) * Math.sin(4.6 * x));
 }
 
 export const total = (reel: Reel) => reel.shots.reduce((n, s) => n + s.frames, 0);
