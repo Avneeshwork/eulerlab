@@ -711,11 +711,13 @@ def test_a_lost_card_is_asked_for_again_within_the_days_requests(folder: Path) -
     def ask(system: str, user: str, accept: Any = None) -> str:
         prompts.append(user)
         ctx.requests += 1
+        ctx.model = f"model-{len(prompts)}"
         return answers[len(prompts) - 1]
 
     ctx.ask = ask  # type: ignore[method-assign]
     found = writer.write_cards(ctx)  # type: ignore[arg-type]
     assert [c["title"] for c in found["cards"]] == ["a", "b"]
+    assert [c["model"] for c in found["cards"]] == ["model-1", "model-2"]
     assert len(prompts) == 2
     assert "Write 1 new rules: 0 intraday and 1 swing" in prompts[1]
     assert "repeats" in prompts[1]
