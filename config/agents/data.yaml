@@ -8,7 +8,7 @@ job: Grades every dataset, re-runs the feed steps of anything behind, uploads to
 worker: eulerlab.agents.workers.data
 schedule: "every two hours from 06:00 to 20:00 IST (make schedule JOB=data-watch), and 08:45 and 16:15 on weekdays"
 uses_model: true
-provider: groq          # the free Groq model; only when a problem is left after the fixed steps
+provider: nvidia-nemotron  # Nemotron for general tasks, then Haiku backup (ADR-292)
 daily_requests: 8
 never:
   - edit a raw file, or delete a local file the bucket does not hold at the same size (a file that differs is merged into the bucket first, every row kept)

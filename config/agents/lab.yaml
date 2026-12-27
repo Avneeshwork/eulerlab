@@ -9,7 +9,7 @@ job: Comes after research. Backtests every new research draft it can build (IC s
 worker: eulerlab.agents.workers.lab
 schedule: Every day 17:00 IST, after research (make agents-ideas)
 uses_model: true
-provider: groq          # kept on free Groq for cost; its role routes elsewhere (ADR-181)
+provider: claude-haiku  # Helium first (research_first), then Haiku, then Sonnet rescue (ADR-292)
 daily_requests: 4
 needs_approval: true
 never:

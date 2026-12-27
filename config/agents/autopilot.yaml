@@ -1,14 +1,15 @@
 # The research autopilot (ADR-150): the manual loop of research 166-176, every
 # evening. The agent writes the cards; `research/autopilot.py` registers,
 # screens, gates and writes up. Operator approval: 2026-11-07 ("go", with
-# Claude Sonnet first and Groq if Claude cannot answer).
+# Claude Sonnet first and Groq if Claude cannot answer; Haiku in its place since
+# 2026-12-27, ADR-292).
 name: autopilot
 title: Research autopilot
 reports_to: research
 role: generator               # ADR-181
 job: Writes about ten new NSE stock rules a night (half intraday, half swing) in the rule engine's language, commits them before any run, screens them, gates the clean survivors within a weekly allowance, and stores reports and paper books for passes.
 worker: eulerlab.agents.workers.autopilot
-provider: claude-sonnet
+provider: claude-haiku       # after the free models; Sonnet once if stuck (ADR-292)
 schedule: Every day 17:00 IST, after research and before the idea lab (make agents-ideas)
 uses_model: true
 # 5 one-shot requests plus up to 12 for the research loop (ADR-190, operator's go

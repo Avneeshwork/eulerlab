@@ -8,7 +8,7 @@ job: Splits your tasks for research among its agents by what each can do, writes
 worker: eulerlab.agents.workers.manager
 schedule: "08:45 on weekdays and 17:00 daily (make agents-work), and whenever you give it a task"
 uses_model: true
-provider: groq          # the free Groq model (config/llm.yaml); fixed rules if it cannot answer
+provider: claude-haiku  # Helium first (research_first), then Haiku, then Sonnet rescue (ADR-292)
 daily_requests: 12
 never:
   - do an agent's work itself, or give an agent work it does not list in can_do

@@ -234,9 +234,9 @@ class Asker:
 
 def model_asker(role: str, run: str) -> Asker:
     from eulerlab.agents import roles
-    from eulerlab.agents.runtime import research_first, resolve_provider
+    from eulerlab.agents.runtime import affordable_kind, research_first, resolve_provider
 
-    own = resolve_provider(roles.provider_for(role))
+    own = resolve_provider(affordable_kind(roles.provider_for(role)))
     return Asker(role, own, run, first=tuple(research_first(f"eval-{role}")))
 
 
