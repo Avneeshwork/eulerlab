@@ -3,6 +3,16 @@
 Every task, its status, and the command that proves it. Statuses:
 **TODO** · **DOING** · **DONE** · **BLOCKED** · **KILLED**
 
+## The gate works again (2026-12-27, ADR-294)
+
+Operator, 2026-12-27: "Yes, do both" (repair the gate check; documents for approvals).
+Verify: `uv run pytest -q tests/test_validation_ledger.py tests/test_lab_promote.py`; on the Mac `make validate H=H-0533` no longer refuses.
+
+| ID | Task | Status |
+|---|---|---|
+| T-4961 | One writer at a time for the trial ledger, three forks explained, `make gate-retry` | DONE 2026-12-27. Checked against a copy of the Mac's ledger: 4,398 rows, intact |
+| T-4962 | On the Mac after the merge: `make gate-retry`, which tests H-0533 to H-0538 | TODO |
+
 ## Fair value by industry (2026-12-27, ADR-293, research 315)
 
 Operator, 2026-12-27: "need different model for different industry ... compare it with real world if it is making sense as current model shows mostly all undervalued"; then "Build the blend".

@@ -28,6 +28,7 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -163,12 +164,36 @@ def gate(
 ) -> Promotion:
     """Register the card, validate it and gate it. Writes the result; never raises for a failed step."""
     out = Promotion(item=item_id, card=str(path))
+    return _finish(out, lambda: register(path, hypotheses), folder, run)
+
+
+STOPPED = "validation stopped"
+"""How a verdict starts when the full test never finished, so the gate never judged the card."""
+
+
+def retry(*, folder: Path = FOLDER, run: Runner = _run) -> list[Promotion]:
+    """Test again every approved card whose validation stopped before the gate (ADR-294).
+
+    Only those: a card the gate judged keeps its verdict. The card keeps its
+    H- id and its configurations, and your approval still stands."""
+    done: list[Promotion] = []
+    for path in sorted(folder.glob("*.json")):
+        row = json.loads(path.read_text(encoding="utf-8"))
+        hid = str(row.get("hypothesis", ""))
+        if hid and str(row.get("verdict", "")).startswith(STOPPED):
+            again = Promotion(item=str(row["item"]), card=str(row["card"]))
+            done.append(_finish(again, partial(str, hid), folder, run))
+    return done
+
+
+def _finish(out: Promotion, name: Callable[[], str], folder: Path, run: Runner) -> Promotion:
+    """Validate, gate, and store the report of a pass; the result is written either way."""
     try:
-        out.hypothesis = register(path, hypotheses)
+        out.hypothesis = name()
         validate_cmd, gate_cmd = commands(out.hypothesis)
         code, out.validate_output = run(validate_cmd)
         if code != 0:
-            out.verdict = f"validation stopped (exit {code}); see validate_output"
+            out.verdict = f"{STOPPED} (exit {code}); see validate_output"
         else:
             _, out.gate_output = run(gate_cmd)
             out.verdict = _verdict(out.gate_output)
@@ -184,8 +209,8 @@ def gate(
         out.verdict = f"error: {type(exc).__name__}: {str(exc)[:300]}"
     out.finished = datetime.now(UTC).isoformat(timespec="seconds")
     folder.mkdir(parents=True, exist_ok=True)
-    name = out.hypothesis or item_id.replace("/", "_")
-    (folder / f"{name}.json").write_text(json.dumps(asdict(out), indent=2), encoding="utf-8")
+    saved = out.hypothesis or out.item.replace("/", "_")
+    (folder / f"{saved}.json").write_text(json.dumps(asdict(out), indent=2), encoding="utf-8")
     return out
 
 
@@ -203,3 +228,8 @@ def results(folder: Path = FOLDER, limit: int = 50) -> list[dict[str, Any]]:
         rows.append(row)
     rows.sort(key=lambda r: str(r.get("started", "")), reverse=True)
     return rows[:limit]
+
+
+if __name__ == "__main__":
+    for tested in retry():
+        print(f"{tested.hypothesis}: {tested.verdict}")

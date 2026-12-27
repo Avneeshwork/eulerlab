@@ -1,0 +1,7 @@
+# ADR-294 — One writer at a time for the trial ledger, and three forks explained by name
+
+**Context.** On 2026-12-27 six approved idea lab strategies (H-0533 to H-0538) stopped at `make validate`: "a row was edited or removed". None was. On 2026-12-24 at 05:52 UTC several option tests logged in parallel. `ledger.append` read the last row and wrote the next with no lock, so three rows (positions 3341, 3357 and 3358) name a row that was no longer the last. All 4,398 rows still match their own hashes.
+**Options.** (a) Rewrite the chain from the first fork; (b) let `verify_chain` ignore forks of any kind; (c) lock the append, and accept these three forks only, by the exact hashes of the two rows side by side.
+**Choice.** (c). The ledger file is not touched. `EXPLAINED_FORKS` in `validation/ledger.py` lists the three pairs. `make gate-retry` tests again the approved cards that stopped before the gate, under the same H- id; a card the gate judged is never run again.
+**Why.** (a) edits an append-only log and hides the event. (b) would also accept a removed row. With (c), removing or editing any of the rows around a fork is still refused, and a test proves it. Operator, 2026-12-27: "Yes, do both" on the card asking to repair the gate.
+**Cost if wrong.** If one of the three were an edit after all, one trial in 4,398 would be miscounted, which moves no bar that can be seen. The trial count itself was right throughout: each forked row is counted.
