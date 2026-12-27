@@ -178,7 +178,8 @@ def render(
     speak(plan, root, stop)
     out = store.next_video(plan, folder, draft=store.guided(plan, root) > 0)
     reel = store.reel(plan, root)
-    total = sum(int(s["frames"]) for s in reel["shots"])
+    pictures: int = reel.get("pictures", 1)
+    total = sum(int(s["frames"]) for s in reel["shots"]) * pictures
     key = f"/{secrets.token_urlsafe(18)}"
     lock = threading.Lock()
     state: dict[str, Any] = {"next": 0, "at": time.monotonic(), "error": ""}
@@ -191,7 +192,7 @@ def render(
         sound = Path(scratch) / "sound.wav"
         soundtrack(plan, sound, root)
         command = [ffmpeg, "-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg"]
-        command += ["-framerate", str(store.FPS), "-i", "pipe:0", "-i", str(sound)]
+        command += ["-framerate", str(store.FPS * pictures), "-i", "pipe:0", "-i", str(sound)]
         command += [
             *_encoder(ffmpeg),
             "-vf",

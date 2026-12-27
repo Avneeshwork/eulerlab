@@ -246,6 +246,27 @@ function lamp(to: THREE.Object3D, at: Vec): void {
 }
 
 
+/** Wood with a grain along its length; `up` stands the grain on end, for posts and boards. */
+export function timber(color: string, up = false, roughness = 0.55): THREE.MeshStandardMaterial {
+  const wood = std('#ffffff', roughness);
+  wood.map = picture(1024, 256, (g) => {
+    const roll = dice(19);
+    g.fillStyle = color;
+    g.fillRect(0, 0, 1024, 256);
+    for (let i = 0; i < 260; i += 1) {
+      const y = roll() * 256;
+      g.strokeStyle = roll() > 0.5 ? 'rgba(52,28,14,0.28)' : 'rgba(170,110,70,0.2)';
+      g.lineWidth = 0.6 + roll() * 2;
+      g.beginPath();
+      g.moveTo(0, y);
+      g.bezierCurveTo(300, y + (roll() - 0.5) * 16, 700, y + (roll() - 0.5) * 16, 1024, y + (roll() - 0.5) * 8);
+      g.stroke();
+    }
+  });
+  if (up) wood.map.rotation = Math.PI / 2;
+  return wood;
+}
+
 export class Den {
   readonly root = new THREE.Group();
   private readonly corners: Record<Corner, THREE.Group>;
@@ -276,21 +297,7 @@ export class Den {
     foam(root, -3.1, 1.18, 11, 9, -1.745);
 
     // The long wooden desk on the back wall, and the light behind it.
-    const wood = std('#ffffff', 0.55);
-    wood.map = picture(1024, 256, (g) => {
-      const roll = dice(19);
-      g.fillStyle = '#7a4c30';
-      g.fillRect(0, 0, 1024, 256);
-      for (let i = 0; i < 260; i += 1) {
-        const y = roll() * 256;
-        g.strokeStyle = roll() > 0.5 ? 'rgba(52,28,14,0.28)' : 'rgba(170,110,70,0.2)';
-        g.lineWidth = 0.6 + roll() * 2;
-        g.beginPath();
-        g.moveTo(0, y);
-        g.bezierCurveTo(300, y + (roll() - 0.5) * 16, 700, y + (roll() - 0.5) * 16, 1024, y + (roll() - 0.5) * 8);
-        g.stroke();
-      }
-    });
+    const wood = timber('#7a4c30');
     put(root, box(5.7, 0.05, 0.62), wood, [-0.52, 0.82, -1.4]);
     for (const x of [-3, -0.9, 1.2, 2.2]) {
       for (const z of [-1.15, -1.66]) put(root, box(0.055, 0.8, 0.055), BLACK, [x, 0.4, z]);

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 
 import { dice } from '@/lib/dice';
-import { candles as prices, clamp, mix, pop, smooth } from '@/lib/film';
+import { candles as prices, clamp, mix, settle, smooth } from '@/lib/film';
 import type { OwnScene, ReelShot } from '@/lib/film';
 import { chatter, voiceOf } from '@/lib/speech';
 import type { Pose as Gesture } from '@/lib/speech';
@@ -15,7 +15,7 @@ import { Actor } from '../actor';
 import { FONT } from '../over';
 import { TONES, box, card, mesh, sized, solid } from '../props';
 import type { Kit } from '../props';
-import { candles, picture, put } from './den';
+import { candles, picture, put, timber } from './den';
 import type { Corner } from './poses';
 import { campus, farm, field, hall, office } from './scenery';
 import { rods } from './sculpt';
@@ -28,11 +28,15 @@ export type Story = {
   /** The studio's corner it plays in; '' is a place of its own. */
   corner: Corner | '';
   view: number[];
+  /** Things behind the first z are a little out of focus, behind the second a lot, as through a real lens. */
+  soft?: [near: number, far: number];
   /** How bright the studio's main light is here, 1 as usual. */
   key: number;
   does: [at: number, what: Gesture][];
   move: (t: number, long: number) => Part;
 };
+/** How things come in: with weight, not with a jump. */
+const pop = (t: number, at = 0, long = 0.5) => settle(t, at, long * 1.35);
 type When = (words: string, otherwise: number) => number;
 
 const bare = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -174,7 +178,7 @@ function campusScene(_shot: ReelShot, _kit: Kit, when: When): Story {
   const pace = 0.1;
   facing(root, 3, '#ffd9b8');
   return {
-    root, corner: '', view: [0.15, 1.5, 4.9, 0.03, 1.56, 0], key: 1, does: [[0, 'heart'], [fly, 'show'], [turn - 0.3, 'point'], [turn + 1.9, 'offer']],
+    root, corner: '', soft: [-1.6, -5.2], view: [0.15, 1.5, 4.9, 0.03, 1.56, 0], key: 1, does: [[0, 'heart'], [fly, 'show'], [turn - 0.3, 'point'], [turn + 1.9, 'offer']],
     move: (t) => {
       const u = (t - fly) / 2.5;
       jet.visible = u > -0.05 && u < 1.25;
@@ -223,7 +227,7 @@ function officeScene(shot: ReelShot, _kit: Kit, when: When): Story {
   const stacks = [[-0.19, 3], [0, 6], [0.19, 10]].map(([x, n]) => coinStack(panels[1], [x, -0.08, 0.1], n, 0.08)).flat();
   facing(root, 3.4);
   return {
-    root, corner: '', view: [-0.04, 1.56, 5.15, 0, 1.6, 0], key: 0.95, does: [[0, 'offer'], [starts[0] - 0.1, 'show'], [starts[1], 'wide'], [starts[1] + 1.6, 'heart']],
+    root, corner: '', soft: [-1.6, -2.8], view: [-0.04, 1.56, 5.15, 0, 1.6, 0], key: 0.95, does: [[0, 'offer'], [starts[0] - 0.1, 'show'], [starts[1], 'wide'], [starts[1] + 1.6, 'heart']],
     move: (t) => {
       panels.forEach((g, i) => {
         const u = pop(t, starts[i] - 0.15, 0.6);
@@ -252,7 +256,7 @@ function counted(label: string, u: number): string {
 
 function crate(to: THREE.Object3D, at: Vec): THREE.Group {
   const g = group(to, at);
-  const wood = [solid('#c8955a', 0.8), solid('#b98447', 0.8)];
+  const wood = [timber('#c8955a', false, 0.8), timber('#b98447', false, 0.8)];
   for (let i = 0; i < 3; i += 1) for (const s of [-1, 1]) {
     put(g, box(0.52, 0.075, 0.016, 0.004), wood[i % 2], [0, 0.045 + i * 0.088, s * 0.17]);
     put(g, box(0.016, 0.075, 0.34, 0.004), wood[(i + 1) % 2], [s * 0.26, 0.045 + i * 0.088, 0]);
@@ -279,9 +283,9 @@ function farmScene(shot: ReelShot, _kit: Kit, when: When): Story {
   const [name, number] = [shot.labels[0] ?? '', shot.labels[1] ?? ''];
   const starts = { name: when(name, 3), crate: when('build', 3.4), number: when('Crore', 5) };
   const sign = group(root, [0.29, 0, -0.75]);
-  const post = solid('#7d5632', 0.85);
+  const post = timber('#7d5632', true, 0.85);
   for (const s of [-1, 1]) put(sign, new THREE.CylinderGeometry(0.03, 0.035, 2.2, 14), post, [s * 0.42, 1.1, -0.03]);
-  put(sign, box(1.08, 0.4, 0.05, 0.02), solid('#a5733f', 0.8), [0, 2.02, 0]);
+  put(sign, box(1.08, 0.4, 0.05, 0.02), timber('#a5733f', false, 0.75), [0, 2.02, 0]);
   sheet(sign, 1.02, 0.34, board(1224, 408, (g) => {
     g.fillStyle = '#f7f1dd';
     g.beginPath();
@@ -295,8 +299,8 @@ function farmScene(shot: ReelShot, _kit: Kit, when: When): Story {
     print(g, name, 612, 212, 210, '#2b6e2a', 1030);
   }, true), [0, 2.02, 0.028]);
   const box_ = crate(root, [0.42, 0, 0.55]);
-  const stand = put(root, new THREE.CylinderGeometry(0.2, 0.24, 0.62, 28), solid('#8b5d36', 0.85), [0.42, 0.31, 0.55]);
-  put(root, new THREE.CylinderGeometry(0.19, 0.19, 0.01, 28), solid('#d8ab72', 0.85), [0.42, 0.625, 0.55]);
+  const stand = put(root, new THREE.CylinderGeometry(0.2, 0.24, 0.62, 28), timber('#8b5d36', true, 0.85), [0.42, 0.31, 0.55]);
+  put(root, new THREE.CylinderGeometry(0.19, 0.19, 0.01, 28), timber('#d8ab72', false, 0.85), [0.42, 0.625, 0.55]);
   stand.receiveShadow = true;
   const till = group(root, [0.02, 2.38, 0.1]);
   const paint = document.createElement('canvas');
@@ -325,7 +329,7 @@ function farmScene(shot: ReelShot, _kit: Kit, when: When): Story {
   const bits = Array.from({ length: 34 }, (_, i) => ({ m: put(root, new THREE.BoxGeometry(0.03, 0.045, 0.004), solid(['#ffd257', '#30c463', '#ffffff', '#3d8bff'][i % 4], 0.5), [0, 0, 0]), a: roll() * Math.PI * 2, v: 0.35 + roll() * 0.75, s: roll() * 6 }));
   facing(root, 2, '#fff3df');
   return {
-    root, corner: '', view: [0.05, 1.5, 4.95, 0.05, 1.56, 0], key: 1.25,
+    root, corner: '', soft: [-1.9, -6.8], view: [0.05, 1.5, 4.95, 0.05, 1.56, 0], key: 1.25,
     does: [[0, 'rest'], [1.2, 'wide'], [starts.name, 'show'], [starts.crate + 0.5, 'offer'], [starts.number + 0.35, 'cheer']],
     move: (t, long) => {
       const [begin, end] = [starts.number - 0.45, starts.number + 0.6];
@@ -474,12 +478,15 @@ function stairs(shot: ReelShot, _kit: Kit, when: When): Story {
   const root = new THREE.Group();
   const [low, top] = [when('basics', 3.6), when('institutionallevel', 4.8)];
   const n = 6;
-  const colors = ['#2f6fed', '#2a8be8', '#1fa6c9', '#22b48f', '#33bf62', '#f2b233'];
-  const steps = colors.map((color, i) => {
+  // Oak steps with a line of light under each edge, warmer the higher they go.
+  const oak = timber('#a87443', true, 0.5);
+  const lights = ['#6fa8ff', '#7cc0f5', '#8fd6cf', '#a5dd9a', '#d6dc7c', '#ffc861'];
+  const steps = lights.map((color, i) => {
     const tall = 0.62 + i * 0.245;
     const g = group(root, [-0.57 + i * 0.236, 0, -0.75]);
-    put(g, box(0.226, tall, 0.5, 0.02), solid(color, 0.4), [0, tall / 2, 0]);
-    put(g, box(0.226, 0.016, 0.5, 0.006), glow('#ffffff', 0.5), [0, tall, 0]);
+    put(g, box(0.226, tall, 0.5, 0.02), oak, [0, tall / 2, 0]);
+    put(g, box(0.232, 0.022, 0.52, 0.008), timber('#c08a55', false, 0.4), [0, tall, 0]);
+    put(g, box(0.206, 0.016, 0.01, 0.004), glow(color, 3), [0, tall - 0.026, 0.256]).castShadow = false;
     return { g, tall };
   });
   const book = group(steps[0].g, [0, steps[0].tall + 0.01, 0.05]);
@@ -819,7 +826,7 @@ function community(_shot: ReelShot, kit: Kit, when: When): Story {
   const comes = (i: number) => start + (i < 2 ? i * 0.12 : i < 6 ? 0.65 + (i - 2) * 0.07 : 1.15 + (i - 6) * 0.055);
   facing(root, 4);
   return {
-    root, corner: '', view: [0, 1.72, 5.4, 0, 1.52, 0], key: 1, does: [[0, 'heart'], [start - 0.1, 'wide'], [start + 1.9, 'heart']],
+    root, corner: '', soft: [-0.35, -1.25], view: [0, 1.72, 5.4, 0, 1.52, 0], key: 1, does: [[0, 'heart'], [start - 0.1, 'wide'], [start + 1.9, 'heart']],
     move: (t) => {
       cast.forEach((person, i) => {
         const u = pop(t, comes(i), 0.45);

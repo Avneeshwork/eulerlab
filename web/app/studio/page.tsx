@@ -28,15 +28,17 @@ async function make(canvas: HTMLCanvasElement, desk: string, say: (text: string)
     fetch(`${desk}/reel`).then((r) => r.json() as Promise<Reel>),
   ]);
   const film = await filmOf(canvas, reel);
+  const pics = reel.pictures || 1;
+  const total = film.frames * pics;
   let sent: Promise<void> = Promise.resolve();
-  for (let i = 0; i < film.frames; i += 1) {
-    film.draw(i);
+  for (let i = 0; i < total; i += 1) {
+    film.draw(i / pics);
     const picture = jpeg(canvas);
-    await sent; // One frame on its way while the next is drawn, always in order.
+    await sent;
     sent = fetch(`${desk}/frame/${i}`, { method: 'POST', body: picture }).then((r) => {
       if (!r.ok) throw new Error(`frame ${i} was refused`);
     });
-    if (i % 30 === 0) say(`${i} of ${film.frames}`);
+    if (i % 60 === 0) say(`${i} of ${total}`);
   }
   await sent;
   say('Done');
