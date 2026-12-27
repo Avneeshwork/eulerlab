@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 import { candles, clamp, mix, pop, smooth } from '@/lib/film';
-import type { ReelShot, Scene } from '@/lib/film';
+import type { PlainScene, ReelShot } from '@/lib/film';
 
 import { chatter } from '@/lib/speech';
 import { dice as seeded } from '@/lib/dice';
@@ -18,22 +18,22 @@ export const TONES = { brand: '#3d8bff', up: '#30c463', down: '#ff5a4f', gold: '
 const SERIES = [TONES.brand, TONES.gold, TONES.up, TONES.down];
 
 export type Prop = { root: THREE.Object3D; move: (t: number, long: number) => void };
-type Kit = { palette: Palette; paint: Paints };
+export type Kit = { palette: Palette; paint: Paints };
 
-const solid = (color: string, roughness = 0.38, metalness = 0.05) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], x = 0, y = 0, z = 0): THREE.Mesh {
+export const solid = (color: string, roughness = 0.38, metalness = 0.05) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+export function mesh(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], x = 0, y = 0, z = 0): THREE.Mesh {
   const m = new THREE.Mesh(geometry, material);
   m.position.set(x, y, z);
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
 }
-const box = (w: number, h: number, d: number, r = 0.03) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+export const box = (w: number, h: number, d: number, r = 0.03) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 /** Something never quite at nought: a scale of 0 has no inverse and three.js warns about it. */
-const sized = (o: THREE.Object3D, s: number) => o.scale.setScalar(Math.max(s, 0.0001));
+export const sized = (o: THREE.Object3D, s: number) => o.scale.setScalar(Math.max(s, 0.0001));
 
 /** A flat card with words on it, `width` metres wide. */
-function card(text: string, width: number, color = TONES.ink, back = 'rgba(14,22,44,0.86)', size = 0.115): THREE.Mesh {
+export function card(text: string, width: number, color = TONES.ink, back = 'rgba(14,22,44,0.86)', size = 0.115): THREE.Mesh {
   const px = 520;
   const letter = size * px;
   const w = Math.round(width * px);
@@ -457,10 +457,10 @@ function crowd(shot: ReelShot, kit: Kit): Prop {
   };
 }
 
-const MAKE: Record<Scene, ((shot: ReelShot, kit: Kit) => Prop) | null> = {
+const MAKE: Record<PlainScene, ((shot: ReelShot, kit: Kit) => Prop) | null> = {
   presenter: null, chart, bars, coins, dice: rolling, scales, board, calendar, search, warning, gears, crowd,
 };
 
 export function propFor(shot: ReelShot, kit: Kit): Prop | null {
-  return MAKE[shot.scene]?.(shot, kit) ?? null;
+  return MAKE[shot.scene as PlainScene]?.(shot, kit) ?? null;
 }

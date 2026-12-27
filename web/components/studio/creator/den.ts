@@ -13,7 +13,7 @@ const std = (color: string, roughness = 0.8, metalness = 0) => new THREE.MeshSta
 const BLACK = std('#17181b', 0.55);
 const STEEL = std('#6f7379', 0.35, 0.7);
 
-function put(to: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, at: Vec, turn: Vec = [0, 0, 0]): THREE.Mesh {
+export function put(to: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, at: Vec, turn: Vec = [0, 0, 0]): THREE.Mesh {
   const m = new THREE.Mesh(geometry, material);
   m.position.set(...at);
   m.rotation.set(...turn);
@@ -24,7 +24,7 @@ function put(to: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE
 }
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
-function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+export function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -36,7 +36,7 @@ function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => vo
 }
 
 /** Made-up prices, as candles; no name and no numbers on them. */
-function candles(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, count: number, seed: number, wick = 2): void {
+export function candles(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, count: number, seed: number, wick = 2): void {
   const roll = dice(seed);
   let at = 0.62;
   const step = w / count;

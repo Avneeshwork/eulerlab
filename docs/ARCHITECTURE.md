@@ -4399,6 +4399,14 @@ for. Arms and legs are solved from where the hand or foot should be. Building hi
 five seconds, once per film. All take the same shot list, and
 `studio/over.ts` writes the banner, title and captions on every one.
 
+The creator also has eleven scenes of his own (`OWN_SCENES`): hello with a name tag, a
+campus, a city office, a farm, AI robots, steps, topic cards, building at his desk, every
+second day, a full hall, and a Subscribe button. `creator/scenery.ts` holds the places and
+`creator/story.ts` what happens in them. Things move when their word is said: `spoken`
+finds the second from the same voice fit that moves the lips. The names and numbers in
+them come from the shot's labels, never from the code. Another style shows the nearest
+plain scene instead (`plainScene`), so changing the style never breaks a film.
+
 A `script` draft becomes a Short, 1080 by 1920. A `long` draft becomes a widescreen
 video, 1920 by 1080, up to 160 shots. Its `[names in brackets]` are chapters: shown on
 the picture, and listed with their times to paste under the video. To have enough to

@@ -220,6 +220,8 @@ def _film(ctx: Context, draft_id: str, closing: str, style: str) -> WorkerResult
         )
     except ValueError as exc:
         return WorkerResult(f"Refused: {exc}", status="refused")
+    if before:
+        made = made.model_copy(update={"captions": before.captions})
     store.save(made, ctx.root)
     ctx.step("Reading the lines in the Mac's voice, as a guide")
     try:

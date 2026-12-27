@@ -31,6 +31,17 @@ Scene = Literal[
     "warning",
     "gears",
     "crowd",
+    "nametag",
+    "campus",
+    "office",
+    "farm",
+    "agents",
+    "stairs",
+    "topics",
+    "live",
+    "schedule",
+    "community",
+    "subscribe",
 ]
 Gesture = Literal["talk", "point", "think", "cheer", "shrug", "warn"]
 Shape = Literal["rise", "fall", "calm", "wild", "gap", "spike"]
@@ -49,7 +60,32 @@ SCENES: dict[Scene, str] = {
     "gears": "turning gears, for how something works or was built",
     "crowd": "several people, for buyers, sellers and the market",
 }
-NEEDS: dict[Scene, tuple[int, int]] = {"bars": (2, 4), "scales": (2, 2), "board": (2, 4)}
+OWN_SCENES: dict[Scene, str] = {
+    "nametag": "the host says hello and his name slides in; one label, the name",
+    "campus": "a college campus at sunset; a plane's trail turns into a price chart",
+    "office": "a city office at night; two labels, one for each job or idea",
+    "farm": "a farm in the morning; two labels, the name on the sign and a number that counts up",
+    "agents": "small robots working round a trading screen, for AI agents",
+    "stairs": "steps that rise from low to high; two labels, the bottom and the top",
+    "topics": "two to four cards that flip in, one label for each subject",
+    "live": "the host at his desk with code and a chart; one label, a book that gets crossed out",
+    "schedule": "a calendar where every second day lights up",
+    "community": "a hall that fills with people",
+    "subscribe": "a Subscribe button and a bell, for the end",
+}
+"""Scenes only the `creator` style can draw. The other styles show a plain scene in their place."""
+NEEDS: dict[Scene, tuple[int, int]] = {
+    "bars": (2, 4),
+    "scales": (2, 2),
+    "board": (2, 4),
+    "nametag": (1, 1),
+    "office": (2, 2),
+    "farm": (2, 2),
+    "stairs": (2, 2),
+    "topics": (2, 4),
+    "live": (0, 1),
+    "subscribe": (0, 1),
+}
 """How few and how many labels a scene needs to make sense."""
 
 SHOT_WORDS = 22
@@ -101,6 +137,8 @@ class Plan(BaseModel):
     style: Style = "flat"
     wide: bool = False
     """A long video, 1920 by 1080 with chapters. Otherwise a Short, 1080 by 1920."""
+    captions: bool = True
+    """Whether the spoken words are written along the bottom. Titles and labels stay either way."""
     shots: list[Shot] = Field(min_length=1, max_length=MAX_SHOTS)
 
     @field_validator("style", mode="before")
@@ -214,11 +252,12 @@ BATCH = 25
 """Shots in one request. More, and a free model's answer is cut off before its end."""
 
 
-def prompt(count: int, wide: bool) -> str:
+def prompt(count: int, wide: bool, style: Style = "flat") -> str:
+    scenes = SCENES | OWN_SCENES if style == "creator" else SCENES
     return SYSTEM.format(
         kind="long widescreen" if wide else "one-minute vertical",
         last=count,
-        scenes="\n".join(f"- {name}: {what}" for name, what in SCENES.items()),
+        scenes="\n".join(f"- {name}: {what}" for name, what in scenes.items()),
         gestures=", ".join(get_args(Gesture)),
         shapes=", ".join(get_args(Shape)),
         title=TITLE_CHARS,
@@ -268,7 +307,7 @@ def build(
             f"{i}. {line}" for i, (_, line) in enumerate(lines[start : start + BATCH], start + 1)
         )
         try:
-            chosen |= directions(ask(prompt(len(lines), wide), numbered))
+            chosen |= directions(ask(prompt(len(lines), wide, style), numbered))
         except NoAnswer:
             break
         except (ValueError, TypeError, AttributeError) as exc:

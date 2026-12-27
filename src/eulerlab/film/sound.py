@@ -96,6 +96,43 @@ def _effect(name: str) -> Sound:
     return _tone(110, 0.9, 0.32, (1, 0.7, 0.5, 0.3))  # "low", for a warning
 
 
+def _said(shot: Shot, long: float, words: str) -> float | None:
+    """About when `words` are said in a shot, from where they stand in the line."""
+    at = shot.say.lower().find(words.lower()) if words else -1
+    if at < 0:
+        return None
+    return store.LEAD_S + at / len(shot.say) * max(long - store.LEAD_S - store.TAIL_S, 0)
+
+
+OWN_CUES: dict[str, list[tuple[str, float, str, float]]] = {
+    "farm": [("build", 0.1, "knock", 0.6), *[("crore", i * 0.18, "coin", 0.4) for i in range(4)]],
+    "agents": [("AI", i * 0.4, "tick", 0.4) for i in range(3)],
+    "live": [("theory", 0.8, "knock", 0.7)],
+    "schedule": [("alternate", 0.1, "tick", 0.5), ("execution", 0.0, "pop", 0.6)],
+    "subscribe": [
+        ("subscribe", 0.55, "knock", 0.7),
+        *[("subscribe", 0.9 + i * 0.37, "tick", 0.6) for i in range(2)],
+    ],
+}
+"""(words, seconds after them, effect, loudness) in the creator's own scenes."""
+
+
+def _own(shot: Shot, long: float) -> list[tuple[float, str, float]]:
+    out = [
+        (at + late, name, loud)
+        for words, late, name, loud in OWN_CUES.get(shot.scene, [])
+        if (at := _said(shot, long, words)) is not None
+    ]
+    if shot.scene in ("nametag", "office", "topics", "farm"):
+        found = (_said(shot, long, label) for label in shot.labels)
+        out += [(at, "pop", 0.6) for at in found if at is not None]
+    elif shot.scene == "stairs":
+        out += [(0.35 + i * 0.38, "pop", 0.35 + i * 0.05) for i in range(6)]
+    elif shot.scene == "community":
+        out += [(0.6 + i * 0.3, "pop", 0.45) for i in range(5)]
+    return out
+
+
 def cues(shot: Shot, long: float, first: bool) -> list[tuple[float, str, float]]:
     """(second, effect, loudness) in a shot. The seconds follow the moves in studio/props.ts."""
     out: list[tuple[float, str, float]] = [] if first else [(0.0, "whoosh", 0.55)]
@@ -121,6 +158,7 @@ def cues(shot: Shot, long: float, first: bool) -> list[tuple[float, str, float]]
         out += [(0.6, "knock", 0.6), (1.15, "knock", 0.45)]
     elif shot.scene == "warning":
         out.append((0.3, "low", 0.8))
+    out += _own(shot, long)
     return [(at, name, loud) for at, name, loud in out if 0 <= at < long]
 
 

@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Picture } from '@/components/studio/over';
 import { agentsApi, filmApi } from '@/lib/api';
 import type { ContentDraft, FilmResponse } from '@/lib/api';
-import { GESTURES, SCENES, SHAPES, STYLES, pasted, shotAt, total } from '@/lib/film';
+import { ALL_SCENES, GESTURES, OWN_SCENES, SCENES, SHAPES, STYLES, pasted, plainScene, shotAt, total } from '@/lib/film';
 import type { Direction, Gesture, Reel, ReelShot, Scene, Shape, Style } from '@/lib/film';
 
 import './film.css';
@@ -100,7 +100,7 @@ function Preview({ draft, reel, shot, onShot }: { draft: string; reel: Reel; sho
 
   return (
     <div className="fm-preview">
-      <canvas key={reel.style} data-wide={reel.wide} ref={canvas} aria-label="Preview of the video" />
+      <canvas key={`${reel.style}-${reel.captions}`} data-wide={reel.wide} ref={canvas} aria-label="Preview of the video" />
       {error && <p className="tnote bad">{error}</p>}
       <div className="fm-bar">
         <button type="button" className="tbtn sm" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(!playing)}>
@@ -216,7 +216,7 @@ export function Choice<T extends string>({ label, value, among, disabled, onPick
   );
 }
 
-function Pick<T extends string>({ label, value, among, onPick }: { label: string; value: T; among: Record<T, string>; onPick: (v: T) => void }) {
+function Pick<T extends string>({ label, value, among, onPick }: { label: string; value: T; among: Partial<Record<T, string>>; onPick: (v: T) => void }) {
   return (
     <label>
       {label}
@@ -233,7 +233,7 @@ function Pick<T extends string>({ label, value, among, onPick }: { label: string
 
 const directionOf = ({ scene, gesture, shape, title, labels }: Direction): Direction => ({ scene, gesture, shape, title, labels });
 
-function ShotForm({ shot, onSave }: { shot: ReelShot; onSave: (d: Direction) => Promise<void> }) {
+function ShotForm({ shot, his, onSave }: { shot: ReelShot; /** The creator plays it, who has scenes of his own. */ his: boolean; onSave: (d: Direction) => Promise<void> }) {
   const [d, setD] = useState<Direction>(() => directionOf(shot));
   const [labels, setLabels] = useState(shot.labels.join(', '));
   const now = { ...d, labels: labels.split(',').map((l) => l.trim()).filter(Boolean) };
@@ -246,14 +246,14 @@ function ShotForm({ shot, onSave }: { shot: ReelShot; onSave: (d: Direction) => 
         void onSave(now);
       }}
     >
-      <Pick<Scene> label="On screen" value={d.scene} among={SCENES} onPick={(scene) => setD({ ...d, scene })} />
+      <Pick<Scene> label="On screen" value={his ? d.scene : plainScene(d.scene)} among={his ? ALL_SCENES : SCENES} onPick={(scene) => setD({ ...d, scene })} />
       <Pick<Gesture> label="Host" value={d.gesture} among={GESTURES} onPick={(gesture) => setD({ ...d, gesture })} />
       {d.scene === 'chart' && <Pick<Shape> label="Prices" value={d.shape} among={SHAPES} onPick={(shape) => setD({ ...d, shape })} />}
       <label className="wide">
         Title
         <input value={d.title} maxLength={44} onChange={(e) => setD({ ...d, title: e.target.value })} />
       </label>
-      {['bars', 'coins', 'scales', 'board', 'crowd'].includes(d.scene) && (
+      {['bars', 'coins', 'scales', 'board', 'crowd', ...Object.keys(OWN_SCENES)].includes(d.scene) && (
         <label className="wide">
           Labels, with commas between
           <input value={labels} maxLength={110} onChange={(e) => setLabels(e.target.value)} />
@@ -366,7 +366,16 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
             value={ready ? reel.style : style}
             among={STYLES}
             disabled={running || planning}
-            onPick={(id) => (ready ? void act(() => filmApi.style(draft.id, id)) : setStyle(id))}
+            onPick={(id) => (ready ? void act(() => filmApi.style(draft.id, { style: id })) : setStyle(id))}
+          />
+        )}
+        {ready && !film.refused && !unsaved && (
+          <Choice<'on' | 'off'>
+            label="Subtitles"
+            value={reel.captions ? 'on' : 'off'}
+            among={{ on: 'Subtitles', off: 'No subtitles' }}
+            disabled={running || planning}
+            onPick={(id) => void act(() => filmApi.style(draft.id, { captions: id === 'on' }))}
           />
         )}
       </header>
@@ -380,7 +389,7 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
                   {reel.wide && s.chapter && s.chapter !== reel.shots[i - 1]?.chapter && <h5>{s.chapter}</h5>}
                   <button type="button" aria-current={i === at} onClick={() => setShot(i)}>
                     <b>{i + 1}</b>
-                    <span>{SCENES[s.scene]}</span>
+                    <span>{ALL_SCENES[reel.style === 'creator' ? s.scene : plainScene(s.scene)]}</span>
                     <i data-voiced={s.voiced}>{s.voiced ? 'Your voice' : s.take ? 'Mac voice' : 'No voice yet'}</i>
                   </button>
                 </li>
@@ -402,6 +411,7 @@ export function FilmDesk({ draft, unsaved }: { draft: ContentDraft; unsaved: boo
               }
             />
             <ShotForm
+              his={reel.style === 'creator'}
               key={`${at}-${JSON.stringify(directionOf(now))}`}
               shot={now}
               onSave={(d) => act(() => filmApi.shots(draft.id, reel.shots.map((s, i) => (i === at ? d : directionOf(s)))))}

@@ -4,7 +4,7 @@
  * it, and a film does that at the start of every picture, so two films never mix.
  */
 
-import type { Scene, Style } from '@/lib/film';
+import type { PlainScene, Style } from '@/lib/film';
 
 import type { Look } from './over';
 import type { Place } from './places';
@@ -41,7 +41,7 @@ export type Skin = {
   paint: Paint;
   look: Look;
   /** Where each scene plays, by turns when there is more than one. None means plain paper with a tint, and a dot that leads from shot to shot. */
-  places: Record<Scene, Place[]> | null;
+  places: Record<PlainScene, Place[]> | null;
 };
 export const SKINS: Record<Exclude<Style, '3d' | 'creator'>, Skin> = {
   flat: { paint: FLAT, look: { ink: FLAT.ink, shadow: '', edge: '', tile: FLAT.blue, tileInk: FLAT.white, small: FLAT.mute }, places: null },

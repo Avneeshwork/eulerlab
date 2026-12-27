@@ -9,9 +9,10 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 import { dice } from '@/lib/dice';
-import { clamp, mix, pop, shotAt, smooth, total } from '@/lib/film';
-import type { Reel, Scene } from '@/lib/film';
+import { clamp, mix, plainReel, plainScene, pop, shotAt, smooth, total } from '@/lib/film';
+import type { PlainScene, Reel } from '@/lib/film';
 import { voiceOf } from '@/lib/speech';
+import type { Moment } from '@/lib/speech';
 
 import { paints } from '../terminal/office3d/paint';
 import type { Paints, Palette } from '../terminal/office3d/paint';
@@ -19,6 +20,8 @@ import { Actor } from './actor';
 import { Creator } from './creator/creator';
 import { Den, lights } from './creator/den';
 import type { Corner } from './creator/poses';
+import { isOwn, storyFor } from './creator/story';
+import type { Story } from './creator/story';
 import { Words, sheetOf } from './over';
 import type { Picture, Sheet } from './over';
 import { TONES, propFor } from './props';
@@ -44,7 +47,7 @@ const VIOLET: Theme = { top: '#24126b', mid: '#6a35e0', low: '#1a0f4d', glow: '#
 const BLUE: Theme = { top: '#0a2470', mid: '#1f6df2', low: '#0a1c55', glow: '#7fd0ff', floor: '#1d4fc0', ring: '#5ef2c2' };
 const TEAL: Theme = { top: '#04364a', mid: '#0c93a0', low: '#052a3a', glow: '#8dffe0', floor: '#0b6f80', ring: '#ffd166' };
 const CORAL: Theme = { top: '#4a1050', mid: '#dd3f72', low: '#300a3c', glow: '#ffb27a', floor: '#8f2268', ring: '#ffd23f' };
-const THEMES: Record<Scene, Theme> = {
+const THEMES: Record<PlainScene, Theme> = {
   presenter: VIOLET, chart: BLUE, bars: VIOLET, coins: TEAL, dice: BLUE, scales: CORAL, board: TEAL, calendar: VIOLET, search: BLUE, warning: CORAL, gears: TEAL, crowd: VIOLET,
 };
 const between = (a: string, b: string, t: number) => new THREE.Color(a).lerp(new THREE.Color(b), t);
@@ -64,6 +67,8 @@ function free(material: THREE.Material): void {
 
 /** The 3D picture is drawn this many times larger each way and shrunk, so hairs and edges come out smooth. */
 const FINER = 2;
+/** The studio's main light, as `den.ts` sets it. */
+const KEY = 2.6;
 
 const CORNERS: Corner[] = ['open', 'desk', 'board', 'lean'];
 
@@ -79,6 +84,9 @@ export class Film implements Picture {
   private readonly at: Layout;
   /** Only the object on screen is held: a long film has a hundred. */
   private prop: { index: number; made: Prop | null } = { index: -1, made: null };
+  private story: { index: number; made: Story | null } = { index: -1, made: null };
+  private readonly lamps = lights();
+  private readonly reel: Reel;
   private readonly words: Words;
   /** Holds the object, so it can fly in and float while it does its own moves. */
   private readonly holder = new THREE.Group();
@@ -92,9 +100,11 @@ export class Film implements Picture {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly reel: Reel,
+    asked: Reel,
     size = 1,
   ) {
+    const reel = asked.style === 'creator' ? asked : plainReel(asked);
+    this.reel = reel;
     this.at = layoutOf(reel);
     // The creator stands nearer than the 3D people, who are as tall as the objects.
     if (reel.style === 'creator') this.at.host = reel.wide ? [-1.15, 1.7] : [-0.24, 2.05];
@@ -124,7 +134,7 @@ export class Film implements Picture {
     this.shared = new Set(Object.values(this.paint));
     if (reel.style === 'creator') {
       this.den = new Den();
-      this.scene.add(this.den.root, lights());
+      this.scene.add(this.den.root, this.lamps);
       this.scene.environmentIntensity = 0.42;
     } else this.stage();
     const roll = dice(97);
@@ -181,6 +191,40 @@ export class Film implements Picture {
     return this.reel.shots[index].scene === 'presenter';
   }
 
+  /** The creator's own scene for a shot; only the one on screen is held. */
+  private own(index: number): Story | null {
+    if (this.den && this.story.index !== index) {
+      if (this.story.made) {
+        this.scene.remove(this.story.made.root);
+        this.drop(this.story.made.root);
+      }
+      const made = storyFor(this.reel.shots[index], { palette: this.palette, paint: this.paint }, this.reel.fps, this.reel.lead);
+      if (made) this.scene.add(made.root);
+      this.story = { index, made };
+    }
+    return this.story.made;
+  }
+
+  /** One picture of a scene of his own: he moves as the scene says, and the camera drifts in. */
+  private tell({ corner, view, key, does, move }: Story, index: number, t: number, long: number, time: number, said: Moment): void {
+    const { at, turn, walk = 0, wave, thumb, looks } = move(t, long);
+    this.den!.root.visible = corner !== '';
+    if (corner) this.den!.show(corner);
+    (this.lamps.children[0] as THREE.DirectionalLight).intensity = KEY * key;
+    const now = does.filter(([from]) => t >= from).length - 1;
+    const hands = now < 0 ? said.hands : { from: does[now - 1]?.[1] ?? 'rest', to: does[now][1], since: t - does[now][0] };
+    this.host.root.position.set(at[0], 0, at[1]);
+    this.host.root.rotation.y = turn;
+    (this.host as Creator).act(time, t, { ...said, hands }, { walk, object: looks, corner: corner === 'desk' ? 'desk' : 'open', wave, thumb, glasses: corner === 'desk' });
+    const along = t / Math.max(long, 1) - 0.5;
+    const side = index % 2 ? -1 : 1;
+    // A small rush in as the shot opens, then slowly nearer.
+    const [x, y, z, ...look] = view;
+    this.camera.position.set(x + along * side * 0.34 + Math.sin(time * 0.5) * 0.03, y + Math.sin(time * 0.37) * 0.03, z + 0.55 * Math.exp(-t * 5.5) - along * 0.26);
+    this.camera.lookAt(look[0], look[1], look[2]);
+    this.camera.rotateZ(Math.sin(time * 0.31) * 0.006);
+  }
+
   private object(index: number): Prop | null {
     if (this.prop.index !== index) {
       if (this.prop.made) {
@@ -203,6 +247,7 @@ export class Film implements Picture {
     const t = into / reel.fps;
     const long = shot.frames / reel.fps;
 
+    const story = this.own(index);
     const prop = this.object(index);
     if (prop) {
       const [px, py, pz, size] = this.at.prop;
@@ -219,20 +264,24 @@ export class Film implements Picture {
 
     // To and from the desk is a straight cut; nobody walks there on camera.
     const corner = this.corner(index);
-    const jump = corner !== this.corner(Math.max(index - 1, 0));
+    const jump = corner !== this.corner(Math.max(index - 1, 0)) || isOwn(before.scene);
     const cut = jump ? 1 : smooth(t, 0, 0.7);
     const stood = Number(this.alone(Math.max(index - 1, 0)));
     const stands = Number(this.alone(index));
     // The host walks to a new place, so the walk takes longer than the camera's cut.
     const middle = jump ? stands : mix(stood, stands, smooth(t, 0, 0.95));
     const walk = jump || stood === stands ? 0 : Math.sin(Math.PI * clamp(t / 0.95));
+    const said = voiceOf(shot, reel.fps, reel.lead).at(into);
+    if (story) this.tell(story, index, t, long, time, said);
+    else {
     this.host.root.position.set(mix(this.at.host[0], 0, middle), 0, mix(this.at.host[1], corner === 'desk' ? 0 : this.den && this.reel.wide ? 0.85 : 0.3, middle));
     this.host.root.rotation.y = mix(0.32, 0, middle) + walk * (stands ? 0.7 : -0.7);
-    const said = voiceOf(shot, reel.fps, reel.lead).at(into);
     if (this.host instanceof Creator) {
+      this.den!.root.visible = true;
       this.den!.show(corner);
+      (this.lamps.children[0] as THREE.DirectionalLight).intensity = KEY;
       const last = index === reel.shots.length - 1;
-      this.host.act(time, t, said, { walk, object: !stands, corner, greet: index === 0 ? 'hello' : last ? 'bye' : '', left: long - t, glasses: shot.scene === 'search' });
+      this.host.act(time, t, said, { walk, object: !stands, corner, wave: index === 0 ? t : undefined, thumb: last ? smooth(long - t, 2, 1.5) : 0, glasses: shot.scene === 'search' });
     } else this.host.act(time, t, said, { walk, object: !stands });
 
     const [from, to] = [this.view(Math.max(index - 1, 0)), this.view(index)];
@@ -243,8 +292,9 @@ export class Film implements Picture {
     this.camera.position.set(x + along * (index % 2 ? -0.7 : 0.7) + Math.sin(time * 0.5) * 0.05, y + Math.sin(time * 0.37) * 0.04, z - push);
     this.camera.lookAt(lx, ly, lz);
     this.camera.rotateZ(Math.sin(time * 0.31) * 0.008 + Math.sin(Math.PI * cut) * (index % 2 ? 0.035 : -0.035));
+    }
 
-    const [was, is] = [THEMES[before.scene], THEMES[shot.scene]];
+    const [was, is] = [THEMES[plainScene(before.scene)], THEMES[plainScene(shot.scene)]];
     const [floor, ring, low] = (['floor', 'ring', 'low'] as const).map((part) => between(was[part], is[part], cut));
     // The studio keeps its own lights.
     if (!this.den) {
@@ -277,8 +327,10 @@ export class Film implements Picture {
     g.setTransform(scale, 0, 0, scale, 0, 0);
     const shade = g.createLinearGradient(0, dim, 0, h);
     shade.addColorStop(0, 'rgba(6,10,24,0)');
-    shade.addColorStop(0.55, 'rgba(6,10,24,0.42)');
-    shade.addColorStop(1, 'rgba(6,10,24,0.78)');
+    // Dark enough to read captions on; with none, only a soft edge.
+    const dark = reel.captions ? 1 : 0.35;
+    shade.addColorStop(0.55, `rgba(6,10,24,${0.42 * dark})`);
+    shade.addColorStop(1, `rgba(6,10,24,${0.78 * dark})`);
     g.fillStyle = shade;
     g.fillRect(0, dim, w, h - dim);
     this.words.draw(index, into, long, (frame + 1) / this.frames, is.ring);
