@@ -7,3 +7,8 @@
 **Cost if wrong.** Up to 6 free requests an article, so the agent's limit is 24 a day, and Gemini Helium is asked first for it. If articles crowd out the other desks, take `content` out of `hard_agents` in `config/llm.yaml`.
 
 **What changed in the rules.** The two models on the Ideas page may be told in public when the operator names the topic: how each picks stocks, how it was tested and where it is weak. Never its results or its verdict (research 292). Unasked, a strategy that passed is still never told, as in ADR-248. "Lost half its value" now counts as a performance figure.
+
+**Addendum, 2026-12-27: the privacy lock.** The second real run failed. One of our metric notes
+says "live book", so the lock refused the whole request to the strong models. The lock is
+unchanged. The writer now leaves out any note, paper or sentence that the lock's own check
+(`private.about`) reads as being about an account. Cost if wrong: an article misses a harmless note.

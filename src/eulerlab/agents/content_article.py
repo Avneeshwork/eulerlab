@@ -34,7 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from eulerlab.agents import content_rules, grounding
 from eulerlab.agents.content_desk import Story
 from eulerlab.agents.runtime import untrusted
-from eulerlab.assistant import web
+from eulerlab.assistant import private, web
 from eulerlab.research import library, paper_search
 
 Ask = Callable[[str, str, Callable[[str], object] | None], str]
@@ -257,6 +257,8 @@ def sources_for(
             score = paper_search.topic_score(paper, terms)
             if score < MIN_SCORE or len(paper.abstract) < 120 or not paper.url:
                 continue
+            if private.about(f"{paper.title}\n{paper.abstract}"):
+                continue
             if content_rules.problems(reference(paper), "article", stocks=stocks):
                 continue
             score += OURS_FIRST if paper.source == "library" else 0
@@ -360,6 +362,7 @@ def _undressed(text: str) -> str:
     text = text.replace(" — ", ", ").replace("—", ", ")
     if (start := text.find("# ")) > 0 and not text[:start].strip().startswith("#"):
         text = text[start:]
+    text = shareable(text)
     return re.split(r"(?mi)^#{1,3} *(?:references|sources|further reading)\b.*$", text)[0].strip()
 
 
@@ -429,6 +432,18 @@ def dressed(text: str, used: Sequence[paper_search.Candidate], today: date, clos
     return "\n\n".join(p for p in parts if p)
 
 
+def shareable(text: str) -> str:
+    """The text without a sentence that reads as being about an account. The privacy lock
+    refuses a whole request for one such phrase, and the strong models are behind it."""
+    if not private.about(text):
+        return text
+    lines = []
+    for line in text.split("\n"):
+        parts = re.split(r"(?<=[.!?])\s+", line)
+        lines.append(" ".join(p for p in parts if not private.about(p)))
+    return "\n".join(lines)
+
+
 # --- the whole of it -------------------------------------------------------------------
 
 
@@ -457,6 +472,7 @@ def write(
 
     `held` are the notes nearest to the request, best first; the model picks among them."""
     say("Reading what was asked for")
+    held = [n for n in held if not private.about(n.facts())]
     wanted = untrusted("request", request)
     first = _asked(
         ask, Request, READ, f"{wanted}\n\n{untrusted('notes', _listed(held), MATERIAL_CHARS)}"
@@ -473,9 +489,9 @@ def write(
     house = HOUSE.format(voice=voice, audience=audience, today=day(today))
     if brief.strip():
         house += f"\n\nThe operator's brief for this week:\n{brief.strip()}"
-    asks = "\n".join(f"- {a}" for a in first.asks)
+    asks = shareable("\n".join(f"- {a}" for a in first.asks))
     base = (
-        f"{wanted}\n\nIt asks for:\n{asks}\n\nThe angle: {first.angle}\n\n"
+        f"{wanted}\n\nIt asks for:\n{asks}\n\nThe angle: {shareable(first.angle)}\n\n"
         f"{untrusted('material', given, MATERIAL_CHARS)}"
     )
     plan = _asked(ask, Outline, f"{house}\n\n{PLAN}", base)
@@ -483,6 +499,7 @@ def write(
         f"{i}. {s.heading}: {s.job} (sources {s.sources or 'none'})"
         for i, s in enumerate(plan.sections, start=1)
     )
+    sections = shareable(sections)
     base += f"\n\nThe plan, titled “{plan.title}”:\n{sections}"
     if plan.missing:
         base += "\n\nThe material cannot answer this, so the article says so in a sentence:\n"

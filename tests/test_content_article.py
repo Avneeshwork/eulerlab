@@ -15,6 +15,7 @@ from eulerlab.agents import content_desk as desk
 from eulerlab.agents import content_rules, runtime
 from eulerlab.agents.spec import effective, load_specs
 from eulerlab.agents.workers import content
+from eulerlab.assistant import private
 from eulerlab.research.paper_search import Candidate
 
 ASKED = "Write an article on what is our long term strategy, how it select stocks and its backtest report"
@@ -191,6 +192,30 @@ def test_hashtags_and_words_from_inside_the_project_are_caught() -> None:
     text = "# T\n\nI am not registered with SEBI. That is not held here. Once more: SEBI."
     said = " ".join(article.faults(text, 0))
     assert "our insides: not held" in said and "more than once" in said
+
+
+def test_nothing_it_sends_trips_the_lock_on_accounts() -> None:
+    """One note with "live book" in it kept every strong model from writing (2026-12-27)."""
+    asked: list[str] = []
+    note = desk.Story(
+        "docs/x.md", "explainer", "The band", (("In one line", "Where the live book sits."),)
+    )
+
+    def ask(system: str, user: str, accept: Callable[[str], object] | None = None) -> str:
+        asked.append(f"{system}\n{user}")
+        text = _model(_full())(system, user, accept)
+        return (
+            text
+            if text.startswith(("{", "#")) and "{" in text
+            else f"{text} My demat account is up. It rose."
+        )
+
+    article.write(
+        ASKED, [note, NOTE], ask, voice="v", audience="a", closing="",
+        today=date(2026, 12, 27), search=lambda _: (PAPERS, []), stocks=frozenset(),
+    )  # fmt: skip
+    assert len(asked) > 3 and not [a for a in asked if private.about(a)]
+    assert "It rose." in asked[-1]
 
 
 def test_nothing_goes_out_when_too_little_is_left() -> None:
