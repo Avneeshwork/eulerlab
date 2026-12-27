@@ -109,7 +109,7 @@ function Missing({ title, reason }: { title: string; reason: string }) {
 // --- small charts ----------------------------------------------------------------
 
 /** A line in a stretched box, strokes that do not scale. `average` is drawn
- *  dashed on the same scale. */
+ *  dashed on the same scale. Gradient area fill and end dot for polish. */
 export function Sparkline({
   values,
   average,
@@ -131,17 +131,27 @@ export function Sparkline({
   const line = (series: number[]) =>
     series.map((v, i) => `${i ? 'L' : 'M'}${x(i, series.length).toFixed(2)},${y(v).toFixed(2)}`).join('');
   const area = `${line(values)}L100,100L0,100Z`;
+  const gradId = `mc-sg-${tone}`;
+  const lastX = x(values.length - 1, values.length);
+  const lastY = y(values[values.length - 1]);
   return (
     <svg className={`mc-spark ${tone}`} viewBox="0 0 100 100" preserveAspectRatio="none" style={{ height }} aria-hidden="true">
-      <path className="mc-spark-area" d={area} />
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" className="mc-spark-grad-top" />
+          <stop offset="100%" className="mc-spark-grad-bot" />
+        </linearGradient>
+      </defs>
+      <path className="mc-spark-area" d={area} fill={`url(#${gradId})`} />
       {average && average.length > 1 && <path className="mc-spark-avg" d={line(average)} />}
       <path className="mc-spark-line" d={line(values)} />
+      <circle className="mc-spark-dot" cx={lastX} cy={lastY} r="2.5" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
 
-/** A half-circle dial, 0-100, three coloured zones and a needle. `colours`
- *  names the zone roles low to high: 'bad', 'mid', 'good'. */
+/** A half-circle dial, 0-100, three coloured zones and a tapered needle.
+ *  `colours` names the zone roles low to high: 'bad', 'mid', 'good'. */
 function Dial({
   value,
   zones,
@@ -165,20 +175,47 @@ function Dial({
     const [x2, y2] = at(to);
     return `M${x1.toFixed(2)},${y1.toFixed(2)}A${r},${r} 0 0 1 ${x2.toFixed(2)},${y2.toFixed(2)}`;
   };
-  const [nx, ny] = at(value);
+  const clamped = Math.min(100, Math.max(0, value));
+  const needleAngle = Math.PI * (1 - clamped / 100);
+  const needleLen = r - 4;
+  const tipX = cx + needleLen * Math.cos(needleAngle);
+  const tipY = cy - needleLen * Math.sin(needleAngle);
+  const baseHalf = 3;
+  const perpAngle = needleAngle + Math.PI / 2;
+  const bx1 = cx + baseHalf * Math.cos(perpAngle);
+  const by1 = cy - baseHalf * Math.sin(perpAngle);
+  const bx2 = cx - baseHalf * Math.cos(perpAngle);
+  const by2 = cy + baseHalf * Math.sin(perpAngle);
+  const needlePath = `M${tipX.toFixed(2)},${tipY.toFixed(2)}L${bx1.toFixed(2)},${by1.toFixed(2)}A3,3 0 0 1 ${bx2.toFixed(2)},${by2.toFixed(2)}Z`;
   const bounds: [number, number][] = [
     [0, zones[0]],
     [zones[0], zones[1]],
     [zones[1], 100],
   ];
+  const dialId = `dial-${colours.join('-')}`;
   return (
     <figure className="mc-dial">
       <svg viewBox="0 0 100 58" role="img" aria-label={`${value.toFixed(0)} of 100`}>
+        <defs>
+          <filter id={`${dialId}-glow`} x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="1.5" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+          <filter id={`${dialId}-needle-shadow`} x="-50%" y="-50%" width="200%" height="200%">
+            <feDropShadow dx="0" dy="0.5" stdDeviation="0.8" floodOpacity="0.3" />
+          </filter>
+        </defs>
         {bounds.map(([from, to], k) => (
           <path key={k} className={`mc-dial-zone ${colours[k]}`} d={arc(from, to)} />
         ))}
-        <line className="mc-dial-needle" x1={cx} y1={cy} x2={nx} y2={ny} />
-        <circle className="mc-dial-hub" cx={cx} cy={cy} r={3} />
+        <path className="mc-dial-track" d={arc(0, 100)} />
+        <path
+          className="mc-dial-needle"
+          d={needlePath}
+          filter={`url(#${dialId}-needle-shadow)`}
+        />
+        <circle className="mc-dial-hub" cx={cx} cy={cy} r={4} />
+        <circle className="mc-dial-hub-dot" cx={cx} cy={cy} r={1.5} />
       </svg>
       <figcaption>
         {labels.map((label) => (

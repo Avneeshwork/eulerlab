@@ -27,7 +27,7 @@
 .st-name { min-width: 220px; }
 .st-name b { display: block; font-weight: 600; color: var(--ink); }
 .st-name span { font-size: 12px; color: var(--ink-3); }
-.st-spark { width: 104px; }
+.st-spark { width: 140px; }
 .st-act { text-align: right; white-space: nowrap; }
 .st-act .tbtn + .tbtn { margin-left: 0.4rem; }
 

@@ -148,15 +148,23 @@
 .ui-spark-line {
   fill: none;
   stroke: var(--ink-2);
-  stroke-width: 1.6;
+  stroke-width: 2;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
+  stroke-linecap: round;
 }
-.ui-spark-area { fill: var(--ink-3); opacity: 0.08; }
+.ui-spark-area { opacity: 1; }
+.ui-spark-grad-top { stop-color: var(--ink-3); stop-opacity: 0.14; }
+.ui-spark-grad-bot { stop-color: var(--ink-3); stop-opacity: 0.01; }
+.ui-spark-dot { fill: var(--ink-2); stroke: var(--surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .ui-spark.up .ui-spark-line { stroke: var(--clear); }
-.ui-spark.up .ui-spark-area { fill: var(--clear); opacity: 0.12; }
+.ui-spark.up .ui-spark-grad-top { stop-color: var(--clear); stop-opacity: 0.22; }
+.ui-spark.up .ui-spark-grad-bot { stop-color: var(--clear); stop-opacity: 0.02; }
+.ui-spark.up .ui-spark-dot { fill: var(--clear); }
 .ui-spark.down .ui-spark-line { stroke: var(--fail); }
-.ui-spark.down .ui-spark-area { fill: var(--fail); opacity: 0.12; }
+.ui-spark.down .ui-spark-grad-top { stop-color: var(--fail); stop-opacity: 0.22; }
+.ui-spark.down .ui-spark-grad-bot { stop-color: var(--fail); stop-opacity: 0.02; }
+.ui-spark.down .ui-spark-dot { fill: var(--fail); }
 .ui-spark-avg {
   fill: none;
   stroke: var(--ink-3);
