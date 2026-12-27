@@ -65,10 +65,14 @@ TOOLS = (
     "study",
     "agent_outputs",
     "claim_record",
+    "figures",
+    "prices",
+    "company",
 )
 """The tools it is offered: what the platform holds, not live trading state.
-Every request carries each offered tool's description, so the seven it never
-needs (orders, positions, prices and the like) are left off (research 143)."""
+Every request carries each offered tool's description, so those it never needs
+(orders, positions and the like) are left off (research 143). `figures`, `prices` and
+`company` came with ADR-288: it could search documents and look up no price."""
 
 ROUNDS = 4
 """Requests for the first answer. The last one has no tools, so it must answer."""

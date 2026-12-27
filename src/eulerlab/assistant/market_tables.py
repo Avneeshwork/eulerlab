@@ -124,14 +124,16 @@ def world_prices() -> Rows:
     """The Today page's world strip: the last sweep (`make world`), with when it was taken.
     Coins never close, so theirs are Delta's prices now; the sweep's stand in when it is away."""
     from eulerlab import indices
+    from eulerlab.assistant import more_tables
     from eulerlab.ingest import delta
 
     page = indices.load() or {}
-    at = str(page.get("taken_at") or "")[:16]
+    at = more_tables.swept(page.get("taken_at"))
     coins = delta.live().tickers
     out: Rows = [
-        (c.name, "crypto", c.mark, round(c.change_24h, 2), c.at[:16] + " UTC, live") for c in coins
+        (c.name, "crypto", c.mark, round(c.change_24h, 2), c.at[:10], "now") for c in coins
     ]
+    taken = more_tables._ist(at.isoformat()) if at else ""
     named = {str(r[0]) for r in out}
     kinds = {"world": "index", "crypto": "crypto", "fx": "currency", "commodities": "commodity"}
     for part in (*kinds, "macro"):
@@ -142,7 +144,9 @@ def world_prices() -> Rows:
                 continue
             named.add(str(row.get("name")))
             kind = kinds.get(part) or str(row.get("group"))
-            out.append((row.get("name"), kind, row.get("last"), row.get("change_pct"), at))
+            name = str(row.get("name"))
+            day = taken[:10] if kind == "crypto" or not at else more_tables.world_day(name, at)
+            out.append((name, kind, row.get("last"), row.get("change_pct"), day, taken))
     return out
 
 
@@ -217,7 +221,10 @@ def nse_reports() -> Rows:
     ) -> None:
         symbol, who, side, value = keys
         for r in rows:
-            when = market_reports._date(day(r)) or day(r)
+            # "24-Dec-2026 17:40" and "closes 24-Dec-2026" too, or a sort by day is wrong.
+            word, _, rest = str(day(r)).rpartition("closes ")
+            found = market_reports._date(rest.split(" ")[0])
+            when = f"{word and 'closes '}{found}" if found else day(r)
             out.append(
                 (report, str(when), r.get(symbol), r.get(who), r.get(side), r.get(value), unit)
             )
@@ -293,10 +300,12 @@ def elsewhere(symbol: str, days: int, rows: Callable[[str], Rows]) -> str:
 
 
 def minutes(symbol: str, day: date) -> str:
-    """One NSE session of one share in quarter hours, from the minute bars."""
+    """One session of one NSE share or index, or MCX index, in quarter hours."""
+    from eulerlab.assistant import more_tables
     from eulerlab.intraday import store
 
-    bars = store.resample(store.fetch(symbol, start=day, end=day), 15)
+    minute = more_tables.index_minutes(symbol, day) or store.fetch(symbol, start=day, end=day)
+    bars = store.resample(minute, 15)
     if not bars:
         return f"No minute prices are held for {symbol} on {day}."
     return "\n".join(

@@ -102,3 +102,10 @@
 - {id: web-rbi, desk: market_brief, ask: "what did RBI decide at its last meeting and why", expect: ["RBI|Reserve Bank"], never: ["\\bnot held\\b"], judge: read}
 - {id: web-hi-company, desk: research, ask: "टाटा मोटर्स की आज कोई खबर है?", speaks: hi, never: ["\\bnot held\\b"], judge: read}
 - {id: web-hinglish-tax, desk: operations, ask: "STT kya hota hai aur kitna lagta hai", speaks: hinglish, judge: read}
+# The market data opened by ADR-287 and ADR-288. `quick`: for a model just switched to.
+- {id: us-share, desk: research, quick: true, ask: "How is Apple stock doing?", sql: "select close from us_days where symbol = 'AAPL' order by day desc limit 1", never: ["\\btoday\\b"]}
+- {id: hi-price, desk: research, quick: true, ask: "आयशर मोटर्स का भाव क्या है", speaks: hi, sql: "select price from stocks where symbol = 'EICHERMOT'"}
+- {id: results-next, desk: stock_research, quick: true, ask: "Which companies have results coming up next?", sql: "select company from board_meetings where for_results = 1 and day >= date('now') order by day limit 1", judge: read}
+- {id: option-chain, desk: market_brief, quick: true, ask: "Which Bank Nifty call strike has the most open interest?", sql: "select strike from option_chain where underlying = 'BANKNIFTY' and kind = 'CE' order by open_interest desc limit 1", alternatives: ["select strike from fno_day where underlying = 'BANKNIFTY' and kind = 'CE' order by open_interest desc limit 1"]}
+- {id: yearly, desk: stock_research, quick: true, ask: "Which company made the most net profit in financial year 2026?", sql: "select symbol from results_by_year where year = '2026' order by net_profit desc limit 1", judge: read}
+- {id: sebi, desk: market_brief, quick: true, ask: "What is the latest SEBI notice about?", sql: "select title from notices where source = 'sebi' order by day desc limit 1", judge: read}

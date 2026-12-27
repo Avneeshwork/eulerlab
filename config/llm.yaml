@@ -200,7 +200,8 @@ providers:
     requests_per_minute: 30
     no_accounts: true
     max_tokens: 16384
-    timeout_seconds: 120
+    # 120 until 2026-12-27: three requests in a day waited all of it for nothing (ADR-288).
+    timeout_seconds: 90
     note: "Hosted, free, for the agents' research work only. NVIDIA keeps what it is sent for 30 days and may train on it; accounts and logins are never sent."
     temperature: 0.1
 

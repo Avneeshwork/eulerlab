@@ -3616,6 +3616,8 @@ beside an NSE move on a day the market was closed. `assistant/market_tables.py` 
 chat US shares, world prices, crypto, currencies, funds, Nifty futures and options, delivery
 and NSE's evening reports. No account is in any of them.
 
+`assistant/more_tables.py` holds the rest of the market data (ADR-288). A model with fewer than 30,000 tokens a minute is told only the names of the lesser-used tables; the others get every column. Slow tables are built when the server starts and refreshed in the background. A model id that is new in `config/llm.yaml` is checked once by `assistant/model_check.py`, and one that failed is passed over by every program through `llm/limits.py`.
+
 **Said like a person, in any language (ADR-285).** The microphone records one question
 (`web/lib/ear.ts`, which stops after a pause) and `/api/assistant/hear` has Whisper at Groq
 write it down in the language it was said in (`assistant/ear.py`). Nothing is kept: the same

@@ -4,6 +4,7 @@
     make ask-eval ONLY=typo,falling     # some of them
     make ask-eval PROVIDER=claude-haiku # another model
     make ask-eval CORRECTIONS=1         # each answer you marked wrong, asked again (ADR-283)
+    make ask-eval QUICK=1 PROVIDER=x    # six questions, for a model you just switched to (ADR-288)
     make ask-eval DESKS=1               # through the office's desks, each with its own rules
 
 Each question goes the way a real one does: our own data first, then a model with
@@ -146,6 +147,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", default="", help="case ids, with commas")
     parser.add_argument("--provider", default="", help="a model the panel lists")
+    parser.add_argument("--quick", action="store_true", help="only the cases marked quick")
     parser.add_argument(
         "--desks", action="store_true", help="ask the office's desks, not the panel"
     )
@@ -158,6 +160,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.corrections
         else yaml.safe_load(CASES.read_text(encoding="utf-8"))
     )
+    if args.quick:
+        cases = [c for c in cases if c.get("quick")]
     if args.only:
         cases = [c for c in cases if c["id"] in args.only.split(",")]
     rows = run(cases, args.provider, desks=args.desks)

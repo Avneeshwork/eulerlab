@@ -635,6 +635,18 @@ def _detail(exc: urllib.error.HTTPError) -> str:
     return text
 
 
+def _accepted(payload: dict[str, Any], detail: str) -> dict[str, Any] | None:
+    """`payload` as a model that refused one of its settings takes it, or None when the refusal
+    was about something else. Newer models stop taking `temperature`, or want the length under
+    another name, and a swapped-in one must answer without an edit (ADR-288)."""
+    if "max_completion_tokens" in detail and "max_tokens" in payload:
+        rest = {k: v for k, v in payload.items() if k != "max_tokens"}
+        return {**rest, "max_completion_tokens": payload["max_tokens"]}
+    if "temperature" in detail and "temperature" in payload:
+        return {k: v for k, v in payload.items() if k != "temperature"}
+    return None
+
+
 def _post(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
     """Send one request and keep it in full in the trace store (`llm/trace.py`, #165)."""
     return trace.traced(_send, chosen, payload)
@@ -671,14 +683,15 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
     headers = {"Content-Type": "application/json", "User-Agent": USER_AGENT}
     if key:
         headers["Authorization"] = f"Bearer {key}"
-    request = urllib.request.Request(
-        f"{chosen.base_url.rstrip('/')}/chat/completions",
-        data=redact.scrub(json.dumps({**payload, **ROUTING.get(host_of(chosen), {})})).encode(),
-        headers=headers,
-        method="POST",
-    )
+    routed = ROUTING.get(host_of(chosen), {})
     try:
         for attempt in (1, 2):
+            request = urllib.request.Request(
+                f"{chosen.base_url.rstrip('/')}/chat/completions",
+                data=redact.scrub(json.dumps({**payload, **routed})).encode(),
+                headers=headers,
+                method="POST",
+            )
             pace(chosen, estimate_tokens(payload))
             try:
                 limits.take(chosen)
@@ -701,6 +714,9 @@ def _send(chosen: client.Provider, payload: dict[str, Any]) -> dict[str, Any]:
                     # Another process may have spent the allowance; the 429
                     # names the wait (research 142). Wait once, then try again.
                     time.sleep(wait)
+                    continue
+                if first.code == 400 and (other := _accepted(payload, _detail(first))):
+                    payload = other
                     continue
                 if first.code == 400 and any(m in _detail(first) for m in PARSE_FAILURES):
                     continue
@@ -803,8 +819,18 @@ BUSY_SECONDS = 300
 DEAD_SECONDS = 1800
 """How long a model that turned a request away is skipped."""
 
-_DEAD: dict[tuple[str, str], float] = {}
+TYPED_SECONDS = 30
+"""How long a `chat_first` model may take over one request of a typed question when another is
+ready. One wait of 60 seconds on a busy model was the slowest switch seen (2026-12-26)."""
+
 _LAST_GOOD: list[client.Provider] = []
+
+
+def rest_if_down(chosen: client.Provider, exc: Refused) -> None:
+    """Pass a model over for a few minutes when it failed, and not the request."""
+    kind = TooLarge | KeptForYou | KeptBack | RateLimited
+    if isinstance(exc, ModelUnavailable) and not isinstance(exc, kind):
+        limits.rest(chosen, BUSY_SECONDS)
 
 
 def _alternatives(chosen: client.Provider) -> list[client.Provider]:
@@ -953,10 +979,9 @@ def complete_any(
         if left < 20:
             failures.append(f"(stopped: {TOTAL_SECONDS} seconds spent)")
             break
-        key = (current.base_url, current.model)
         if current.base_url in closed:
             continue
-        if not model and _DEAD.get(key, 0.0) > time.monotonic():
+        if not model and limits.resting(current):
             failures.append(f"{current.model}: skipped, refused within the last half hour")
         else:
             tried += 1
@@ -975,7 +1000,7 @@ def complete_any(
                 if not exc.served and not isinstance(
                     exc, TooLarge | KeptForYou | KeptBack | RateLimited
                 ):
-                    _DEAD[key] = time.monotonic() + DEAD_SECONDS
+                    limits.rest(current, DEAD_SECONDS)
                 failures.append(f"{current.model}: {exc}")
             except ValueError as exc:
                 failures.append(f"{current.model}: unusable reply ({str(exc)[:200]})")
@@ -1079,6 +1104,8 @@ def ask(
     rounds = max(1, rounds)
     box: Toolbox = toolbox if toolbox is not None else tools
     offered = box.schemas(tool_names)
+    if toolbox is None:
+        offered = tools.sized(offered, chosen.tokens_per_minute)
     turns = _history(messages)
     if not turns or turns[-1]["role"] != "user":
         raise Unanswered("Ask a question.")
@@ -1228,13 +1255,15 @@ def first_choices() -> list[client.Provider]:
         loaded = client.load_config()
     except client.LLMUnavailable:
         return []
+    from eulerlab.assistant import model_check
+
     out = []
     for name in loaded.chat_first:
         try:
             one = provider(loaded, name)
         except Refused:
             continue
-        if _DEAD.get((one.base_url, one.model), 0.0) > time.monotonic():
+        if limits.resting(one) or model_check.failed(one):
             continue
         spent = usage.day_requests(one.name, one.model)
         if not one.requests_per_day or spent < one.requests_per_day:
@@ -1310,7 +1339,11 @@ def _first_that_can(
 ) -> Answer:
     """The first model's answer that comes. `told` gives each its instructions."""
     failures: list[str] = []
-    for candidate in quick_choices() if quick else first_choices():
+    ready = quick_choices() if quick else first_choices()
+    for place, candidate in enumerate(ready, 1):
+        if not quick and place < len(ready):
+            limit = min(candidate.timeout_seconds, TYPED_SECONDS)
+            candidate = candidate.model_copy(update={"timeout_seconds": limit})
         try:
             return ask(
                 messages,
@@ -1324,8 +1357,7 @@ def _first_that_can(
             break  # the others are the same company
         except ModelUnavailable as exc:
             # Google's strong models are often too busy (503): do not wait on them each time.
-            if not isinstance(exc, TooLarge | RateLimited):
-                _DEAD[candidate.base_url, candidate.model] = time.monotonic() + BUSY_SECONDS
+            rest_if_down(candidate, exc)
         except Refused:
             continue
     # Only where the panel already says your question goes, or this machine; same host first.

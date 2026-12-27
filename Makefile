@@ -565,7 +565,7 @@ agent-fix-apply:
 
 # Questions nobody planned for, asked of every desk (ADR-267). Two to four requests each.
 ask-eval:
-	@uv run python -m eulerlab.assistant.ask_eval $(if $(ONLY),--only $(ONLY),) $(if $(PROVIDER),--provider $(PROVIDER),) $(if $(DESKS),--desks,) $(if $(CORRECTIONS),--corrections,)
+	@uv run python -m eulerlab.assistant.ask_eval $(if $(ONLY),--only $(ONLY),) $(if $(PROVIDER),--provider $(PROVIDER),) $(if $(QUICK),--quick,) $(if $(DESKS),--desks,) $(if $(CORRECTIONS),--corrections,)
 
 # The answers you marked wrong, and what you said was right (ADR-283).
 corrections:

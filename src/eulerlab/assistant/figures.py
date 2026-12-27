@@ -22,12 +22,13 @@ import sqlite3
 import statistics
 import time
 from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from eulerlab.assistant import market_tables, private
+from eulerlab.assistant import market_tables, more_tables, private
 
 MAX_ROWS = 40
 MAX_CHARS = 3200
@@ -46,6 +47,8 @@ class Table:
     columns: tuple[str, ...]
     about: str
     build: Callable[[], Rows]
+    by_name: bool = False
+    """Only its name goes to a model with little room (`described`)."""
 
 
 def _pct(share: float | None) -> float | None:
@@ -426,7 +429,7 @@ TABLES: dict[str, Table] = {
     ),
     "orders": Table(
         ("book", "name", "day", "symbol", "side", "quantity", "price", "cost"),
-        "their recent trades, side buy or sell",
+        "trades, side buy or sell",
         _orders,
     ),
     "index_days": Table(
@@ -451,7 +454,7 @@ TABLES: dict[str, Table] = {
         "the Ideas page, list is 'long term' or 'swing'",
         _stock_ideas,
     ),
-    "flows": Table(("day", "fii_net_bought_cr", "dii_net_bought_cr"), "net cash buying; below 0 they sold more than they bought", _flows),
+    "flows": Table(("day", "fii_net_bought_cr", "dii_net_bought_cr"), "net cash buying; below 0 is selling", _flows),
     "economy": Table(
         ("topic", "name", "unit", "period", "value"), "CPI, GDP, repo rate and so on", _economy
     ),
@@ -469,29 +472,43 @@ TABLES: dict[str, Table] = {
         _agents,
     ),
     "holidays": Table(("day", "weekday", "name"), "NSE trading holidays", _holidays),
-    "us_days": Table(("symbol", "sector", "day", "close", "change_pct"), "S&P 500 shares, a year", market_tables.us_days),
-    "world_prices": Table(("name", "kind", "price", "change_pct", "as_of"), "S&P 500, BITCOIN, GOLD, US 10Y", market_tables.world_prices),
+    "us_days": Table(("symbol", "sector", "day", "close", "change_pct"), "S&P 500 shares", market_tables.us_days),
+    "world_prices": Table(("name", "kind", "price", "change_pct", "day", "taken"), "S&P 500, BITCOIN, GOLD, US 10Y; it moved on day", market_tables.world_prices),
     "crypto_days": Table(("symbol", "day", "close", "change_pct"), "BTCUSD", market_tables.crypto_days),
     "fx_days": Table(("pair", "day", "close", "change_pct"), "EURUSD", market_tables.fx_days),
-    "mutual_funds": Table(("name", "nav", "day"), "direct plans", market_tables.mutual_funds),
-    "nifty_fno": Table(("day", "expiry", "strike", "kind", "close", "volume", "open_interest"), "FUT, CE, PE", market_tables.nifty_fno),
-    "index_futures_held": Table(("day", "who", "long_pct"), "FII, DII, Pro, Client", market_tables.index_futures_held),
-    "delivery": Table(("symbol", "day", "delivered_pct"), "5 sessions", market_tables.delivery),
+    "mutual_funds": Table(("name", "nav", "day"), "direct plans", market_tables.mutual_funds, by_name=True),
+    "nifty_fno": Table(("day", "expiry", "strike", "kind", "close", "volume", "open_interest"), "FUT, CE, PE", market_tables.nifty_fno, by_name=True),
+    "index_futures_held": Table(("day", "who", "long_pct"), "FII, DII, Pro, Client", market_tables.index_futures_held, by_name=True),
+    "delivery": Table(("symbol", "day", "delivered_pct"), "5 sessions", market_tables.delivery, by_name=True),
     "nse_reports": Table(("report", "day", "symbol", "who", "side", "value", "unit"), "the largest deals, insider trades, pledges, shorts, bans, IPOs", market_tables.nse_reports),
 }  # fmt: skip
+TABLES |= {
+    name: Table(columns, about, build, by_name=True)
+    for name, (columns, about, build) in more_tables.TABLES.items()
+}
 
 
-def described() -> str:
-    """Every table and its columns, for the model's instructions."""
-    return "\n".join(f"{n}({', '.join(t.columns)}): {t.about}" for n, t in TABLES.items())
+def described(whole: bool = False) -> str:
+    """Every table and its columns, for the model's instructions. Unless `whole`, the
+    `by_name` ones are names only: Groq takes 8,000 tokens a minute (ADR-288)."""
+    listed = {n: t for n, t in TABLES.items() if whole or not t.by_name}
+    lines = [f"{n}({', '.join(t.columns)}): {t.about}" for n, t in listed.items()]
+    if rest := [n for n in TABLES if n not in listed]:
+        lines.append(f"More (SELECT * LIMIT 2 shows columns): {', '.join(rest)}")
+    return "\n".join(lines)
 
 
-ABOUT = f"""Any figure the platform holds, by one SQLite SELECT over these tables. Join, filter, group and rank as needed; let the SELECT do the arithmetic. Also: alike(name, 'words') is 0 to 1 and forgives spelling, use > 0.6 for any name; compound(return_pct) turns monthly returns into one; median, stdev, corr(a, b). Dates are text, 2024-03-31. At most {MAX_ROWS} rows come back.
-{described()}
+def about(whole: bool = False) -> str:
+    """What a model is told of `figures`, sized to its room."""
+    return f"""Any figure the platform holds, by one SQLite SELECT over these tables. Join, filter, group and rank as needed; let the SELECT do the arithmetic. Also: alike(name, 'words') is 0 to 1 and forgives spelling, use > 0.6 for any name; compound(return_pct) turns monthly returns into one; median, stdev, corr(a, b). Dates are text, 2024-03-31. At most {MAX_ROWS} rows come back.
+{described(whole)}
 Examples.
 One year: SELECT name, compound(return_pct) r FROM strategy_months WHERE year = 2024 GROUP BY strategy_id ORDER BY r DESC LIMIT 3
 One strategy: SELECT * FROM strategies WHERE alike(name, 'quality momentum') > 0.6
 When Nifty rises: SELECT s.name, avg(s.return_pct) r, count(*) n FROM strategy_months s JOIN index_months i ON i.month = s.month AND i.name = 'Nifty 50' WHERE i.return_pct > 0 GROUP BY s.strategy_id HAVING n >= 12 ORDER BY r DESC LIMIT 3"""
+
+
+ABOUT = about()
 
 
 # --- one question ---------------------------------------------------------------------
@@ -500,13 +517,57 @@ _BUILT: dict[tuple[str, bool], tuple[float, Rows]] = {}
 """By table, and by whether live books were left out of it (`private.withheld`)."""
 
 
+SLOW = ("stocks", "crypto_days", "fx_days", "option_chain", "fno_day", "announcements", "nifty50_members", "mcx_days")  # fmt: skip
+"""Read from the bucket or the network: built when the server starts, and in the background."""
+
+PATIENCE = 20.0
+"""Longest one question waits for a `SLOW` table, in seconds. It is still built, for the next."""
+
+RECENT_S = 600.0
+
+_BUILDING: dict[str, Future[Rows]] = {}
+_BUILDERS = ThreadPoolExecutor(4, thread_name_prefix="figures")
+
+
+class StillReading(RuntimeError):
+    """The table is being read for the first time. Ask again in a minute."""
+
+
+def _slow_rows(name: str, held: tuple[float, Rows] | None) -> Rows:
+    """A `SLOW` table, read apart: a question gets rows a few minutes old while newer ones are
+    read, and never waits without end."""
+
+    def build() -> Rows:
+        try:
+            rows = TABLES[name].build()
+            _BUILT[name, False] = _BUILT[name, True] = (time.monotonic(), rows)
+            return rows
+        finally:
+            _BUILDING.pop(name, None)
+
+    going = _BUILDING.get(name)
+    if going is None:
+        going = _BUILDING[name] = _BUILDERS.submit(build)
+    recent = held is not None and time.monotonic() - held[0] < RECENT_S
+    try:
+        return going.result(timeout=0.5 if recent else PATIENCE)
+    except Exception as exc:
+        if held:
+            return held[1]
+        if isinstance(exc, TimeoutError) and not going.done():
+            raise StillReading(f"{name} is still being read") from None
+        raise
+
+
 def _rows(name: str) -> Rows:
     key = (name, private.hidden("live"))
     held = _BUILT.get(key)
-    if held is None or time.monotonic() - held[0] > FRESH_S:
-        held = (time.monotonic(), TABLES[name].build())
-        _BUILT[key] = held
-    return held[1]
+    if held is not None and time.monotonic() - held[0] <= FRESH_S:
+        return held[1]
+    if name in SLOW:  # public market data: no live book to leave out
+        return _slow_rows(name, held)
+    _BUILT[key] = (time.monotonic(), TABLES[name].build())
+    return _BUILT[key][1]
 
 
 def in_year(year: int) -> tuple[list[tuple[str, float]], float | None]:
@@ -616,7 +677,7 @@ def _said(value: Any) -> str:
 
 
 def _named(sql: str) -> list[str]:
-    words = set(re.findall(r"[a-z_]+", sql.lower()))
+    words = set(re.findall(r"[a-z_0-9]+", sql.lower()))
     return [name for name in TABLES if name in words]
 
 
@@ -749,6 +810,9 @@ def query(sql: str) -> str:
             base.execute(f"CREATE TABLE {name} ({', '.join(table.columns)})")
             try:
                 rows = _rows(name)
+            except StillReading:
+                empty.append(f"{name} is still being read: say so, and to ask again in a minute")
+                continue
             except Exception as exc:  # one missing file must not hide the other tables
                 empty.append(f"{name} could not be read ({type(exc).__name__})")
                 continue

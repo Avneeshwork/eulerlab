@@ -51,6 +51,8 @@ PAGE = MAX_CHARS - 100
 """One page of a document. Under the cap, so the note saying where the next
 page starts is not itself cut off."""
 MAX_PRICE_DAYS = 120
+MAX_HISTORY = 5_000
+"""Longer than `MAX_PRICE_DAYS`, `prices` gives each month's last close."""
 
 
 @dataclass(frozen=True)
@@ -516,7 +518,7 @@ def _prices(args: Mapping[str, Any]) -> str:
         except ValueError:
             return "Give the day as 2026-12-24."
     try:
-        days = min(max(int(args.get("days") or 20), 1), MAX_PRICE_DAYS)
+        days = min(max(int(args.get("days") or 20), 1), MAX_HISTORY)
     except (TypeError, ValueError):
         days = 20
     rows = _panel_rows(symbol, days)
@@ -532,6 +534,11 @@ def _prices(args: Mapping[str, Any]) -> str:
         f"{symbol}: {len(last)} sessions {last[0]['d']} to {last[-1]['d']}, "
         f"close {first} to {final} ({final / first - 1:+.1%}). Raw closes, not adjusted."
     )
+    if len(last) > MAX_PRICE_DAYS:
+        months = {str(r["d"])[:7]: r for r in last}
+        return "\n".join(
+            [head, "month's last session,close", *(f"{r['d']},{r['c']}" for r in months.values())]
+        )
     return (
         head
         + "\ndate,open,high,low,close,volume\n"
@@ -710,7 +717,7 @@ TOOLS: dict[str, Tool] = {
         _stock_ideas,
     ),
     "prices": Tool(
-        "Recent daily prices of one NSE or US share, coin or currency; `day`: an NSE share within it.",
+        "Daily prices of one NSE or US share, coin or currency; `day`: an NSE share or index within it.",
         {
             "type": "object",
             "properties": {
@@ -718,7 +725,7 @@ TOOLS: dict[str, Tool] = {
                 "day": {"type": "string", "description": "2026-12-24"},
                 "days": {
                     "type": "integer",
-                    "description": f"Sessions, 1 to {MAX_PRICE_DAYS}. Default 20.",
+                    "description": f"Sessions, to {MAX_HISTORY}. Default 20.",
                 },
             },
             "required": ["symbol"],
@@ -741,6 +748,23 @@ def schemas(names: Collection[str] | None = None) -> list[dict[str, Any]]:
         }
         for name, t in TOOLS.items()
         if names is None or name in names
+    ]
+
+
+ROOMY = 30_000
+"""Tokens a minute from which a model is told every table's columns (ADR-288)."""
+
+
+def sized(offered: list[dict[str, Any]], per_minute: int | None) -> list[dict[str, Any]]:
+    """`offered` with as much about the tables as this model has room for, so a model that is
+    swapped in gets what suits it with nothing to edit."""
+    if per_minute is not None and per_minute < ROOMY:
+        return offered
+    return [
+        {**t, "function": {**t["function"], "description": figures.about(whole=True)}}
+        if t["function"]["name"] == "figures"
+        else t
+        for t in offered
     ]
 
 
