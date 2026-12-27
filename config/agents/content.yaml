@@ -8,7 +8,7 @@ worker: eulerlab.agents.workers.content
 schedule: "16:15 on weekdays, after the close"
 uses_model: true
 provider: groq          # free models; a draft falls back to a fixed template, an article waits
-daily_requests: 24     # an article takes up to 6 (ADR-289)
+daily_requests: 24     # an article takes up to 6 (ADR-291)
 never:
   - post, send or publish anything; it only writes drafts here
   - give advice, name a stock, or state a return or performance figure

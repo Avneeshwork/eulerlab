@@ -88,7 +88,7 @@ def announcements() -> Rows:
     from eulerlab.strategies.studies.news import parse_time
 
     # A file a day, 2026-12-25_2026-12-25.json, after older ones of a quarter.
-    files = landing_reader.available("nse_announcements", "*.json", stale_ok=True)
+    files = landing_reader.available("nse_announcements", "*.json")
     files = sorted(files, key=lambda p: Path(p).stem.partition("_")[2])[-ANNOUNCED_DAYS:]
     held = [(parse_time(r), r) for f in files for r in json.loads(landing_reader.read(f))]
     timed = sorted(((at, r) for at, r in held if at), key=lambda p: p[0], reverse=True)
@@ -119,6 +119,12 @@ def board_meetings() -> Rows:
     )  # fmt: skip
 
 
+def results_dates() -> Rows:
+    """Only the meetings that approve results, each once. Asked "whose results are next", a model
+    read `board_meetings` and named two companies meeting on other business (2026-12-27)."""
+    return sorted({r[:3] for r in board_meetings() if r[3]}, key=lambda r: tuple(map(str, r)))
+
+
 def notices() -> Rows:
     """SEBI's, RBI's and NSE's notices, newest first."""
     from eulerlab.metrics_library import regwatch
@@ -139,8 +145,8 @@ def fno_day() -> Rows:
     from eulerlab.master.derivatives import ContractType
     from eulerlab.options.chain import quotes_from_fo_bhavcopy
 
-    files = landing_reader.available("fo", f"{datetime.now(IST):%Y}/*/*_udiff.zip", stale_ok=True)
-    files = files or landing_reader.available("fo", "*/*/*_udiff.zip", stale_ok=True)
+    files = landing_reader.available("fo", f"{datetime.now(IST):%Y}/*/*_udiff.zip")
+    files = files or landing_reader.available("fo", "*/*/*_udiff.zip")
     if not files:
         return []
     day = Path(files[-1]).name[:10]
@@ -171,9 +177,7 @@ def option_chain() -> Rows:
     """The four indices' option chains as last recorded, with bid, ask and implied volatility."""
     from eulerlab.ingest import landing_reader
 
-    paths = _newest_chains(
-        landing_reader.available("option_chain", "*/*/*.jsonl.gz", stale_ok=True)
-    )
+    paths = _newest_chains(landing_reader.available("option_chain", "*/*/*.jsonl.gz"))
     if not paths:
         return []
 
@@ -183,9 +187,10 @@ def option_chain() -> Rows:
         except Exception:  # one unreadable expiry must not hide the others
             return []
         held = [json.loads(line) for line in lines if line.strip()]
+        expiry = Path(path).name.split(".")[0].partition("_")[2]  # NSE leaves some legs without
         return [
             (
-                r["underlying"], _ist(r["event_time"]), _day(r["expiry"]), r["strike"], r["right"],
+                r["underlying"], _ist(r["event_time"]), _day(r["expiry"] or expiry), r["strike"], r["right"],
                 r["last_price"], r["bid"], r["ask"], r["implied_volatility"], r["open_interest"],
                 r["change_in_open_interest"], r["volume"], r["underlying_price"],
             )
@@ -257,12 +262,12 @@ def index_minutes(symbol: str, day: date) -> list[Candle]:
     folder = MINUTE_NAMES.get(symbol, symbol)
     if not folder.isalnum():
         return []
-    for tree in ("kite_index_minute", "mcx_indices"):
-        files = [
-            f
-            for f in landing_reader.available(tree, f"{folder}/*.parquet", stale_ok=True)
-            if _file_start(f) <= day
-        ]
+    # The saved file list first; a new day's file may be only in a fresh one.
+    for tree, saved in (
+        (t, s) for s in (True, False) for t in ("kite_index_minute", "mcx_indices")
+    ):
+        listed = landing_reader.available(tree, f"{folder}/*.parquet", stale_ok=saved)
+        files = [f for f in listed if _file_start(f) <= day]
         # Two files can cover a day: a broker's own and one that filled a gap.
         if files and (found := [b for b in _bars(sorted(files)[-2:]) if b.ts.date() == day]):
             return found
@@ -272,12 +277,18 @@ def index_minutes(symbol: str, day: date) -> list[Candle]:
 def mcx_days() -> Rows:
     """MCX's commodity indices by day, from their minute bars."""
     from eulerlab.ingest import kite_mcx_indices, landing_reader
+    from eulerlab.strategies.studies.research import _file_start
 
     closes: list[tuple[str, date, float]] = []
     names = {s.symbol: s.name for s in kite_mcx_indices.INDEX_SPECS if s.symbol}
     for symbol, name in names.items():
-        files = landing_reader.available("mcx_indices", f"{symbol}/*.parquet", stale_ok=True)
-        by_day = {b.ts.date(): b.close for b in _bars(sorted(files)[-2:])}
+        files = landing_reader.available("mcx_indices", f"{symbol}/*.parquet")
+        if not files:
+            continue
+        # Some files hold a month and some a day.
+        since = max(map(_file_start, files)) - timedelta(days=MCX_DAYS)
+        recent = [f for f in sorted(files) if _file_start(f) >= since]
+        by_day = {b.ts.date(): b.close for b in _bars(recent)}
         days = sorted(by_day)
         closes += [(name, d, by_day[d]) for d in days if d >= days[-1] - timedelta(days=MCX_DAYS)]
     return [(name, day.isoformat(), close, move) for name, day, close, move in _moves(closes)]
@@ -290,7 +301,7 @@ def nifty50_members() -> Rows:
     from eulerlab.assistant import figures
     from eulerlab.ingest import depth_recorder, landing_reader
 
-    files = landing_reader.available("nse_reports", "nifty50_list/*/*/*_raw.csv", stale_ok=True)
+    files = landing_reader.available("nse_reports", "nifty50_list/*/*/*_raw.csv")
     if not files:
         return []
     payload = landing_reader.read(files[-1])
@@ -407,12 +418,13 @@ def swept(text: object) -> datetime | None:
 Build = Callable[[], Rows]
 
 TABLES: dict[str, tuple[tuple[str, ...], str, Build]] = {
-    "news": (("published", "topic", "title", "summary", "publisher", "tone"), "market headlines of 14 days; tone -1 to 1", news),
-    "announcements": (("time", "symbol", "company", "subject", "text"), "what companies told NSE, a week", announcements),
-    "board_meetings": (("day", "symbol", "company", "for_results", "purpose"), "results dates, past and coming", board_meetings),
+    "news": (("published", "topic", "title", "summary", "publisher", "tone"), "headlines of 14 days; tone -1 to 1", news),
+    "announcements": (("time", "symbol", "company", "subject", "text"), "told to NSE, a week", announcements),
+    "board_meetings": (("day", "symbol", "company", "for_results", "purpose"), "see results_dates", board_meetings),
+    "results_dates": (("day", "symbol", "company"), "whose results are due", results_dates),
     "notices": (("day", "source", "title", "summary", "link"), "source sebi, rbi_press, rbi_notifications or nse_circulars", notices),
-    "fno_day": (("underlying", "day", "expiry", "kind", "strike", "close", "volume", "open_interest", "oi_change", "lot"), "every future and option of the last session: shares, BANKNIFTY; kind FUT, CE, PE", fno_day),
-    "option_chain": (("underlying", "taken", "expiry", "strike", "kind", "last", "bid", "ask", "implied_volatility", "open_interest", "oi_change", "volume", "index_price"), "the last snapshot of NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY; kind CE, PE", option_chain),
+    "fno_day": (("underlying", "day", "expiry", "kind", "strike", "close", "volume", "open_interest", "oi_change", "lot"), "every future and option of the last session: shares, BANKNIFTY; kind FUT, CE, PE; oi in shares", fno_day),
+    "option_chain": (("underlying", "taken", "expiry", "strike", "kind", "last", "bid", "ask", "implied_volatility", "open_interest", "oi_change", "volume", "index_price"), "the last snapshot of NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY; kind CE, PE; open_interest in contracts", option_chain),
     "order_depth": (("symbol", "taken", "price", "best_bid", "best_ask", "bid_qty_5", "ask_qty_5", "all_buy_qty", "all_sell_qty"), "Nifty 50 shares, as last recorded", order_depth),
     "mcx_days": (("name", "day", "close", "change_pct"), "'MCX iCOMDEX Gold' and the other commodity indices", mcx_days),
     "nifty50_members": (("symbol", "company", "sector"), "the list now", nifty50_members),

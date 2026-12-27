@@ -1,4 +1,4 @@
-"""An article by the content agent (ADR-289): your request reaches the model, sources are real, rules hold."""
+"""An article by the content agent (ADR-291): your request reaches the model, sources are real, rules hold."""
 
 from __future__ import annotations
 

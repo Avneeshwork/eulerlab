@@ -30,7 +30,7 @@ The operator, 2026-12-27: the content agent's article was "very bad": poor struc
 
 ## Decision
 
-An article has a dated headline, a line under it, 3 or 4 takeaways, 4 to 6 sections with one worked example and one table, "The bottom line", and a numbered reference list. It aims at 1,100 to 2,100 words. The model writes in parts and edits the whole. Code measures the layout, repeated sentences, stock phrases, runs of definitions and even sentence lengths (`content_article.faults`), and writes the reference list itself (ADR-289).
+An article has a dated headline, a line under it, 3 or 4 takeaways, 4 to 6 sections with one worked example and one table, "The bottom line", and a numbered reference list. It aims at 1,100 to 2,100 words. The model writes in parts and edits the whole. Code measures the layout, repeated sentences, stock phrases, runs of definitions and even sentence lengths (`content_article.faults`), and writes the reference list itself (ADR-291).
 
 ## Not found
 

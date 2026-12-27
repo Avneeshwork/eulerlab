@@ -1,4 +1,4 @@
-# ADR-289 — Articles that answer your request, with real sources
+# ADR-291 — Articles that answer your request, with real sources
 
 **Context.** Operator, 2026-12-27: the article was "very bad", it was on another subject than the one typed, and no video type was offered. The request was used only to search our notes and never reached the model. The article was one request, from one 150-word note. The film styles showed only after a script had been written and its shots planned. The operator then asked for an article "which can be published publically", dated, "in human written way not like a bot".
 **Options.** (a) A longer prompt; (b) several requests, from more notes and published papers, with code measuring the result; (c) a paid writer model.

@@ -535,6 +535,11 @@ def _prices(args: Mapping[str, Any]) -> str:
         f"close {first} to {final} ({final / first - 1:+.1%}). Raw closes, not adjusted."
     )
     if len(last) > MAX_PRICE_DAYS:
+        # No change in percent: over years a split or bonus would read as a fall.
+        head = (
+            f"{symbol}: {len(last)} sessions {last[0]['d']} to {last[-1]['d']}. Raw closes: a split "
+            "or bonus shows as a fall, so give no return from these."
+        )
         months = {str(r["d"])[:7]: r for r in last}
         return "\n".join(
             [head, "month's last session,close", *(f"{r['d']},{r['c']}" for r in months.values())]

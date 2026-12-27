@@ -44,7 +44,9 @@ def test_every_new_table_gives_as_many_values_as_columns(
             "tone": {"score": 0.42, "model": "m"}}  # fmt: skip
     monkeypatch.setattr(market_news, "DERIVED", _jsonl(tmp_path / "n.jsonl", news))
     meeting = {"meeting": "2026-12-30", "company": "TCS Limited", "symbol": "", "results": True}
-    monkeypatch.setattr(board_meetings, "OUT", _jsonl(tmp_path / "b.jsonl", meeting))
+    other = meeting | {"company": "Accent Microcell Limited", "results": False}
+    held = _jsonl(tmp_path / "b.jsonl", meeting, meeting, other)
+    monkeypatch.setattr(board_meetings, "OUT", held)
     names = tmp_path / "names.json"
     names.write_text(json.dumps({"TCS": "TCS Ltd."}), encoding="utf-8")
     monkeypatch.setattr(board_meetings, "NAMES", names)
@@ -59,12 +61,12 @@ def test_every_new_table_gives_as_many_values_as_columns(
     (landing / "nse_announcements" / "2026-12-24_2026-12-24.json").write_text(json.dumps([told]))
 
     built = {n: more_tables.TABLES[n][2]() for n in
-             ("news", "announcements", "board_meetings", "notices", "results_by_year", "index_forecast")}  # fmt: skip
+             ("news", "announcements", "board_meetings", "results_dates", "notices", "results_by_year", "index_forecast")}  # fmt: skip
     for name, rows in built.items():
-        assert [len(r) for r in rows] == [len(more_tables.TABLES[name][0])], name
+        assert {len(r) for r in rows} == {len(more_tables.TABLES[name][0])}, name
     assert built["news"][0][2] == "Oil rises" and built["news"][0][5] == 0.42
     assert built["announcements"][0][0] == "2026-12-24 17:40"
-    assert built["board_meetings"][0][1] == "TCS"
+    assert built["results_dates"] == [("2026-12-30", "TCS", "TCS Limited")]
     assert built["results_by_year"][0][1] == "2026"
     assert built["index_forecast"][0][3] == 51.4
 
@@ -120,7 +122,12 @@ def test_years_of_prices_come_by_month(monkeypatch: pytest.MonkeyPatch) -> None:
     rows = [{"d": str(d), "o": 1, "h": 1, "l": 1, "c": float(i + 1), "v": 1} for i, d in enumerate(days)]  # fmt: skip
     monkeypatch.setattr(tools, "_panel_rows", lambda *_: rows)
     said = tools.call("prices", '{"symbol": "TCS", "days": 200}')
-    assert "2025-01-31,31.0" in said and "2025-01-30" not in said and "200 sessions" in said
+    assert (
+        "2025-01-31,31.0" in said
+        and "2025-01-30" not in said
+        and "200 sessions" in said
+        and "%" not in said
+    )
 
 
 def test_a_model_with_room_is_told_every_table() -> None:
@@ -209,3 +216,14 @@ def test_a_slow_table_does_not_hang_a_question(monkeypatch: pytest.MonkeyPatch) 
     go.set()
     monkeypatch.setattr(figures, "PATIENCE", 5.0)
     assert "49000" in figures.query("SELECT close FROM crypto_days")
+
+
+def test_a_fair_value_comes_with_how_rough_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = ("TCS", "2026-10-27", 2496.9, 1083.1, 1053.0, 6070.0, -56.6, "low")
+    table = figures.TABLES["fair_values"]
+    monkeypatch.setitem(
+        figures.TABLES, "fair_values", figures.Table(table.columns, "", lambda: [row])
+    )
+    monkeypatch.setattr(figures, "_BUILT", {})
+    said = figures.query("SELECT fair_value FROM fair_values WHERE symbol = 'TCS'")
+    assert "costs more than our estimate" in said and "confidence is low" in said

@@ -7,7 +7,7 @@
       -> a draft in the inbox and on the Content screen
 
 An article is written in several requests, from more notes and published papers
-(`content_article`, ADR-289), and has no template: no clean article, no draft.
+(`content_article`, ADR-291), and has no template: no clean article, no draft.
 
 It has no way to post: it holds no account, and `agents/boundaries.py` keeps
 every other route out of its reach. The check (`content_rules`) is code, so a
@@ -233,7 +233,7 @@ def _film(ctx: Context, draft_id: str, closing: str, style: str) -> WorkerResult
 def _article(
     ctx: Context, request: str, held: list[desk.Story], options: Options, kind: str
 ) -> WorkerResult:
-    """A full article (ADR-289). A model that cannot be reached leaves the run to be tried again."""
+    """A full article (ADR-291). A model that cannot be reached leaves the run to be tried again."""
     from eulerlab.research import paper_search
 
     if ctx.budget_left - ctx.requests < article.REQUESTS:

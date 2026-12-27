@@ -33,6 +33,7 @@ per-provider limits are not claimed.
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -66,6 +67,9 @@ class Provider(BaseModel):
     api_key_var: str | None = None
     """The *name* of an environment variable, never a key. A key in this file
     would be a secret in the repository, which `CLAUDE.md` forbids outright."""
+    spare_key_vars: list[str] = Field(default_factory=list)
+    """Names of keys to use once the host says the one before is no longer a key
+    (`key_rejected`). Never for a used-up limit: the terms forbid going round it (ADR-290)."""
 
     free: bool = False
     note: str = ""
@@ -203,6 +207,28 @@ class Reply:
     model: str
 
 
+KEY_REJECTED = re.compile(
+    r"API_KEY_INVALID|api key (?:not valid|expired|not found)|key was reported as leaked",
+    re.IGNORECASE,
+)
+_REJECTED: set[str] = set()
+"""Keys a host has said are not valid, kept in memory only and never written down."""
+
+
+def key_rejected(provider: Provider, code: int, detail: str) -> bool:
+    """Whether to send again with a spare: the host refused the key itself and one is left.
+
+    A used-up limit (429), a busy host or a blocked project is not that. The daily count is
+    kept for the model, not the key, so a spare does not start a new day."""
+    if not provider.spare_key_vars or code not in (400, 401, 403):
+        return False
+    if KEY_REJECTED.search(detail) is None:
+        return False
+    if key := _api_key(provider):
+        _REJECTED.add(key)
+    return _api_key(provider) not in _REJECTED
+
+
 def _api_key(provider: Provider) -> str | None:
     if not provider.api_key_var:
         return None
@@ -211,6 +237,9 @@ def _api_key(provider: Provider) -> str | None:
     from eulerlab.accounts import secrets
 
     value = secrets.for_env(provider.api_key_var)
+    if value in _REJECTED:
+        spares = (secrets.for_env(name) for name in provider.spare_key_vars)
+        value = next((v for v in spares if v and v not in _REJECTED), value)
     if not value:
         msg = (
             f"{provider.name} needs {provider.api_key_var} set in .env"

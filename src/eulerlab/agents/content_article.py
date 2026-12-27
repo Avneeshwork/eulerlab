@@ -1,4 +1,4 @@
-"""How the content agent writes an article: read the request, find sources, plan, write, edit (ADR-289).
+"""How the content agent writes an article: read the request, find sources, plan, write, edit (ADR-291).
 
     your request, word for word
       -> read:    what it asks for, which of our notes answer it, what to search for

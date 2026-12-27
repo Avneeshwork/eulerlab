@@ -1,4 +1,4 @@
-/** An article's Markdown as blocks to draw, and as HTML to paste elsewhere (ADR-289). Pure. */
+/** An article's Markdown as blocks to draw, and as HTML to paste elsewhere (ADR-291). Pure. */
 
 export type Inline = { kind: 'text' | 'bold' | 'italic' | 'mark'; text: string } | { kind: 'link'; text: string; url: string };
 export type Block =
