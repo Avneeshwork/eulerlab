@@ -531,6 +531,7 @@ def write_cards(ctx: Context, root: Path = HYPOTHESES) -> dict[str, Any]:
             dropped += lost
             for card in new:
                 card["exploration"] = explored
+                card["by"] = model
             kept = _balance(new, count)
             asks += 1
             ctx.step(
@@ -562,6 +563,8 @@ def write_cards(ctx: Context, root: Path = HYPOTHESES) -> dict[str, Any]:
         raw = parse(answer)
         taken = {**known, **{c["spec"].fingerprint(): c["title"] for c in kept}}
         new, lost = accept(raw, taken, _with(ideas, kept))
+        for card in new:
+            card["by"] = model  # models take turns in one night
         dropped += lost
         kept = _balance(kept + new, count)
         ctx.step(f"Request {asks}: the model wrote {len(raw)} card(s), {len(kept)} of {count} kept")
@@ -580,8 +583,8 @@ def write_cards(ctx: Context, root: Path = HYPOTHESES) -> dict[str, Any]:
     ids = next_ids(len(kept), root)
     tried_count = len(list(root.glob("H-*.yaml")))
     written = []
-    for n, (h, card) in enumerate(zip(ids, kept, strict=True)):
-        author = model if n < by_model else ""
+    for h, card in zip(ids, kept, strict=True):
+        author = str(card.get("by") or "")
         path = root / f"{h}.yaml"
         if path.exists():  # another session took the number meanwhile
             continue
