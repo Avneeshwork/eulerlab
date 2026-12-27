@@ -312,6 +312,9 @@ def test_the_mac_reads_what_you_have_not_and_such_a_video_is_a_draft(
     assert store.next_video(plan, tmp_path).name == "luck-v5.mp4", "an old style's videos count"
     old = film_plan.Plan.model_validate({**plan.model_dump(), "style": "royal"})
     assert old.style == "professor", "a plan saved before the rename still opens"
+    his = plan.model_copy(update={"style": "creator"})
+    (tmp_path / "luck" / "luck-v5-creator.mp4").touch()
+    assert store.next_video(his, tmp_path).name == "luck-v6-creator.mp4"
     _take(store.take(plan, plan.shots[1], tmp_path), 1.0)
     assert store.guided(plan, tmp_path) == 1, "your take always wins"
 

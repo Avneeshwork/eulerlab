@@ -433,7 +433,11 @@ def test_the_next_fix_model_is_tried_when_the_first_is_unreachable(
     assert MODEL_DOWN not in item.data and doctor.queued(tmp_path) == []
 
 
-def test_a_fix_task_that_names_no_file_says_it_cannot_be_done(tmp_path: Path) -> None:
+def test_a_fix_task_that_names_no_file_says_it_cannot_be_done(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # One written before tasks had to name their file; a new one is refused at once.
+    monkeypatch.setattr(tasks, "REQUIRED_ARGS", {})
     task = _task(tmp_path, created_by="head_platform", title="Add retry logic", args={})
     out = runtime.run("engineering", args={"mode": "fix", "task": task.id}, root=tmp_path, now=NOW)
     assert out.status == "refused" and "names no file" in out.summary

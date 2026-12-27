@@ -259,7 +259,7 @@ def test_a_finished_task_that_passes_the_checklist_is_passed_up(tmp_path: Path) 
 
     def worker(ctx: Context) -> WorkerResult:
         seen.append(dict(ctx.args))
-        return WorkerResult("3 leads, 1 draft")
+        return WorkerResult(f"{ctx.args['topic']}: 3 leads, 1 draft")
 
     ran = work.run_due(root=tmp_path, now=_at(5), worker=worker)
     assert [t.id for t in ran] == [sub.id]
@@ -318,6 +318,7 @@ def test_an_engineering_fix_starts_by_itself(tmp_path: Path) -> None:
         department="platform",
         created_by="head_platform",
         kind="fix_code",
+        args={"file": "x.py"},
         root=tmp_path,
         now=_at(0),
     )

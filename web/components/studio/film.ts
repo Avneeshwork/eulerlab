@@ -2,6 +2,7 @@
  * The 3D film (ADR-257): one picture for any frame number. The preview on the Content
  * screen and the saved video both come from `draw`, so what you approve is what you get.
  * 3D: the host, the objects and the stage. 2D behind: the sky. 2D on top: banner, title, captions.
+ * In the `creator` style the host is the creator and the stage is his studio.
  */
 
 import * as THREE from 'three';
@@ -15,6 +16,9 @@ import { voiceOf } from '@/lib/speech';
 import { paints } from '../terminal/office3d/paint';
 import type { Paints, Palette } from '../terminal/office3d/paint';
 import { Actor } from './actor';
+import { Creator } from './creator/creator';
+import { Den, lights } from './creator/den';
+import type { Corner } from './creator/poses';
 import { Words, sheetOf } from './over';
 import type { Picture, Sheet } from './over';
 import { TONES, propFor } from './props';
@@ -58,11 +62,14 @@ function free(material: THREE.Material): void {
   material.dispose();
 }
 
+const CORNERS: Corner[] = ['open', 'desk', 'board', 'lean'];
+
 export class Film implements Picture {
   private readonly gl: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.1, 60);
-  private readonly host: Actor;
+  private readonly host: Actor | Creator;
+  private readonly den: Den | null = null;
   private readonly paint: Paints;
   private readonly palette = colours();
   private readonly shared: Set<unknown>;
@@ -86,6 +93,8 @@ export class Film implements Picture {
     size = 1,
   ) {
     this.at = layoutOf(reel);
+    // The creator stands nearer than the 3D people, who are as tall as the objects.
+    if (reel.style === 'creator') this.at.host = reel.wide ? [-1.15, 1.7] : [-0.24, 2.05];
     canvas.width = Math.round(this.at.w * size);
     canvas.height = Math.round(this.at.h * size);
     this.camera.aspect = this.at.w / this.at.h;
@@ -110,14 +119,18 @@ export class Film implements Picture {
 
     this.paint = paints(this.palette, true);
     this.shared = new Set(Object.values(this.paint));
-    this.stage();
+    if (reel.style === 'creator') {
+      this.den = new Den();
+      this.scene.add(this.den.root, lights());
+      this.scene.environmentIntensity = 0.42;
+    } else this.stage();
     const roll = dice(97);
     this.specks = Array.from({ length: 46 }, () => [(roll() - 0.5) * this.at.spread, roll() * 5.4 - 0.3, -1.8 - roll() * 3, 0.5 + roll(), roll() * 7]);
     this.dust = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.17, 0.05), new THREE.MeshStandardMaterial({ roughness: 0.5, transparent: true, opacity: 0.4 }), this.specks.length);
     this.specks.forEach((_, i) => this.dust.setColorAt(i, new THREE.Color(i % 3 ? TONES.up : TONES.down)));
-    this.scene.add(this.dust);
+    if (!this.den) this.scene.add(this.dust);
 
-    this.host = new Actor('Euler', this.palette, this.paint);
+    this.host = this.den ? new Creator() : new Actor('Euler', this.palette, this.paint);
     this.scene.add(this.host.root);
   }
 
@@ -149,9 +162,16 @@ export class Film implements Picture {
   /** Where the camera stands and looks for a shot: close on the host alone, wider with an object. */
   private view(index: number): number[] {
     const [x, y, z, ...look] = this.alone(index) ? this.at.close : this.at.far;
+    if (this.corner(index) === 'desk') return [x + 0.15, y - 0.32, z - 0.5, look[0] + 0.26, look[1] - 0.24, look[2]];
     // Three places to stand, so no two cuts in a row look alike.
     const [side, up, back] = [[-1.5, 0.12, 0], [1.7, -0.1, 0.15], [-0.4, 0.3, -0.12]][index % 3];
     return [x * side, y + up, z + back, ...look];
+  }
+
+  /** Where the creator talks: standing, at his desk, by the whiteboard, leaning, and round again; with an object he stands. */
+  private corner(index: number): Corner {
+    if (!this.den || !this.alone(index) || index === this.reel.shots.length - 1) return 'open';
+    return CORNERS[this.reel.shots.slice(0, index).filter((s) => s.scene === 'presenter').length % CORNERS.length];
   }
 
   private alone(index: number): boolean {
@@ -194,15 +214,23 @@ export class Film implements Picture {
       this.holder.rotation.set(Math.sin(time * 0.9) * 0.03, -arrive * 2.4 + leave * 1.2, Math.sin(time * 1.1) * 0.02);
     }
 
-    const cut = smooth(t, 0, 0.7);
+    // To and from the desk is a straight cut; nobody walks there on camera.
+    const corner = this.corner(index);
+    const jump = corner !== this.corner(Math.max(index - 1, 0));
+    const cut = jump ? 1 : smooth(t, 0, 0.7);
     const stood = Number(this.alone(Math.max(index - 1, 0)));
     const stands = Number(this.alone(index));
     // The host walks to a new place, so the walk takes longer than the camera's cut.
-    const middle = mix(stood, stands, smooth(t, 0, 0.95));
-    const walk = stood === stands ? 0 : Math.sin(Math.PI * clamp(t / 0.95));
-    this.host.root.position.set(mix(this.at.host[0], 0, middle), 0, mix(this.at.host[1], 0.3, middle));
+    const middle = jump ? stands : mix(stood, stands, smooth(t, 0, 0.95));
+    const walk = jump || stood === stands ? 0 : Math.sin(Math.PI * clamp(t / 0.95));
+    this.host.root.position.set(mix(this.at.host[0], 0, middle), 0, mix(this.at.host[1], corner === 'desk' ? 0 : this.den && this.reel.wide ? 0.85 : 0.3, middle));
     this.host.root.rotation.y = mix(0.32, 0, middle) + walk * (stands ? 0.7 : -0.7);
-    this.host.act(time, t, voiceOf(shot, reel.fps, reel.lead).at(into), { walk, object: !stands });
+    const said = voiceOf(shot, reel.fps, reel.lead).at(into);
+    if (this.host instanceof Creator) {
+      this.den!.show(corner);
+      const last = index === reel.shots.length - 1;
+      this.host.act(time, t, said, { walk, object: !stands, corner, greet: index === 0 ? 'hello' : last ? 'bye' : '', left: long - t, glasses: shot.scene === 'search' });
+    } else this.host.act(time, t, said, { walk, object: !stands });
 
     const [from, to] = [this.view(Math.max(index - 1, 0)), this.view(index)];
     const [x, y, z, lx, ly, lz] = to.map((v, i) => mix(from[i], v, cut));
@@ -215,11 +243,14 @@ export class Film implements Picture {
 
     const [was, is] = [THEMES[before.scene], THEMES[shot.scene]];
     const [floor, ring, low] = (['floor', 'ring', 'low'] as const).map((part) => between(was[part], is[part], cut));
-    [floor, ring, low].forEach((color, i) => {
-      this.glowing[i].color.copy(color);
-      this.glowing[i].emissive.copy(color);
-    });
-    this.rim.color.copy(between(was.glow, is.glow, cut));
+    // The studio keeps its own lights.
+    if (!this.den) {
+      [floor, ring, low].forEach((color, i) => {
+        this.glowing[i].color.copy(color);
+        this.glowing[i].emissive.copy(color);
+      });
+      this.rim.color.copy(between(was.glow, is.glow, cut));
+    }
 
     const place = new THREE.Object3D();
     this.specks.forEach(([sx, sy, sz, size, phase], i) => {
@@ -235,7 +266,7 @@ export class Film implements Picture {
     const { g } = this;
     const scale = this.canvas.width / this.at.w;
     g.setTransform(scale, 0, 0, scale, 0, 0);
-    this.sky(was, is, cut, time, !stands);
+    if (!this.den) this.sky(was, is, cut, time, !stands);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(this.gl.domElement, 0, 0);
     const { w, h, shade: dim } = this.at;
