@@ -794,7 +794,8 @@ def _fair_in_words(sql: str) -> str:
     """The fair value of each company the query names, said as a person would."""
     named = set(re.findall(r"[A-Z0-9&-]+", sql.upper()))
     said = []
-    for symbol, day, price, fair, low, high, _, confidence in TABLES["fair_values"].build():
+    for row in TABLES["fair_values"].build():
+        symbol, day, price, fair, low, high, _, confidence = row[:8]
         if symbol in named and price and fair:
             side = "above" if float(price) > float(fair) else "below"
             spread = f", which could be {low:,.0f} to {high:,.0f}" if low and high else ""

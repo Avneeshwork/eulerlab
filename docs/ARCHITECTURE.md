@@ -3532,7 +3532,8 @@ over 60 months and 65% its industry's, held within 0.7 to 1.5.
 
 `make fair-value-market` (after the weekly fundamentals too) writes the fit, industries, betas and
 the 600 largest companies' values to `data/derived/fair_value_market.json`. The page values one
-company from it; the chat reads the 600. Confidence is medium when three estimates lie within a
+company from it; the chat reads the 600, and is handed
+a plain sentence for each company asked about. Confidence is medium when three estimates lie within a
 factor of two, else low. A price halved by a bonus issue since the results is matched to them by
 the change in shares. Each page's result is stored under `data/derived/fair_value/<SYMBOL>/` with
 its model version. `make fair-value-study` compares the values by industry with prices, past years
