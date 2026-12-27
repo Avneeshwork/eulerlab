@@ -9,7 +9,13 @@ does not register it, approving a data request does not download anything,
 and approving a trade ticket does not send an order. Each of those stays the
 operator's own command (`make paper-agent-approve`, the Instruments page, the
 trade desk), so the inbox can never become a way for an agent to act through
-a click the operator did not read.
+a click the operator did not read. The one exception is an idea lab survivor,
+which goes to the gate (ADR-116).
+
+**Read it first, and answer in words (ADR-295).** `api/request_doc.py` lays each
+item out as a document. Your views and what you want next are kept with the
+decision, and left as a note at the desk that asked, which its next model
+request reads.
 
 **One row per matter (ADR-242).** The data agent runs every two hours and said
 "MCX iCOMDEX minute bars (Kite) is not updating" 130 times in two weeks, each a
@@ -28,8 +34,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
-from eulerlab.agents import log
-from eulerlab.agents.runtime import Item, outputs
+from eulerlab.agents import controls, log
+from eulerlab.agents.runtime import Item, Output, outputs
 from eulerlab.agents.spec import home, load_specs
 
 Decision = Literal["approved", "dismissed"]
@@ -48,6 +54,8 @@ class Recorded:
     at: str
     matter: str = ""
     """What was decided on (`matter`); empty on decisions made before ADR-242."""
+    next_step: str = ""
+    """What you want done next, in your words (ADR-295)."""
 
 
 def matter(agent: str, item: Item) -> str:
@@ -82,6 +90,7 @@ def decisions(root: Path | None = None) -> dict[str, Recorded]:
                 note=str(row.get("note", "")),
                 at=str(row["at"]),
                 matter=str(row.get("matter", "")),
+                next_step=str(row.get("next_step", "")),
             )
             out[recorded.item] = recorded
     return out
@@ -133,16 +142,42 @@ def pending(root: Path | None = None, names: list[str] | None = None) -> list[di
     return rows
 
 
-def find(
+def locate(
     item_id: str, root: Path | None = None, names: list[str] | None = None
-) -> tuple[str, Item] | None:
+) -> tuple[str, Output, Item] | None:
+    """The agent, the run's output and the item itself."""
     root = home(root)
     for name in names if names is not None else sorted(load_specs()):
         for output in outputs(name, root, limit=50):
             for item in output.items:
                 if item.id == item_id:
-                    return name, item
+                    return name, output, item
     return None
+
+
+def find(
+    item_id: str, root: Path | None = None, names: list[str] | None = None
+) -> tuple[str, Item] | None:
+    found = locate(item_id, root, names)
+    return None if found is None else (found[0], found[2])
+
+
+MAX_VIEWS = 500
+MAX_NEXT = 300
+
+
+def _pass_on(agent: str, item: Item, done: Recorded, root: Path) -> None:
+    """Leave your words where they will be read: at the desk that asked, or at its head
+    when that desk never asks a model."""
+    spec = load_specs().get(agent)
+    to = agent if spec is None or spec.uses_model else f"head_{spec.reports_to}"
+    whose = "Your" if to == agent else f"The {agent} agent's"
+    said = [
+        f"{whose} request “{item.title[:80]}” was {done.decision} by the operator.",
+        f"Their views: {done.note}" if done.note else "",
+        f"What they want next: {done.next_step}" if done.next_step else "",
+    ]
+    controls.note(to, " ".join(s for s in said if s), root)
 
 
 def decide(
@@ -150,6 +185,7 @@ def decide(
     decision: Decision,
     *,
     note: str = "",
+    next_step: str = "",
     root: Path | None = None,
     names: list[str] | None = None,
 ) -> Recorded:
@@ -169,7 +205,8 @@ def decide(
         item=item_id,
         agent=agent,
         decision=decision,
-        note=note.strip()[:500],
+        note=note.strip()[:MAX_VIEWS],
+        next_step=next_step.strip()[:MAX_NEXT],
         at=datetime.now(UTC).isoformat(timespec="seconds"),
         matter=matter(agent, item),
     )
@@ -178,4 +215,6 @@ def decide(
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(asdict(recorded)) + "\n")
     log.append("decision", agent, {"item": item_id, "decision": decision}, root=root)
+    if recorded.note or recorded.next_step:
+        _pass_on(agent, item, recorded, root)
     return recorded

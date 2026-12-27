@@ -1,27 +1,29 @@
 /** An article's Markdown as blocks to draw, and as HTML to paste elsewhere (ADR-291). Pure. */
 
-export type Inline = { kind: 'text' | 'bold' | 'italic' | 'mark'; text: string } | { kind: 'link'; text: string; url: string };
+export type Inline = { kind: 'text' | 'bold' | 'italic' | 'mark' | 'code'; text: string } | { kind: 'link'; text: string; url: string };
 export type Block =
   | { kind: 'title' | 'heading' | 'small' | 'text' | 'stand' | 'date'; text: Inline[] }
   | { kind: 'bullets'; items: Inline[][] }
   | { kind: 'numbers'; items: Inline[][] }
   | { kind: 'quote'; items: Inline[][] }
+  | { kind: 'code'; lines: string[] }
   | { kind: 'table'; rows: Inline[][][] };
 
-const PIECE = /\*\*([^*]+)\*\*|\*([^*\n]+)\*|\[([^\]]+)\]\((https:\/\/[^\s]+?)\)(?=[.,;\s]|$)|\[(\d{1,2})\]/g;
+const PIECE = /`([^`\n]+)`|\*\*([^*]+)\*\*|\*([^*\n]+)\*|\[([^\]]+)\]\((https:\/\/[^\s]+?)\)(?=[.,;\s]|$)|\[(\d{1,2})\]/g;
 
-/** Bold, italics, https links and source numbers. Anything else stays as the text it is. */
+/** Code, bold, italics, https links and source numbers. Anything else stays as the text it is. */
 export function inline(text: string): Inline[] {
   const out: Inline[] = [];
   let at = 0;
   for (const m of text.matchAll(PIECE)) {
     // A source number sits against its word.
-    const before = m[5] === undefined ? text.slice(at, m.index) : text.slice(at, m.index).trimEnd();
+    const before = m[6] === undefined ? text.slice(at, m.index) : text.slice(at, m.index).trimEnd();
     if (before) out.push({ kind: 'text', text: before });
-    if (m[1] !== undefined) out.push({ kind: 'bold', text: m[1] });
-    else if (m[2] !== undefined) out.push({ kind: 'italic', text: m[2] });
-    else if (m[4] !== undefined) out.push({ kind: 'link', text: m[3], url: m[4] });
-    else out.push({ kind: 'mark', text: m[5] });
+    if (m[1] !== undefined) out.push({ kind: 'code', text: m[1] });
+    else if (m[2] !== undefined) out.push({ kind: 'bold', text: m[2] });
+    else if (m[3] !== undefined) out.push({ kind: 'italic', text: m[3] });
+    else if (m[5] !== undefined) out.push({ kind: 'link', text: m[4], url: m[5] });
+    else out.push({ kind: 'mark', text: m[6] });
     at = m.index + m[0].length;
   }
   if (at < text.length) out.push({ kind: 'text', text: text.slice(at) });
@@ -42,7 +44,12 @@ export function blocks(text: string): Block[] {
     const line = lines[i];
     const list = /^\s*[-*•] /.test(line) ? /^\s*[-*•] / : /^\s*\d+\. /.test(line) ? /^\s*\d+\. / : null;
     const head = /^(#{1,4}) +(.*)/.exec(line);
-    if (!line.trim() || /^-{3,}\s*$/.test(line)) i += 1;
+    if (/^```/.test(line)) {
+      // Kept to the letter: formulas and changed lines are not prose.
+      const end = lines.findIndex((l, k) => k > i && /^```\s*$/.test(l));
+      out.push({ kind: 'code', lines: lines.slice(i + 1, end < 0 ? lines.length : end) });
+      i = end < 0 ? lines.length : end + 1;
+    } else if (!line.trim() || /^-{3,}\s*$/.test(line)) i += 1;
     else if (head) {
       out.push({ kind: head[1].length === 1 ? 'title' : head[1].length === 2 ? 'heading' : 'small', text: inline(head[2]) });
       i += 1;
@@ -59,7 +66,7 @@ export function blocks(text: string): Block[] {
       out.push({ kind: list.source.includes('\\d') ? 'numbers' : 'bullets', items: found.map((q) => inline(q.replace(list, ''))) });
       i += found.length;
     } else {
-      const found = run(i, /^(?!\s*$|#{1,4} |\s*\||>|\s*[-*•] |\s*\d+\. )/);
+      const found = run(i, /^(?!\s*$|#{1,4} |\s*\||>|```|\s*[-*•] |\s*\d+\. )/);
       const said = found.join(' ').trim();
       const kind = i > 0 && out.length === 1 && /^\*[^*]+\*$/.test(said) ? 'stand' : /^\d{1,2} \w+ \d{4} · \d+ min read$/.test(said) ? 'date' : 'text';
       out.push({ kind, text: inline(kind === 'stand' ? said.slice(1, -1) : said) });
@@ -75,7 +82,7 @@ const said = (parts: Inline[]) =>
     .map((p) => {
       const text = safe(p.text);
       if (p.kind === 'link') return `<a href="${safe(p.url)}">${text}</a>`;
-      return p.kind === 'bold' ? `<strong>${text}</strong>` : p.kind === 'italic' ? `<em>${text}</em>` : p.kind === 'mark' ? `<sup>[${text}]</sup>` : text;
+      return p.kind === 'bold' ? `<strong>${text}</strong>` : p.kind === 'italic' ? `<em>${text}</em>` : p.kind === 'code' ? `<code>${text}</code>` : p.kind === 'mark' ? `<sup>[${text}]</sup>` : text;
     })
     .join('');
 
@@ -87,6 +94,7 @@ export function html(text: string): string {
         const row = (r: Inline[][], tag: string) => `<tr>${r.map((c) => `<${tag}>${said(c)}</${tag}>`).join('')}</tr>`;
         return `<table>${b.rows.map((r, i) => row(r, i ? 'td' : 'th')).join('')}</table>`;
       }
+      if (b.kind === 'code') return `<pre>${safe(b.lines.join('\n'))}</pre>`;
       if (b.kind === 'quote') return `<blockquote>${b.items.map((q) => `<p>${said(q)}</p>`).join('')}</blockquote>`;
       if (b.kind === 'bullets' || b.kind === 'numbers') {
         const tag = b.kind === 'bullets' ? 'ul' : 'ol';

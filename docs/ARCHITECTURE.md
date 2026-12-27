@@ -4300,6 +4300,19 @@ write and pre-registration), and may end early and keep its results when
 `controls.jsonl` and one in the hash-chained log (kind `control`). In a shared
 workspace only the owner may use them.
 
+### Requests you can read (ADR-295)
+
+```
+inbox item ─► api/request_doc.py ─► Markdown ─► RequestDialog (read, answer) ─► inbox.decide
+   + the card, results, draft or branch it names    └► printPage ─► the browser's Save as PDF
+```
+
+`GET /api/agents/inbox/{id}/document` lays one request out from saved records.
+No model rewrites it, and a missing file is said to be missing. A request can
+name files only under `research/`, `hypotheses/`, `docs/` and the agents' own
+folder. Your views and next step go into `decisions.jsonl` and, as a
+`controls.note`, to the desk that asked, or its head when the desk uses no model.
+
 ### The marketing and content agent (ADR-248)
 
 ```

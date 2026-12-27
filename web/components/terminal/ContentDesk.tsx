@@ -8,13 +8,13 @@
 import { Check, Clapperboard, Copy, PenLine } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
+import { DocPage } from '@/components/terminal/DocPage';
 import { Choice, FilmDesk } from '@/components/terminal/FilmDesk';
 import { Skeleton } from '@/components/terminal/Skeleton';
 import { ago } from '@/lib/aiFlow';
 import { agentsApi } from '@/lib/api';
 import type { ContentDraft, ContentResponse } from '@/lib/api';
-import { blocks, html } from '@/lib/article';
-import type { Inline } from '@/lib/article';
+import { html } from '@/lib/article';
 import { FORMS, KINDS_TO_MAKE, LENGTHS, STATES, first, isScript, size } from '@/lib/content';
 import type { Length, Make } from '@/lib/content';
 import { STYLES } from '@/lib/film';
@@ -79,59 +79,6 @@ function Ask({ running, onStarted }: { running: boolean; onStarted: () => void }
       {make === 'article' && <p className="tfine">An article takes about 10 minutes: it finds sources, plans, writes and edits.</p>}
       {error && <p className="tnote bad">{error}</p>}
     </form>
-  );
-}
-
-const Words = ({ parts }: { parts: Inline[] }) =>
-  parts.map((p, i) =>
-    p.kind === 'link' ? (
-      <a key={i} href={p.url} target="_blank" rel="noreferrer">
-        {p.text}
-      </a>
-    ) : p.kind === 'bold' ? (
-      <b key={i}>{p.text}</b>
-    ) : p.kind === 'italic' ? (
-      <em key={i}>{p.text}</em>
-    ) : p.kind === 'mark' ? (
-      <sup key={i}>{p.text}</sup>
-    ) : (
-      p.text
-    ),
-  );
-
-/** The article as a reader will see it. */
-function Page({ text }: { text: string }) {
-  return (
-    <div className="ct-page">
-      {blocks(text).map((b, i) => {
-        if (b.kind === 'table') {
-          const [head, ...rows] = b.rows;
-          return (
-            <div key={i} className="ct-table">
-              <table>
-                <thead>
-                  <tr>{head.map((c, k) => <th key={k}><Words parts={c} /></th>)}</tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, k) => (
-                    <tr key={k}>{r.map((c, n) => <td key={n}><Words parts={c} /></td>)}</tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          );
-        }
-        if (b.kind === 'quote') return <blockquote key={i}>{b.items.map((q, k) => <p key={k}><Words parts={q} /></p>)}</blockquote>;
-        if (b.kind === 'bullets' || b.kind === 'numbers') {
-          const List = b.kind === 'bullets' ? 'ul' : 'ol';
-          return <List key={i}>{b.items.map((q, k) => <li key={k}><Words parts={q} /></li>)}</List>;
-        }
-        if (b.kind === 'title') return <h1 key={i}><Words parts={b.text} /></h1>;
-        if (b.kind === 'heading') return <h2 key={i}><Words parts={b.text} /></h2>;
-        if (b.kind === 'small') return <h4 key={i}><Words parts={b.text} /></h4>;
-        return <p key={i} data-kind={b.kind}><Words parts={b.text} /></p>;
-      })}
-    </div>
   );
 }
 
@@ -232,7 +179,7 @@ function Editor({ draft, running, onChange, onStarted }: { draft: ContentDraft; 
         />
       )}
       {reading ? (
-        <Page text={text} />
+        <DocPage text={text} />
       ) : (
         <textarea aria-label="Draft" value={text} maxLength={24000} onChange={(e) => setText(e.target.value)} />
       )}

@@ -2787,6 +2787,9 @@ export type AgentItem = {
   first_at?: string;
 };
 
+/** What an agent asks, laid out to read (`api/request_doc.py`, ADR-295). */
+export type RequestDoc = { id: string; agent: string; title: string; at: string; markdown: string; approve: string; next_step: string; decision: string };
+
 /** The research pipeline and its results (`agents/flow.py`, ADR-151). */
 export type FlowOutcome = 'pass' | 'partial' | 'fail' | 'info';
 export type FlowRow = { id: string; label: string; tag: string; status: string; tone: FlowOutcome; detail: string; ref: string };
@@ -3349,10 +3352,12 @@ export const agentsApi = {
   promotions: () => get<{ ok: boolean; promotions: Promotion[] }>('/api/agents/promotions'),
   flow: (days = 7) => get<FlowResponse>(`/api/agents/flow?days=${days}`),
   skepticTargets: () => get<{ ok: boolean; targets: SkepticTarget[] }>('/api/agents/skeptic/targets'),
-  decide: (id: string, decision: 'approved' | 'dismissed', note = '') =>
+  requestDoc: (id: string) => get<{ ok: boolean; error?: string; document?: RequestDoc }>(`/api/agents/inbox/${encodeURIComponent(id)}/document`),
+  decide: (id: string, decision: 'approved' | 'dismissed', note = '', nextStep = '') =>
     post<{ ok: boolean; error?: string; gate?: string }>(`/api/agents/inbox/${encodeURIComponent(id)}`, {
       decision,
       note,
+      next_step: nextStep,
     }),
   setting: (name: string, change: { enabled?: boolean; daily_requests?: number }) =>
     post<{ ok: boolean; error?: string }>(`/api/agents/${encodeURIComponent(name)}/settings`, change),
