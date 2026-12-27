@@ -55,4 +55,6 @@ holdout:
   starts: '2026-09-27'
   status: unread
   first_tested: '2026-12-27'
-result: ''
+result: 'Autopilot screen 2026-12-27: 2457 trades 2005-01-01 to 2023-12-31; net -28.87 bps each; net Sharpe
+  -0.628, halves -0.848 / -0.347, -0.894 at 2x costs. Flagged: positive in most years. Screen fail; not
+  gated.'
