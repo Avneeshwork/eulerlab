@@ -577,14 +577,12 @@
   font-size: 11px;
   font-weight: 700;
 }
-.co-fv-models,
-.co-fv-sensitivity {
+.co-fv-models {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--s2);
 }
-.co-fv-models > div,
-.co-fv-sensitivity > div {
+.co-fv-models > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -594,17 +592,25 @@
   background: var(--surface-2);
   font-size: var(--t-small);
 }
-.co-fv-models span,
-.co-fv-sensitivity span {
+.co-fv-models span {
   color: var(--ink-3);
 }
-.co-fv-models b,
-.co-fv-sensitivity b {
+.co-fv-models b {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.co-fv-models + .ui-heading {
-  margin-top: var(--s4);
+.co-fv-notes {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s3) 0 0;
+  padding-left: var(--s4);
+  color: var(--ink-2);
+  font-size: var(--t-small);
+}
+@media (max-width: 700px) {
+  .co-fv-models {
+    grid-template-columns: 1fr;
+  }
 }
 /* Inside the Info pop-up. */
 .co-fv-assumptions {

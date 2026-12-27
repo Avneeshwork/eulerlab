@@ -3507,27 +3507,37 @@ are shown. The archive's own tag is loose: every result of a search for a
 symbol carries that symbol.
 
 **Not held, and said so on the page.** Analyst ratings, price targets, forward
-estimates, a discounted cash flow, the company description, chief executive,
-employees and listing date.
+estimates, the company description, chief executive, employees and listing date.
 
 ### Fair-value estimates
 
-The company endpoint also assembles an internal residual-income estimate from
-the held book value per share, trailing EPS, peer ratios, adjusted daily prices,
-the IIMA Indian factor files and the latest held India 10-year yield. Daily
-factor betas use up to five years of observations and are shrunk toward neutral
-priors. The market ERP uses the roadmap's 7.78% IIMB estimate; IIMA's full
-monthly history supplies SMB/HML premia. Cost of equity is bounded to 10%-16%.
-The headline composite equally weights the available
-residual-income and peer-multiple estimates; banks/NBFCs use P/B as their
-multiple check. These first peer checks are not adjusted for growth or ROE.
+Three estimates a share, blended with equal weight (geometric mean), in `src/eulerlab/fair_value/`
+(ADR-293, research 315):
 
-The API writes each distinct result to `data/derived/fair_value/<SYMBOL>/` as
-an immutable JSON snapshot containing model version, input paths, factor hashes,
-assumptions, sensitivity values and warnings. Results are low confidence until
-analyst forecasts and point-in-time filing vintages are held. The IIMA factor
-series currently ends in December 2025; its page may revise history between
-releases. The UI names these constraints and shows both source dates.
+1. **The industry's model** (`models.py`). `industry.py` puts every company in one of 27 industries
+   and each industry in a group. Lenders and regulated utilities: book value plus the discounted
+   return earned above its cost. Growth, industrial and cyclical: profits that grow and then fade
+   over 15 to 20, 12 and 10 years, paying out what the growth does not need; a cyclical company starts from
+   half its mid-cycle profit. Insurers, property, holding companies, capital markets and
+   conglomerates have none, and the page says why. The result is divided by the industry's usual
+   gap to price over the past five Augusts (`market.norms`), because such models put the whole
+   market at about half its price.
+2. **Similar companies** (`market.py`). A ridge regression over every traded company of the log
+   multiple on growth, return, steadiness, margin, payout, size and industry. Profit, book or
+   sales, by what the company has.
+3. **Its own history.** The median past multiple, moved within 0.7 to 1.2 for changed growth.
+
+Return asked = 10-year yield - 1.87% default spread + beta x 6.92%. Beta is 35% the company's own
+over 60 months and 65% its industry's, held within 0.7 to 1.5.
+
+`make fair-value-market` (every two weeks from `make daily`, with `DUE=1`) writes the fit, industries, betas and
+the 600 largest companies' values to `data/derived/fair_value_market.json`. The page values one
+company from it; the chat reads the 600, and is handed
+a plain sentence for each company asked about. Confidence is medium when three estimates lie within a
+factor of two, else low. A price halved by a bonus issue since the results is matched to them by
+the change in shares. Each page's result is stored under `data/derived/fair_value/<SYMBOL>/` with
+its model version. `make fair-value-study` compares the values by industry with prices, past years
+and `config/fair_value_targets.csv`. Targets are never an input.
 
 ## The assistant (ADR-064)
 

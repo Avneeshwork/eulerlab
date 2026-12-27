@@ -2,7 +2,7 @@
 empty :=
 space := $(empty) $(empty)
 
-.PHONY: live-trader live-trader-alone india-macro india-macro-due india-macro-backfill power-backfill india-macro-check india-macro-signals india-macro-study fundamental-live-fetch fundamental-live-build fundamental-live-api factors-weekly legacy-isin angel-history angel-rescale angel-backfill-supervise topdown-screen angel-readonly angel-proof agents-autopilot live-shadow-plan live-shadow-open live-shadow-close live-shadow-evening live-shadow-summary readiness lessons-seed lessons feedback guardian agents-resume rule-engine-check ladder oncall fund-report agent-evals agent-evals-trend agents-evolve fast-eval-bench llm-probe full-history nse-reports-intraday option-iv stock-fo minute-six news-intraday tug-of-war option-signals cash-volume cash-events in-play-variants cash-five move-cost-map minute-scalps results-gap-fade expiry-straddle fundamentals-annual screener-models screener data-merge-back agents-watchdog kite-readonly strategy-map board-meetings holidays handbook knowledge-keeper metrics-normals metrics-accept nse-reports market-reports index-minute depth-record depth-day upload-verified help install verify daily daily-run india-live feed coverage test lint fmt types docs-check state acceptance montecarlo tweezer-report india-papers github-daily evidence-daily events-daily tune-sharpe-momentum paper-daily nifty-options options-strategies intraday-papers india-intraday stock-intraday stock-intraday-candidates company-github-intraday github-followup-intraday github-momentum-pullback-intraday inside-bar-intraday github-keltner-intraday github-donchian-intraday github-pivot-intraday github-engulfing-intraday github-momentum-burst-intraday github-rsi2-intraday india-five-intraday nse-earnings-announcements gold-stock-intraday-screen gold-stock-intraday-optimize cost-aware-ml-intraday mcx-gold-minute mcx-gold-backtest angel-mcx-gold-minute library-sync upload-tree fundamentals-update fundamentals-run gap-forecast gap-signal telegram-bot ingest-nse-daily market-history rebuild-ohlc session-studies chaos paper api ui ui-fast workbench-dev web-check results-pull results-dedupe workbench attribution kill-status kill-stop reconcile-book mcx-instruments mcx-index-minute data-quality agent agents agent-brief agents-preopen agents-close agents-weekly agents-ideas agents-work agents-backup agents-restore papers-duplicates agents-capabilities agent-fix-apply relock relock-moved quantpedia-sync agent-eval ask-eval corrections find-eval agent-skills fii-dii fii-dii-history microstructure-five microstructure-five-futures microstructure-five-b2 fyers-auth fyers-expired-fo db-migrate db-import db-export db-restore account scorecard agenda reprice realistic-sharpe combine forward-shadow forward-haircut agent-replay agent-research robust-battery reproduce reproduce-check agents-halt-watch replication-queue option-chain preopen-check stock-research stock-research-fit crypto-sr crypto-sr-swing crypto-sr-quality crypto-sr-features crypto-reversion crypto-scalp crypto-fast-window auction-adr crypto-flush-versions crypto-flush-versions-crash low-fee-scalps gold-orb-gap big-movers adjust-audit adjusted-panel topdown-ml event-day-rules agents-tidy agents-stop agents-start
+.PHONY: live-trader live-trader-alone india-macro india-macro-due india-macro-backfill power-backfill india-macro-check india-macro-signals india-macro-study fundamental-live-fetch fundamental-live-build fundamental-live-api factors-weekly legacy-isin angel-history angel-rescale angel-backfill-supervise topdown-screen angel-readonly angel-proof agents-autopilot live-shadow-plan live-shadow-open live-shadow-close live-shadow-evening live-shadow-summary readiness lessons-seed lessons feedback guardian agents-resume rule-engine-check ladder oncall fund-report agent-evals agent-evals-trend agents-evolve fast-eval-bench llm-probe full-history nse-reports-intraday option-iv stock-fo minute-six news-intraday tug-of-war option-signals cash-volume cash-events in-play-variants cash-five move-cost-map minute-scalps results-gap-fade expiry-straddle fundamentals-annual screener-models screener data-merge-back agents-watchdog kite-readonly strategy-map board-meetings holidays handbook knowledge-keeper metrics-normals metrics-accept nse-reports market-reports index-minute depth-record depth-day upload-verified help install verify daily daily-run india-live feed coverage test lint fmt types docs-check state acceptance montecarlo tweezer-report india-papers github-daily evidence-daily events-daily tune-sharpe-momentum paper-daily nifty-options options-strategies intraday-papers india-intraday stock-intraday stock-intraday-candidates company-github-intraday github-followup-intraday github-momentum-pullback-intraday inside-bar-intraday github-keltner-intraday github-donchian-intraday github-pivot-intraday github-engulfing-intraday github-momentum-burst-intraday github-rsi2-intraday india-five-intraday nse-earnings-announcements gold-stock-intraday-screen gold-stock-intraday-optimize cost-aware-ml-intraday mcx-gold-minute mcx-gold-backtest angel-mcx-gold-minute library-sync upload-tree fundamentals-update fundamentals-run gap-forecast gap-signal telegram-bot ingest-nse-daily market-history rebuild-ohlc session-studies chaos paper api ui ui-fast workbench-dev web-check results-pull results-dedupe workbench attribution kill-status kill-stop reconcile-book mcx-instruments mcx-index-minute data-quality agent agents agent-brief agents-preopen agents-close agents-weekly agents-ideas agents-work agents-backup agents-restore papers-duplicates agents-capabilities agent-fix-apply relock relock-moved quantpedia-sync agent-eval ask-eval corrections find-eval agent-skills fii-dii fii-dii-history microstructure-five microstructure-five-futures microstructure-five-b2 fyers-auth fyers-expired-fo db-migrate db-import db-export db-restore account scorecard agenda reprice realistic-sharpe combine forward-shadow forward-haircut agent-replay agent-research robust-battery reproduce reproduce-check agents-halt-watch replication-queue option-chain preopen-check stock-research stock-research-fit crypto-sr crypto-sr-swing crypto-sr-quality crypto-sr-features crypto-reversion crypto-scalp crypto-fast-window auction-adr crypto-flush-versions crypto-flush-versions-crash low-fee-scalps gold-orb-gap big-movers adjust-audit adjusted-panel topdown-ml event-day-rules agents-tidy agents-stop agents-start fair-value-market fair-value-study
 
 help:
 	@echo "EulerLab — targets"
@@ -283,6 +283,16 @@ fundamentals-run:
 	-uv run python -m eulerlab.fundamentals.backfill $(if $(LIMIT),--limit $(LIMIT),)
 	@$(MAKE) --no-print-directory upload-tree TREES="fundamentals" DELETE=1
 	-@$(MAKE) --no-print-directory fundamentals-annual
+
+# What the market pays for a company's figures, by industry: the company page's
+# fair value reads it (ADR-292). The nightly run asks with DUE=1, which rebuilds
+# only when the last build is two weeks old, and tries again the next evening if it failed.
+fair-value-market:
+	@uv run python -m eulerlab.fair_value.market $(if $(DUE),--due,)
+
+# The same, then tested by industry, on past years and beside analysts' targets.
+fair-value-study:
+	@uv run python -m eulerlab.fair_value.market --study
 
 build-master:
 	uv run python -m eulerlab.master.build_master $(if $(DAILY),--cadence daily,)
@@ -674,7 +684,7 @@ web-check:
 # 9 MB of script a page; the built one sends 0.2 MB (measured 2026-12-24).
 # Built again only when a file under web/ changed. Its own folder, so `make ui`
 # beside it cannot overwrite it.
-WEB_SOURCES := $(shell find web/app web/components web/lib -type f 2>/dev/null) web/next.config.mjs web/tsconfig.json $(wildcard docs/METRICS/*.md)
+WEB_SOURCES := $(shell find web/app web/components web/lib -type f 2>/dev/null) web/next.config.mjs web/tsconfig.json $(wildcard docs/METRICS/*.md docs/METRICS/*/*.md)
 $(STAMP)/web-built: $(STAMP)/web $(WEB_SOURCES) $(if $(wildcard web/.next-app/BUILD_ID),,_always)
 	@echo "building the screens, about a minute; only after they change"
 	-@uv run python tools/render_metrics_handbook.py
@@ -1411,6 +1421,8 @@ daily-run:
 	@# them a day behind (2026-10-08, RUNBOOKS/paper-books-behind.md).
 	@echo "== price panel =="
 	-$(MAKE) --no-print-directory build-panel
+	@echo "== fair value by industry (every two weeks) =="
+	-$(MAKE) --no-print-directory fair-value-market DUE=1
 	@echo "== Nifty options (last 30 days, only days not stored) =="
 	-$(MAKE) --no-print-directory nifty-options FROM=$$(date -v-30d +%Y-%m-%d)
 	@# Before the paper books: H-0052 trades the session before a holiday.

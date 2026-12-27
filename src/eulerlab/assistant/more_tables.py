@@ -327,31 +327,47 @@ def results_by_year() -> Rows:
     ]  # fmt: skip
 
 
-def fair_values() -> Rows:
-    """Our model's newest fair value of each company it was asked about."""
-    from eulerlab.fair_value import valuation
+FAIR_ESTIMATES = ("industry_model", "similar", "history")
 
-    newest: dict[str, dict[str, Any]] = {}
+
+def fair_values() -> Rows:
+    """Our model's fair value of the 600 largest companies, and of any other whose page was opened."""
+    from eulerlab.fair_value import industry, market, valuation
+
+    out: dict[str, tuple[Any, ...]] = {}
+    built = market.load() or market.Market(as_of="")
+    for symbol, row in built.values.items():
+        named = industry.Industry(*built.industries.get(symbol, ("", "")))
+        out[symbol] = (
+            symbol, built.as_of, row.price, round(row.fair, 2), round(row.low, 2),
+            round(row.high, 2), round(100 * (row.fair / row.price - 1), 1), row.confidence,
+            named.name, industry.GROUP_WORDS[named.group],
+            *(row.models.get(k) for k in FAIR_ESTIMATES),
+        )  # fmt: skip
+    stored: dict[str, str] = {}
     for path in valuation.SNAPSHOTS.glob("*/*.json"):
         try:
             held = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        symbol = str(held.get("symbol"))
-        if str(held.get("stored_at")) > str(newest.get(symbol, {}).get("stored_at", "")):
-            newest[symbol] = held
-    out: Rows = []
-    for symbol, r in sorted(newest.items()):
-        spread, upside = r.get("model_range") or {}, r.get("upside")
-        out.append(
-            (
-                symbol, r.get("price_as_of"), r.get("current_price"), r.get("fair_value_per_share"),
-                spread.get("low"), spread.get("high"),
-                round(upside * 100, 1) if isinstance(upside, int | float) else None,
-                r.get("confidence"),
-            )
+        symbol, upside = str(held.get("symbol")), held.get("upside")
+        # A value from the model this one replaced is not our estimate any more.
+        if held.get("model_version") != valuation.MODEL_VERSION or upside is None:
+            continue
+        if symbol in out and str(held.get("price_as_of")) < str(out[symbol][1]):
+            continue
+        if str(held.get("stored_at")) <= stored.get(symbol, ""):
+            continue
+        stored[symbol] = str(held.get("stored_at"))
+        spread = held.get("model_range") or {}
+        out[symbol] = (
+            symbol, held.get("price_as_of"), held.get("current_price"),
+            held.get("fair_value_per_share"), spread.get("low"), spread.get("high"),
+            round(upside * 100, 1), held.get("confidence"), held.get("industry"),
+            held.get("valuation_method"),
+            *((held.get("models") or {}).get(k) for k in FAIR_ESTIMATES),
         )  # fmt: skip
-    return out
+    return [out[symbol] for symbol in sorted(out)]
 
 
 def index_forecast() -> Rows:
@@ -429,7 +445,7 @@ TABLES: dict[str, tuple[tuple[str, ...], str, Build]] = {
     "mcx_days": (("name", "day", "close", "change_pct"), "'MCX iCOMDEX Gold' and the other commodity indices", mcx_days),
     "nifty50_members": (("symbol", "company", "sector"), "the list now", nifty50_members),
     "results_by_year": (("symbol", "year", "year_end", *YEARLY), "Rs crore a financial year, cfo is cash from operations; year is a text", results_by_year),
-    "fair_values": (("symbol", "price_day", "price", "fair_value", "low", "high", "upside_pct", "confidence"), "our model's estimate, only for companies looked at", fair_values),
+    "fair_values": (("symbol", "price_day", "price", "fair_value", "low", "high", "upside_pct", "confidence", "industry", "method", "industry_model", "similar_companies", "own_history"), "the blend of three estimates; low and high are the lowest and highest of them; the 600 largest companies and any whose page was opened", fair_values),
     "index_forecast": (("for_day", "made_from", "last_close", "chance_up_pct", "usual_chance_up_pct", "band_low", "band_high", "expected_open"), "our model on the next Nifty session", index_forecast),
     "trade_for_trade": (("symbol", "day"), "shares that cannot be day traded", trade_for_trade),
 }  # fmt: skip

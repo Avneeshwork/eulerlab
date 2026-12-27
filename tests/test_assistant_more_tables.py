@@ -219,8 +219,18 @@ def test_a_slow_table_does_not_hang_a_question(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_a_fair_value_comes_with_how_rough_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
-    row = ("TCS", "2026-10-27", 2496.9, 1083.1, 1053.0, 6070.0, -56.6, "low")
+    row: tuple[str | float | None, ...] = (
+        "TCS",
+        "2026-10-27",
+        2496.9,
+        1083.1,
+        1053.0,
+        6070.0,
+        -56.6,
+        "low",
+    )
     table = figures.TABLES["fair_values"]
+    row += (None,) * (len(table.columns) - len(row))
     monkeypatch.setitem(
         figures.TABLES, "fair_values", figures.Table(table.columns, "", lambda: [row])
     )
@@ -228,3 +238,4 @@ def test_a_fair_value_comes_with_how_rough_it_is(monkeypatch: pytest.MonkeyPatch
     said = figures.query("SELECT fair_value FROM fair_values WHERE symbol = 'TCS'")
     assert "Rs 2,496.90 on 2026-10-27, above our estimate of Rs 1,083" in said
     assert "could be 1,053 to 6,070; confidence low" in said
+    assert "did not predict which shares rose" in said

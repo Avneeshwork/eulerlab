@@ -199,7 +199,7 @@ def test_build_names_what_is_not_held() -> None:
     assert page["name"] == "Me Limited" and page["consolidated"] is True
     assert page["profile"]["sector_levels"] == ["Energy", "Oil & Gas"]
     assert page["profile"]["market_cap"] == 1_000 * digest.CRORE
-    assert page["not_held"] == list(cp.NOT_HELD) and len(cp.NOT_HELD) == 4
+    assert page["not_held"] == list(cp.NOT_HELD) and len(cp.NOT_HELD) == 3
     # Nothing on the page is made up for the panels that are not held.
     assert not {"analysts", "forecast", "estimates", "dcf", "about"} & set(page)
 

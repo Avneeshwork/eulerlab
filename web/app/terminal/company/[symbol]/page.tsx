@@ -6,7 +6,7 @@
  * Built from the screener.in fundamentals file, the price panel and the news
  * archive (`features/company_page.py`). Modelled on a broker's stock page, with
  * one difference: panels that page fills from data not held here (analyst
- * ratings, targets, estimates, a DCF) are listed as not held, not drawn empty
+ * ratings, targets, estimates) are listed as not held, not drawn empty
  * and not filled with a guess.
  */
 
@@ -63,180 +63,136 @@ const longDate = (iso: string) => {
 
 /* ---------- fair value ---------- */
 
+const ESTIMATES: ['industry_model' | 'similar' | 'history', string, string][] = [
+  ['industry_model', 'Model for its industry', 'What its own profits and growth are worth'],
+  ['similar', 'Similar companies', 'What the market pays for the same figures'],
+  ['history', 'Its own history', 'What the market usually pays for it'],
+];
+
 function FairValuePanel({ value, series }: { value: FairValue; series: [string, number][] }) {
-  const assumptions = value.assumptions;
-  const models = value.models ?? {};
-  const upperCase = assumptions?.valuation_scenarios?.high;
-  const modelNames: Record<string, string> = {
-    residual_income: 'Central case · residual income',
-    residual_income_low: 'Lower historical ROE case',
-    residual_income_high: upperCase?.terminal_mode === 'persistent_excess_returns'
-      ? 'Upper ROE · persistent returns'
-      : 'Upper historical ROE case',
-    peer_pe: 'Peer P/E',
-    peer_pb: 'Peer P/B cross-check',
-  };
-  if (value.status !== 'available' || value.fair_value_per_share == null) {
+  const range = value.model_range;
+  if (value.status !== 'available' || value.fair_value_per_share == null || !range) {
     return (
       <section className="tpanel co-fair-value">
-        <Heading
-          title="Fair value"
-          info={
-            <>
-              A valuation estimate.{' '}
-              {value.reason || 'Required inputs are not held for this company.'}
-              {(value.warnings ?? []).map((warning) => (
-                <span key={warning} className="co-info-line">
-                  {warning}
-                </span>
-              ))}
-            </>
-          }
-        >
+        <Heading title="Fair value">
           <Chip tone="down">Unavailable</Chip>
         </Heading>
-        <Empty />
+        <Empty reason={value.reason} />
       </section>
     );
   }
-  const upside = value.upside;
-  const marketPrice = value.current_price;
-  const pricePosition = value.model_range && marketPrice != null
-    ? marketPrice < value.model_range.low
-      ? 'Below model range'
-      : marketPrice > value.model_range.high
-        ? 'Above model range'
-        : 'Within model range'
-    : upside == null
-      ? DASH
-      : share(upside);
-  const centralGapNote = upside == null
-    ? undefined
-    : `Central case ${share(upside)}`;
-  const modelRows = Object.entries(models).filter(
-    ([key, amount]) => key !== 'composite' && amount != null,
-  );
-
+  const now = value.current_price;
+  const position =
+    now == null ? DASH : now < range.low ? 'Below the range' : now > range.high ? 'Above the range' : 'Inside the range';
   return (
     <section className="tpanel co-fair-value">
       <Heading
         title="Fair value"
+        sub={value.industry || 'Industry not known'}
         info={
           <>
-            A model estimate for research, not investment advice.
-            {value.confidence_reason && (
-              <span className="co-info-line">{value.confidence_reason}</span>
-            )}
+            {value.valuation_method}.
+            <span className="co-info-line">
+              The blend of up to three estimates. In past years it did not predict which shares
+              would rise, so read it as a check on the price and not as a reason to buy.
+            </span>
+            <span className="co-info-line">{value.confidence_reason}</span>
+            <Guide />
           </>
         }
       >
-        <Chip tone="warn">Low confidence</Chip>
+        <Chip tone="warn">{value.confidence === 'medium' ? 'Medium confidence' : 'Low confidence'}</Chip>
       </Heading>
       <div className="co-fv-summary">
         <Stats>
-          <Stat label="Current price" value={price(value.current_price)} />
-          <Stat label="Central scenario" value={price(value.fair_value_per_share)} />
+          <Stat label="Current price" value={price(now)} />
           <Stat
-            label={value.model_range ? 'Price vs scenarios' : 'Gap vs central case'}
-            value={
-              value.model_range || upside == null ? (
-                pricePosition
-              ) : (
-                <Move value={upside} />
-              )
-            }
-            sub={value.model_range && upside != null ? <Move value={upside} text={centralGapNote} /> : undefined}
+            label="Fair value"
+            value={price(value.fair_value_per_share)}
+            sub={value.upside == null ? undefined : <Move value={value.upside} text={`${share(value.upside)} against the price`} />}
           />
+          <Stat label="Range" value={`${price(range.low)} – ${price(range.high)}`} sub={position} />
           <Stat
-            label={value.range_type === 'roe_persistence_scenarios' ? 'ROE scenario range' : 'Scenario range'}
-            value={
-              value.model_range
-                ? `${price(value.model_range.low)} – ${price(value.model_range.high)}`
-                : DASH
-            }
+            label="Usual company today"
+            value={share(value.typical_gap)}
+            sub="fair value against price"
           />
         </Stats>
       </div>
       <PriceChart series={series} fairValue={value} />
-      {modelRows.length > 0 && (
-        <div className="co-fv-models">
-          {modelRows.map(([key, amount]) => (
-            <div key={key}>
-              <span>{modelNames[key] || key}</span>
-              <b>{price(amount)}</b>
-            </div>
-          ))}
-        </div>
-      )}
-      {assumptions ? (
-        <>
-          <Heading
-            title="Sensitivity"
-            sub="fair value per share"
-            info={<AssumptionNotes value={value} />}
-          />
-          <div className="co-fv-sensitivity">
-            {Object.entries(assumptions.sensitivity).map(([key, amount]) => (
-              <div key={key}>
-                <span>{key.replaceAll('_', ' ')}</span>
-                <b>{price(amount)}</b>
-              </div>
-            ))}
+      <div className="co-fv-models">
+        {ESTIMATES.map(([key, label, meaning]) => (
+          <div key={key} title={meaning}>
+            <span>{label}</span>
+            <b>{value.models?.[key] == null ? 'Not used' : price(value.models[key])}</b>
           </div>
-        </>
-      ) : (
-        <div className="ui-foot">
-          <Info align="right" label="Assumptions and data notes">
-            <AssumptionNotes value={value} />
-          </Info>
-        </div>
+        ))}
+      </div>
+      {(value.warnings ?? []).length > 0 && (
+        <ul className="co-fv-notes">
+          {(value.warnings ?? []).map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
       )}
+      <div className="ui-foot">
+        <Info align="right" label="How it was worked out">
+          <Working value={value} />
+        </Info>
+      </div>
     </section>
   );
 }
 
-/** The cost of equity, forecast and data notes behind the fair value: the
- *  explanation, so it opens from an info button (ADR-102). Spans, not
- *  paragraphs, because the button can sit inside a heading. */
-function AssumptionNotes({ value }: { value: FairValue }) {
-  const coe = value.cost_of_equity;
-  const assumptions = value.assumptions;
-  const coePercent = (amount?: number) => (amount == null ? DASH : `${fixed(amount * 100, 1)}%`);
+/** The model explained in full, from docs/METRICS, in its own tab. */
+function Guide() {
+  return (
+    <a className="co-info-line" href="/handbook.html#fair-value-estimate" target="_blank" rel="noopener">
+      Read how the model works
+    </a>
+  );
+}
+
+/** The figures behind the estimates: the explanation, so it opens from an
+ *  info button (ADR-102). Spans, because the button can sit in a heading. */
+function Working({ value }: { value: FairValue }) {
+  const cost = value.cost_of_equity;
+  const used = value.assumptions;
+  const rate = (amount?: number | null) => (amount == null ? DASH : percent(amount * 100));
   return (
     <span className="co-fv-assumptions">
-      <span>
-        Cost of equity {coePercent(coe?.rate)} · India 10Y {coePercent(coe?.risk_free_rate)} ·
-        {' '}betas M/S/H {plain(coe?.betas.MF)} / {plain(coe?.betas.SMB)} /{' '}
-        {plain(coe?.betas.HML)} ({coe?.beta_observations ?? 0} observations).
-      </span>
-      <span>
-        {coe?.method || 'Cost of equity method'} · India ERP{' '}
-        {coe?.premia ? percent(coe.premia.market * 100) : DASH}
-        {coe?.market_erp_as_of ? ` as of ${coe.market_erp_as_of}` : ''} ·{' '}
-        {coe?.factor_release || 'Factor data'}
-        {coe?.factor_through ? ` through ${coe.factor_through}` : ''}
-        {coe?.premia ? ` · SMB/HML premia ${percent(coe.premia.size * 100)} / ${percent(coe.premia.value * 100)}` : ''}.
-      </span>
-      {assumptions && (
+      {used && (
         <span>
-          {assumptions.forecast_method} Payout {percent(assumptions.payout_ratio * 100)}
-          {assumptions.payout_assumed ? ' (assumed)' : ''}.
+          Profit a share {price(used.eps)}
+          {Math.abs(used.profit_used - used.eps) > 0.005 ? `, ${price(used.profit_used)} at a mid-cycle margin` : ''} ·
+          book value {price(used.book_value)} · usual return on equity {rate(used.return_on_equity)}
+          {used.growth == null ? '' : ` · growth ${rate(used.growth)} a year, fading`}.
         </span>
       )}
-      {assumptions && (
+      {cost && (
         <span>
-          TTM ROE proxy {percent((assumptions.current_roe ?? 0) * 100)} · year 5 ROE anchor{' '}
-          {percent((assumptions.valuation_scenarios?.base?.year_5_roe_anchor ?? 0) * 100)} ·{' '}
-          year 10 ROE converges to cost of equity {percent((assumptions.valuation_scenarios?.base?.long_run_roe ?? 0) * 100)}.
+          Return asked {rate(cost.rate)}: India 10-year yield {rate(cost.bond_yield)} less default
+          risk {rate(cost.default_spread)}, plus {fixed(cost.beta)} times the share premium{' '}
+          {rate(cost.premium)} ({cost.premium_as_of}).
         </span>
       )}
-      {assumptions?.terminal_roe_source && <span>ROE anchor: {assumptions.terminal_roe_source}.</span>}
-      {(value.warnings ?? []).map((warning) => <span key={warning}>{warning}</span>)}
+      {used?.textbook_value != null && used.usual_gap != null && (
+        <span>
+          On that return alone the industry model gives {price(used.textbook_value)} (
+          {price(used.textbook_plus_1pp)} to {price(used.textbook_minus_1pp)} for one point more or
+          less). Such models put this industry at {percent(used.usual_gap * 100, 0)} of its price
+          over the past five years, so the figure is divided by that.
+        </span>
+      )}
+      <span>
+        Similar companies are compared on{' '}
+        {value.similar_on === 'book' ? 'book value' : value.similar_on === 'sales' ? 'sales' : 'profit'}.
+      </span>
       <span className="co-fv-provenance">
-        Fundamentals {value.fundamentals_as_of || DASH} · price {value.price_as_of || DASH} ·{' '}
-        {value.model_version}
+        Results {value.fundamentals_as_of || DASH} · price {value.price_as_of || DASH} · market{' '}
+        {value.market_as_of || DASH} · {value.model_version}
       </span>
-      <span>Model estimate for research, not investment advice.</span>
+      <Guide />
     </span>
   );
 }
@@ -314,10 +270,6 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
   const modelRange = fairValue?.model_range;
   const target = fairValue?.fair_value_per_share ?? null;
   const overlay = Boolean(modelRange && target != null);
-  const hasRoeScenarios = fairValue?.range_type === 'roe_persistence_scenarios';
-  const upperCasePersists = fairValue?.assumptions?.valuation_scenarios?.high?.terminal_mode
-    === 'persistent_excess_returns';
-  const rangeLabel = hasRoeScenarios ? 'ROE scenario range' : 'value range';
   const chartRight = W - PAD.right - (overlay ? 190 : 0);
   const chartValues = overlay ? [...values, modelRange!.low, modelRange!.high, target!] : values;
   const low = Math.min(...chartValues);
@@ -358,11 +310,8 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
             </>
           )}
           <Info>
-            Closing prices adjusted for splits and bonuses
-            {overlay && hasRoeScenarios
-              ? `. The range reflects historical ROE levels${upperCasePersists ? ' and a persistent-return upper case' : ' with both cases fading to cost of equity'}`
-              : ''}
-            . Move the pointer over the chart for a day&apos;s close.
+            Closing prices adjusted for splits and bonuses. Move the pointer over the chart for a
+            day&apos;s close.
           </Info>
         </p>
         <div className="co-ranges" role="group" aria-label="Chart range">
@@ -383,7 +332,7 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
         ref={frame}
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label={`Adjusted closing price over ${range}: ${share(change)}${overlay ? `; fair value ${price(target!)}, ${rangeLabel} ${price(modelRange!.low)} to ${price(modelRange!.high)}` : ''}`}
+        aria-label={`Adjusted closing price over ${range}: ${share(change)}${overlay ? `; fair value ${price(target!)}, range ${price(modelRange!.low)} to ${price(modelRange!.high)}` : ''}`}
         onPointerMove={move}
         onPointerLeave={() => setHover(null)}
       >
@@ -411,10 +360,10 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
               y2={H - PAD.bottom}
             />
             <text className="co-valuation-label" x={chartRight + 23} y={PAD.top + 12}>
-              ROE SCENARIOS
+              FAIR VALUE
             </text>
             <text className="co-valuation-sub" x={chartRight + 23} y={PAD.top + 27}>
-              low fade · {upperCasePersists ? 'upper persists' : 'upper fade'}
+              lowest to highest estimate
             </text>
             <rect
               className="co-valuation-band"
@@ -467,7 +416,7 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
         <div className="co-chart-legend" aria-label="Chart legend">
           <span><i className="is-price" /> Share price</span>
           <span><i className="is-fair" /> Fair value</span>
-          <span><i className="is-range" /> {hasRoeScenarios ? 'ROE scenario range' : 'Value range'}</span>
+          <span><i className="is-range" /> Lowest to highest estimate</span>
         </div>
       )}
     </div>

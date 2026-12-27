@@ -17,7 +17,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from eulerlab.bitemporal.store import BitemporalStore
-from eulerlab.fair_value import valuation
+from eulerlab.fair_value import market, valuation
 from eulerlab.features import company as digest
 from eulerlab.features import company_page
 from eulerlab.paths import data_path
@@ -162,20 +162,12 @@ def _cached_prices(
         return {"series": []}
     # Adjust this company's rows alone. Asking the shared index for it adjusts
     # every symbol in the window first: 3.4 s on the first page opened.
-    from eulerlab.backtest.vector import build_adjusted_index, build_total_return_index
+    from eulerlab.backtest.vector import build_adjusted_index
     from eulerlab.corp_actions.build_factors import PRICE_FACTORS
 
     adjusted_factors = _cached_factor_store(str(PRICE_FACTORS), factor_stamps[0], factor_stamps[1])
-    total_return_factors = _cached_factor_store(
-        str(data_path("derived/total_return_factors.jsonl")), factor_stamps[2], None
-    )
     adjusted = build_adjusted_index(mine, factor_store=adjusted_factors).get(symbol) or {}
-    total_returns, total_return_factor_through = build_total_return_index(
-        mine, factor_store=total_return_factors
-    )
-    total_return = total_returns.get(symbol) or {}
     series = [(r.day.isoformat(), adjusted.get(r.day, r.close)) for r in mine]
-    total_return_series = [[r.day.isoformat(), total_return.get(r.day, r.close)] for r in mine]
     last = mine[-1]
     bar = {
         "close": last.close,
@@ -183,22 +175,14 @@ def _cached_prices(
         "open": getattr(last, "open", None) or None,
         "volume": last.volume,
     }
-    return {
-        **company_page.price_block(series, bar),
-        "total_return_series": total_return_series,
-        "total_return_factor_through": total_return_factor_through,
-    }
+    return company_page.price_block(series, bar)
 
 
 def _prices(symbol: str) -> dict[str, Any]:
     from eulerlab.corp_actions.build_factors import PRICE_FACTORS
     from eulerlab.features.panel import MANUAL_PRICE_FACTORS, PANEL_PATH
 
-    factors = (
-        PRICE_FACTORS,
-        MANUAL_PRICE_FACTORS,
-        data_path("derived/total_return_factors.jsonl"),
-    )
+    factors = (PRICE_FACTORS, MANUAL_PRICE_FACTORS)
     # Avoid two simultaneous opens of the large panel for the same ticker.
     with _price_lock(symbol):
         return _cached_prices(
@@ -285,18 +269,19 @@ def company(symbol: str) -> dict[str, Any]:
     try:
         fair_value = valuation.build(
             symbol=wanted,
+            name=page["name"],
             fundamentals_as_of=page["as_of"],
             fundamentals_path=relative,
             profile={**page["profile"], "consolidated": page["consolidated"]},
             metrics=page["metrics"],
             tables=page["tables"],
-            peers=page["peers"],
             price=page["price"],
+            built=market.load(),
         )
         fair_value["run_id"] = valuation.save_snapshot(fair_value)
         page["fair_value"] = fair_value
     except (FileNotFoundError, OSError, RuntimeError, ValueError) as exc:
-        # A missing factor release should leave the fundamental page useful;
+        # A missing input should leave the fundamental page useful;
         # the valuation panel explains the missing input instead of hiding it.
         page["fair_value"] = {
             "status": "unavailable",

@@ -2451,80 +2451,46 @@ export type CompanyPeer = {
   roe: number | null;
 };
 
+/** Three estimates of what a share is worth and their blend (ADR-292). */
 export type FairValue = {
   status: 'available' | 'unavailable';
-  symbol?: string;
   model_version?: string;
-  run_id?: string;
-  confidence?: string;
+  confidence?: 'low' | 'medium';
   confidence_reason?: string;
   reason?: string;
-  fair_value_per_share?: number | null;
-  current_price?: number | null;
-  upside?: number | null;
-  range_type?: 'roe_persistence_scenarios' | 'none';
+  fair_value_per_share?: number;
+  current_price?: number;
+  /** Fair value over price, less one. */
+  upside?: number;
+  /** The same for the middle one of the 600 largest companies. */
+  typical_gap?: number | null;
+  industry?: string;
   valuation_method?: string;
   price_as_of?: string;
   fundamentals_as_of?: string;
-  fundamentals_path?: string;
-  sector_model?: string;
-  models?: Record<string, number | null>;
-  model_range?: { low: number; high: number } | null;
+  market_as_of?: string;
+  models?: Partial<Record<'industry_model' | 'similar' | 'history', number>>;
+  /** The lowest and the highest estimate. */
+  model_range?: { low: number; high: number };
+  similar_on?: 'profit' | 'book' | 'sales';
   cost_of_equity?: {
     rate: number;
-    uncapped_rate: number;
-    risk_free_rate: number;
-    risk_free_source: string;
-    risk_free_as_of: string;
-    risk_free_fallback: boolean;
-    premia: { market: number; size: number; value: number };
-    market_erp_as_of?: string;
-    premia_sources?: { market: string; size: string; value: string };
-    betas: { MF: number; SMB: number; HML: number };
-    raw_betas?: { MF: number; SMB: number; HML: number } | null;
-    beta_observations: number;
-    beta_fallback: boolean;
-    clamped?: boolean;
-    method?: string;
-    factor_release: string;
-    factor_through: string;
-    factor_premium_observations: Record<string, number>;
-    factor_source: string;
-    factor_sha256: string;
-    beta_source: string;
-    beta_sha256: string;
+    bond_yield: number;
+    default_spread: number;
+    premium: number;
+    premium_as_of: string;
+    beta: number;
   };
   assumptions?: {
-    book_value_per_share: number;
-    reported_eps_per_share: number;
-    current_roe?: number;
-    historical_roe?: { period: string; roe: number }[];
-    terminal_roe_source?: string;
-    payout_ratio: number;
-    payout_assumed: boolean;
-    forecast_method: string;
-    forecast_roe: { year_1: number; year_2: number; year_3: number; year_5?: number; year_10?: number };
-    forecast_eps: { year_1: number; year_2?: number; year_5?: number; year_10?: number };
-    valuation_scenarios?: Record<string, {
-      value: number;
-      year_5_roe_anchor: number;
-      long_run_roe: number;
-      terminal_mode: string;
-      terminal_growth: number;
-      terminal_payout: number;
-      terminal_book_value: number;
-      terminal_value: number;
-      year_1_eps: number;
-      year_5_eps: number;
-      year_10_eps: number;
-      year_1_roe: number;
-      year_5_roe: number;
-      year_10_roe: number;
-      explicit_years: number;
-    }>;
-    book_value_roll_forward?: { year_1: number; year_2: number };
-    sector_model: string;
-    sensitivity: Record<string, number>;
+    eps: number;
+    profit_used: number;
+    book_value: number;
+    return_on_equity: number | null;
+    growth: number | null;
+    textbook_value: number | null;
+    textbook_plus_1pp: number | null;
+    textbook_minus_1pp: number | null;
+    usual_gap: number | null;
   };
   warnings?: string[];
 };
@@ -2573,17 +2539,11 @@ export type CompanyPage = {
     count: number;
     median_pe: number | null;
     pe_count?: number;
-    valuation_median_pe?: number | null;
-    valuation_median_pb?: number | null;
-    median_roe?: number | null;
     rows: CompanyPeer[];
   };
   price: {
     /** Adjusted closes, oldest first. */
     series: [string, number][];
-    /** Dividend-reinvested closes used for risk estimation. */
-    total_return_series?: [string, number][];
-    total_return_factor_through?: string;
     day?: string;
     close?: number;
     previous_close?: number | null;

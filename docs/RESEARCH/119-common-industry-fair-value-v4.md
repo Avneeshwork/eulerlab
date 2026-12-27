@@ -2,6 +2,8 @@
 
 **Date:** 2026-10-21 · **Status:** implemented, low confidence, not back-test validated
 
+**Superseded 2026-12-27 by ADR-293 and research 315:** the single model put the typical company 80% below its price.
+
 ## Design decision
 
 One valuation service, one cost-of-equity policy, one residual-income equation,
