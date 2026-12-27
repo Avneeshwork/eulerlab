@@ -7,8 +7,8 @@ job: Writes one public draft each weekday (a post, a thread, an article or a vid
 worker: eulerlab.agents.workers.content
 schedule: "16:15 on weekdays, after the close"
 uses_model: true
-provider: groq          # free models; a draft falls back to a fixed template
-daily_requests: 8
+provider: groq          # free models; a draft falls back to a fixed template, an article waits
+daily_requests: 24     # an article takes up to 6 (ADR-289)
 never:
   - post, send or publish anything; it only writes drafts here
   - give advice, name a stock, or state a return or performance figure
@@ -25,6 +25,8 @@ options:
   audience: "people in India learning how markets, backtests and trading systems really work"
   # Where finished videos are saved on this computer (ADR-257). Nothing uploads them.
   videos: ~/Movies/EulerLab-videos
+  # Where an article looks for published research, after our own paper library (research 124).
+  papers: [arxiv, openalex, ssrn, india]
   # Stories using more of these words are told first.
   words: [market, price, trade, trading, option, options, volatility, backtest, strategy, risk, cost, index, nifty, futures, data, signal, volume, holiday, expiry, history]
   # What each weekday's draft is. form: post, thread, article, script or long. kind: explainer, lesson, research or build.
@@ -33,7 +35,7 @@ options:
     tuesday: {form: thread, kind: lesson}
     wednesday: {form: post, kind: research}
     thursday: {form: script, kind: explainer}
-    friday: {form: article, kind: lesson}
+    friday: {form: article, kind: explainer}
 
 duties:
   - Write the draft its week plan asks for, after the close on weekdays

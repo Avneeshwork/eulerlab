@@ -6,7 +6,7 @@
 .fm .tfine { margin: 0; }
 
 
-.fm-style { display: flex; gap: 6px; }
+.fm-style { display: flex; flex-wrap: wrap; gap: 6px; }
 .fm-style .tbtn[aria-pressed='true'] { background: var(--brand); border-color: var(--brand); color: #fff; }
 .fm-body { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .fm-preview { display: grid; gap: var(--s2); }

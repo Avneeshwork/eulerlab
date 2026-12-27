@@ -3310,6 +3310,11 @@ export type ContentDraft = {
   kind: string;
   by: string;
   facts: string;
+  /** What you asked for, word for word. */
+  request: string;
+  /** What the writer could not cover, or what is still short of the standard. */
+  notes: string[];
+  style: Style | '';
   problems: string[];
 };
 export type ContentResponse = {

@@ -5,16 +5,20 @@
  * copy what the content agent wrote. It has no way to post: you paste the text yourself.
  */
 
-import { Check, Copy, PenLine } from 'lucide-react';
+import { Check, Clapperboard, Copy, PenLine } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
-import { FilmDesk } from '@/components/terminal/FilmDesk';
+import { Choice, FilmDesk } from '@/components/terminal/FilmDesk';
 import { Skeleton } from '@/components/terminal/Skeleton';
 import { ago } from '@/lib/aiFlow';
 import { agentsApi } from '@/lib/api';
 import type { ContentDraft, ContentResponse } from '@/lib/api';
-import { FORMS, STATES, first, size } from '@/lib/content';
-import type { Form } from '@/lib/content';
+import { blocks, html } from '@/lib/article';
+import type { Inline } from '@/lib/article';
+import { FORMS, KINDS_TO_MAKE, LENGTHS, STATES, first, isScript, size } from '@/lib/content';
+import type { Length, Make } from '@/lib/content';
+import { STYLES } from '@/lib/film';
+import type { Style } from '@/lib/film';
 import { AGENTS_TAB } from '@/lib/poll';
 import { usePoll } from '@/lib/usePoll';
 
@@ -29,11 +33,16 @@ const KINDS: Record<string, string> = {
 
 function Ask({ running, onStarted }: { running: boolean; onStarted: () => void }) {
   const [topic, setTopic] = useState('');
-  const [form, setForm] = useState<Form>('post');
+  const [make, setMake] = useState<Make>('article');
+  const [length, setLength] = useState<Length>('script');
+  const [style, setStyle] = useState<Style>('flat');
   const [error, setError] = useState('');
   const start = () =>
     agentsApi
-      .run('content', { form, ...(topic.trim() ? { topic: topic.trim() } : {}) })
+      .run('content', {
+        ...(make === 'video' ? { form: length, style } : { form: make }),
+        ...(topic.trim() ? { topic: topic.trim() } : {}),
+      })
       .then((r) => {
         setError(r.ok ? '' : r.error ?? 'It could not start');
         onStarted();
@@ -47,29 +56,113 @@ function Ask({ running, onStarted }: { running: boolean; onStarted: () => void }
         void start();
       }}
     >
-      <input
+      <Choice<Make> label="What to make" value={make} among={KINDS_TO_MAKE} onPick={setMake} />
+      {make === 'video' && (
+        <div className="ct-video">
+          <span className="tfine">Length</span>
+          <Choice<Length> label="Length of the video" value={length} among={LENGTHS} onPick={setLength} />
+          <span className="tfine">Style</span>
+          <Choice<Style> label="Style of the video" value={style} among={STYLES} onPick={setStyle} />
+        </div>
+      )}
+      <textarea
         aria-label="Topic"
-        placeholder="A topic, for example implied volatility. Empty lets it choose."
-        maxLength={200}
+        rows={2}
+        placeholder="What should it be about? Say it in your own words. Empty lets the agent choose."
+        maxLength={600}
         value={topic}
         onChange={(e) => setTopic(e.target.value)}
       />
-      <select aria-label="Format" value={form} onChange={(e) => setForm(e.target.value as Form)}>
-        {Object.entries(FORMS).map(([id, label]) => (
-          <option key={id} value={id}>
-            {label}
-          </option>
-        ))}
-      </select>
       <button type="submit" className="tbtn go" disabled={running}>
-        {running ? 'Writing…' : 'Write a draft'}
+        {running ? 'Writing…' : make === 'video' ? 'Write the script' : 'Write a draft'}
       </button>
+      {make === 'article' && <p className="tfine">An article takes a few minutes: it finds sources, plans, writes and edits.</p>}
       {error && <p className="tnote bad">{error}</p>}
     </form>
   );
 }
 
-function Editor({ draft, onChange }: { draft: ContentDraft; onChange: () => void }) {
+const Words = ({ parts }: { parts: Inline[] }) =>
+  parts.map((p, i) =>
+    p.kind === 'link' ? (
+      <a key={i} href={p.url} target="_blank" rel="noreferrer">
+        {p.text}
+      </a>
+    ) : p.kind === 'bold' ? (
+      <b key={i}>{p.text}</b>
+    ) : p.kind === 'italic' ? (
+      <em key={i}>{p.text}</em>
+    ) : p.kind === 'mark' ? (
+      <sup key={i}>{p.text}</sup>
+    ) : (
+      p.text
+    ),
+  );
+
+/** The article as a reader will see it. */
+function Page({ text }: { text: string }) {
+  return (
+    <div className="ct-page">
+      {blocks(text).map((b, i) => {
+        if (b.kind === 'table') {
+          const [head, ...rows] = b.rows;
+          return (
+            <div key={i} className="ct-table">
+              <table>
+                <thead>
+                  <tr>{head.map((c, k) => <th key={k}><Words parts={c} /></th>)}</tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, k) => (
+                    <tr key={k}>{r.map((c, n) => <td key={n}><Words parts={c} /></td>)}</tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
+        if (b.kind === 'quote') return <blockquote key={i}>{b.items.map((q, k) => <p key={k}><Words parts={q} /></p>)}</blockquote>;
+        if (b.kind === 'bullets' || b.kind === 'numbers') {
+          const List = b.kind === 'bullets' ? 'ul' : 'ol';
+          return <List key={i}>{b.items.map((q, k) => <li key={k}><Words parts={q} /></li>)}</List>;
+        }
+        if (b.kind === 'title') return <h1 key={i}><Words parts={b.text} /></h1>;
+        if (b.kind === 'heading') return <h2 key={i}><Words parts={b.text} /></h2>;
+        if (b.kind === 'small') return <h4 key={i}><Words parts={b.text} /></h4>;
+        return <p key={i} data-kind={b.kind}><Words parts={b.text} /></p>;
+      })}
+    </div>
+  );
+}
+
+/** A video from a post, a thread or an article: the agent writes the script first. */
+function MakeVideo({ draft, running, onStarted }: { draft: ContentDraft; running: boolean; onStarted: () => void }) {
+  const [length, setLength] = useState<Length>('script');
+  const [style, setStyle] = useState<Style>('flat');
+  const [error, setError] = useState('');
+  const start = () =>
+    agentsApi
+      .run('content', { draft: draft.id, form: length, style })
+      .then((r) => (r.ok ? onStarted() : setError(r.error ?? 'It could not start')))
+      .catch((e: unknown) => setError(String(e)));
+  return (
+    <section className="ct-video ct-make" aria-label="Make a video of this">
+      <h4>Make a video of this</h4>
+      <span className="tfine">Length</span>
+      <Choice<Length> label="Length of the video" value={length} among={LENGTHS} onPick={setLength} />
+      <span className="tfine">Style</span>
+      <Choice<Style> label="Style of the video" value={style} among={STYLES} onPick={setStyle} />
+      <button type="button" className="tbtn" disabled={running} onClick={() => void start()}>
+        <Clapperboard size={14} /> {running ? 'Writing…' : 'Write its script'}
+      </button>
+      {error && <p className="tnote bad">{error}</p>}
+    </section>
+  );
+}
+
+function Editor({ draft, running, onChange, onStarted }: { draft: ContentDraft; running: boolean; onChange: () => void; onStarted: () => void }) {
+  const isArticle = draft.form === 'article';
+  const [reading, setReading] = useState(isArticle);
   const [text, setText] = useState(draft.text);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -102,9 +195,17 @@ function Editor({ draft, onChange }: { draft: ContentDraft; onChange: () => void
       decision === 'approved' ? 'Approved. Copy it and post it yourself.' : 'Rejected. This story will not be used again.',
     );
   };
+  const copied = () =>
+    isArticle && typeof ClipboardItem !== 'undefined'
+      ? navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': new Blob([html(text)], { type: 'text/html' }),
+            'text/plain': new Blob([text], { type: 'text/plain' }),
+          }),
+        ])
+      : navigator.clipboard.writeText(text);
   const copy = () =>
-    navigator.clipboard
-      .writeText(text)
+    copied()
       .then(() => setNote('Copied'))
       .catch(() => setError('The browser did not allow copying. Select the text and copy it.'));
 
@@ -117,10 +218,24 @@ function Editor({ draft, onChange }: { draft: ContentDraft; onChange: () => void
         <h3>{draft.title.replace(/^[^:]+: /, '')}</h3>
         <p className="tfine">
           {FORMS[draft.form]} · {draft.by === 'template' ? 'from the fixed template, no model' : `written by ${draft.by}`}
-          {draft.edited && ' · edited by you'} · from {draft.source}
+          {draft.edited && ' · edited by you'}
+          {draft.source && ` · from ${draft.source}`}
         </p>
+        {draft.request && <p className="tfine">You asked: “{draft.request}”</p>}
       </header>
-      <textarea aria-label="Draft" value={text} maxLength={12000} onChange={(e) => setText(e.target.value)} />
+      {isArticle && (
+        <Choice<'read' | 'edit'>
+          label="Read or edit"
+          value={reading ? 'read' : 'edit'}
+          among={{ read: 'Read', edit: 'Edit' }}
+          onPick={(v) => setReading(v === 'read')}
+        />
+      )}
+      {reading ? (
+        <Page text={text} />
+      ) : (
+        <textarea aria-label="Draft" value={text} maxLength={24000} onChange={(e) => setText(e.target.value)} />
+      )}
       <div className="ct-under">
         <span className="tfine">{size(text, draft.form)}</span>
         {changed ? (
@@ -141,6 +256,16 @@ function Editor({ draft, onChange }: { draft: ContentDraft; onChange: () => void
             <li key={p}>This {p}</li>
           ))}
         </ul>
+      )}
+      {draft.notes.length > 0 && (
+        <details open>
+          <summary>Look at these before you post</summary>
+          <ul className="ct-problems">
+            {draft.notes.map((n) => (
+              <li key={n}>{n.charAt(0).toUpperCase() + n.slice(1)}</li>
+            ))}
+          </ul>
+        </details>
       )}
       <div className="ct-acts">
         {draft.state === 'waiting' && (
@@ -167,7 +292,8 @@ function Editor({ draft, onChange }: { draft: ContentDraft; onChange: () => void
         )}
         {error ? <span className="ct-bad">{error}</span> : note && <span className="tfine">{note}</span>}
       </div>
-      {(draft.form === 'script' || draft.form === 'long') && draft.state !== 'dismissed' && <FilmDesk draft={draft} unsaved={changed} />}
+      {draft.state !== 'dismissed' &&
+        (isScript(draft.form) ? <FilmDesk draft={draft} unsaved={changed} /> : <MakeVideo draft={draft} running={running} onStarted={onStarted} />)}
       {draft.facts && (
         <details>
           <summary>What it was written from</summary>
@@ -194,6 +320,11 @@ export function ContentDesk() {
   }, []);
   usePoll(read, AGENTS_TAB, data?.running ?? false);
   useEffect(read, [read]);
+  // The new draft is the newest that waits, so it opens by itself when it lands.
+  const started = () => {
+    setOpen('');
+    read();
+  };
 
   if (error && !data) return <p className="tnote bad">The drafts could not be read: {error}</p>;
   if (!data) return <Skeleton label="Reading the drafts" />;
@@ -208,7 +339,7 @@ export function ContentDesk() {
           paste it where you like.
         </p>
       </header>
-      <Ask running={data.running} onStarted={read} />
+      <Ask running={data.running} onStarted={started} />
       {data.last && !data.running && ['failed', 'refused'].includes(data.last.status) && (
         <p className="tnote bad">Last run: {data.last.summary}</p>
       )}
@@ -241,7 +372,7 @@ export function ContentDesk() {
               </li>
             ))}
           </ul>
-          {shown && <Editor key={shown.id} draft={shown} onChange={read} />}
+          {shown && <Editor key={shown.id} draft={shown} running={data.running} onChange={read} onStarted={started} />}
         </div>
       )}
     </div>

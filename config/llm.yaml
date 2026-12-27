@@ -81,7 +81,7 @@ agents_first: [gemini-lite]
 # and answers about 20 requests a day, shared with `public_reader`. Then Nemotron, then
 # the agent's own model.
 hard_first: [gemini-helium]
-hard_agents: [lab, autopilot, skeptic, engineering]
+hard_agents: [lab, autopilot, skeptic, engineering, content]
 
 # Whose work is research, strategies or code. Never add one that reads your books or
 # orders: head_portfolio, portfolio, operations, data, watchdog, head_platform.

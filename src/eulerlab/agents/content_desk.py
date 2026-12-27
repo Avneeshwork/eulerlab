@@ -21,14 +21,17 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+import yaml
+
 from eulerlab.agents import content_rules, inbox
 from eulerlab.agents.spec import home
 
 AGENT = "content"
 EDITS = "drafts.jsonl"
 
-Kind = Literal["explainer", "lesson", "research", "build"]
+Kind = Literal["explainer", "lesson", "research", "build", "strategy"]
 KINDS: tuple[Kind, ...] = ("explainer", "lesson", "research", "build")
+"""What the week plan may ask for. A `strategy` is told only when you name the topic."""
 FORMS = ("post", "thread", "article", "script", "long")
 FORM_NAMES = {
     "post": "LinkedIn post",
@@ -54,8 +57,11 @@ LABELS: dict[Kind, dict[str, str]] = {
     "research": {"Findings": "What we found", "Decision": "What we did about it"},
     "build": {"Context": "The problem", "Choice": "What we chose", "Why": "Why"},
     "lesson": {},
+    "strategy": {},
 }
 MIN_POINTS = 2
+MAX_CHARS = 24_000
+"""The longest edit kept: an article of about 2,000 words and its references."""
 POINT_CHARS = 260
 
 
@@ -185,6 +191,69 @@ def stories(
     return sorted(found, key=lambda s: (s.day, s.key), reverse=True)
 
 
+CARDS = Path("hypotheses")
+HELD_FOR = {"long": "our long-term strategy", "swing": "our swing strategy"}
+
+
+def strategies(stocks: frozenset[str] = frozenset()) -> list[Story]:
+    """The Ideas page's models as stories: how each picks stocks, how it was tested, its weak
+    points. Told only when you ask for them by topic (operator, 2026-12-27: an article on the
+    long-term strategy "which can be published publically"). No result and no verdict is here."""
+    from eulerlab.research import idea_models
+
+    out: list[Story] = []
+    for model in idea_models.models():
+        name = HELD_FOR[model.kind]
+        said = [
+            ("What it is", f"{model.title} is {name}, the way it selects stocks. {model.what}"),
+            *(("How it selects stocks", line) for line in model.how),
+            *(("How the backtest was done", line) for line in _tested(model.books)),
+            *(("Where it is weak", line) for line in model.weak),
+        ]
+        points = [(label, text) for label, line in said if (text := told(line, stocks))]
+        out.append(
+            Story(
+                f"config/screener.yaml#{model.id}",
+                "strategy",
+                f"{model.title}, {name}",
+                tuple(points),
+            )
+        )
+    return out
+
+
+def _worded(text: str) -> str:
+    """A card's own shorthand as a reader would say it."""
+    text = re.sub(r" *[(][^()]*[)]", "", text).replace("DP charge", "depository (DP) charge")
+    text = text.replace("delivery charges from the cost router", "all delivery trading charges")
+    return re.sub(
+        r"\b(\d{4})-(\d\d)-(\d\d)\b",
+        lambda d: f"{int(d[3])} {date(int(d[1]), int(d[2]), int(d[3])):%B %Y}",
+        text,
+    )
+
+
+def _tested(books: list[str]) -> list[str]:
+    """The period, the stocks and the charges of the test, from the strategy's own card."""
+    for book in books:
+        path = CARDS / f"{book}.yaml"
+        if not path.exists():
+            continue
+        card = yaml.safe_load(path.read_text(encoding="utf-8"))
+        test = (card.get("configurations") or [{}])[0]
+        named = {
+            "window": "The backtest covers",
+            "universe": "The stocks it chose from:",
+            "costs": "Costs taken off in the backtest:",
+        }
+        lines = [
+            f"{start} {_worded(str(test[key]))}." for key, start in named.items() if test.get(key)
+        ]
+        if lines:
+            return lines
+    return []
+
+
 def ranked(held: list[Story], words: list[str], told_already: set[str]) -> list[Story]:
     """Stories not told yet, the ones about the reader's subjects first, then the newest."""
     wanted = {w.lower() for w in words}
@@ -216,6 +285,7 @@ OPENING: dict[Kind, str] = {
     "lesson": "We got this wrong: {title}.",
     "research": "A question we had to answer: {title}",
     "build": "A choice from building a trading research lab: {title}.",
+    "strategy": "How it works, and where it is weak: {title}.",
 }
 
 
@@ -292,6 +362,9 @@ def drafts(root: Path | None = None, limit: int = 60) -> list[dict[str, Any]]:
                     "kind": str(item.data.get("kind") or ""),
                     "by": str(item.data.get("by") or ""),
                     "facts": str(item.data.get("facts") or ""),
+                    "request": str(item.data.get("request") or ""),
+                    "notes": [str(n) for n in item.data.get("notes") or []],
+                    "style": str(item.data.get("style") or ""),
                     "problems": check(text, str(item.data.get("form") or "post")),
                 }
             )
@@ -324,7 +397,7 @@ def save(
         raise KeyError(msg)
     row: dict[str, Any] = {"item": item_id, "at": datetime.now(UTC).isoformat(timespec="seconds")}
     if text is not None:
-        row["text"] = text.strip()[:12_000]
+        row["text"] = text.strip()[:MAX_CHARS]
     if posted is not None:
         row["posted"] = posted
     path = root / AGENT / EDITS
