@@ -868,3 +868,18 @@ Believed: with the tab asking every five minutes (ADR-226) and the nightly run f
 ## 2026-12-27 — the autopilot's quiet nights were not "ok"
 
 Believed: a nightly autopilot run marked "ok" wrote about ten new rules with a model. True: on all 21 nights checked from 25 November to 26 December no model wrote one; the fixed rules wrote a single card each. Until mid-December Claude had no credit and the request was too long for Groq. On 26 December the research loop started again from the beginning with a second model and spent all 17 requests, and the last answer, which had no cards, was dropped without a note. Now all models together get 12 of the 17 requests for research, an answer without cards goes to the next model, and a night without a model's rule raises a warning. Card H-1018 says gemini-lite wrote it; the fixed rules did. No strategy result is affected: none of these cards reached the gate.
+
+### The free-answer cap stopped Haiku from ever being reached (2026-12-27, ADR-292)
+
+**What was believed:** `FALLBACK_ANSWERS = 3` in `chat.complete_any` limits how many
+models are tried, so the walk ends after three answered models. This was fine when only
+free models came before the backup.
+
+**What is true:** with three or more free models in `agents_first`, the walk ends at
+three free answers and never reaches the paid backup (Haiku). The cap should apply to
+free models only; a named paid model is still tried regardless of how many free ones
+answered. Fixed in `chat.complete_any`: the `while` loop now skips free models past the
+cap instead of stopping.
+
+**What was invalid:** nothing stored. The fix changes runtime behaviour: agents now reach
+Haiku and Sonnet when three free models have answered but their answers are wrong.

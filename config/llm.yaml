@@ -51,10 +51,16 @@ research_agent: groq
 agent_backup: claude-haiku
 
 # Rupees of the constitution's Rs 1,000 a month that only the backup may spend
-# (ADR-264). The idea writer on Sonnet could use most of the month by itself, and
-# the backup then stopped with it. This moves nothing above the operator's limit.
+# (ADR-264), so that Sonnet and Opus cannot use the whole month. This moves nothing above the operator's limit.
 # ASSUMPTION: A-240, Rs 200 is about four months of December's use on Haiku.
 agent_backup_reserve_inr: 200
+# Asked once when the backup was asked too and could not do it: it failed, or its answer
+# did not pass the agent's checks (operator, 2026-12-27, ADR-292: "50 sonnet request per
+# month and unlimited haiku but ensure no useless task"). `llm/paid.py` keeps the count:
+# one a run, never the same request twice, never for an agent's test. Haiku has no limit on
+# requests, only the constitution's rupees. Remove the line to turn the rescue off.
+agent_rescue: claude-sonnet
+agent_rescue_a_month: 50
 
 # Reads published papers for the research agent, before Groq drafts the card
 # (ADR-264). Free, and strong. Google may keep, read and learn from what the free
@@ -74,7 +80,7 @@ research_first: [nvidia-nemotron, gemini-lite]
 # Asked first by every other agent (operator, 2026-12-26: "why waiting for groq free limit
 # replace with other model"). 500 requests a day against Groq's 100. A request about your
 # accounts is refused here in code and goes to the agent's own model, Groq.
-agents_first: [gemini-lite]
+agents_first: [nvidia-nemotron, gemini-helium, gemini-lite]  # Nemotron first, Helium for hard, Groq last (operator, 2026-12-27)
 
 # The hardest single requests go to Gemini Helium first: a new trading rule or signal, an
 # attack on a result, a code fix, an article for the public (ADR-291; the rest: operator, 2026-12-26: "models optimized for level of
@@ -230,7 +236,7 @@ providers:
   - name: claude-sonnet
     base_url: https://api.anthropic.com
     api: anthropic
-    model: claude-sonnet-5-5
+    model: claude-sonnet-5-6
     api_key_var: ANTHROPIC_API_KEY
     free: false
     max_tokens: 16000

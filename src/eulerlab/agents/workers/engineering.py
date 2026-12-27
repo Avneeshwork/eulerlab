@@ -123,7 +123,7 @@ def _branch() -> tuple[list[str], bool]:
     return docs_check.branch_files(), not docs_check.collect_violations()
 
 
-FIX_MODEL = "claude-opus"
+FIX_MODEL = "claude-haiku"
 """The provider used when `options.models` names none."""
 
 FIT = 0.8

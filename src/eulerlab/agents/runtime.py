@@ -22,7 +22,7 @@ the import test in `agents/boundaries.py`.
 
 **When the agent's model cannot answer** (ADR-242) the same request goes to
 `agent_backup` in `config/llm.yaml`, inside the month's budget, then to the free
-models, and then the worker uses its fixed rules if it has any. A run with no
+models, then once to `agent_rescue` if the backup was asked and could not do it (ADR-292), and then the worker uses its fixed rules if it has any. A run with no
 answer and no rules ends `failed` with `data["model_down"]`: its task waits and
 is tried again (`agents/tasks.py`, `waiting`) instead of being blocked.
 
@@ -244,14 +244,27 @@ def _affordable(provider: str, first: Sequence[str]) -> str:
 def routed_provider(spec: Any) -> str:
     """The agent's own provider, else its role's route in the constitution (ADR-181)."""
     if spec.provider:
-        return str(spec.provider)
+        return affordable_kind(str(spec.provider))
     role = getattr(spec, "role", "")
     if not role:
         return ""
     from eulerlab.agents import roles
 
     routed = roles.provider_for(role)
-    return "" if routed == "none" else routed
+    return "" if routed == "none" else affordable_kind(routed)
+
+
+def affordable_kind(provider: str) -> str:
+    """`provider`, or the backup when it is any other paid model: Haiku is the only one
+    agents use for everyday work (operator, 2026-12-27, ADR-292)."""
+    from eulerlab.llm import client
+
+    try:
+        loaded = client.load_config()
+        dear = not loaded.get(provider).free
+    except client.LLMUnavailable:
+        return provider
+    return loaded.agent_backup if dear and loaded.agent_backup else provider
 
 
 def model_asker(
@@ -278,7 +291,27 @@ def backup_for(provider: str) -> str:
     try:
         loaded = client.load_config()
         name = loaded.agent_backup or ""
-        if not name or name == provider:
+        if not name or provider in (name, loaded.agent_rescue):
+            return ""
+        chat.provider(loaded, name)
+        spend.refuse_if_spent(name)
+    except (chat.Refused, client.LLMUnavailable, BudgetSpent, constitution.NotAllowed):
+        return ""
+    return name
+
+
+def rescue_for() -> str:
+    """The model for a request the backup could not do, or "" when this run may not use it.
+
+    For single requests only. A tool loop asks many times, so it is never given it."""
+    from eulerlab import constitution
+    from eulerlab.assistant import chat
+    from eulerlab.llm import client, paid, spend
+
+    try:
+        loaded = client.load_config()
+        name = loaded.agent_rescue or ""
+        if not name or not paid.rescue_left():
             return ""
         chat.provider(loaded, name)
         spend.refuse_if_spent(name)
@@ -381,6 +414,7 @@ def _model_asker(
             then=order[1:],
             accept=accept,
             backup=backup_for(provider),
+            rescue=rescue_for(),
         )
         if answered is not None:
             answered(answer.provider)
