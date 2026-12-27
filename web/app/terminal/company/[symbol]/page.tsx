@@ -259,6 +259,7 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
   const [range, setRange] = useState('1Y');
   const [hover, setHover] = useState<number | null>(null);
   const frame = useRef<SVGSVGElement>(null);
+  const gradId = useRef(`co-grad-${Math.random().toString(36).slice(2, 8)}`).current;
   const shown = useMemo(() => {
     const days = RANGES.find(([name]) => name === range)?.[1] ?? 252;
     return series.slice(-days);
@@ -270,10 +271,10 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
   const modelRange = fairValue?.model_range;
   const target = fairValue?.fair_value_per_share ?? null;
   const overlay = Boolean(modelRange && target != null);
-  const chartRight = W - PAD.right - (overlay ? 190 : 0);
-  const chartValues = overlay ? [...values, modelRange!.low, modelRange!.high, target!] : values;
-  const low = Math.min(...chartValues);
-  const high = Math.max(...chartValues);
+  const chartRight = W - PAD.right;
+  const allValues = overlay ? [...values, modelRange!.low, modelRange!.high, target!] : values;
+  const low = Math.min(...allValues);
+  const high = Math.max(...allValues);
   const span = high - low || 1;
   const x = (i: number) => PAD.left + (i / (shown.length - 1)) * (chartRight - PAD.left);
   const y = (v: number) => PAD.top + (1 - (v - low) / span) * (H - PAD.top - PAD.bottom);
@@ -282,6 +283,7 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
   const change = values[values.length - 1] / values[0] - 1;
   const at = hover == null ? null : shown[hover];
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (shown.length - 1)));
+  const lastPrice = values[values.length - 1];
 
   function move(event: React.PointerEvent<SVGSVGElement>) {
     const box = frame.current?.getBoundingClientRect();
@@ -290,6 +292,11 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
     const index = Math.round(((inside - PAD.left) / (chartRight - PAD.left)) * (shown.length - 1));
     setHover(Math.max(0, Math.min(shown.length - 1, index)));
   }
+
+  const forecastDays = Math.round(shown.length * 0.25);
+  const forecastX1 = x(shown.length - 1);
+  const forecastX2 = x(shown.length - 1 + forecastDays);
+  const forecastXMid = (forecastX1 + Math.min(forecastX2, chartRight)) / 2;
 
   return (
     <div className="co-chart">
@@ -336,56 +343,35 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
         onPointerMove={move}
         onPointerLeave={() => setHover(null)}
       >
-        {[0, 0.5, 1].map((f) => (
-          <g key={f}>
-            <line
-              className="co-grid"
-              x1={PAD.left}
-              x2={W - PAD.right}
-              y1={y(low + f * span)}
-              y2={y(low + f * span)}
-            />
-            <text className="co-axis" x={W - PAD.right + 6} y={y(low + f * span) + 4}>
-              {fixed(low + f * span, 0)}
-            </text>
-          </g>
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--brand)" stopOpacity="0.20" />
+            <stop offset="70%" stopColor="var(--brand)" stopOpacity="0.05" />
+            <stop offset="100%" stopColor="var(--brand)" stopOpacity="0" />
+          </linearGradient>
+          {overlay && (
+            <linearGradient id={`${gradId}-fan`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--up)" stopOpacity="0.12" />
+              <stop offset="50%" stopColor="var(--caveat)" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="var(--down)" stopOpacity="0.12" />
+            </linearGradient>
+          )}
+        </defs>
+        {[0, 0.25, 0.5, 0.75, 1].map((f) => (
+          <line
+            key={f}
+            className="co-grid"
+            x1={PAD.left}
+            x2={chartRight}
+            y1={y(low + f * span)}
+            y2={y(low + f * span)}
+          />
         ))}
-        {overlay && modelRange && target != null && (
-          <g className="co-valuation-zone">
-            <line
-              className="co-valuation-divider"
-              x1={chartRight + 10}
-              x2={chartRight + 10}
-              y1={PAD.top}
-              y2={H - PAD.bottom}
-            />
-            <text className="co-valuation-label" x={chartRight + 23} y={PAD.top + 12}>
-              FAIR VALUE
-            </text>
-            <text className="co-valuation-sub" x={chartRight + 23} y={PAD.top + 27}>
-              lowest to highest estimate
-            </text>
-            <rect
-              className="co-valuation-band"
-              x={chartRight + 23}
-              y={y(modelRange.high)}
-              width={W - PAD.right - chartRight - 35}
-              height={Math.max(2, y(modelRange.low) - y(modelRange.high))}
-              rx="4"
-            />
-            <line
-              className="co-valuation-target"
-              x1={chartRight + 23}
-              x2={W - PAD.right - 5}
-              y1={y(target)}
-              y2={y(target)}
-            />
-            <circle className="co-valuation-dot" cx={chartRight + 23} cy={y(target)} r="4" />
-            <text className="co-valuation-value" x={chartRight + 23} y={y(target) - 9}>
-              {price(target)}
-            </text>
-          </g>
-        )}
+        {[0, 0.5, 1].map((f) => (
+          <text key={f} className="co-axis" x={chartRight + 6} y={y(low + f * span) + 4}>
+            {fixed(low + f * span, 0)}
+          </text>
+        ))}
         {ticks.map((i) => (
           <text
             key={i}
@@ -397,8 +383,43 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
             {period(shown[i][0])}
           </text>
         ))}
-        <path className="co-area" d={area} />
+        <path className="co-area" d={area} fill={`url(#${gradId})`} />
         <path className="co-line" d={line.join(' ')} />
+        {overlay && modelRange && target != null && (
+          <g className="co-forecast">
+            <path
+              className="co-forecast-band"
+              d={`M${forecastX1},${y(lastPrice)} L${forecastXMid},${y(modelRange.high)} L${forecastXMid},${y(modelRange.low)} Z`}
+              fill={`url(#${gradId}-fan)`}
+            />
+            <line className="co-forecast-line is-high" x1={forecastX1} y1={y(lastPrice)} x2={forecastXMid} y2={y(modelRange.high)} />
+            <line className="co-forecast-line is-mid" x1={forecastX1} y1={y(lastPrice)} x2={forecastXMid} y2={y(target)} />
+            <line className="co-forecast-line is-low" x1={forecastX1} y1={y(lastPrice)} x2={forecastXMid} y2={y(modelRange.low)} />
+            <text className="co-forecast-label is-high" x={forecastXMid + 4} y={y(modelRange.high) + 4}>
+              {price(modelRange.high)}
+            </text>
+            <text className="co-forecast-label is-mid" x={forecastXMid + 4} y={y(target) + 4}>
+              {price(target)}
+            </text>
+            <text className="co-forecast-label is-low" x={forecastXMid + 4} y={y(modelRange.low) + 4}>
+              {price(modelRange.low)}
+            </text>
+            {modelRange.high > lastPrice && (
+              <text className="co-forecast-pct is-high" x={forecastXMid + 4} y={y(modelRange.high) - 6}>
+                +{fixed((modelRange.high / lastPrice - 1) * 100, 0)}%
+              </text>
+            )}
+            {modelRange.low < lastPrice && (
+              <text className="co-forecast-pct is-low" x={forecastXMid + 4} y={y(modelRange.low) + 16}>
+                {fixed((modelRange.low / lastPrice - 1) * 100, 0)}%
+              </text>
+            )}
+            <circle className="co-forecast-current" cx={forecastX1} cy={y(lastPrice)} r={5} />
+            <text className="co-forecast-current-label" x={forecastX1 - 8} y={y(lastPrice) - 10} textAnchor="end">
+              {price(lastPrice)}
+            </text>
+          </g>
+        )}
         {hover != null && at && (
           <g>
             <line
@@ -408,7 +429,7 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
               y1={PAD.top}
               y2={H - PAD.bottom}
             />
-            <circle className="co-dot" cx={x(hover)} cy={y(at[1])} r={4} />
+            <circle className="co-dot" cx={x(hover)} cy={y(at[1])} r={5} />
           </g>
         )}
       </svg>
@@ -416,7 +437,7 @@ function PriceChart({ series, fairValue }: { series: [string, number][]; fairVal
         <div className="co-chart-legend" aria-label="Chart legend">
           <span><i className="is-price" /> Share price</span>
           <span><i className="is-fair" /> Fair value</span>
-          <span><i className="is-range" /> Lowest to highest estimate</span>
+          <span><i className="is-range" /> Estimate range</span>
         </div>
       )}
     </div>
@@ -639,7 +660,7 @@ export default function CompanyPageView() {
                 move is against the previous close.
               </Info>
             </div>
-            <p className="co-sym">{px.day ? longDate(px.day) : 'Fundamentals file'}</p>
+            <span className="co-price-date">{px.day ? longDate(px.day) : 'Fundamentals file'}</span>
             {px.provisional && (
               <p className="co-provisional">
                 <Chip tone="warn">
@@ -651,6 +672,22 @@ export default function CompanyPageView() {
                   bhavcopy for that day is missing; this is replaced when it lands.
                 </Info>
               </p>
+            )}
+            {px.low_52w != null && px.high_52w != null && px.close != null && px.high_52w > px.low_52w && (
+              <div className="co-day-range">
+                <span>{price(px.low_52w)}</span>
+                <div className="co-day-range-track">
+                  <span
+                    className="co-day-range-fill"
+                    style={{ width: `${Math.max(0, Math.min(1, (px.close - px.low_52w) / (px.high_52w - px.low_52w))) * 100}%` }}
+                  />
+                  <span
+                    className="co-day-range-dot"
+                    style={{ left: `${Math.max(0, Math.min(1, (px.close - px.low_52w) / (px.high_52w - px.low_52w))) * 100}%` }}
+                  />
+                </div>
+                <span>{price(px.high_52w)}</span>
+              </div>
             )}
             <Stats>
               <Stat label="Market cap" value={bigRupees(profile.market_cap)} />
@@ -769,24 +806,21 @@ export default function CompanyPageView() {
                     }
                   />
                 </Stats>
-                <Heading
-                  title="52-week range"
-                  sub="closing prices"
-                  info="Where the last close sits between the lowest and highest close of the last 52 weeks."
-                />
-                {position != null ? (
-                  <div className="co-range">
-                    <span>{price(px.low_52w)}</span>
-                    <div className="co-range-track">
-                      <i style={{ left: `${position * 100}%` }} />
+                {position != null && (
+                  <>
+                    <Heading
+                      title="52-week range"
+                      sub="closing prices"
+                      info="Where the last close sits between the lowest and highest close of the last 52 weeks."
+                    />
+                    <div className="co-range">
+                      <span>{price(px.low_52w)}</span>
+                      <div className="co-range-track">
+                        <i style={{ left: `${position * 100}%` }} />
+                      </div>
+                      <span>{price(px.high_52w)}</span>
                     </div>
-                    <span>{price(px.high_52w)}</span>
-                  </div>
-                ) : (
-                  <Stats>
-                    <Stat label="52-week low" value={price(px.low_52w)} />
-                    <Stat label="52-week high" value={price(px.high_52w)} />
-                  </Stats>
+                  </>
                 )}
               </section>
 
