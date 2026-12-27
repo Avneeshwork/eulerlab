@@ -32,7 +32,8 @@ offered: [groq, gemini-flash, gemini-helium, gemini-lite, claude-opus, claude-so
 # keep, read and learn from what they are sent. Trading accounts, logins and keys are
 # kept back in code (`assistant/private.py`), and such a question goes to `assistant`.
 # Remove the line to keep your questions from Google.
-chat_first: [gemini-flash, gemini-lite]
+# Lite first: Flash failed all 24 times on 25 and 26 December (busy or no answer).
+chat_first: [gemini-lite, gemini-flash]
 
 # The paper agent (`make paper-agent`, ADR-084). Same locks as the assistant.
 # Groq's `openai/gpt-oss-120b` is the strongest free model with a usable daily
@@ -150,6 +151,7 @@ providers:
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
     model: gemini-3.8-flash
     api_key_var: GEMINI_API_KEY
+    spare_key_vars: [Gemini2_API_KEY, Gemini3_API_KEY]  # only if Google rejects the key (ADR-290)
     free: true
     requests_per_minute: 5
     no_accounts: true
@@ -163,6 +165,7 @@ providers:
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
     model: gemini-helium
     api_key_var: GEMINI_API_KEY
+    spare_key_vars: [Gemini2_API_KEY, Gemini3_API_KEY]  # only if Google rejects the key (ADR-290)
     free: true
     # ASSUMPTION: A-257, the same as 3.8 Flash; nobody has published Helium's.
     requests_per_minute: 5
@@ -177,6 +180,7 @@ providers:
     base_url: https://generativelanguage.googleapis.com/v1beta/openai
     model: gemini-3.5-flash-lite
     api_key_var: GEMINI_API_KEY
+    spare_key_vars: [Gemini2_API_KEY, Gemini3_API_KEY]  # only if Google rejects the key (ADR-290)
     free: true
     requests_per_minute: 15
     no_accounts: true

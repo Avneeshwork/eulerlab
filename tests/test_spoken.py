@@ -171,7 +171,7 @@ def test_somebody_waiting_to_hear_is_not_kept_by_a_busy_model(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     both = [CONFIG.get("gemini-flash"), CONFIG.get("gemini-lite")]
-    monkeypatch.setattr(chat, "first_choices", lambda: both)
+    monkeypatch.setattr(chat, "first_choices", lambda **_: both)
     ready = chat.quick_choices()
     assert [p.name for p in ready] == ["gemini-lite", "gemini-flash"]
     assert max(p.timeout_seconds for p in ready) == chat.QUICK_SECONDS

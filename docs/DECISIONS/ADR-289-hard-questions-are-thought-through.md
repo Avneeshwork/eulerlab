@@ -1,0 +1,8 @@
+# ADR-289: Hard questions are looked up by the light model and thought through by the strongest
+
+- **Context:** The operator asked for an agent that thinks and gives the best result (2026-12-27). Every chat question went to one light model for at most four requests. The strongest free model (`gemini-helium`) allows about 20 requests a day and served no chat at all.
+- **Options:** (a) send everything to the strong model; (b) send hard questions only to it; (c) let the light model collect the facts and the strong one check and answer; (d) a paid model.
+- **Choice:** (c). A typed question that asks why, compares, or asks what to do (`assistant/deep.py`) gets up to 6 requests of lookups from the light model. The strong model then sees the first answer and all lookups, looks up what is missing (at most 3 requests) and writes the answer. If its answer has more figures that no lookup holds than the first one, the first one stands. Spoken questions stay quick. An account question never goes to the second model.
+- **Check:** any other typed answer that came from a lookup is compared with it once by the light model, which used at most 148 of its 500 requests on 25 and 26 December. A fault sends the question round once more. Two answers of 27 December show what it is for: companies meeting on other business given as results dates, and a share at twice our estimate said to be 57% below it.
+- **Why:** (a) uses up the day in five questions, (b) in about four, (c) lasts for 7 to 20. (d) costs money and is the operator's choice.
+- **Cost if wrong:** a hard question takes a minute or two instead of seconds. When the strong models are used up or down, the light model's longer answer is given.
