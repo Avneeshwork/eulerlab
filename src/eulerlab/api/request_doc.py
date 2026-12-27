@@ -24,13 +24,14 @@ import re
 import subprocess
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import yaml
 
+from eulerlab import constitution
 from eulerlab.agents import inbox
 from eulerlab.agents.runtime import Item, Output
 from eulerlab.agents.spec import home, load_specs
@@ -240,7 +241,7 @@ def _path_to_library(repo: Path, stage: str, notes: dict[str, str] | None = None
         (
             "paper",
             "Paper trading",
-            "A pass gets a paper book. Real money is always a separate decision by you.",
+            "A pass gets a paper book, which starts with the last 3 months. Real money is always a separate decision by you.",
         ),
     )
     names = [s[0] for s in steps]
@@ -256,6 +257,36 @@ def _path_to_library(repo: Path, stage: str, notes: dict[str, str] | None = None
     return _section(
         "Where it stands on the way to the Library", _table(("Step", "", "What happens"), rows)
     )
+
+
+def _dates(card: dict[str, Any]) -> str:
+    """Which days the backtest reads and which are the forward test (ADR-296)."""
+    held = card.get("holdout") or {}
+    if not held.get("starts"):
+        return ""
+    cut = date.fromisoformat(str(held["starts"])[:10])
+    rows = [
+        ("Backtest", f"Up to {_day(cut - timedelta(days=1))}"),
+        ("Forward test", f"From {_day(cut)} to today, and on from there"),
+        ("Older prices in the forward test", "Used only to work out signals, never counted"),
+    ]
+    note = ""
+    if not held.get("first_tested"):
+        day = str((card.get("source") or {}).get("day") or "")
+        if day and not card.get("id", "").startswith("H-"):
+            own = date.fromisoformat(constitution.holdout_block(date.fromisoformat(day))["starts"])
+            note = (
+                f"The first backtest stopped there. If you approve, the full test reads up to "
+                f"{_day(own - timedelta(days=1))} and the forward test starts on {_day(own)}: "
+                "3 months before the day it was first tested."
+            )
+        else:
+            note = "Tested before the 3-month rule, so it keeps these dates."
+    return _section("The dates", _join(_table(("Test", "Days"), rows), note))
+
+
+def _day(day: date) -> str:
+    return f"{day.day} {day:%B %Y}"
 
 
 def _gate_ready() -> str:
@@ -380,6 +411,7 @@ def _lab(case: Case) -> Parts:
                 or "The card with the idea is missing from disk.",
             ),
             _section("The rule", _rule(card)),
+            _dates(card),
             _section(
                 "First backtest",
                 _join(f"Tested on {window}." if window else "", *evidence, _bullets(ranks)),
@@ -409,6 +441,7 @@ def _autopilot(case: Case) -> Parts:
                 or "The strategy's card is missing from disk.",
             ),
             _section("The rule", _rule(card)),
+            _dates(card),
             _section("Test results", str(card.get("result", "")) or _prose(item.body)),
             _section("Weak points", _bullets(card.get("red_flags") or [])),
             _path_to_library(
@@ -458,6 +491,7 @@ def _research(case: Case) -> Parts:
             ),
             _section("The idea", _join(str(card.get("claim", "")), str(card.get("rationale", "")))),
             _section("The rule", _join(str(paper.get("trade_idea", "")), _rule(card))),
+            _dates(card),
             _section("Weak points", _bullets(card.get("red_flags") or [])),
             _section(
                 "The checks on the draft",

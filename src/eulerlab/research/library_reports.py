@@ -9,7 +9,7 @@ workspace result store with its full report, as `full_history.store` does
 it fills the backtest controls.
 
 The window is the research window up to the card's own `holdout.starts`: the
-trade sources run to the research window's end (2025-12-31 since ADR-184),
+trade sources run to the card's own cut (ADR-296) or 2025-12-31 (ADR-184),
 past the holdout start, so `store_one` cuts every trade, session and swing at
 that date (ADR-199). A swing still open on the holdout start is left out.
 
@@ -141,7 +141,7 @@ def _swings(hypothesis: str) -> list[Any]:
 
         spec = rule_engine.card_spec(hypothesis)
         assert spec is not None
-        return rule_engine.Engine(rule_engine.Data()).swings(spec)
+        return rule_engine.Engine(rule_engine.card_data(hypothesis)).swings(spec)
     if hypothesis == "H-0162":
         from eulerlab.strategies.studies import daily_universe as du
 

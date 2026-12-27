@@ -14,7 +14,7 @@ and how long it holds. One engine runs every card in research 173's frame:
 - swing: delivery, long only, buy at an official open, sell at the official
   close `hold` sessions later, ₹1 lakh a position, at most ten open;
 - the window starts on the first day every signal's data exists and ends at
-  `cs.DATA_END`. The card cannot choose it.
+  the card's own cut (ADR-296). The card cannot choose it.
 
 **No lookahead, by construction.** A signal that uses a session's close needs
 `lag >= 1` (a session before the entry); only the entry morning's open (`gap`)
@@ -34,7 +34,7 @@ import json
 import statistics
 from collections import defaultdict, deque
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
@@ -368,7 +368,8 @@ class Data(dm.Context):
     plus what the engine adds lazily: results mornings, promoter buys, traded-value ratios."""
 
     end: date = END
-    """The last entry day. The research window stops at `cs.DATA_END`."""
+    """The last entry day: the day before the strategy's own forward test (`card_data`),
+    else `cs.DATA_END`."""
 
     @cached_property
     def mornings(self) -> frozenset[tuple[date, str]]:
@@ -378,7 +379,8 @@ class Data(dm.Context):
     def promoters(self) -> Mapping[str, Mapping[date, float]]:
         from eulerlab.strategies.studies import nse_reports as rep
 
-        sast = [x for _, found in rep._parsed("sast", rep.promoter_buys) for x in found]
+        files = rep._parsed("sast", rep.promoter_buys, through=self.end)
+        sast = [x for _, found in files for x in found]
         return rep.promoter_events(sast, self.sessions)
 
     def by_day(self, signal: str) -> Mapping[date, frozenset[str]]:
@@ -518,8 +520,6 @@ class LiveData(Data):
     """
 
     def __init__(self, *, since: date, through: date, events_since: date | None = None) -> None:
-        from datetime import timedelta
-
         from eulerlab.deploy import daily_books
         from eulerlab.ingest import trade_for_trade
         from eulerlab.strategies.studies import nse_reports as rep
@@ -902,6 +902,15 @@ def known_fingerprints(root: Path = HYPOTHESES) -> dict[str, str]:
     return out
 
 
+def card_data(hypothesis: str) -> Data:
+    """The research data one card may be backtested on: up to the day before its own
+    forward test (ADR-296), or the fixed window for a card tested before that rule."""
+    from eulerlab.validation import holdout
+
+    cut = holdout.own_cut(hypothesis, HYPOTHESES)
+    return Data(end=cut - timedelta(days=1)) if cut else Data()
+
+
 def validation_run(hypothesis: str, data: Data | None = None) -> IntradayRun:
     """The trades the gate scores for an engine card (`validation.intraday.source`)."""
     from eulerlab.validation.intraday import IntradayRun
@@ -912,7 +921,7 @@ def validation_run(hypothesis: str, data: Data | None = None) -> IntradayRun:
         raise KeyError(msg)
     from eulerlab.costs import router
 
-    engine = Engine(data or Data())
+    engine = Engine(data or card_data(hypothesis))
     with router.dp_charges():  # a swing card's delivery sells pay DP at the gate too (#153)
         pieces = engine.pieces(spec)
     return IntradayRun(pieces, [], engine.window(spec), dm.CAPITAL)

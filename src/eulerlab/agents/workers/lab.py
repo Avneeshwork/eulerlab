@@ -218,7 +218,7 @@ def _run(ctx: Context) -> WorkerResult:
     from eulerlab.agents.workers import skeptic
     from eulerlab.features import panel
     from eulerlab.quality import contract
-    from eulerlab.research import agent_trials, codegen, scout
+    from eulerlab.research import agent_trials, codegen
 
     allowance = agent_trials.load_allowance()
     if agent_trials.left_this_week(allowance, ctx.now) == 0:
@@ -300,7 +300,6 @@ def _run(ctx: Context) -> WorkerResult:
             plan.ideas,
             families,
             day=day,
-            holdout_starts=scout.HOLDOUT_START,
             folder=idea_generator.FOLDER,
         )
         queue += [(path, idea.family, idea.source, idea.parent) for idea, path in written]

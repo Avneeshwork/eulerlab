@@ -527,10 +527,7 @@ def card_yaml(hypothesis: str, member: Member, *, day: date, tried: int) -> str:
             "(#152). The selection period answered one yes/no after it was ranked, and "
             "that answer did not choose between rules.",
         ],
-        "holdout": {
-            "starts": constitution.load().periods.forward_start.isoformat(),
-            "status": "unread",
-        },
+        "holdout": constitution.holdout_block(day),
         "result": f"Discovery-period screen net Sharpe {member.sharpe:+.2f}; "
         f"fitness {member.fitness:+.2f}.",
     }
@@ -565,8 +562,9 @@ def pipeline(ctx: Any, *, data: Any = None, run_git: Any = None) -> Any:
 
     rules = constitution.load()
     constitution.require("register_hypothesis", who="the evolutionary search")
-    full = data or rule_engine.Data()
-    if full.end > rules.periods.backtest_end:
+    last = rules.periods.research_end(ctx.now.date())
+    full = data or rule_engine.Data(end=last)
+    if full.end > last:
         msg = f"the search's data ends {full.end}, inside the forward test"
         raise experiments.SealedPeriod(msg)
     # Fitness, parents and likeness all come from discovery data only (#152).

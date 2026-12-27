@@ -176,11 +176,13 @@ def test_a_stopped_card_is_tested_again_under_its_own_id_and_a_judged_one_is_not
 
     first = promote.gate("lab/r/9", _card(tmp_path), hypotheses=hyps, folder=folder, run=run)
     assert first.verdict.startswith(promote.STOPPED)
-    [again] = promote.retry(folder=folder, run=run)
+    [again] = promote.retry(folder=folder, run=run, hypotheses=hyps, ledger=tmp_path / "l.jsonl")
     assert again.hypothesis == first.hypothesis and again.item == "lab/r/9"
     assert again.verdict.startswith("KILL") and set(calls) == {first.hypothesis}
     assert len(list(hyps.glob("*.yaml"))) == 1, "the card is not registered twice"
-    assert promote.retry(folder=folder, run=run) == [], "a verdict is final"
+    assert (
+        promote.retry(folder=folder, run=run, hypotheses=hyps, ledger=tmp_path / "l.jsonl") == []
+    ), "a verdict is final"
 
 
 def test_validation_builds_a_lab_card_exactly_as_the_lab_tested_it() -> None:

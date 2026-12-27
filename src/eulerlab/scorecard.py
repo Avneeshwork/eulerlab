@@ -119,6 +119,7 @@ def render(card: dict[str, Any]) -> str:
         f"  test capital            Rs {card['rules']['test_capital_inr']:,.0f}",
         f"  history used up to      {card['rules']['backtest_end']}",
         f"  forward test from       {card['rules']['forward_start']}",
+        "  a new strategy          its own dates: forward from 3 months before its first test",
         f"  agents on live account  {card['rules']['live_account']}",
         "",
         "-- paid models this month --",

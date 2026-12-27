@@ -42,17 +42,18 @@ Event = tuple[date, str, int, float]
 
 
 class Context:
-    def __init__(self) -> None:
+    def __init__(self, end: date = END) -> None:
         from eulerlab.ingest import trade_for_trade
         from eulerlab.strategies.studies import nse_reports as rep
 
-        self.panel = du.load_panel()
+        self.end = end
+        self.panel = du.load_panel(end=end)
         self.sessions = sorted({d for bars in self.panel.values() for d in bars})
         self.index = {d: i for i, d in enumerate(self.sessions)}
         self.liquid = du.liquid_sets(self.panel, self.sessions)
         self.delivery = od.delivery_ratios()
         self.t2t = trade_for_trade.load()
-        bulk = rep._parsed("bulk_deals", rep.bulk_net)
+        bulk = rep._parsed("bulk_deals", rep.bulk_net, through=end)
         self.buys, self.sells = rep.bulk_events(bulk, self.sessions)
         self.results = od.results_times()
 

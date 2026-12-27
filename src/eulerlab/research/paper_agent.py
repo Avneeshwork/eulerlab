@@ -53,6 +53,7 @@ from typing import Any, Literal, Protocol
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from eulerlab import constitution
 from eulerlab.features.formula import describe as formula_ops
 from eulerlab.research import budget, card, critic, library, paper_search, public_reader, scout
 from eulerlab.research.codegen import describe_library
@@ -303,6 +304,7 @@ def build(
     hypothesis = None
     if reply.hypothesis is not None:
         h = reply.hypothesis
+        tested = date.fromisoformat(candidate.fetched_at[:10])
         hypothesis = card.Card(
             id=PENDING_ID,
             title=h.title,
@@ -310,7 +312,8 @@ def build(
             rationale=h.rationale,
             configurations=h.configurations,
             red_flags=[*h.red_flags, provenance],
-            holdout_starts=scout.HOLDOUT_START,
+            holdout_starts=constitution.load().periods.forward_from(tested),
+            first_tested=tested.isoformat(),
             source_url=candidate.url,
             source_fetched=candidate.fetched_at[:10],
         )
@@ -389,6 +392,10 @@ def card_problems(hypothesis: card.Card) -> list[str]:
     return problems
 
 
+OLD_HOLDOUT_START = "2025-01-01"
+"""What a staged card without a `holdout:` meant before ADR-296."""
+
+
 def card_from_yaml(spec: dict[str, Any]) -> card.Card:
     """A staged card, back into a `Card`. Only the fields `card.py` writes."""
     source = spec.get("source") or {}
@@ -400,7 +407,8 @@ def card_from_yaml(spec: dict[str, Any]) -> card.Card:
         rationale=str(spec.get("rationale", "")),
         configurations=list(spec.get("configurations") or []),
         red_flags=[str(f) for f in spec.get("red_flags") or []],
-        holdout_starts=date.fromisoformat(str(holdout.get("starts", scout.HOLDOUT_START))),
+        holdout_starts=date.fromisoformat(str(holdout.get("starts", OLD_HOLDOUT_START))),
+        first_tested=str(holdout.get("first_tested") or ""),
         source_url=str(source.get("url", "")) if isinstance(source, dict) else "",
         source_fetched=str(source.get("fetched", "")) if isinstance(source, dict) else "",
         status=str(spec.get("status", "draft")),

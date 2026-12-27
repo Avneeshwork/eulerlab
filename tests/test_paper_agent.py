@@ -12,12 +12,14 @@ import http.client
 import json
 import urllib.parse
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
+from eulerlab import constitution
 from eulerlab.research import budget, card, library, paper_agent, paper_search
 
 # The trial count the search is priced against, fixed for this module. Read
@@ -230,7 +232,9 @@ def test_a_relevant_paper_is_staged_with_the_search_link_not_the_models(tmp_path
     assert "made-up" not in (folder / "paper.yaml").read_text()
     assert staged["source"]["url"] == "https://arxiv.org/abs/2501.01234v2"
     assert staged["id"] == paper_agent.PENDING_ID and staged["status"] == "draft"
-    assert staged["holdout"] == {"starts": "2025-01-01", "status": "unread"}
+    assert staged["holdout"] == constitution.holdout_block(
+        date.fromisoformat(staged["source"]["fetched"])
+    )
     assert "paper agent" in staged["red_flags"][-1]
     assert (folder / "review.txt").exists()
     assert json.loads((folder / "draft.json").read_text())["card"] == "valid"

@@ -175,6 +175,14 @@ def _stats(values: Sequence[float]) -> dict[str, Any]:
     }
 
 
+def _begins(c: Candidate, start: date) -> date:
+    """The first forward day of one rule: its card's own cut when it has one (ADR-296)."""
+    from eulerlab.validation import holdout
+
+    own = holdout.own_cut(c.hypothesis, rule_engine.HYPOTHESES) if c.hypothesis else None
+    return max(start, own) if own else start
+
+
 def score(candidates: Sequence[Candidate], engine: Any, start: date) -> list[dict[str, Any]]:
     """One shadow row per rule. A rule the engine cannot score says why, and is not dropped."""
     out: list[dict[str, Any]] = []
@@ -189,7 +197,7 @@ def score(candidates: Sequence[Candidate], engine: Any, start: date) -> list[dic
             "rule": c.spec.describe()[:200],
             "backtest_sharpe": c.backtest_sharpe,
             "recorded": c.recorded.isoformat(),
-            "forward_start": start.isoformat(),
+            "forward_start": (begins := _begins(c, start)).isoformat(),
         }
         try:
             screen = engine.screen(c.spec)
@@ -197,7 +205,7 @@ def score(candidates: Sequence[Candidate], engine: Any, start: date) -> list[dic
             out.append({**base, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
             continue
         daily = engine.returns.pop(c.spec.fingerprint(), {})
-        days = sorted(d for d in daily if d >= start)
+        days = sorted(d for d in daily if d >= begins)
         whole = _stats([daily[d] for d in days])
         since = _stats([daily[d] for d in days if d > c.recorded])
         out.append(

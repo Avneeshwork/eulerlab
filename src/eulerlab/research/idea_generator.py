@@ -38,6 +38,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from eulerlab import constitution
 from eulerlab.features import formula
 from eulerlab.research import idea_memory, novelty
 from eulerlab.research.idea_memory import Experience, Source
@@ -317,7 +318,6 @@ def card(
     idea: Idea,
     *,
     top_n: int,
-    holdout_starts: date,
     day: date,
     paper: str = "",
     min_turnover: float = 0.0,
@@ -355,7 +355,7 @@ def card(
             f"Rebalancing every {idea.rebalance} sessions across {top_n} names pays costs that a "
             "small or illiquid stock can make larger than the backtest's model.",
         ],
-        "holdout": {"starts": holdout_starts.isoformat(), "status": "unread"},
+        "holdout": constitution.holdout_block(day),
     }
 
 
@@ -364,7 +364,6 @@ def write_cards(
     families: Families,
     *,
     day: date,
-    holdout_starts: date,
     folder: Path = FOLDER,
 ) -> list[tuple[Idea, Path]]:
     """One folder per idea under `folder/<day>/`. An existing card is left as it is.
@@ -384,7 +383,6 @@ def write_cards(
             spec = card(
                 idea,
                 top_n=families.top_n,
-                holdout_starts=holdout_starts,
                 day=day,
                 paper=fam.paper if fam else "",
                 min_turnover=families.min_turnover,

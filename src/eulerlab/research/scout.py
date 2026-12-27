@@ -27,12 +27,9 @@ import argparse
 from collections.abc import Sequence
 from datetime import date
 
+from eulerlab import constitution
 from eulerlab.features.panel import read_panel, trading_days
 from eulerlab.research import budget, card
-
-HOLDOUT_START = date(2025, 1, 1)
-"""Matches H-0001 so every hypothesis is judged on the same withheld period.
-A per-card holdout would let a weak candidate pick a kinder one."""
 
 
 def available_years() -> float:
@@ -74,15 +71,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("\nrefusing: --source is required. CLAUDE.md forbids inventing a source.")
         return 1
 
+    today = date.today()  # noqa: DTZ011 - a fetch date, not a knowledge time
     draft = card.Card(
         id=card.next_id(),
         title=args.draft,
         claim=args.claim,
         configurations=[],
         red_flags=[],
-        holdout_starts=HOLDOUT_START,
+        holdout_starts=constitution.load().periods.forward_from(today),
+        first_tested=today.isoformat(),
         source_url=args.source,
-        source_fetched=date.today().isoformat(),  # noqa: DTZ011 - a fetch date, not a knowledge time
+        source_fetched=today.isoformat(),
     )
     checked = card.validate(draft)
     print(f"\ndraft {draft.id}: {'valid' if checked.ok else 'INCOMPLETE'}")

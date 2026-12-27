@@ -395,7 +395,8 @@ def run(
         state.update(status="halted", reason=reason)
         store.write_state(deployment, state)
         return state
-    end = intraday_book.holdout_end()
+    window = intraday_book.paper_window(deployment.strategy_id, deployment.start)
+    end = window[1] if window else None
     if (why := (block or blocker)(deployment.strategy_id)) or end is None:
         state.update(status="waiting", reason=why)
         store.write_state(deployment, state)
