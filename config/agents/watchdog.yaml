@@ -9,7 +9,7 @@ job: Checks every agent's runs, model requests, tokens and tasks across the last
 worker: eulerlab.agents.workers.watchdog
 schedule: "after the 08:45, 16:15 and 17:00 agent runs"
 uses_model: true
-provider: nvidia-nemotron  # Nemotron for general tasks, then Haiku backup (ADR-292)
+provider: claude-haiku  # it sees accounts, which never go to NVIDIA or Google (ADR-292)
 daily_requests: 4
 never:
   - edit code, data, the gate, the trial ledger or the holdout

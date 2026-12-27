@@ -8,7 +8,7 @@ job: Splits your tasks for portfolio among its agents by what each can do, write
 worker: eulerlab.agents.workers.manager
 schedule: "08:45 on weekdays and 17:00 daily (make agents-work), and whenever you give it a task"
 uses_model: true
-provider: nvidia-nemotron  # Nemotron for general tasks, then Haiku backup (ADR-292)
+provider: claude-haiku  # it sees accounts, which never go to NVIDIA or Google (ADR-292)
 daily_requests: 12
 never:
   - do an agent's work itself, or give an agent work it does not list in can_do
