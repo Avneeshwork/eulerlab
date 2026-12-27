@@ -420,6 +420,9 @@ def _company(args: Mapping[str, Any]) -> str:
         as_of=Path(relative).stem,
     )
     profile, peers = page["profile"], page["peers"]
+    # In rupees it has 13 digits, and a model said it ten times too large (2026-12-27).
+    cap = profile["market_cap"]
+    size = f"Rs {cap / 1e7:,.0f} crore ({cap / 1e12:.2f} lakh crore)" if cap else "not held"
     lines = [
         f"{page['name'] or wanted} (NSE: {wanted}). Fundamentals from screener.in, file of "
         f"{page['as_of']}. Statement figures are in Rs crore; per-share figures in Rs.",
@@ -430,7 +433,6 @@ def _company(args: Mapping[str, Any]) -> str:
                 {
                     k: profile[k]
                     for k in (
-                        "market_cap",
                         "price",
                         "pe",
                         "roce",
@@ -441,7 +443,7 @@ def _company(args: Mapping[str, Any]) -> str:
                 }
             )
         )
-        + " (market_cap in Rs; roce, roe, dividend_yield in percent)",
+        + f" (price in Rs; roce, roe, dividend_yield in percent). Market value: {size}",
         "Computed: " + json.dumps(_slim(page["metrics"])) + " (ratios and growth as fractions)",
         f"Industry {peers['industry']}: {peers['count']} companies, median P/E {peers['median_pe']}",
     ]

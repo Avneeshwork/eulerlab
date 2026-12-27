@@ -59,26 +59,32 @@ Events = dict[str, dict[date, float]]
 # --- reading the reports ---------------------------------------------------------------
 
 
+READERS = 8
+
+
 def report_files(
     segment: str, first: date = FIRST_DAY, through: date | None = None
 ) -> Iterator[tuple[date, str]]:
-    """(trade date, landing path) for each landed file of one report, in the window."""
+    """(trade date, text) for each landed file of one report, in the window.
+
+    Read several at once: after a disk clean-up the bulk deals' 1,175 small files came
+    back one by one, which held the autopilot for 15 minutes (27 December 2026)."""
+    from concurrent.futures import ThreadPoolExecutor
+
     from eulerlab.ingest import landing_reader
 
-    seen = set()
+    seen: dict[str, date] = {}
     for line in MANIFEST.read_text(encoding="utf-8").splitlines():
         entry = json.loads(line)
         if entry.get("segment") != segment or entry["path"] in seen:
             continue
         day = date.fromisoformat(entry["trade_date"])
         if first <= day <= (through or cs.DATA_END):
-            seen.add(entry["path"])
-            yield (
-                day,
-                landing_reader.read(f"nse_reports/{entry['path']}").decode(
-                    "utf-8-sig", errors="replace"
-                ),
-            )
+            seen[entry["path"]] = day
+    with ThreadPoolExecutor(max_workers=READERS) as pool:
+        found = pool.map(lambda path: landing_reader.read(f"nse_reports/{path}"), seen)
+        for day, payload in zip(seen.values(), found, strict=True):
+            yield day, payload.decode("utf-8-sig", errors="replace")
 
 
 def _number(text: str) -> float:
