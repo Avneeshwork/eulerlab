@@ -893,7 +893,7 @@ Haiku and Sonnet when three free models have answered but their answers are wron
 
 ## 2026-12-27 — main did not pass its own checks after two merges
 
-**Believed:** PR 255 and PR 256 left main passing. **True:** PR 256 merged with three unformatted files and a type error in a test, so the lint step failed, and PR 255 changed the market chart's label to the date while its test still expected "Today". Corrected in the pull request that added the 3D creator. **Now invalid:** nothing; no behaviour changed.
+**Believed:** PR 255 and PR 256 left main passing. **True:** PR 256 merged with three unformatted files and a type error in a test, so the lint step failed; three agent-task tests still described the rules it changed; and PR 255 changed the market chart's label to the date while its test still expected "Today". Corrected in the pull request that added the 3D creator. **Now invalid:** nothing; no behaviour changed.
 
 ## 2026-12-27 — a long, detailed video stopped near the end
 
