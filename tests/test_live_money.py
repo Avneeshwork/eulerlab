@@ -12,6 +12,7 @@ import os
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -38,11 +39,15 @@ def switch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> KillSwitch:
     s = KillSwitch(tmp_path / "KILL", tmp_path / "kill.log")
     monkeypatch.setattr(lm, "_switch", lambda: s)
     monkeypatch.setattr(lm, "is_session", lambda d: d.weekday() < 5)
-    monkeypatch.setattr(lm, "_sleep", lambda _s: None)
+    # Time passes only while it sleeps. By the wall clock a busy machine ran out of the exit
+    # window between two passes, and a closed book read "positions still open" (2026-12-27).
+    ticks = [0.0]
+    monkeypatch.setattr(lm, "_sleep", lambda s: ticks.__setitem__(0, ticks[0] + s))
+    monkeypatch.setattr(lm, "clock", SimpleNamespace(monotonic=lambda: ticks[0]))
     monkeypatch.setattr(lm, "_tell", lambda _t: None)
     monkeypatch.setattr(lm, "ENTRY_WAIT", 0.0)  # what does not fill at once is cancelled
     monkeypatch.setattr(lm, "EXIT_WAIT", 0.0)
-    monkeypatch.setattr(lm, "EXIT_LOOP", 0.2)
+    monkeypatch.setattr(lm, "EXIT_LOOP", 10.0)
     return s
 
 
