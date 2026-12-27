@@ -1459,13 +1459,16 @@ def _thought_through(
     strongest = [p for p in ready if p.name not in everyday_models]
     for candidate in [*strongest, *quick_choices()[:1]]:
         limit = min(candidate.timeout_seconds, deep.THINKER_SECONDS)
+        spare = candidate not in strongest
         try:
             final = ask(
                 messages,
                 chosen=candidate.model_copy(update={"timeout_seconds": limit}),
-                system=told(candidate, deep.second_look(draft.text, draft.evidence)),
+                system=told(
+                    candidate, deep.second_look(draft.text, draft.evidence, may_look=spare)
+                ),
                 post=post,
-                rounds=1,
+                rounds=PANEL_ROUNDS if spare else 1,
                 tool_names=PANEL_TOOLS,
             )
         except ModelUnavailable as exc:

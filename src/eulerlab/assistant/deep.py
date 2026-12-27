@@ -29,7 +29,10 @@ HARD = re.compile(
 COLLECT = """
 
 This question needs thought. Before you answer: split it into the separate facts it needs, and
-look up each one, more than one in the same turn where you can. Then look for the figure that
+look up each one, more than one in the same turn where you can. Growth and margins of a company
+are in `results_by_year` and the `company` tool, its value and ratios today in `stocks`. For a
+week or month, work out its total change from the first and last close, and look at `flows` and
+the sector indices too. Never say something is not held before you tried both places it could be. Then look for the figure that
 would prove your first idea wrong. Let a SELECT do every sum and comparison. If it asks why
 something moved, look up `news` and `web` for the days of the move too, and say what the
 headlines said, as theirs. A headline from after the move does not explain it. End a comparison with who is ahead on what."""
@@ -37,10 +40,10 @@ headlines said, as theirs. A headline from after the move does not explain it. E
 THINK = """
 
 This question needs thought, and a first answer is below with everything looked up for it.
-Find what is wrong, missing or not proven in it. You cannot look anything up. Then write the
+Find what is wrong, missing or not proven in it. {lookups} Then write the
 final answer yourself, as if the first one did not exist, and do not mention it:
 - The answer to the question in the first sentence.
-- Then the reasons, each with its number and date. Every figure must be in a lookup below.
+- Then the reasons, each with its number and date. Every figure must be in a lookup.
   If it asks why something moved, say what the headlines below said, as theirs, and leave
   out any published after the move. If nothing below gives a reason, say so.
 - For a comparison, who is ahead on what, and which one overall.
@@ -62,10 +65,17 @@ def hard(question: str) -> bool:
     return several or len(question.split()) >= LONG_WORDS or HARD.search(asked) is not None
 
 
-def second_look(draft: str, evidence: Sequence[str]) -> str:
-    """The strong model's instructions, with the first answer and its lookups."""
+def second_look(draft: str, evidence: Sequence[str], *, may_look: bool = False) -> str:
+    """The second model's instructions, with the first answer and its lookups. `may_look`: it
+    has requests to spare, so it looks up what the first answer missed or called not held."""
     looked_up = "\n\n".join(e[:RESULT_CHARS] for e in evidence)[:EVIDENCE_CHARS]
-    return THINK.format(draft=draft, evidence=looked_up or "(nothing)")
+    lookups = (
+        "Look up now each thing asked that has no figure below, above all what the first answer "
+        "says is not held."
+        if may_look
+        else "You cannot look anything up."
+    )
+    return THINK.format(draft=draft, evidence=looked_up or "(nothing)", lookups=lookups)
 
 
 CHECK = """You check an answer before a person sees it. You get the question, what was looked up
