@@ -81,11 +81,21 @@ export function quoteOf(row: { close: number; as_of: string; change: number | nu
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Today" only when it is: on a holiday or before the open it is the last session. */
+/** "27 Dec" from an ISO date string. */
+function shortDate(iso: string): string {
+  const [, month, date] = iso.split('-').map(Number);
+  return `${date} ${MONTHS[month - 1]}`;
+}
+
+/** The label for the "today" range button: today's date, e.g. "27 Dec". */
+export function todayLabel(now: number): string {
+  return shortDate(istDay(now));
+}
+
+/** Which session the chart shows: the date, or "Last session, <date>". */
 export function sessionLabel(day: string, now: number): string {
   if (!day) return '';
-  const [, month, date] = day.split('-').map(Number);
-  return day === istDay(now) ? 'Today' : `Last session, ${date} ${MONTHS[month - 1]}`;
+  return day === istDay(now) ? shortDate(day) : `Last session, ${shortDate(day)}`;
 }
 
 /** "4 min", "3 h", "2 d". */
