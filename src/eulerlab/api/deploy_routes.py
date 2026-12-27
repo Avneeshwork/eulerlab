@@ -198,9 +198,9 @@ def preview(request: PreviewRequest) -> dict[str, Any]:
     if rule_book.is_rule(request.strategy):
         if why := rule_book.blocker(request.strategy):
             return {"ok": False, "error": why}
-        first = intraday_book.first_session(
-            datetime.now(UTC).date(), intraday_book.holdout_end() or datetime.now(UTC).date()
-        )
+        window = intraday_book.paper_window(request.strategy, datetime.now(UTC).date())
+        assert window is not None  # `blocker` refuses without it
+        first = window[0]
         note = rule_book.VARIANT.get(request.strategy, "")
         return {
             "ok": False,  # no names to count; the sentence below is the preview
@@ -245,6 +245,7 @@ def preview(request: PreviewRequest) -> dict[str, Any]:
 def deploy(request: DeployRequest) -> dict[str, Any]:
     from eulerlab.deploy.runner import _strategy
     from eulerlab.features.panel import trading_days
+    from eulerlab.validation import holdout
 
     if request.mode == "live":
         return {
@@ -270,13 +271,13 @@ def deploy(request: DeployRequest) -> dict[str, Any]:
         or study_book.module_of(request.strategy)
         or rule_book.is_rule(request.strategy)
     ):
-        end = intraday_book.holdout_end()
-        assert end is not None  # `paper_blocker` refuses without it
+        window = intraday_book.paper_window(request.strategy, datetime.now(UTC).date())
+        assert window is not None  # `paper_blocker` refuses without it
         deployment = store.create(
             request.strategy,
             mode=request.mode,
             capital=request.capital,
-            start=intraday_book.first_session(datetime.now(UTC).date(), end),
+            start=window[0],
         )
         _run_in_background(deployment.id)
         return {"ok": True, "deployment": _summary(deployment)}
@@ -299,7 +300,7 @@ def deploy(request: DeployRequest) -> dict[str, Any]:
     rows = _rows()
     if not rows:
         return {"ok": False, "error": "no panel on disk. Run `make daily` first."}
-    start = trading_days(rows)[-1]
+    start = holdout.own_cut(request.strategy) or trading_days(rows)[-1]
     deployment = store.create(
         request.strategy, mode=request.mode, capital=request.capital, start=start
     )

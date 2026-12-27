@@ -24,6 +24,7 @@ from pathlib import Path
 import yaml
 
 from eulerlab.features.panel import PanelRow
+from eulerlab.filecache import read_yaml
 
 
 @dataclass(frozen=True)
@@ -75,3 +76,13 @@ def truncate(rows: Sequence[PanelRow], holdout: Holdout) -> tuple[list[PanelRow]
     """
     kept = [r for r in rows if r.day < holdout.starts]
     return kept, len(rows) - len(kept)
+
+
+def own_cut(hypothesis: str, root: Path = Path("hypotheses")) -> date | None:
+    """The day this strategy's own forward test starts, or None for a strategy
+    without one: a registered strategy, or a card tested before ADR-296."""
+    path = root / f"{hypothesis}.yaml"
+    if not path.exists():
+        return None
+    found = (read_yaml(path) or {}).get("holdout") or {}
+    return date.fromisoformat(str(found["starts"])[:10]) if found.get("first_tested") else None

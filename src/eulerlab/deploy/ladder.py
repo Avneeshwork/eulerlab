@@ -220,7 +220,7 @@ def facts_for(strategy: str, stage: Stage, verdict: str) -> Facts:
         stage=stage,
         verdict=verdict,
         paper_book=book.id if book else "",
-        paper_sessions=len(live),
+        paper_sessions=report.live_days if report else 0,
         paper_trades=trades,
         decay=reading.state,
         loss_limit=limit,
@@ -230,7 +230,8 @@ def facts_for(strategy: str, stage: Stage, verdict: str) -> Facts:
         forward_scored=scored,
         evidence={
             "paper_book": book.id if book else "",
-            "paper_sessions": len(live),
+            "paper_sessions": report.live_days if report else 0,
+            "forward_sessions": len(live),
             "paper_trades": trades,
             "decay": reading.as_dict(),
             "slippage_bps_median": shadow.get("median_slippage_bps"),
@@ -254,13 +255,13 @@ def start_paper(strategy: str, today: date) -> str:
         return f"not deployed: {blocker}"
     if any(d.strategy_id == strategy and d.mode == "paper" for d in deployments.all_deployments()):
         return "already has a paper book"
-    end = intraday_book.holdout_end()
-    assert end is not None  # paper_blocker refuses without it
+    window = intraday_book.paper_window(strategy, today)
+    assert window is not None  # paper_blocker refuses without it
     made = deployments.create(
         strategy,
         mode="paper",
         capital=constitution.load().capital.test_capital_inr,
-        start=intraday_book.first_session(today, end),
+        start=window[0],
     )
     return f"paper book {made.id} (runs with `make paper-daily`)"
 
@@ -278,6 +279,8 @@ def _apply(move: Move, facts: Facts, now: datetime) -> str:
                 deployments.set_status(d, "stopped", f"demoted by the ladder: {move.why}"[:200])
         return "paper book stopped"
     if move.action == "score_forward":
+        from eulerlab.validation import holdout
+
         constitution.require("score_forward_test", who=WHO)
         rules = constitution.load().periods
         forward = facts.evidence.get("forward") or {}
@@ -285,7 +288,7 @@ def _apply(move: Move, facts: Facts, now: datetime) -> str:
             purpose="forward",
             hypothesis=move.strategy,
             fingerprint=f"forward:{move.strategy}",
-            first=rules.forward_start,
+            first=holdout.own_cut(move.strategy) or rules.forward_start,
             end=now.date(),
             metrics={**forward, "passed": move.to == "ready_for_real_money"},
             asked_by=WHO,

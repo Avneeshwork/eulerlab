@@ -4,7 +4,8 @@
         -> `eligible(item)`: a lab finding with survivors, a card that exists,
            every configuration with a liquidity floor, not registered before
         -> `register(card)`: hypotheses/H-NNNN.yaml, a fresh id, the card's own
-           configurations unchanged (pre-registration), status `draft`
+           configurations unchanged (pre-registration), status `draft`, and its
+           own backtest and forward dates (ADR-296)
         -> `make validate H=` then `make gate H=`, each in its own process
            (the panel is too large to load twice inside the web server)
         -> data/agents/promote/<H-id>.json   the verdict and both outputs
@@ -27,15 +28,18 @@ import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from eulerlab import constitution
 from eulerlab.paths import data_path
 from eulerlab.research import card as card_mod
+from eulerlab.validation.ledger import LEDGER_PATH
+from eulerlab.validation.ledger import held as read_ledger
 
 FOLDER = data_path("agents/promote")
 MARKER = "registered.json"
@@ -87,12 +91,39 @@ def eligible(agent: str, item: Any) -> Path:
     return path
 
 
+def own_dates(spec: dict[str, Any]) -> bool:
+    """Give a card no gate has judged its own cut, 3 months before the lab first tested it
+    (ADR-296). A card that has one keeps it, and so does a card whose withheld days
+    were already read. True when the card changed."""
+    held = spec.get("holdout") or {}
+    if held.get("first_tested") or held.get("status", "unread") != "unread":
+        return False
+    day = str((spec.get("source") or {}).get("day") or "")
+    tested = date.fromisoformat(day) if day else datetime.now(UTC).date()
+    spec["holdout"] = constitution.holdout_block(tested)
+    return True
+
+
+def _redate(hid: str, hypotheses: Path, ledger: Path) -> str:
+    """A stopped card gets its own cut, unless the ledger already holds a result for it."""
+    path = hypotheses / f"{hid}.yaml"
+    if path.exists() and all(e.subject != hid for e in read_ledger(ledger)):
+        spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if own_dates(spec):
+            path.write_text(
+                yaml.safe_dump(spec, sort_keys=False, allow_unicode=True, width=80),
+                encoding="utf-8",
+            )
+    return hid
+
+
 def register(path: Path, hypotheses: Path = card_mod.HYPOTHESES) -> str:
     """Write the card into `hypotheses/` under a fresh id. Its configurations are not touched."""
     spec = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     hid = card_mod.next_id(hypotheses)
     spec["id"] = hid
     spec["status"] = "draft"
+    own_dates(spec)
     hypotheses.mkdir(parents=True, exist_ok=True)
     target = hypotheses / f"{hid}.yaml"
     if target.exists():
@@ -171,18 +202,25 @@ STOPPED = "validation stopped"
 """How a verdict starts when the full test never finished, so the gate never judged the card."""
 
 
-def retry(*, folder: Path = FOLDER, run: Runner = _run) -> list[Promotion]:
+def retry(
+    *,
+    folder: Path = FOLDER,
+    run: Runner = _run,
+    hypotheses: Path = card_mod.HYPOTHESES,
+    ledger: Path = LEDGER_PATH,
+) -> list[Promotion]:
     """Test again every approved card whose validation stopped before the gate (ADR-294).
 
     Only those: a card the gate judged keeps its verdict. The card keeps its
-    H- id and its configurations, and your approval still stands."""
+    H- id and its configurations, and your approval still stands. One tested before
+    ADR-296 gets its own backtest and forward dates here, before its first full test."""
     done: list[Promotion] = []
     for path in sorted(folder.glob("*.json")):
         row = json.loads(path.read_text(encoding="utf-8"))
         hid = str(row.get("hypothesis", ""))
         if hid and str(row.get("verdict", "")).startswith(STOPPED):
             again = Promotion(item=str(row["item"]), card=str(row["card"]))
-            done.append(_finish(again, partial(str, hid), folder, run))
+            done.append(_finish(again, partial(_redate, hid, hypotheses, ledger), folder, run))
     return done
 
 

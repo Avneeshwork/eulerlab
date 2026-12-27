@@ -341,7 +341,11 @@ def test_a_written_card_reads_back_as_the_same_rule(tmp_path: Path) -> None:
     )
     (tmp_path / "H-0999.yaml").write_text(text)
     raw = yaml.safe_load(text)
-    assert raw["holdout"] == {"starts": "2024-12-01", "status": "unread"}
+    assert raw["holdout"] == {
+        "starts": "2026-08-07",  # 3 months before the day it was written
+        "status": "unread",
+        "first_tested": "2026-11-07",
+    }
     assert engine.card_spec("H-0999", tmp_path) == spec
     from eulerlab.validation import holdout
 

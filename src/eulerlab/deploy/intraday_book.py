@@ -101,6 +101,20 @@ def first_session(created: date, end: date) -> date:
     return max(created, end) + timedelta(days=1)
 
 
+def paper_window(strategy_id: str, today: date) -> tuple[date, date] | None:
+    """(first session, last day before its forward data) of a paper book opened `today`.
+
+    A strategy with its own cut starts on it: the last 3 months are its forward
+    test, so the book shows them at once (ADR-296). Any other starts after today
+    and after the holdout. None when the mandate names no holdout end."""
+    from eulerlab.validation import holdout
+
+    if own := holdout.own_cut(strategy_id):
+        return own, own - timedelta(days=1)
+    end = holdout_end()
+    return None if end is None else (first_session(today, end), end)
+
+
 Scan = Callable[..., Any]
 
 

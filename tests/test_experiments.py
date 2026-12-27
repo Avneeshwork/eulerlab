@@ -73,10 +73,11 @@ def test_the_same_series_is_stored_once_and_the_file_only_grows(tmp_path: Path) 
     }
 
 
-def test_a_screen_that_reads_2026_is_refused(tmp_path: Path) -> None:
-    daily = _series(1, _days(date(2025, 12, 1), 40))  # runs into January 2026
-    with pytest.raises(experiments.SealedPeriod, match="forward test"):
-        _record(tmp_path, "abc", daily)
+def test_a_backtest_that_reads_the_last_3_months_is_refused(tmp_path: Path) -> None:
+    daily = _series(1, _days(date(2026, 7, 1), 40))  # NOW is 13 November: sealed from 13 August
+    for purpose in ("gate", "selection"):
+        with pytest.raises(experiments.SealedPeriod, match="forward test"):
+            _record(tmp_path, "abc", daily, purpose=purpose)
     assert not (tmp_path / "experiments.jsonl").exists()
     _record(tmp_path, "abc", daily, purpose="forward")  # scoring the forward test may
 

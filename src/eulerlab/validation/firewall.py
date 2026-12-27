@@ -14,7 +14,7 @@ thresholds that would turn them into a refusal are the operator's to set
    what searching this hard produces from noise.
 3. **Does it hold on the selection period.** The rule is found on data up to
    the constitution's `discovery_end`. Its Sharpe on the selection period
-   (after that, up to `backtest_end`) is not shown. Only one bit comes back:
+   (after that, up to the strategy's own cut) is not shown. Only one bit comes back:
    whether it kept at least `KEEP` of its discovery Sharpe, after a small
    random nudge fixed by the rule's fingerprint. That is the reusable holdout
    (Dwork et al. 2015, research 189): an answer too coarse to tune against,
@@ -30,7 +30,7 @@ import hashlib
 import random
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from eulerlab import constitution
@@ -65,11 +65,18 @@ class Firewall:
         return asdict(self)
 
 
-def _split(daily: Mapping[date, float]) -> tuple[list[float], list[float]]:
+def _limits(now: datetime | None) -> tuple[constitution.Periods, date]:
+    """The periods, and the last day a backtest may read today. The caller has already
+    cut the returns at the strategy's own forward test (ADR-296)."""
     periods = constitution.load().periods
+    return periods, periods.research_end((now or datetime.now(UTC)).date())
+
+
+def _split(daily: Mapping[date, float]) -> tuple[list[float], list[float]]:
+    periods, until = _limits(None)
     found: dict[str, list[float]] = {"discovery": [], "selection": [], "forward": []}
     for day in sorted(daily):
-        found[periods.part(day)].append(daily[day])
+        found[periods.part(day, until)].append(daily[day])
     return found["discovery"], found["selection"]
 
 
@@ -137,8 +144,8 @@ def look(
     `holds`'s coarse bit, and the look is one `selection` row in the experiment
     store with no returns, so the selection Sharpe is never kept where a search
     could read it."""
-    periods = constitution.load().periods
-    later = {d: v for d, v in selection.items() if periods.part(d) == "selection"}
+    periods, until = _limits(now)
+    later = {d: v for d, v in selection.items() if periods.part(d, until) == "selection"}
     early = {d: v for d, v in discovery.items() if periods.part(d) == "discovery"}
     _, days, kept = holds({**early, **later}, fingerprint)
     experiments.record(

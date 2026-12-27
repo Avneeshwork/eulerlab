@@ -28,6 +28,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ValidationError
 
+from eulerlab import constitution
 from eulerlab.agents import lessons
 from eulerlab.agents.runtime import BudgetSpent, Context, Item, WorkerResult, model_asker, untrusted
 from eulerlab.assistant import private
@@ -43,7 +44,6 @@ MAX_ASKS = 5
 """Requests a night at most: the first writes every card, each later one only the cards
 a repeat or an invalid spec cost (operator, 2026-11-08: up to 5 a day)."""
 FALLBACK_PROVIDER = "groq"
-HOLDOUT_START = "2024-12-01"
 
 TRIED_CHARS = 9_000
 """How much of the list of tried rules one request carries, newest first. The whole
@@ -390,8 +390,9 @@ def _dump(spec: engine.Rule) -> dict[str, Any]:
 def card_yaml(h: str, card: dict[str, Any], *, day: date, model: str, tried_count: int) -> str:
     spec: engine.Rule = card["spec"]
     v2 = not isinstance(spec, engine.RuleSpec)
+    held = constitution.holdout_block(day)
     flags = [str(f) for f in card.get("red_flags") or [] if str(f).strip()][:6]
-    body = {
+    body: dict[str, Any] = {
         "id": h,
         "title": card["title"],
         "status": "draft",
@@ -418,7 +419,7 @@ def card_yaml(h: str, card: dict[str, Any], *, day: date, model: str, tried_coun
                 "ten a day, official open to close"
                 if spec.kind == "intraday"
                 else "delivery charges plus 2 bps a side, Rs 1 lakh a position, at most ten open",
-                "window": f"{spec.first.isoformat()} to {engine.END.isoformat()}",
+                "window": f"{spec.first.isoformat()} to the day before {held['starts']}",
             }
         ],
         ("engine_v2" if v2 else "engine"): _dump(spec),
@@ -430,7 +431,7 @@ def card_yaml(h: str, card: dict[str, Any], *, day: date, model: str, tried_coun
             "Screen as research 176: gated only if net positive in both halves, at twice the "
             "costs, and clean on the engine's bias checks.",
         ],
-        "holdout": {"starts": HOLDOUT_START, "status": "unread"},
+        "holdout": held,
         "result": "",
     }
     explored = card.get("exploration")
@@ -464,7 +465,6 @@ def explore(
     Returns (answer, record): the record holds the screens it took and the traces
     of its requests, for the cards' `exploration` block. Raises what `converse`
     raises; `write_cards` falls back to the one-shot path."""
-    from eulerlab import constitution
     from eulerlab.research import agent_tools
 
     tools = agent_tools.ResearchTools(

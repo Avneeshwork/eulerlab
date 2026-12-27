@@ -168,21 +168,17 @@ def test_when_templates_run_out_combinations_fill_the_day() -> None:
 def test_a_written_card_builds_from_the_library_and_keeps_its_holdout(tmp_path: Path) -> None:
     fams = _families()
     ideas = idea_generator.plan(fams, [], n=3, day=DAY).ideas
-    written = idea_generator.write_cards(
-        ideas, fams, day=DAY, holdout_starts=date(2025, 1, 1), folder=tmp_path
-    )
+    written = idea_generator.write_cards(ideas, fams, day=DAY, folder=tmp_path)
     assert len(written) == 3
     for idea, path in written:
         built = codegen.build_from_card(path)
         assert len(built) == 1
         h = holdout.load(path)
-        assert h.holdout.starts == date(2025, 1, 1) and h.holdout.is_unread
+        assert h.holdout.starts == date(2026, 8, 2) and h.holdout.is_unread
         spec = yaml.safe_load(path.read_text())
         assert spec["family"] == idea.family and len(spec["red_flags"]) >= 3
     before = written[0][1].read_text()
-    again = idea_generator.write_cards(
-        ideas, fams, day=DAY, holdout_starts=date(2025, 1, 1), folder=tmp_path
-    )
+    again = idea_generator.write_cards(ideas, fams, day=DAY, folder=tmp_path)
     assert again[0][1] == written[0][1] and again[0][1].read_text() == before
 
 
@@ -509,9 +505,7 @@ def test_generated_cards_carry_the_liquidity_floor_in_the_card_and_the_folder(
     fams = _families()
     assert fams.min_turnover == 10_000_000
     ideas = idea_generator.plan(fams, [], n=2, day=DAY).ideas
-    written = idea_generator.write_cards(
-        ideas, fams, day=DAY, holdout_starts=date(2025, 1, 1), folder=tmp_path
-    )
+    written = idea_generator.write_cards(ideas, fams, day=DAY, folder=tmp_path)
     for _, path in written:
         assert path.parent.name.endswith("-liq10000000")
         config = yaml.safe_load(path.read_text())["configurations"][0]

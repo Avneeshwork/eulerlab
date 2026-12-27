@@ -4522,10 +4522,20 @@ operator decided on 2026-11-13:
 | Block | Holds | Read by |
 |---|---|---|
 | `capital` | test capital Rs 1,00,000; leverage, at most 1 | the autopilot's paper books |
-| `periods` | `discovery_end` 2023-12-31, `backtest_end` 2025-12-31, `forward_start` 2026-01-01 | the experiment store, the firewall figures |
+| `periods` | `discovery_end` 2023-12-31, `backtest_end` 2025-12-31, `forward_start` 2026-01-01, `forward_months` 3 | the experiment store, the firewall figures |
 | `budget` | Rs 1,000 a month for paid models; a price per model; the rupee rate | `llm/spend.py` |
 | `caps` | gate ledger entries a week | the autopilot (the smaller of this and its own) |
 | `actions` | per action `act`, `propose` or `never` | `constitution.require(action)` |
+
+**Each strategy has its own cut (ADR-296).** For a strategy first tested on day
+*t*, the cut is *t* minus `forward_months` calendar months (the month's last day
+when it is shorter), never before `forward_start`. It is written on the card as
+`holdout.starts` beside `first_tested`, and never worked out again. Its backtest
+reads days before the cut; its forward test and paper book begin on it. Earlier
+prices only feed signals. `Periods.research_end(today)` is the latest day any
+search or backtest may read, and the experiment store refuses a later one. A
+card without `first_tested` keeps the fixed dates. Of a paper book's sessions,
+only those since it was opened count towards the mandate's `min_days`.
 
 `eulerlab/constitution.py` loads it. A file that gives `live_account` or
 `edit_gate_or_mandate` anything but `never`, or leverage above 1, does not

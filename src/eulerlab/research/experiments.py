@@ -116,7 +116,8 @@ def record(
     if purpose not in PURPOSES:
         msg = f"purpose {purpose!r} is not one of {', '.join(PURPOSES)}"
         raise ValueError(msg)
-    sealed = constitution.load().periods.backtest_end
+    stamped = now or datetime.now(UTC)
+    sealed = constitution.load().periods.research_end(stamped.date())
     last = max([end, *(daily or {})])
     if purpose != "forward" and last > sealed:
         msg = (
@@ -132,7 +133,7 @@ def record(
             "`firewall.look` (#152)"
         )
         raise SealedPeriod(msg)
-    at = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+    at = stamped.isoformat(timespec="seconds")
     row: dict[str, Any] = {
         "at": at,
         "purpose": purpose,

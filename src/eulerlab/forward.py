@@ -161,6 +161,17 @@ def blocker(
     return ""
 
 
+def opened(deployment: Any) -> date:
+    """The day a book's paper trading began. For a strategy with its own cut the book's
+    start is 3 months before that (ADR-296), so the day it was made is used instead."""
+    from eulerlab.validation import holdout
+
+    start: date = deployment.start
+    if holdout.own_cut(deployment.strategy_id) is None:
+        return start
+    return max(date.fromisoformat(str(deployment.created_at)[:10]), start)
+
+
 # --- the stage -------------------------------------------------------------------
 
 
@@ -190,10 +201,10 @@ def stage(
         paper = paper_on(strategy_id, gate)
         if paper is None:
             return ""
-        if any(d.mode == "paper" and d.start >= paper for d in mine):
+        if any(d.mode == "paper" and opened(d) >= paper for d in mine):
             return "paper_evaluation"
         return "paper_candidate"
-    if any(d.mode == "paper" and d.start >= since for d in mine):
+    if any(d.mode == "paper" and opened(d) >= since for d in mine):
         return "forward_testing"
     return "promoted"
 
@@ -207,6 +218,9 @@ class Report:
     strategy: str
     start: str
     days: int = 0
+    live_days: int = 0
+    """Sessions since the book was opened. Only these count towards the mandate's
+    `min_days`: the 3 months before it are old prices, not paper trading (ADR-296)."""
     total_return: float | None = None
     sharpe: float | None = None
     max_drawdown: float | None = None
@@ -299,8 +313,8 @@ def ready_for_live(report: Report, rule: dict[str, Any]) -> tuple[bool | None, l
         return None, ["forward-test criteria not set in mandate.yaml (forward_test:)"]
     reasons: list[str] = []
     min_days = rule.get("min_days")
-    if isinstance(min_days, int) and report.days < min_days:
-        reasons.append(f"{report.days} trading days of {min_days} required")
+    if isinstance(min_days, int) and report.live_days < min_days:
+        reasons.append(f"{report.live_days} trading days of {min_days} required")
     ratio = rule.get("min_sharpe_ratio_of_backtest")
     if isinstance(ratio, int | float):
         if report.sharpe is None or report.backtest_sharpe is None:
@@ -320,6 +334,15 @@ def ready_for_live(report: Report, rule: dict[str, Any]) -> tuple[bool | None, l
     return not reasons, reasons
 
 
+def live_sessions(deployment: Any, state: dict[str, Any] | None, returns: int) -> int:
+    """How many of the book's `returns` came on or after the day it was opened."""
+    since = opened(deployment)
+    if since <= deployment.start:
+        return returns
+    days = [date.fromisoformat(str(d)[:10]) for d, _ in (state or {}).get("curve") or []]
+    return min(returns, sum(1 for d in days if d >= since))
+
+
 def report(
     deployment: Any,
     state: dict[str, Any] | None,
@@ -335,6 +358,7 @@ def report(
         strategy=deployment.strategy_id,
         start=deployment.start.isoformat(),
         days=len(returns),
+        live_days=live_sessions(deployment, state, len(returns)),
         total_return=(values[-1] / values[0] - 1.0) if len(values) > 1 and values[0] else None,
         sharpe=_sharpe(returns),
         max_drawdown=_max_drawdown(values),
@@ -356,7 +380,7 @@ def reports(*, ledger: Path = LEDGER_PATH) -> list[Report]:
         if d.mode != "paper" or d.status != "active":
             continue
         since = paper_on(d.strategy_id, gate)
-        if since is None or d.start < since:
+        if since is None or opened(d) < since:
             continue
         out.append(
             report(

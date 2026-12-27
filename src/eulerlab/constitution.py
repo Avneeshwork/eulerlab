@@ -5,9 +5,11 @@ the four things the operator decided on 2026-11-13 and the level of every
 action an agent can take:
 
 - the test capital every paper book and forward test is sized to;
-- the periods: ideas are found up to `discovery_end`, checked up to
-  `backtest_end`, and everything from `forward_start` is the forward test,
-  which nothing that finds or tunes an idea may read;
+- the periods: ideas are found up to `discovery_end` and checked up to the
+  strategy's own cut, `forward_months` before the day it is first tested
+  (ADR-296). Everything from the cut is its forward test, which nothing that
+  finds or tunes it may read. A strategy first tested before that rule keeps
+  `backtest_end` and `forward_start`;
 - the monthly budget for paid models, with the prices it is counted at;
 - per action, `act`, `propose` or `never`.
 
@@ -24,9 +26,10 @@ action stops instead of running under a rule the operator did not write.
 from __future__ import annotations
 
 import os
-from datetime import date
+from calendar import monthrange
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -39,9 +42,12 @@ REPO_PATH = Path(__file__).resolve().parents[2] / PATH
 RESEARCH_START = date(2016, 1, 1)
 """The research window's first day when the constitution names none."""
 SEALED_FROM = date(2026, 1, 1)
-"""The 2026 forward test. No research window may reach it, whatever the file says."""
+"""No window without a strategy's own cut may reach 2026, whatever the file says."""
 RESEARCH_END_ENV = "EULERLAB_RESEARCH_END"
 """An earlier end, to reproduce a result made on a shorter window. Never a later one."""
+
+MIN_FORWARD_MONTHS = 3
+"""The shortest forward test the file may ask for (operator, 2026-12-27, ADR-296)."""
 
 Level = Literal["act", "propose", "never"]
 
@@ -82,6 +88,9 @@ class Periods(_Model):
     forward_start: date
     research_start: date = RESEARCH_START
     """The research window's first day (ADR-189). Absent from the file, 2016-01-01."""
+    forward_months: int | None = Field(default=None, ge=MIN_FORWARD_MONTHS, le=24)
+    """A new strategy's own forward test starts this many months before the day it is
+    first tested (ADR-296). Absent, every strategy uses `forward_start`."""
 
     @model_validator(mode="after")
     def _in_order(self) -> Periods:
@@ -90,11 +99,30 @@ class Periods(_Model):
             raise ValueError(msg)
         return self
 
-    def part(self, day: date) -> Literal["discovery", "selection", "forward"]:
-        """Which period a session belongs to. A day after `backtest_end` is forward."""
+    def part(
+        self, day: date, until: date | None = None
+    ) -> Literal["discovery", "selection", "forward"]:
+        """Which period a session belongs to. A day after `until` is forward; without it,
+        a day after `backtest_end`."""
         if day <= self.discovery_end:
             return "discovery"
-        return "selection" if day <= self.backtest_end else "forward"
+        return "selection" if day <= (until or self.backtest_end) else "forward"
+
+    def forward_from(self, tested: date) -> date:
+        """The first day of the forward test for a strategy first tested on `tested`.
+
+        Its backtest reads the sessions before this day. The day is written on the
+        strategy's card once and never worked out again (ADR-296)."""
+        if self.forward_months is None:
+            return self.forward_start
+        month = tested.year * 12 + tested.month - 1 - self.forward_months
+        year, index = divmod(month, 12)
+        last = monthrange(year, index + 1)[1]
+        return max(date(year, index + 1, min(tested.day, last)), self.forward_start)
+
+    def research_end(self, today: date) -> date:
+        """The latest day any search or backtest may read on `today`."""
+        return max(self.backtest_end, self.forward_from(today) - timedelta(days=1))
 
 
 class Price(_Model):
@@ -235,3 +263,15 @@ def sealed(end: date, path: Path = REPO_PATH) -> date:
         msg = f"a research window ending {end} ends before it starts ({periods.research_start})"
         raise NotAllowed(msg)
     return end
+
+
+def holdout_block(tested: date) -> dict[str, Any]:
+    """The `holdout:` of a card first tested on `tested` (ADR-296).
+
+    `starts` is worked out here once. Every backtest of the card stops before it
+    and the card's forward test begins on it, so the two never share a session."""
+    periods = load(REPO_PATH).periods
+    out: dict[str, Any] = {"starts": periods.forward_from(tested).isoformat(), "status": "unread"}
+    if periods.forward_months is not None:
+        out["first_tested"] = tested.isoformat()
+    return out

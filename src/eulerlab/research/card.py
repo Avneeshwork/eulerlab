@@ -65,6 +65,8 @@ class Card:
     source_fetched: str = ""
     rationale: str = ""
     status: str = "draft"
+    first_tested: str = ""
+    """The day `holdout_starts` was counted back from (ADR-296); empty on older cards."""
 
     def to_yaml(self) -> str:
         body: dict[str, Any] = {
@@ -80,6 +82,8 @@ class Card:
         body["configurations"] = self.configurations
         body["red_flags"] = self.red_flags
         body["holdout"] = {"starts": self.holdout_starts.isoformat(), "status": "unread"}
+        if self.first_tested:
+            body["holdout"]["first_tested"] = self.first_tested
         return yaml.safe_dump(body, sort_keys=False, allow_unicode=True, width=80)
 
 

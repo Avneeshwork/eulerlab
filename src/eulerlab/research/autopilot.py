@@ -50,7 +50,7 @@ from eulerlab.agents.workers import autopilot as writer
 from eulerlab.costs import router
 from eulerlab.intraday import rule_engine
 from eulerlab.research import experiments
-from eulerlab.validation import firewall
+from eulerlab.validation import firewall, holdout
 
 NAME = "autopilot"
 HYPOTHESES = Path("hypotheses")
@@ -533,8 +533,9 @@ def pipeline(
 
     def research_data() -> rule_engine.Data:
         if not loaded:
-            loaded.append(data or rule_engine.Data())
-            if loaded[0].end > rules.periods.backtest_end:
+            last = rules.periods.research_end(ctx.now.date())
+            loaded.append(data or rule_engine.Data(end=last))
+            if loaded[0].end > last:
                 msg = f"the screen's data ends {loaded[0].end}, inside the forward test"
                 raise experiments.SealedPeriod(msg)
         return loaded[0]
@@ -650,13 +651,14 @@ def pipeline(
             handle.write(json.dumps(row) + "\n")
         spec = rule_engine.card_spec(result["hypothesis"])
         if spec is not None:
+            own = holdout.own_cut(result["hypothesis"], HYPOTHESES)
             experiments.record(
                 purpose="gate",
                 hypothesis=result["hypothesis"],
                 fingerprint=spec.fingerprint(),
                 family=family_of(spec),
                 first=spec.first,
-                end=min(rule_engine.END, rules.periods.backtest_end),
+                end=own - timedelta(days=1) if own else rule_engine.END,
                 metrics={"verdict": result["verdict"], "entries": result["entries"]},
                 asked_by=NAME,
                 now=ctx.now,

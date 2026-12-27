@@ -31,6 +31,12 @@ periods:
   discovery_end: 2023-12-31
   backtest_end: 2025-12-31
   forward_start: 2026-01-01
+  # Operator, 2026-12-27: "for all backtest thing use upto last 3 month for
+  # backtesting and 3month last and current will show up in forward testing".
+  # Each new strategy's cut is this many months before the day it is first
+  # tested, and never moves (ADR-296). The three dates above still hold for
+  # every strategy tested before that day. Not less than 3.
+  forward_months: 3
 
 budget:
   # Operator, 2026-11-13: "monthly ai compute budget is 1k". Read as rupees.

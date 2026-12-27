@@ -12,6 +12,8 @@ Verify: `uv run pytest -q tests/test_request_doc.py`; press Read on any request 
 |---|---|---|
 | T-4963 | A document for every kind of request, Save as PDF, your views and next step passed to the agent | DONE 2026-12-27. Pressed on copies of the Mac's real requests, light, dark and phone |
 | T-4964 | See an agent act on your words: leave a view on a real request and read its next run | TODO. After the merge, needs a real model |
+| T-4965 | Each new strategy's backtest stops 3 months before its first test; its forward test starts there (ADR-296) | DONE 2026-12-27. On the Mac after the merge: `make agents-resume REASON="3-month rule"`, because the constitution changed |
+| T-4966 | Let hand-written studies read up to a new card's own cut; they still stop on 2025-12-31 | TODO, with the next such study |
 
 ## The gate works again (2026-12-27, ADR-294)
 
