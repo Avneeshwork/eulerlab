@@ -185,9 +185,12 @@ def watch(stop: threading.Event, interval: float = INTERVAL) -> None:
     """
     import traceback
 
+    from eulerlab.assistant import model_check
+
     while not stop.is_set():
         try:
             catch_up_apart()
+            model_check.due()
         except Exception:
             print(f"[autoupdate] check failed:\n{traceback.format_exc(limit=3)}", flush=True)
         stop.wait(interval)

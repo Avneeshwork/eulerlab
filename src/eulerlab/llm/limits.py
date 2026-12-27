@@ -131,3 +131,15 @@ def refused(
         held = _read()
         held.setdefault(_key(chosen), {})["closed_until"] = until
         _write(held)
+
+
+def rest(chosen: client.Provider, seconds: float, *, now: Callable[[], float] = time.time) -> None:
+    """Remember that this model failed, for every program and over a restart (ADR-288)."""
+    with filelock.exclusive("llm_limits"):
+        held = _read()
+        held.setdefault(_key(chosen), {})["rest_until"] = now() + seconds
+        _write(held)
+
+
+def resting(chosen: client.Provider, *, now: Callable[[], float] = time.time) -> bool:
+    return float(_read().get(_key(chosen), {}).get("rest_until", 0)) > now()

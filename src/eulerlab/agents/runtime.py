@@ -207,7 +207,7 @@ def research_first(agent: str, *, hard: bool = False) -> list[str]:
 
     `hard`: one request worth the strongest model, for the agents whose work needs it."""
     from eulerlab.assistant import chat
-    from eulerlab.llm import client
+    from eulerlab.llm import client, limits
 
     try:
         loaded = client.load_config()
@@ -222,7 +222,7 @@ def research_first(agent: str, *, hard: bool = False) -> list[str]:
     for name in wanted:
         with contextlib.suppress(chat.Refused):
             one = chat.provider(loaded, name)
-            if chat._DEAD.get((one.base_url, one.model), 0.0) <= time.monotonic():
+            if not limits.resting(one):
                 out.append(name)
     return out
 
@@ -306,11 +306,13 @@ def with_backup[T](
     from eulerlab.assistant import chat
 
     for name in first:  # stronger free models, before the agent's own (ADR-283)
+        stronger = chat.selected_provider(name=name)
         try:
-            return attempt(chat.selected_provider(name=name))
+            return attempt(stronger)
         except chat.Refused as exc:
             if not exc.outage:
                 raise
+            chat.rest_if_down(stronger, exc)
             if say is not None:
                 say(f"{name} did not answer ({str(exc)[:120]})")
     chosen = chat.selected_provider(name=provider)

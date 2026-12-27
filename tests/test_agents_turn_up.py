@@ -50,7 +50,6 @@ def two_models(monkeypatch: pytest.MonkeyPatch) -> LLMConfig:
     monkeypatch.setenv(chat.ZDR_ENV, "1")
     monkeypatch.setattr(client, "load_config", lambda *a, **k: config)
     monkeypatch.setattr(chat, "_LAST_GOOD", [])
-    monkeypatch.setattr(chat, "_DEAD", {})
     return config
 
 

@@ -28,7 +28,6 @@ def keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(client, "load_config", lambda *a, **k: CONFIG)
     monkeypatch.setattr(chat, "first_choices", first_choices)
     monkeypatch.setattr(chat, "_LAST_GOOD", [])
-    monkeypatch.setattr(chat, "_DEAD", {})
 
 
 @pytest.fixture

@@ -354,7 +354,6 @@ def _catalogue(
 
     monkeypatch.setattr(chat, "selected_provider", lambda name="", model="": OPENROUTER)
     monkeypatch.setattr(chat, "complete", fake_complete)
-    monkeypatch.setattr(chat, "_DEAD", {})
     monkeypatch.setattr(chat, "_LAST_GOOD", [])
     monkeypatch.setattr(client_mod, "load_config", lambda: _config(OPENROUTER))
     monkeypatch.setattr(

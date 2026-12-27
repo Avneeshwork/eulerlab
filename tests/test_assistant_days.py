@@ -156,4 +156,11 @@ def test_coins_are_live_and_an_index_is_listed_once(monkeypatch: pytest.MonkeyPa
     rows = market_tables.world_prices()
     assert [(r[0], r[2]) for r in rows] == [("BITCOIN", 49162.0), ("S&P 500", 7434.5)]
     monkeypatch.setattr(delta, "live", lambda: delta.Live(error="away"))
-    assert ("BITCOIN", "crypto", 49760.9, None, "2026-12-24T17:09") in market_tables.world_prices()
+    assert (
+        "BITCOIN",
+        "crypto",
+        49760.9,
+        None,
+        "2026-12-24",
+        "2026-12-24 22:39",
+    ) in market_tables.world_prices()

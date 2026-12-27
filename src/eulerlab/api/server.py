@@ -214,6 +214,13 @@ def _preload() -> None:
         from eulerlab import benchmark
 
         benchmark._nifty_closes()
+    # What the chat looks up from the bucket: 20 to 40 s each on the first question after a
+    # restart (2026-12-27).
+    from eulerlab.assistant import figures
+
+    for table in figures.SLOW:
+        with contextlib.suppress(Exception):
+            figures._rows(table)
 
 
 app = FastAPI(title="EulerLab", version="0.1.0", lifespan=_lifespan)

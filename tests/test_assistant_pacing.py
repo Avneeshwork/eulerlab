@@ -187,8 +187,9 @@ def test_rounds_cap_the_requests() -> None:
 
 def test_the_knowledge_tools_exist_and_leave_out_live_trading_state() -> None:
     assert set(knowledge.TOOLS) <= set(tools.TOOLS)
-    assert not {"orders", "positions", "deployments", "prices"} & set(knowledge.TOOLS)
-    assert len(json.dumps(tools.schemas(knowledge.TOOLS))) < 0.65 * len(json.dumps(tools.schemas()))
+    assert not {"orders", "positions", "deployments"} & set(knowledge.TOOLS)
+    # It can look up figures (ADR-288), and two requests still fit Groq's 8,000 tokens a minute.
+    assert chat.estimate_tokens({"tools": tools.schemas(knowledge.TOOLS)}) < 3300
 
 
 def _knowledge() -> dict[str, Effective]:
