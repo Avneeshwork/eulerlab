@@ -85,7 +85,8 @@ def test_a_figure_nobody_looked_up_does_not_replace_the_first_answer(
 def test_a_strong_model_that_is_down_is_passed_over(monkeypatch: pytest.MonkeyPatch) -> None:
     said, seen = _asked(monkeypatch, chat.ModelUnavailable("busy"))
     assert said == "light: 101.5"
-    assert [n for n, _ in seen] == ["light", "light", "strong", "light"]
+    # The stand-in has requests to spare, so it looks up what was missed.
+    assert [n for n, _ in seen] == ["light", "light", "strong", "light", "light"]
 
 
 def test_a_plain_question_is_only_checked_and_a_spoken_one_not_even_that(
