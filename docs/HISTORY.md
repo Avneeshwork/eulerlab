@@ -886,3 +886,7 @@ cap instead of stopping.
 
 **What was invalid:** nothing stored. The fix changes runtime behaviour: agents now reach
 Haiku and Sonnet when three free models have answered but their answers are wrong.
+
+## 2026-12-27 — the trial ledger forked, and nothing could reach the gate for three days
+
+**Believed:** a break in the ledger's hash chain means a row was edited or removed (section 5.7), and the append is safe because only one run logs at a time. **True:** option tests run in parallel on 24 December at 05:52 UTC wrote three rows that each name a row no longer last. Nothing was lost or changed. From then every `make validate` refused to run, for every strategy, and nothing said so until six approved strategies stopped on 27 December. Fixed in ADR-294: one writer at a time, and those three forks accepted by their exact hashes. **Now invalid:** nothing. No strategy was validated or gated between 24 and 27 December, and the count of trials was right.

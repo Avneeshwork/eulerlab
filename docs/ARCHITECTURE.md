@@ -1101,6 +1101,13 @@ touch it" is not a control.
 
 The validation battery **refuses to report anything** if the chain is broken.
 
+**One writer at a time (ADR-294).** `append` reads the last row and writes the
+next under a file lock (`ingest/filelock.py`), so runs in parallel cannot both
+follow the same row. Three rows did on 2026-12-24, before the lock. They are
+accepted by name in `EXPLAINED_FORKS`: the hash of the row before and of the row
+itself, side by side. Any other break still refuses. Approved cards that stopped
+before the gate for a reason since fixed are tested again with `make gate-retry`.
+
 > **A real incident, recorded.** On 2026-08-20, `make gate H=H-0001` was run
 > merely to check the command still worked. It logged trial #19 — a second
 > evaluation of an already-killed hypothesis. The bar moved from Sharpe 1.83 to

@@ -35,12 +35,39 @@ from pathlib import Path
 
 from eulerlab.db.stream import parse_time, stream_for
 from eulerlab.filecache import FileMemo
+from eulerlab.ingest import filelock
 from eulerlab.paths import data_path
 
 LEDGER_PATH = data_path("derived/trial_ledger.jsonl")
 GENESIS = "0" * 64
 """The chain's anchor. Fixed and public so the whole chain is verifiable from
 the file with no external secret."""
+
+EXPLAINED_FORKS: dict[tuple[str, str], str] = dict.fromkeys(
+    (
+        (
+            "6ee438bcccb3338fc1b7d9a997ebd99a580a99643247e36bbb9827d8e79efd8d",
+            "aead86aeccf7eee7740654c7289aa843dfa052c45d21cf2384c5c79b00ae7546",
+        ),
+        (
+            "71384908116e6b9296f202611c9a887240d1aac278463df66c286c0913cd35fe",
+            "20dca625d663cdfa13d559dbec99110a7999bdf599cef1d5b4184ed0ea379390",
+        ),
+        (
+            "20dca625d663cdfa13d559dbec99110a7999bdf599cef1d5b4184ed0ea379390",
+            "10d6bdd2bd89c5bb9f31dffd37e4b766e0aafbb8a6471be73dd164766e1d6316",
+        ),
+    ),
+    "two runs logged at the same moment on 2026-12-24 (ADR-294)",
+)
+"""Forks accepted by name: (hash of the row before, hash of the row itself).
+
+Two processes each read the last row and then both appended, so two rows name
+the same predecessor. No row was lost or changed. Both hashes are pinned, so
+the pair stands only while those exact rows sit side by side: removing or
+editing either one, or the row between, is still refused. `append` takes a lock
+since ADR-294, so this list should never grow; adding to it is a decision for
+the operator, not a repair."""
 
 
 @dataclass(frozen=True)
@@ -198,12 +225,13 @@ def append(
 
         return _entry(stream.append(line))
 
-    existing = read(path)
-    entry = build(json.dumps(asdict(existing[-1])) if existing else None, len(existing) + 1)
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(asdict(entry), sort_keys=True) + "\n")
+    # Read and written under one lock: two runs that both read the same last row
+    # forked the chain on 2026-12-24 and stopped every validation (ADR-294).
+    with filelock.exclusive(path.stem, what="append", directory=path.parent / ".locks"):
+        existing = read(path)
+        entry = build(json.dumps(asdict(existing[-1])) if existing else None, len(existing) + 1)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(asdict(entry), sort_keys=True) + "\n")
     return entry
 
 
@@ -227,8 +255,11 @@ def verify_chain(path: Path = LEDGER_PATH) -> ChainStatus:
         return ChainStatus(True, 0, None, "empty ledger; nothing has been evaluated yet")
 
     expected_prev = GENESIS
-    for entry in entries:
-        if entry.prev_hash != expected_prev:
+    forks = 0
+    for position, entry in enumerate(entries, 1):
+        explained = (expected_prev, entry.entry_hash) in EXPLAINED_FORKS
+        forks += explained
+        if entry.prev_hash != expected_prev and not explained:
             return ChainStatus(
                 False,
                 len(entries),
@@ -245,13 +276,14 @@ def verify_chain(path: Path = LEDGER_PATH) -> ChainStatus:
                 f"entry {entry.seq} has been modified: its contents hash to "
                 f"{recomputed[:12]}... but it records {entry.entry_hash[:12]}...",
             )
+        # A forked row repeats the number of the row it raced; the next one counts on.
+        if entry.seq != position - explained:
+            return ChainStatus(False, len(entries), None, "sequence numbers are not contiguous")
         expected_prev = entry.entry_hash
 
-    if [e.seq for e in entries] != list(range(1, len(entries) + 1)):
-        return ChainStatus(False, len(entries), None, "sequence numbers are not contiguous")
-
+    known = f" ({forks} explained forks, ADR-294)" if forks else ""
     return ChainStatus(
-        True, len(entries), None, f"{len(entries)} entries, chain intact from genesis"
+        True, len(entries), None, f"{len(entries)} entries, chain intact from genesis{known}"
     )
 
 

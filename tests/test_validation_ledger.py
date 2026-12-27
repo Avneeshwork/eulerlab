@@ -9,7 +9,11 @@ detectable.
 from __future__ import annotations
 
 import json
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
+
+import pytest
 
 from eulerlab.validation import ledger
 
@@ -239,3 +243,50 @@ def test_the_held_copy_follows_the_file(tmp_path: Path) -> None:
     ledger.append(kind="ic", subject="b", params={}, outcome={}, path=path)
     assert [e.subject for e in ledger.held(path)] == ["a", "b"]
     assert ledger.count(path) == 2
+
+
+def _append_many(args: tuple[str, str]) -> None:
+    for i in range(8):
+        _add(Path(args[0]), f"{args[1]}{i}")
+
+
+def test_two_runs_logging_at_once_do_not_fork_the_chain(tmp_path: Path) -> None:
+    """On 2026-12-24 they did, and every validation refused to run (ADR-294)."""
+    path = tmp_path / "l.jsonl"
+    with ProcessPoolExecutor(4, mp_context=get_context("spawn")) as pool:
+        list(pool.map(_append_many, [(str(path), who) for who in "abcd"]))
+    assert ledger.count(path) == 32 and ledger.verify_chain(path).intact
+
+
+def _forked(path: Path) -> list[ledger.LedgerEntry]:
+    """a, b, then c written by a run that had not seen b, then d."""
+    _add(path, "a")
+    alone = path.read_text()
+    _add(path, "b")
+    with_b = path.read_text()
+    path.write_text(alone)
+    _add(path, "c")
+    path.write_text(with_b + path.read_text().splitlines()[-1] + "\n")
+    _add(path, "d")
+    return ledger.read(path)
+
+
+def test_only_a_fork_named_by_both_hashes_is_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "l.jsonl"
+    _, b, c, _ = _forked(path)
+    assert ledger.verify_chain(path).broken_at == 2
+
+    monkeypatch.setattr(ledger, "EXPLAINED_FORKS", {(b.entry_hash, c.entry_hash): "a race"})
+    status = ledger.verify_chain(path)
+    assert status.intact and status.entries == 4 and "1 explained fork" in status.detail
+
+    lines = path.read_text().splitlines()
+    for gone in range(3):  # the last row is outside any chain's protection
+        path.write_text("\n".join(lines[:gone] + lines[gone + 1 :]) + "\n")
+        assert not ledger.verify_chain(path).intact, f"row {gone + 1} was removed unseen"
+    edited = json.loads(lines[1])
+    edited["outcome"]["t"] = 99.0
+    path.write_text("\n".join([lines[0], json.dumps(edited), *lines[2:]]) + "\n")
+    assert not ledger.verify_chain(path).intact

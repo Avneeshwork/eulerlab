@@ -161,6 +161,28 @@ def test_a_failed_validation_never_reaches_the_gate(tmp_path: Path) -> None:
     assert calls == ["eulerlab.validation.run"] and out.verdict.startswith("validation stopped")
 
 
+def test_a_stopped_card_is_tested_again_under_its_own_id_and_a_judged_one_is_not(
+    tmp_path: Path,
+) -> None:
+    hyps, folder = tmp_path / "h", tmp_path / "p"
+    answers = iter(
+        [(1, "REFUSING TO VALIDATE"), (0, ""), (1, "VERDICT: KILL — 1 of 9 rules failed")]
+    )
+    calls: list[str] = []
+
+    def run(cmd: Sequence[str]) -> tuple[int, str]:
+        calls.append(cmd[-1])
+        return next(answers)
+
+    first = promote.gate("lab/r/9", _card(tmp_path), hypotheses=hyps, folder=folder, run=run)
+    assert first.verdict.startswith(promote.STOPPED)
+    [again] = promote.retry(folder=folder, run=run)
+    assert again.hypothesis == first.hypothesis and again.item == "lab/r/9"
+    assert again.verdict.startswith("KILL") and set(calls) == {first.hypothesis}
+    assert len(list(hyps.glob("*.yaml"))) == 1, "the card is not registered twice"
+    assert promote.retry(folder=folder, run=run) == [], "a verdict is final"
+
+
 def test_validation_builds_a_lab_card_exactly_as_the_lab_tested_it() -> None:
     from eulerlab.backtest.strategies import RankAndHold
     from eulerlab.validation import run as validation
