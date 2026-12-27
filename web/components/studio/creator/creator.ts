@@ -15,7 +15,7 @@ import type { Vec } from './sculpt';
 
 /** Where the head turns, from the middle of the head. */
 const PIVOT = new THREE.Vector3(0, -0.155, -0.03);
-const HEAD = 1.553;
+const HEAD = 1.52;
 
 type Arms = { right: Arm; left: Arm; head?: Vec };
 const { stand, wave, think, offer, thumb, idea, detail, hello } = POSES;
@@ -124,9 +124,9 @@ export class Creator {
       look: {
         jaw: clamp(lips.open * 0.72 + lips.teeth * 0.05),
         shut: lips.shut > 0.3 ? 1 : clamp(1 - lips.open * 2.6 - lips.teeth * 0.5, 0, 1),
-        smile: 0.12 + mix(face.smile * 0.8, face.smile * 0.45 + Math.max(0, lips.wide) * 0.5, talks),
+        smile: 0.3 + mix(face.smile * 0.8, face.smile * 0.45 + Math.max(0, lips.wide) * 0.5, talks),
         round: Math.max(0, -lips.wide) * talks,
-        brows: [face.raise * 0.8 - face.skew * 0.35 + beat * 0.12, face.raise * 0.8 + face.skew * 0.6 + beat * 0.12],
+        brows: [face.raise * 0.75 - face.skew * 0.35 + beat * 0.12 - 0.08, face.raise * 0.75 + face.skew * 0.6 + beat * 0.12 - 0.08],
         frown: clamp(-face.worry * 1.6 + Math.max(0, face.worry) * 0.55),
         eyes: mix(1, face.eyes, 0.6) * 0.97 * blink(t),
         gaze: [glance * 0.6 + dart(1) - (seated ? AT_DESK * 0.35 : 0), glance * 0.35 + dart(2) * 0.6], glasses: Number(glasses),

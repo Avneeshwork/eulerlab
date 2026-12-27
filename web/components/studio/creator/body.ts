@@ -6,7 +6,7 @@ import { dice } from '@/lib/dice';
 import { clamp, mix, smooth } from '@/lib/film';
 
 import { SKIN } from './head';
-import { ball, brick, carve, egg, front, melt, mesh, rods, stick } from './sculpt';
+import { along, ball, brick, carve, egg, front, melt, mesh, rods, stick } from './sculpt';
 import type { Shape, Vec } from './sculpt';
 
 const NAVY = new THREE.Color('#262b3a');
@@ -20,11 +20,6 @@ const [UPPER, FORE] = [0.25, 0.235];
 const [THIGH, SHIN] = [0.375, 0.36];
 const ANKLE = 0.075;
 
-/** A number that changes with height, from a short list of heights and values. */
-function along(y: number, list: [y: number, v: number][]): number {
-  for (let i = 1; i < list.length; i += 1) if (y <= list[i][0]) return mix(list[i - 1][1], list[i][1], smooth(y, list[i - 1][0], list[i][0]));
-  return list[list.length - 1][1];
-}
 
 /** The chest, with the shoulders; `in_` makes it thinner, for what is worn underneath. */
 const trunk = (in_: number, low: number): Shape => (x, y, z) => {
@@ -51,14 +46,14 @@ const hoodie: Shape = (x, y, z) => {
   d = carve(d, Math.max(a - gap(y), 0.0 - z), 0.008);
   // The hood lies round the neck: thin at the zip, thick at the sides, a soft bag behind.
   const ring = Math.min(
-    stick(a, y, z, [0.062, 1.235, 0.094], [0.081, 1.325, 0.066], 0.008, 0.02),
-    stick(a, y, z, [0.081, 1.325, 0.066], [0.095, 1.38, 0.012], 0.02, 0.031),
-    stick(a, y, z, [0.094, 1.383, 0.012], [0.066, 1.388, -0.075], 0.031, 0.036),
-    stick(a, y, z, [0.066, 1.388, -0.075], [0, 1.384, -0.104], 0.036, 0.038),
+    stick(a, y, z, [0.064, 1.215, 0.098], [0.09, 1.302, 0.076], 0.007, 0.024),
+    stick(a, y, z, [0.09, 1.302, 0.076], [0.112, 1.345, 0.012], 0.024, 0.035),
+    stick(a, y, z, [0.112, 1.345, 0.012], [0.08, 1.353, -0.08], 0.035, 0.039),
+    stick(a, y, z, [0.08, 1.353, -0.08], [0, 1.352, -0.112], 0.039, 0.041),
   );
   d = melt(d, ring + 0.0018 * Math.sin(y * 70 + a * 40), 0.028);
   d = melt(d, egg(x, y, z, [0, 1.31, -0.128], [0.115, 0.085, 0.042]), 0.04);
-  return carve(d, stick(x, y, z, [0, 1.25, -0.03], [0, 1.45, -0.03], 0.062, 0.068), 0.01);
+  return carve(d, stick(x, y, z, [0, 1.25, -0.03], [0, 1.45, -0.03], 0.062, 0.084), 0.012);
 };
 const shirt: Shape = (x, y, z) => {
   const d = inner(x, y, z) + 0.0016 * Math.sin(y * 34 + x * 46) * smooth(1.1 - y, 0, 0.2) + 0.0014 * Math.sin(x * 90 + y * 12) * smooth(1.0 - y, 0, 0.2);
