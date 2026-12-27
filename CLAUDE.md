@@ -87,6 +87,14 @@ If a piece of work can't be verified that way, it isn't finished.
 - Agent-written code goes on its own `agent-*` branch and reaches `main` only after `make check` passes.
 - `make hygiene-rebaseline` accepts debt into the baseline. Operator only.
 
+### Video work (ADR-297)
+- A video that carries the operator's voice uses the operator's own words. Never write, paraphrase or rebuild its script, scene list or labels from memory or a summary. If the plan or takes cannot be found, say so and ask.
+- Cut a recording on its pauses, never by word count. `render` refuses a take that starts or stops inside a sound.
+- Ask which audio file is the right one. A file's name or date is not an answer.
+- A video is not ready until the contact sheet in `data/agents/content/films/<draft>/checks/` has been looked at, its length compared with the last version, and anything odd reported. Length and codec are not a check.
+- After changing `web/components/studio/`, run `npm test` (it fails on import circles) and make a one-line video before saying it works: the first picture shows a load error within seconds.
+- When anything is unclear, ask, and keep asking. A question costs a minute; a wrong 12-minute render costs a night.
+
 ### Money safety (from the OMS sprint onward)
 - Client order IDs are deterministic: `hash(strategy_id, signal_time, instrument_id, seq)`. Retries must never double-send.
 - The broker is the source of truth. Local position state is a cache.

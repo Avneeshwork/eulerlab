@@ -20,8 +20,8 @@ from eulerlab.agents import content_desk as desk
 from eulerlab.agents import inbox, runtime
 from eulerlab.agents.spec import effective, load_specs
 from eulerlab.api import film_routes
+from eulerlab.film import checks, render, sound, store
 from eulerlab.film import plan as film_plan
-from eulerlab.film import render, sound, store
 
 CLOSING = "For education only. This is not investment advice, and I am not registered with SEBI."
 SCRIPT = (
@@ -353,3 +353,76 @@ def test_the_page_offers_every_style_there_is() -> None:
     offered = re.search(r"STYLES = \{(.+?)\}", page)
     assert offered
     assert set(re.findall(r"'?(\w+)'?: '", offered[1])) == set(get_args(film_plan.Style))
+
+
+def _phrase(path: Path, seconds: float) -> None:
+    """A take that starts and stops in silence, as one cut on a pause does."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    count, quiet = int(seconds * store.RATE), int(0.05 * store.RATE)
+    tone = array(
+        "h",
+        (int(9000 * math.sin(i / 20)) if quiet <= i < count - quiet else 0 for i in range(count)),
+    )
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(store.RATE)
+        out.writeframes(tone.tobytes())
+
+
+def test_a_take_cut_in_the_middle_of_a_sound_stops_the_film_before_it_starts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    plan = _plan()
+    _phrase(store.take(plan, plan.shots[0], tmp_path), 2.0)
+    assert checks.cut_problems(plan, tmp_path) == []
+    _take(store.take(plan, plan.shots[1], tmp_path), 2.0)
+    assert checks.cut_problems(plan, tmp_path) == [
+        "shot 2: the take starts and stops in the middle of a sound"
+    ]
+    monkeypatch.setattr(render, "_tool", lambda *_: "/bin/echo")
+    monkeypatch.setattr(render, "free_gb", lambda _: 100.0)
+    monkeypatch.setattr(render, "speak", lambda *_: 0)
+    with pytest.raises(render.Failed, match=r"shot 2.*Cut your recording on the pauses"):
+        render.render(plan, root=tmp_path, base=tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def _movie(path: Path, seconds: float, sound: bool = True) -> None:
+    ffmpeg = str(shutil.which("ffmpeg"))
+    command = [
+        ffmpeg,
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        f"color=c=blue:s=216x384:r=30:d={seconds}",
+    ]
+    if sound:
+        command += ["-f", "lavfi", "-i", f"sine=frequency=440:d={seconds}", "-c:a", "aac"]
+    subprocess.run([*command, "-c:v", "mpeg4", "-pix_fmt", "yuv420p", str(path)], check=True)
+
+
+@pytest.mark.skipif(
+    shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="needs ffmpeg"
+)
+def test_a_finished_video_is_measured_and_gets_a_contact_sheet(tmp_path: Path) -> None:
+    plan = _plan()
+    planned = sum(s["frames"] for s in store.reel(plan, tmp_path)["shots"]) / store.FPS
+    _movie(tmp_path / "right.mp4", planned)
+    report = checks.check(tmp_path / "right.mp4", plan, tmp_path)
+    assert report.problems == [] and abs(report.video_s - planned) < 0.3
+    assert Path(report.sheet).stat().st_size > 1000, "one picture per shot, in one grid"
+    _movie(tmp_path / "long.mp4", planned + 3)
+    assert any(
+        "shots add up to" in p for p in checks.check(tmp_path / "long.mp4", plan, tmp_path).problems
+    )
+    _movie(tmp_path / "mute.mp4", planned, sound=False)
+    assert "the video has no sound" in checks.check(tmp_path / "mute.mp4", plan, tmp_path).problems
+    (tmp_path / "broken.mp4").write_bytes(b"not a video")
+    broken = checks.check(tmp_path / "broken.mp4", plan, tmp_path)
+    assert broken.problems and broken.sheet == "", (
+        "a video that cannot be read is reported, not raised"
+    )

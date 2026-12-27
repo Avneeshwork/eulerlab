@@ -158,14 +158,20 @@ def film_make(draft: str, request: Request) -> dict[str, Any]:
             return {"ok": False, "error": "a video is being made already"}
         _STOP.clear()
         _JOB.clear()
-        _JOB.update(draft=draft, running=True, done=0, total=0, error="", path="")
+        _JOB.update(draft=draft, running=True, done=0, total=0, error="", path="", check=None)
 
     def told(done: int, total: int) -> None:
         _JOB.update(done=done, total=total)
 
     def work() -> None:
         try:
-            path = render.render(plan, origin=origin, progress=told, stop=_STOP)
+            path = render.render(
+                plan,
+                origin=origin,
+                progress=told,
+                stop=_STOP,
+                checked=lambda report: _JOB.update(check=report.model_dump()),
+            )
             _JOB.update(path=str(path))
         except render.Failed as exc:
             _JOB.update(error=str(exc))

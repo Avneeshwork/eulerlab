@@ -4380,7 +4380,11 @@ it says: edit one line and only that line needs saying again. A film refuses a
 script that breaks a rule, has no route that sends it anywhere, keeps no frames,
 never overwrites a finished video, and stops before the disk has under 3 GB free.
 One film is made at a time. The screens must be running, since Chrome opens
-their `/studio` page.
+their `/studio` page. Before it draws, `film/checks.py` refuses a take that starts or stops
+inside a sound (the cut fell on a word, not a pause). After, it measures the video against
+the shots and saves a contact sheet of one picture per shot in `films/<draft>/checks/`,
+handed to the job as `check`. `web/lib/studioCycles.test.ts` fails on an import circle in
+the screens' code (ADR-297).
 
 Five styles, chosen per video and changed at any time without losing a take. Three are
 drawn by `studio/flat.ts`, where one character acts out each scene: `flat` on plain paper,

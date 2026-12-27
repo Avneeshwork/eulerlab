@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from eulerlab.disk import free_gb
-from eulerlab.film import store
+from eulerlab.film import checks, store
 from eulerlab.film.plan import Plan, Shot
 from eulerlab.film.sound import soundtrack
 
@@ -167,8 +167,12 @@ def render(
     base: Path | None = None,
     progress: Callable[[int, int], None] = lambda _done, _total: None,
     stop: threading.Event | None = None,
+    checked: Callable[[checks.Report], None] = lambda _report: None,
 ) -> Path:
-    """Make the film and return where it is. Raises `Failed` with a reason, leaving no half video."""
+    """Make the film and return where it is. Raises `Failed` with a reason, leaving no half video.
+
+    Takes cut in the middle of a sound stop it before it starts (ADR-297). When it is done,
+    `checked` is given the measurements and the contact sheet of the finished video."""
     ffmpeg = _tool(("ffmpeg",), "ffmpeg")
     chrome = _tool(CHROME, "Google Chrome")
     site = ui_origin(origin)
@@ -176,6 +180,8 @@ def render(
     if free_gb(folder) < ROOM_GB:
         raise Failed(f"under {ROOM_GB:.0f} GB is free on the disk; make room and try again")
     speak(plan, root, stop)
+    if bad := checks.cut_problems(plan, root):
+        raise Failed("; ".join(bad) + ". Cut your recording on the pauses between lines.")
     out = store.next_video(plan, folder, draft=store.guided(plan, root) > 0)
     reel = store.reel(plan, root)
     pictures: int = reel.get("pictures", 1)
@@ -318,4 +324,5 @@ def render(
             part.unlink(missing_ok=True)
             with contextlib.suppress(OSError):
                 out.parent.rmdir()  # only when a failed first try left it empty
+    checked(checks.check(out, plan, root))
     return out

@@ -2546,3 +2546,5 @@ Operator, 2026-12-25: "need to enquire why all of them showed as example"; then 
 | T-4953 | On the Mac: `uv run python -m eulerlab.agents.runtime knowledge` (fetches the 0.5 GB search model and reads every record), `make find-eval`, then `make agent-skills` for each agent's first score | TODO. The key is on the Mac only |
 | T-4954 | Try Kimi K3.1 Pro at NVIDIA again; if it answers in under a minute on several days, add it to `config/llm.yaml` and put it first in `research_first` | TODO |
 | T-4955 | Decide whether `config/agent_eval/heldout/skills.yaml` and `find.yaml` join the guardian's protected files, as the other hidden cases are. The engineering agent already may not change them | TODO. Operator decision |
+| T-4967 | Show a finished video's check on the Film screen: the contact sheet and any `problems` from `job.check` (ADR-297) | TODO |
+| T-4968 | Read a recording with a speech recogniser (none is installed) so it can be cut and matched to its words without asking, and the plan's words checked against it (ADR-297) | TODO. Research first |
