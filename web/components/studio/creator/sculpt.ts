@@ -40,6 +40,12 @@ export function melt(a: number, b: number, k: number): number {
 }
 export const carve = (a: number, b: number, k: number) => -melt(-a, b, k);
 
+/** A number that changes with height, from a short list of heights and values. */
+export function along(y: number, list: [y: number, v: number][]): number {
+  for (let i = 1; i < list.length; i += 1) if (y <= list[i][0]) return mix(list[i - 1][1], list[i][1], smooth(y, list[i - 1][0], list[i][0]));
+  return list[list.length - 1][1];
+}
+
 /** Where a line from in front meets the shape, looking back along z. */
 export function front(shape: Shape, x: number, y: number, from = 0.4): number {
   let z = from;
@@ -155,9 +161,9 @@ export function mesh(shape: Shape, low: Vec, high: Vec, cell: number, paint: (p:
 }
 
 /** Thin tapered rods, one for each line of points: hairs, locks and strings in one mesh. */
-export function rods(lines: { path: Vec[]; r: (u: number) => number; color: THREE.Color; flat?: Vec }[], sides: number, ridges = 0): THREE.BufferGeometry {
+export function rods(lines: { path: Vec[]; r: (u: number) => number; color: THREE.Color; flat?: Vec; face?: Vec[] }[], sides: number, ridges = 0): THREE.BufferGeometry {
   const [spots, normals, colors, faces]: number[][] = [[], [], [], []];
-  for (const { path, r, color, flat } of lines) {
+  for (const { path, r, color, flat, face } of lines) {
     const base = spots.length / 3;
     const pts = path.map((p) => new THREE.Vector3(...p));
     let side = new THREE.Vector3();
@@ -175,6 +181,8 @@ export function rods(lines: { path: Vec[]; r: (u: number) => number; color: THRE
         const n = side.clone().multiplyScalar(sa).addScaledVector(up, ca);
         spots.push(p.x + n.x * wide * dent, p.y + n.y * wide * dent, p.z + n.z * wide * dent);
         n.normalize();
+        // A strand in a lock is lit as part of the lock, so the lock shines as one.
+        if (face) n.multiplyScalar(0.35).add(new THREE.Vector3(...face[i])).normalize();
         normals.push(n.x, n.y, n.z);
         const shade = ridges && s % 2 ? 0.55 : 1;
         colors.push(color.r * shade, color.g * shade, color.b * shade);
